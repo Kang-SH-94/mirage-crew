@@ -39,6 +39,11 @@
 ## 3. 작업 방식
 
 - 기본 틀이 완성된 뒤부터는 기능마다 브랜치를 만들고 PR로 합친다.
+- 브랜치 이름은 사람이 보고 무슨 작업인지 알 수 있게 영어 소문자와 `-`로 짓는다.
+  - 새 기능: `feature/무엇` (예: `feature/prototype-walking-map`)
+  - 버그 수정: `fix/무엇` (예: `fix/camera-jitter`)
+  - 문서·규칙: `docs/무엇` (예: `docs/work-rules`)
+  - 무작위 글자나 도구 이름(`claude/...` 등)은 쓰지 않는다.
 - 질문에는 답만 하고, 실행은 분명한 요청이 있을 때만 한다.
 - 화면 조작을 안내할 때(Unity, GitHub Desktop, VS Code 등)는 영어 메뉴·버튼 이름 옆에 한국어 뜻을 같이 적는다.
   예: `Edit(편집) → Preferences(환경설정) → External Tools(외부 도구)`
