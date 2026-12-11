@@ -178,7 +178,7 @@ public static class TestMapBuilder
             Vector3 top = nature.CreateStepBoulder(jumpRocks, "StepBoulder_" + (i + 1), StepBoulderPositions[i], StepBoulderHeights[i]);
             if (i > 0)
             {
-                treasurePositions.Add(top + Vector3.up * 0.8f); // 2, 3번째 바위 위 보물 (점프 연습 보상)
+                treasurePositions.Add(top); // 2, 3번째 바위 위 보물 (점프 연습 보상). 바위 꼭대기에 놓인다
             }
         }
         nature.Build(world);
@@ -187,7 +187,7 @@ public static class TestMapBuilder
         Trap[] traps = BuildTraps(materials, trapPlacements, world);
         TrapEffectsSetup.Build(); // 함정이 터질 때의 흙먼지·파편·소리 (씬에 하나)
         new GameObject("TrapDebugLabels").AddComponent<TrapDebugLabels>(); // F10: 함정 이름표 (개발용)
-        TreasurePickup[] realTreasures = BuildTreasures(materials.treasure, treasurePositions);
+        TreasurePickup[] realTreasures = BuildTreasures(materials, treasurePositions);
 
         // 5-1) 환각 시스템 (서버 역할 + 이 컴퓨터 화면 쪽 + 가짜 물체 풀)
         BuildHallucinationSystem(materials, traps);
@@ -204,7 +204,7 @@ public static class TestMapBuilder
         player.transform.Find("Visual").gameObject.AddComponent<CharacterHangPose>();
 
         // 7) 보상: 상자, 무거운 유물, E키 상호작용, 판 끝 결과 화면 (환각 시스템과 플레이어가 다 만들어진 뒤에)
-        RewardSystemBuilder.Build(materials, world, player, hud, realTreasures);
+        RewardSystemBuilder.Build(materials, world, player, hud, realTreasures, TreasureKinds);
 
         // 8) HUD 글자를 모두 게임 글꼴로 (다른 빌더가 만든 글자까지 한 번에)
         HudStyle.ApplyFontToAll(hud);
@@ -277,7 +277,22 @@ public static class TestMapBuilder
         return new NatureDecorator.ClearSpot(placement.position + new Vector2(offset.x, offset.z), radius);
     }
 
-    // 바위 계단 위를 뺀 보물 자리 (바위 위 보물은 바위를 만든 뒤 더한다)
+    // 보물 종류: GetTreasurePositions 순서 7곳 + 바위 계단 위 2곳. 금액은 종류로 정해진다 (RewardRules).
+    // 쉽게 갈 수 있는 곳은 싼 것, 위험하거나 먼 곳은 비싼 것.
+    private static readonly LootKind[] TreasureKinds =
+    {
+        LootKind.OldCoins,        // 캠프 근처
+        LootKind.IdolFragment,    // 언덕 꼭대기
+        LootKind.RoughGem,        // 가시 발판 바로 옆
+        LootKind.IdolFragment,    // 꺼지는 땅 너머
+        LootKind.ExplorerPouch,   // 다리 건너편
+        LootKind.RoughGem,        // 남서쪽 구석
+        LootKind.OldCoins,        // 북서쪽 숲 속
+        LootKind.ExplorerPouch,   // 바위 계단 2번째 위
+        LootKind.OldCoins,        // 바위 계단 3번째 위
+    };
+
+    // 바위 계단 위를 뺀 보물 자리 (바위 위 보물은 바위를 만든 뒤 더한다). 높이는 땅 표면.
     private static List<Vector3> GetTreasurePositions()
     {
         Vector2[] spots =
@@ -294,47 +309,34 @@ public static class TestMapBuilder
         for (int i = 0; i < spots.Length; i++)
         {
             float ground = TestMapLayout.GetSurfaceHeight(spots[i].x, spots[i].y);
-            positions.Add(new Vector3(spots[i].x, ground + 0.8f, spots[i].y));
+            positions.Add(new Vector3(spots[i].x, ground, spots[i].y));
         }
         return positions;
     }
 
-    private static TreasurePickup[] BuildTreasures(Material material, List<Vector3> positions)
+    private static TreasurePickup[] BuildTreasures(TestMapMaterials materials, List<Vector3> positions)
     {
         Transform parent = new GameObject("Treasures").transform;
         TreasurePickup[] pickups = new TreasurePickup[positions.Count];
         for (int i = 0; i < positions.Count; i++)
         {
-            GameObject treasure = CreateTreasureShape("Treasure_" + (i + 1), parent, material);
-            treasure.transform.position = positions[i];
+            LootKind kind = TreasureKinds[i % TreasureKinds.Length];
+            GameObject treasure = CreateTreasureShape("Treasure_" + (i + 1), parent, materials, kind);
+            // 놓는 방향을 자리마다 조금씩 돌려서 똑같은 모양이 반복돼 보이지 않게
+            treasure.transform.SetPositionAndRotation(positions[i], Quaternion.Euler(0f, i * 73f, 0f));
             pickups[i] = treasure.GetComponent<TreasurePickup>(); // 번호와 서버 연결은 RewardSystemBuilder가 한다
         }
         return pickups;
     }
 
     /// <summary>
-    /// 보물 모양 하나를 만든다: 닿는 범위(Trigger) + 빙글빙글 도는 움직임 + 겉모습 자식 "Visual" + E키 줍기.
+    /// 보물 모양 하나를 만든다: 닿는 범위(Trigger) + 줍는 보물 "Visual" + 주변 "Setting" + E키 줍기.
     /// 진짜 보물과 환각 속 가짜 보물이 이 함수 하나로 만들어진다. (줍기 안내도 똑같이 떠야 구분할 수 없다)
+    /// 모양은 Map/LootShapeBuilder.cs 에 있다.
     /// </summary>
-    private static GameObject CreateTreasureShape(string name, Transform parent, Material material)
+    private static GameObject CreateTreasureShape(string name, Transform parent, TestMapMaterials materials, LootKind kind)
     {
-        // 정이십면체(면 20개) 보석. 각진 면이 해를 받아 반짝인다.
-        Mesh gem = NatureMeshLibrary.GetLumpySphere("Lumpy_Gem", 0, 0f, 1);
-        GameObject treasure = new GameObject(name);
-        treasure.transform.SetParent(parent, false);
-        // 기울기와 크기는 겉모습(Visual)에만 준다. 그래야 흔들림·사라짐 연출이 줍는 범위를 건드리지 않는다.
-        NatureDecorator.CreateMeshObject("Visual", treasure.transform, gem, material,
-            Vector3.zero, Quaternion.Euler(20f, 0f, 15f), new Vector3(0.3f, 0.38f, 0.3f), local: true);
-
-        SphereCollider trigger = treasure.AddComponent<SphereCollider>();
-        trigger.isTrigger = true;
-        trigger.radius = 0.55f; // 가짜 보석은 몸이 이 안에 닿으면 사라진다. 진짜는 E키로 줍는다
-        FloatingSpin spin = treasure.AddComponent<FloatingSpin>();
-
-        TreasurePickup pickup = treasure.AddComponent<TreasurePickup>();
-        EditorAssetUtility.SetReference(pickup, "visual", treasure.transform.Find("Visual"));
-        EditorAssetUtility.SetReference(pickup, "floatingSpin", spin);
-        return treasure;
+        return LootShapeBuilder.Create(kind, name, parent, materials);
     }
 
     // ---------------------------------------------------------------- 환각 시스템
@@ -354,9 +356,9 @@ public static class TestMapBuilder
         for (int i = 0; i < FakeTreasureSpotPositions.Length; i++)
         {
             Vector2 p = FakeTreasureSpotPositions[i];
-            // 진짜 보물과 같은 높이 (땅에서 0.8m)
+            // 진짜 보물처럼 땅 표면에 놓인다
             fakeTreasureSpots[i] = CreateSpot("FakeTreasureSpot_" + (i + 1), spots,
-                new Vector3(p.x, TestMapLayout.GetSurfaceHeight(p.x, p.y) + 0.8f, p.y), 0f);
+                new Vector3(p.x, TestMapLayout.GetSurfaceHeight(p.x, p.y), p.y), i * 67f);
         }
 
         // 화면 쪽 + 가짜 물체 풀
@@ -371,7 +373,8 @@ public static class TestMapBuilder
             // 가짜 함정은 받침(나무·바위)이 필요 없는 종류만 쓴다: 가시 발판, 올가미를 번갈아.
             TrapKind phantomKind = i % 2 == 0 ? TrapKind.SpikePlate : TrapKind.Snare;
             trapPool[i] = CreatePhantom(TrapShapeBuilder.CreateTrapShape(phantomKind, "TrapShape_" + (i + 1), viewObject.transform, materials));
-            treasurePool[i] = CreatePhantom(CreateTreasureShape("TreasureShape_" + (i + 1), viewObject.transform, materials.treasure));
+            // 가짜 보물도 네 종류를 돌아가며 쓴다 (진짜와 같은 함수로 만든다)
+            treasurePool[i] = CreatePhantom(CreateTreasureShape("TreasureShape_" + (i + 1), viewObject.transform, materials, (LootKind)(i % 4)));
             // 가짜 보석도 E키로 "줍는" 시늉이 되게: 잡는 순간 환각 화면에 "만졌다"고 알린다
             TreasurePickup phantomPickup = treasurePool[i].GetComponent<TreasurePickup>();
             EditorAssetUtility.SetReference(phantomPickup, "phantom", treasurePool[i]);

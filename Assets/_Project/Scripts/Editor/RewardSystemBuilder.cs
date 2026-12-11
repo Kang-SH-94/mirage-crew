@@ -56,9 +56,9 @@ public static class RewardSystemBuilder
 
     /// <summary>
     /// 보상 시스템 전체를 만들고 연결한다. 플레이어와 HUD를 만든 뒤에 부른다.
-    /// realTreasures: 진짜 보석들 (번호를 0부터 붙인다).
+    /// realTreasures: 진짜 보물들 (번호를 0부터 붙인다). treasureKinds: 같은 순서의 보물 종류.
     /// </summary>
-    public static void Build(TestMapMaterials materials, Transform world, GameObject player, Transform hud, TreasurePickup[] realTreasures)
+    public static void Build(TestMapMaterials materials, Transform world, GameObject player, Transform hud, TreasurePickup[] realTreasures, LootKind[] treasureKinds)
     {
         // ---- 서버 역할 ----
         GameObject systemObject = new GameObject("RewardSystem");
@@ -69,14 +69,15 @@ public static class RewardSystemBuilder
         campCenter.SetParent(systemObject.transform, false);
         campCenter.position = new Vector3(camp.x, TestMapLayout.GetSurfaceHeight(camp.x, camp.y), camp.y);
 
-        SetInt(authority, "pickupCount", realTreasures.Length);
+        // 보물마다 종류(옛 동전, 주머니 등)를 서버 역할에 알려 준다. 값어치는 종류로 정해진다.
+        SetEnumArray(authority, "pickupKinds", treasureKinds, realTreasures.Length);
         SetInt(authority, "chestCount", ChestPositions.Length);
         SetInt(authority, "relicCount", RelicPositions.Length);
         SetFloat(authority, "campRadius", TestMapLayout.CampRadius);
         EditorAssetUtility.SetReference(authority, "campCenter", campCenter);
         EditorAssetUtility.SetReferenceArray(authority, "playerWallets", new[] { player.GetComponent<PlayerWallet>() });
 
-        // ---- 보석: 번호와 서버 연결 ----
+        // ---- 보물: 번호와 서버 연결 ----
         for (int i = 0; i < realTreasures.Length; i++)
         {
             SetInt(realTreasures[i], "pickupId", i);
@@ -381,6 +382,20 @@ public static class RewardSystemBuilder
         point.SetParent(parent, false);
         point.localPosition = localPosition;
         return point;
+    }
+
+    // 열거형 배열 필드를 채운다. 배열 길이는 count로 맞추고, 모자라면 0번 종류로 둔다.
+    private static void SetEnumArray(Object component, string fieldName, LootKind[] values, int count)
+    {
+        var serialized = new SerializedObject(component);
+        SerializedProperty array = serialized.FindProperty(fieldName);
+        array.arraySize = count;
+        for (int i = 0; i < count; i++)
+        {
+            int value = (values != null && i < values.Length) ? (int)values[i] : 0;
+            array.GetArrayElementAtIndex(i).enumValueIndex = value;
+        }
+        serialized.ApplyModifiedPropertiesWithoutUndo();
     }
 
     // private [SerializeField] 숫자 칸에 값을 넣는다 (EditorAssetUtility.SetReference의 숫자판)
