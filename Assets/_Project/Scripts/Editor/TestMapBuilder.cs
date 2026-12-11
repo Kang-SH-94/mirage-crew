@@ -14,6 +14,7 @@
 // "Editor" 폴더 안의 스크립트는 게임 빌드에 들어가지 않는다 (용량 0).
 // =============================================================================
 using System.Collections.Generic;
+using System.IO;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -23,6 +24,10 @@ using UnityEngine.UI;
 public static class TestMapBuilder
 {
     private const string ScenePath = "Assets/_Project/Scenes/TestMap.unity";
+
+    // 테스트 맵 씬의 GUID(유니티가 파일을 구분하는 번호). 씬 파일은 git에 올리지 않고 매번 새로 만들기 때문에,
+    // 번호를 고정하지 않으면 만들 때마다 바뀌어서 Build Settings(빌드 설정) 파일이 "변경됨"으로 남는다.
+    private const string SceneGuid = "86c9abaa9090daf428f390b6a24b15ef";
 
     // 유니티 기본 레이어 2번 "Ignore Raycast". 카메라 벽 검사에서 플레이어를 빼려고 쓴다.
     private const int IgnoreRaycastLayer = 2;
@@ -110,22 +115,12 @@ public static class TestMapBuilder
     [MenuItem("Mirage Crew/Build Test Map")]
     public static void Build()
     {
-        // 지금 열린 씬에 저장 안 한 변경이 있으면 저장할지 먼저 묻는다.
-        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+        // 테스트 맵은 이 메뉴가 매번 새로 만드는 결과물이라, 열려 있는 테스트 맵의 변경은 묻지 않고 버린다.
+        // (예전에는 "저장할까요?", "덮어쓸까요?" 창이 떠서 테스트할 때마다 눌러야 했다)
+        // 다른 씬(손으로 만든 씬)을 열어 둔 경우에만 저장할지 묻는다.
+        if (!IsOnlyTestMapOpen() && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
         {
             return;
-        }
-
-        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) != null)
-        {
-            bool overwrite = EditorUtility.DisplayDialog(
-                "테스트 맵 다시 만들기",
-                ScenePath + " 가 이미 있습니다.\n덮어쓰면 그 씬에서 손으로 바꾼 내용은 사라집니다. 계속할까요?",
-                "덮어쓰기", "취소");
-            if (!overwrite)
-            {
-                return;
-            }
         }
 
         // 기본 카메라와 조명이 들어 있는 새 씬에서 시작한다.
@@ -210,6 +205,7 @@ public static class TestMapBuilder
         RewardSystemBuilder.Build(materials, world, player, hud, realTreasures);
 
         AssetDatabase.SaveAssets();
+        EnsureSceneMetaWithFixedGuid();
         EditorSceneManager.SaveScene(scene, ScenePath);
         AddSceneToBuildSettings(ScenePath);
 
@@ -531,6 +527,48 @@ public static class TestMapBuilder
             }
         }
         return null;
+    }
+
+    // 열려 있는 씬이 테스트 맵 하나뿐인지 (또는 저장 안 한 새 씬뿐인지).
+    private static bool IsOnlyTestMapOpen()
+    {
+        for (int i = 0; i < SceneManager.sceneCount; i++)
+        {
+            Scene open = SceneManager.GetSceneAt(i);
+            bool isGenerated = open.path == ScenePath || string.IsNullOrEmpty(open.path);
+            if (!isGenerated && open.isDirty)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // 테스트 맵 씬의 GUID를 항상 SceneGuid로 맞춘다.
+    // 유니티는 씬을 저장하면서 옆에 있는 .meta의 GUID를 그대로 쓴다. 그래서 .meta를 먼저 써 두면 몇 번을 새로 만들어도 번호가 같다.
+    // 이미 다른 번호로 만들어진 씬(예전 버전에서 만든 것)이 있으면 지우고 다시 맞춘다.
+    // (지금 열린 씬은 저장 안 한 새 씬이라 옛 파일을 지워도 안전하다)
+    private static void EnsureSceneMetaWithFixedGuid()
+    {
+        if (AssetDatabase.AssetPathToGUID(ScenePath) == SceneGuid)
+        {
+            return;
+        }
+        if (File.Exists(ScenePath))
+        {
+            AssetDatabase.DeleteAsset(ScenePath); // 씬과 .meta를 같이 지운다
+        }
+
+        // 유니티 에디터의 현재 폴더는 프로젝트 폴더라서 "Assets/..." 경로를 그대로 쓸 수 있다.
+        string metaPath = ScenePath + ".meta";
+        File.WriteAllText(metaPath,
+            "fileFormatVersion: 2\n" +
+            "guid: " + SceneGuid + "\n" +
+            "DefaultImporter:\n" +
+            "  externalObjects: {}\n" +
+            "  userData: \n" +
+            "  assetBundleName: \n" +
+            "  assetBundleVariant: \n");
     }
 
     private static void AddSceneToBuildSettings(string path)
