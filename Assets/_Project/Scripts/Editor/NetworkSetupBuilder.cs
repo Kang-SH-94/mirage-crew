@@ -2,7 +2,7 @@
 // NetworkSetupBuilder.cs  (에디터 전용)
 // 역할: 테스트 맵에 멀티플레이 기본 틀을 넣는다.
 //   1) 네트워크 대원 프리팹 NetworkCrewAvatar (다른 사람 눈에 보이는 내 모습) 를 만든다
-//   2) 씬에 NetworkManager 오브젝트 (연결 담당) 를 만든다
+//   2) 씬에 NetworkManager 오브젝트 (연결 담당 + Steam 방·중계) 를 만든다
 //   3) HUD 위쪽 가운데에 네트워크 상태 글자를 만든다
 // 붙이는 곳: 어디에도 붙이지 않는다. TestMapBuilder.Build()가 플레이어와 HUD를 만든 뒤에 부른다.
 //
@@ -101,6 +101,15 @@ public static class NetworkSetupBuilder
         manager.NetworkConfig.TickRate = NetworkTickRate;
 
         NetworkSessionLauncher launcher = managerObject.AddComponent<NetworkSessionLauncher>();
+
+        // Steam: 켜기·끄기 → 중계 통로 → 방(로비). 붙이는 순서대로 Awake가 불려서, 방 담당이 시작할 때 Steam은 이미 연결돼 있다.
+        SteamBootstrap steam = managerObject.AddComponent<SteamBootstrap>();
+        SteamRelayTransport relayTransport = managerObject.AddComponent<SteamRelayTransport>();
+        SteamLobbyService lobbyService = managerObject.AddComponent<SteamLobbyService>();
+        EditorAssetUtility.SetReference(lobbyService, "steam", steam);
+        EditorAssetUtility.SetReference(lobbyService, "launcher", launcher);
+        EditorAssetUtility.SetReference(lobbyService, "relayTransport", relayTransport);
+
         EditorUtility.SetDirty(manager);
         return launcher;
     }
