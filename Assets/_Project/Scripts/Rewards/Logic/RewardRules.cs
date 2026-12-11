@@ -1,6 +1,6 @@
 // =============================================================================
 // RewardRules.cs
-// 역할: 보상에 쓰는 숫자 모음 (보석 값, 상자 금액 범위, 유물 값, 행동별 기여도, 상자 여는 시간).
+// 역할: 보상에 쓰는 숫자 모음 (줍는 보물 종류별 값, 상자 금액 범위, 유물 값, 행동별 기여도, 상자 여는 시간).
 // 붙이는 곳: 직접 붙이지 않는다. RewardAuthority의 Inspector 안에 묶음으로 보인다.
 //
 // 돈과 기여도는 따로 쌓인다:
@@ -16,8 +16,17 @@ using UnityEngine;
 public class RewardRules
 {
     [Header("돈 (주머니로 들어감)")]
-    [SerializeField, Min(0), Tooltip("떠 있는 보석 하나를 주웠을 때 얻는 돈")]
-    private int pickupValue = 10;
+    [SerializeField, Min(0), Tooltip("흙더미의 옛 동전을 주웠을 때 얻는 돈")]
+    private int oldCoinsValue = 8;
+
+    [SerializeField, Min(0), Tooltip("탐험가가 떨어뜨린 가죽 주머니를 주웠을 때 얻는 돈")]
+    private int explorerPouchValue = 15;
+
+    [SerializeField, Min(0), Tooltip("바위 틈의 원석을 캤을 때 얻는 돈")]
+    private int roughGemValue = 22;
+
+    [SerializeField, Min(0), Tooltip("반쯤 묻힌 금빛 우상 조각을 주웠을 때 얻는 돈")]
+    private int idolFragmentValue = 35;
 
     [SerializeField, Min(0), Tooltip("상자 안 금액의 최솟값")]
     private int chestMinValue = 25;
@@ -39,7 +48,18 @@ public class RewardRules
     [SerializeField, Min(0.1f), Tooltip("상자를 열 때 E를 누르고 있어야 하는 시간 (초). 그동안은 무방비다")]
     private float chestOpenSeconds = 2.5f;
 
-    public int PickupValue => pickupValue;
+    /// <summary>줍는 보물 종류별 금액.</summary>
+    public int GetLootValue(LootKind kind)
+    {
+        switch (kind)
+        {
+            case LootKind.OldCoins: return oldCoinsValue;
+            case LootKind.ExplorerPouch: return explorerPouchValue;
+            case LootKind.RoughGem: return roughGemValue;
+            case LootKind.IdolFragment: return idolFragmentValue;
+            default: return 0;
+        }
+    }
     public int ChestMinValue => chestMinValue;
     public int ChestMaxValue => chestMaxValue;
     public int RelicValue => relicValue;
@@ -53,10 +73,14 @@ public class RewardRules
     }
 
     // 자동 테스트에서 숫자를 바로 넣을 때 쓴다.
+    // 줍는 보물 네 종류는 모두 pickupValue 하나로 채운다 (테스트를 단순하게).
     public RewardRules(int pickupValue, int chestMinValue, int chestMaxValue, int relicValue,
         int chestOpenContribution, int relicDeliveryContribution, float chestOpenSeconds)
     {
-        this.pickupValue = pickupValue;
+        oldCoinsValue = pickupValue;
+        explorerPouchValue = pickupValue;
+        roughGemValue = pickupValue;
+        idolFragmentValue = pickupValue;
         this.chestMinValue = chestMinValue;
         this.chestMaxValue = chestMaxValue;
         this.relicValue = relicValue;

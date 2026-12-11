@@ -17,15 +17,15 @@ using UnityEngine;
 public class RewardAuthority : MonoBehaviour
 {
     [Header("규칙")]
-    [SerializeField, Tooltip("보석 값, 상자 금액 범위, 유물 값, 상자 여는 시간")]
+    [SerializeField, Tooltip("보물 종류별 값, 상자 금액 범위, 유물 값, 기여도, 상자 여는 시간")]
     private RewardRules rules = new RewardRules();
 
     [SerializeField, Tooltip("0이면 지역마다 무작위. 0이 아니면 이 숫자로 상자 금액을 고정 (버그를 똑같이 다시 볼 때)")]
     private int fixedSeed = 0;
 
     [Header("이 지역 (맵 빌더가 채운다)")]
-    [SerializeField, Tooltip("보석 개수. 보석의 번호(id)는 0부터 이 숫자-1까지")]
-    private int pickupCount;
+    [SerializeField, Tooltip("줍는 보물의 종류. 순서 번호가 보물의 번호(id)다. 금액은 종류로 정해진다")]
+    private LootKind[] pickupKinds;
 
     [SerializeField, Tooltip("상자 개수")]
     private int chestCount;
@@ -65,13 +65,13 @@ public class RewardAuthority : MonoBehaviour
         // Awake에서 만드는 이유: 다른 스크립트의 Start가 장부를 써도 이미 만들어져 있게.
         int seed = fixedSeed != 0 ? fixedSeed : UnityEngine.Random.Range(1, int.MaxValue);
         int playerCount = playerWallets != null ? playerWallets.Length : 0;
-        ledger = new RewardLedger(rules, playerCount, pickupCount, chestCount, relicCount, seed);
+        ledger = new RewardLedger(rules, playerCount, pickupKinds, chestCount, relicCount, seed);
         ranking = new int[playerCount];
         resultMoney = new int[playerCount];
         resultContribution = new int[playerCount];
     }
 
-    // ---------------------------------------------------------------- 보석
+    // ---------------------------------------------------------------- 줍는 보물
 
     public bool TryClaimPickup(int playerId, int pickupId)
     {

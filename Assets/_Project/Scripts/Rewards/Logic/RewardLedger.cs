@@ -12,7 +12,7 @@
 // 유물 하나의 흐름:  놓여 있음 ⇄ 누군가 들고 있음 → 캠프에 도착 (나른 사람 주머니 + 기여도)
 //
 // 함수 이름이 Try로 시작하면 "규칙에 맞으면 처리하고 true, 아니면 아무것도 안 바꾸고 false"라는 뜻이다.
-// 멀티플레이에서 클라이언트가 이상한 요청(이미 가져간 보석, 남이 여는 상자)을 보내도 여기서 걸러진다.
+// 멀티플레이에서 클라이언트가 이상한 요청(이미 가져간 보물, 남이 여는 상자)을 보내도 여기서 걸러진다.
 // =============================================================================
 using System;
 
@@ -37,6 +37,7 @@ public class RewardLedger
     private readonly int[] contributionByPlayer;
 
     private readonly bool[] pickupTaken;
+    private readonly LootKind[] pickupKinds;  // 번호별 보물 종류 (금액을 정한다)
 
     private readonly int[] chestContents;     // 서버만 아는 상자 속 금액
     private readonly ChestState[] chestStates;
@@ -46,13 +47,15 @@ public class RewardLedger
     private readonly int[] relicCarrier;      // 지금 이 유물을 든 사람 (없으면 NoPlayer)
     private readonly bool[] relicDelivered;
 
-    public RewardLedger(RewardRules rules, int playerCount, int pickupCount, int chestCount, int relicCount, int seed)
+    // pickupKinds: 줍는 보물 번호별 종류. 길이가 보물 개수다.
+    public RewardLedger(RewardRules rules, int playerCount, LootKind[] pickupKinds, int chestCount, int relicCount, int seed)
     {
         this.rules = rules;
         pocketByPlayer = new int[playerCount];
         contributionByPlayer = new int[playerCount];
 
-        pickupTaken = new bool[pickupCount];
+        this.pickupKinds = pickupKinds ?? new LootKind[0]; // ?? : 비어 있으면(null) 오른쪽 값을 쓴다
+        pickupTaken = new bool[this.pickupKinds.Length];
 
         chestContents = new int[chestCount];
         chestStates = new ChestState[chestCount];
@@ -109,10 +112,10 @@ public class RewardLedger
         return IsValid(relicId, relicCarrier.Length) ? relicCarrier[relicId] : NoPlayer;
     }
 
-    // ---------------------------------------------------------------- 보석 줍기
+    // ---------------------------------------------------------------- 보물 줍기
 
     /// <summary>
-    /// 보석을 줍는다. 아직 아무도 안 주웠으면 주운 사람 주머니에 돈을 넣고 true.
+    /// 보물을 줍는다. 아직 아무도 안 주웠으면 종류에 맞는 돈을 주운 사람 주머니에 넣고 true.
     /// </summary>
     public bool TryClaimPickup(int playerId, int pickupId, out int amount)
     {
@@ -122,7 +125,7 @@ public class RewardLedger
             return false;
         }
         pickupTaken[pickupId] = true;
-        amount = rules.PickupValue;
+        amount = rules.GetLootValue(pickupKinds[pickupId]);
         pocketByPlayer[playerId] += amount;
         return true;
     }
