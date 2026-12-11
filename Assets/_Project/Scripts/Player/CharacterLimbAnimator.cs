@@ -28,16 +28,22 @@ public class CharacterLimbAnimator : MonoBehaviour
     [SerializeField] private Transform rightLeg;
 
     [Header("걷기·달리기")]
-    [SerializeField, Tooltip("발걸음 한 쌍(왼발+오른발)에 나아가는 거리 (미터). 작을수록 종종걸음")]
-    private float strideLength = 1.3f;
+    // 팔다리 흔드는 빠르기 = 이동 속도 ÷ 보폭. 보폭이 짧으면 같은 속도에서 팔다리를 더 빨리 흔든다.
+    // 걷기 4m/s ÷ 2.4m ≒ 초당 1.7번, 달리기 7m/s ÷ 3.8m ≒ 초당 1.8번 (사람이 보기에 자연스러운 빠르기)
+    [SerializeField, Tooltip("걸을 때 발걸음 한 쌍(왼발+오른발)에 나아가는 거리 (미터). 클수록 팔다리를 천천히 흔든다")]
+    private float walkStrideLength = 2.4f;
+    [SerializeField, Tooltip("달릴 때 발걸음 한 쌍에 나아가는 거리 (미터). 클수록 팔다리를 천천히 흔든다")]
+    private float runStrideLength = 3.8f;
+    [SerializeField, Tooltip("팔다리를 흔드는 최대 빠르기 (초당 한 쌍). 아무리 빨라도 이보다 빨리 흔들지 않는다")]
+    private float maxStepsPerSecond = 2.2f;
     [SerializeField, Tooltip("걸을 때 다리를 앞뒤로 흔드는 최대 각도 (도)")]
     private float walkLegAngle = 32f;
     [SerializeField, Tooltip("달릴 때 다리를 앞뒤로 흔드는 최대 각도 (도)")]
-    private float runLegAngle = 50f;
+    private float runLegAngle = 42f;
     [SerializeField, Tooltip("걸을 때 팔을 흔드는 최대 각도 (도)")]
     private float walkArmAngle = 28f;
     [SerializeField, Tooltip("달릴 때 팔을 흔드는 최대 각도 (도)")]
-    private float runArmAngle = 55f;
+    private float runArmAngle = 45f;
     [SerializeField, Tooltip("걸음마다 몸이 위아래로 통통 튀는 높이 (미터)")]
     private float stepBounceHeight = 0.05f;
     [SerializeField, Tooltip("달릴 때 몸을 앞으로 숙이는 각도 (도)")]
@@ -105,7 +111,10 @@ public class CharacterLimbAnimator : MonoBehaviour
         // 걸음 주기는 "실제로 움직인 거리"만큼 나아간다. 그래야 발이 땅에서 미끄러져 보이지 않는다.
         if (movement.IsGrounded)
         {
-            gaitPhase += movement.HorizontalSpeed * deltaTime / strideLength * Mathf.PI * 2f;
+            // 걷기와 달리기 사이에서는 보폭도 섞는다 (갑자기 빨라지지 않게)
+            float stride = Mathf.Lerp(walkStrideLength, runStrideLength, runWeight);
+            float stepsPerSecond = Mathf.Min(movement.HorizontalSpeed / stride, maxStepsPerSecond);
+            gaitPhase += stepsPerSecond * deltaTime * Mathf.PI * 2f;
             if (gaitPhase > Mathf.PI * 2f)
             {
                 gaitPhase -= Mathf.PI * 2f;
