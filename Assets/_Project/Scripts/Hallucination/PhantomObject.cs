@@ -1,0 +1,103 @@
+// =============================================================================
+// PhantomObject.cs
+// 역할: 환각 화면에만 추가로 그려지는 물체 하나 (함정 모양 또는 보물 모양).
+//       플레이어가 닿으면 HallucinationView에 알리고, 서버가 "신기루"라고 하면 천천히 사라진다.
+// 붙이는 곳: 풀(pool)에 미리 만들어 둔 물체. Trigger Collider와 겉모습 자식(Visual)이 있어야 한다.
+//
+// 이 스크립트에는 "나는 가짜다"라는 값이 없다. 만졌을 때 무슨 일이 일어날지는 서버가 정한다.
+// 겉모습은 진짜 함정·보물과 똑같이 맵 빌더가 같은 함수로 만든다.
+//
+// 성능: 평소에는 이 컴포넌트를 꺼 둬서(enabled = false) Update가 아예 불리지 않는다.
+//       사라지는 연출 중에만 켠다. (꺼진 컴포넌트에도 OnTriggerEnter는 유니티가 불러 준다)
+// =============================================================================
+using UnityEngine;
+
+[RequireComponent(typeof(Collider))]
+public class PhantomObject : MonoBehaviour
+{
+    [SerializeField, Tooltip("겉모습 자식. 흔들림과 사라짐 연출은 이것만 움직인다 (밟는 범위는 그대로)")]
+    private Transform visual;
+
+    [SerializeField, Tooltip("사라지는 데 걸리는 시간 (초). 번쩍임 없이 천천히")]
+    private float dispelDuration = 1.2f;
+
+    [SerializeField, Tooltip("사라지면서 위로 떠오르는 높이 (미터). 아지랑이가 흩어지는 느낌")]
+    private float dispelRise = 0.3f;
+
+    public int SightingId { get; private set; }
+    public Transform Visual => visual;
+    public bool IsInUse => gameObject.activeSelf;
+
+    private HallucinationView owner;
+    private Collider touchCollider;
+    private Vector3 visualBaseScale;
+    private Vector3 visualBasePosition;
+    private float dispelElapsed;
+    private bool isDispelling;
+
+    public void Init(HallucinationView view)
+    {
+        owner = view;
+        touchCollider = GetComponent<Collider>();
+        visualBaseScale = visual.localScale;
+        visualBasePosition = visual.localPosition;
+        enabled = false;
+    }
+
+    public void Show(int sightingId, Vector3 position, float yawDegrees)
+    {
+        SightingId = sightingId;
+        transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yawDegrees, 0f));
+        visual.localScale = visualBaseScale;
+        visual.localPosition = visualBasePosition;
+        isDispelling = false;
+        touchCollider.enabled = true;
+        enabled = false;
+        // 자리를 먼저 옮긴 뒤 켠다. 보물의 FloatingSpin이 켜질 때(OnEnable) 이 위치를 기준으로 잡는다.
+        gameObject.SetActive(true);
+    }
+
+    public void Hide()
+    {
+        isDispelling = false;
+        enabled = false;
+        gameObject.SetActive(false);
+    }
+
+    public void BeginDispel()
+    {
+        isDispelling = true;
+        dispelElapsed = 0f;
+        touchCollider.enabled = false; // 사라지는 중에 다시 닿아도 신호를 보내지 않게
+        enabled = true;                // 이때만 Update를 돌린다
+    }
+
+    private void OnTriggerEnter(Collider other)
+    {
+        if (isDispelling)
+        {
+            return;
+        }
+        // 플레이어(이 컴퓨터의 캐릭터)가 닿았을 때만 알린다. out _ = 꺼낸 값은 쓰지 않는다는 뜻.
+        if (!other.TryGetComponent(out PlayerMovement _))
+        {
+            return;
+        }
+        owner.ReportTouch(this);
+    }
+
+    private void Update()
+    {
+        dispelElapsed += Time.deltaTime;
+        float t = Mathf.Clamp01(dispelElapsed / dispelDuration);
+        // SmoothStep: 처음과 끝이 부드러운 0→1 곡선. 툭 끊기지 않고 스르르 줄어든다.
+        float eased = Mathf.SmoothStep(0f, 1f, t);
+        visual.localScale = visualBaseScale * (1f - eased);
+        visual.localPosition = visualBasePosition + Vector3.up * (dispelRise * eased);
+
+        if (t >= 1f)
+        {
+            Hide();
+        }
+    }
+}
