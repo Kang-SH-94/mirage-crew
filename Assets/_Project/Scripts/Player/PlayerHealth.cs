@@ -5,8 +5,9 @@
 // 붙이는 곳: 플레이어 오브젝트 (PlayerMovement와 같이).
 //
 // 다른 스크립트가 쓰는 입구:
-//   - 피해 주기: TakeDamage(피해량) 또는 TakeDamage(피해량, 맞은 곳 위치)
+//   - 피해 주기: TakeDamage(피해량), TakeDamage(피해량, 맞은 곳 위치), TakeDamage(피해량, 위치, 맞는 방식)
 //     위치를 넘겨주면 맞은 방향에 맞춰 몸이 젖혀지고 카메라가 밀린다. (함정, 낙석 등에서 쓰기 좋다)
+//     맞는 방식(HitStyle)을 넘겨주면 가시는 펄쩍, 올가미는 휘청처럼 자세가 달라진다.
 //   - 소식 받기: Damaged(맞음), Died(쓰러짐), Respawned(다시 일어남) 이벤트
 //
 // 멀티플레이 준비 (CLAUDE.md 7번):
@@ -43,6 +44,9 @@ public struct DamageInfo
 
     /// <summary>맞은 뒤 남은 체력.</summary>
     public int remainingHealth;
+
+    /// <summary>맞는 방식 (가시에 찔림, 올가미에 당겨짐 등). 캐릭터 움찔 자세가 이걸 보고 달라진다.</summary>
+    public HitStyle style;
 }
 
 [RequireComponent(typeof(PlayerMovement))]
@@ -127,7 +131,7 @@ public class PlayerHealth : MonoBehaviour
     /// </summary>
     public bool TakeDamage(int amount)
     {
-        return ApplyDamage(amount, Vector3.zero);
+        return ApplyDamage(amount, Vector3.zero, HitStyle.Push);
     }
 
     /// <summary>
@@ -136,14 +140,22 @@ public class PlayerHealth : MonoBehaviour
     /// </summary>
     public bool TakeDamage(int amount, Vector3 sourcePosition)
     {
+        return TakeDamage(amount, sourcePosition, HitStyle.Push);
+    }
+
+    /// <summary>
+    /// 피해를 준다. style = 맞는 방식 (함정이면 HitStyleUtility.FromTrapKind(종류)).
+    /// </summary>
+    public bool TakeDamage(int amount, Vector3 sourcePosition, HitStyle style)
+    {
         Vector3 push = transform.position - sourcePosition;
         push.y = 0f;
         // 정확히 가운데에서 맞았으면 방향을 알 수 없으니 zero로 둔다 (화면 효과가 "앞에서 맞음"으로 처리).
         push = push.sqrMagnitude > 0.0001f ? push.normalized : Vector3.zero;
-        return ApplyDamage(amount, push);
+        return ApplyDamage(amount, push, style);
     }
 
-    private bool ApplyDamage(int amount, Vector3 pushDirection)
+    private bool ApplyDamage(int amount, Vector3 pushDirection, HitStyle style)
     {
         if (isDead || amount <= 0 || Time.time < invincibleUntilTime)
         {
@@ -159,6 +171,7 @@ public class PlayerHealth : MonoBehaviour
             amount = before - currentHealth,
             pushDirection = pushDirection,
             remainingHealth = currentHealth,
+            style = style,
         };
 
         HealthChanged?.Invoke(currentHealth, maxHealth); // ?. = 구독한 쪽이 없으면 그냥 넘어간다

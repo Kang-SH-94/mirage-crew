@@ -257,8 +257,8 @@ public static class RewardSystemBuilder
 
     private static ChestSplitView BuildHudParts(Transform hud, PlayerInteractor interactor, RewardAuthority authority)
     {
-        // 팀 금고: 골드 아래
-        Text vaultText = CreateText("TeamVaultText", hud, new Vector2(0f, 1f), new Vector2(30f, -130f), new Vector2(500f, 50f), 32, TextAnchor.UpperLeft);
+        // 팀 금고: 오른쪽 위, 내 골드 바로 아래 (왼쪽 위는 체력 막대 자리)
+        Text vaultText = CreateText("TeamVaultText", hud, new Vector2(1f, 1f), new Vector2(-30f, -80f), new Vector2(500f, 50f), 32, TextAnchor.UpperRight);
         TeamVaultHud vaultHud = hud.gameObject.AddComponent<TeamVaultHud>();
         EditorAssetUtility.SetReference(vaultHud, "authority", authority);
         EditorAssetUtility.SetReference(vaultHud, "vaultText", vaultText);

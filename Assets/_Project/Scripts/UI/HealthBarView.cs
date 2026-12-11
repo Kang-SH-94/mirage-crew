@@ -1,8 +1,10 @@
 // =============================================================================
 // HealthBarView.cs
 // 역할: 화면 왼쪽 위 체력 막대. 맞으면 채움이 바로 줄고, 깎인 부분은 연한 "잔상"으로 남았다가 천천히 따라 줄어든다.
-//       얼마나 깎였는지 한눈에 보이게 하려는 것이다.
-// 붙이는 곳: HUD Canvas 안의 체력 막대 오브젝트. 플레이어 체력, 채움(fill), 잔상(trail) 이미지를 연결한다.
+//       얼마나 깎였는지 한눈에 보이게 하려는 것이다. 막대 위에 "체력 75 / 100" 숫자도 같이 보여 준다.
+// 붙이는 곳: HUD Canvas 안의 체력 막대 오브젝트. 플레이어 체력, 채움(fill), 잔상(trail) 이미지, 숫자 글자를 연결한다.
+//
+// 숫자 글자 모양("체력 {0} / {1}")은 번역표(Localization)의 hud.health 키에서 가져온다.
 //
 // 막대 길이는 Image의 Filled 기능 대신 RectTransform의 오른쪽 끝(anchorMax.x)을 바꿔서 줄인다.
 // 이유: Filled는 스프라이트 그림이 있어야 동작하는데, 이 막대는 그림 없이 색 네모만 써서 용량을 아낀다.
@@ -23,6 +25,12 @@ public class HealthBarView : MonoBehaviour
 
     [SerializeField, Tooltip("깎인 부분을 잠깐 보여 주는 잔상 막대 (fill 뒤에 깔린다)")]
     private Image trail;
+
+    [SerializeField, Tooltip("막대 위에 겹쳐 보이는 숫자 글자 (예: 체력 75 / 100). 비워 두면 숫자 없이 막대만")]
+    private Text valueText;
+
+    private const string ValueFormatKey = "hud.health";
+    private string valueFormat; // 번역된 글자 틀을 기억해 둔다 (숫자가 바뀔 때마다 번역표를 찾지 않으려고)
 
     [Header("잔상")]
     [SerializeField, Tooltip("맞은 뒤 잔상이 줄어들기 시작하기까지 기다리는 시간 (초)")]
@@ -69,6 +77,8 @@ public class HealthBarView : MonoBehaviour
         }
 
         playerHealth.HealthChanged += OnHealthChanged;
+        Localization.LanguageChanged += OnLanguageChanged;
+        valueFormat = Localization.Get(ValueFormatKey);
         RedrawNow();
     }
 
@@ -86,6 +96,7 @@ public class HealthBarView : MonoBehaviour
         trailRatio = fillRatio;
         ApplyFill();
         SetWidth(trailRect, trailRatio);
+        ShowValue(playerHealth.CurrentHealth, playerHealth.MaxHealth);
     }
 
     private void OnDisable()
@@ -93,6 +104,22 @@ public class HealthBarView : MonoBehaviour
         if (playerHealth != null)
         {
             playerHealth.HealthChanged -= OnHealthChanged;
+        }
+        Localization.LanguageChanged -= OnLanguageChanged;
+    }
+
+    private void OnLanguageChanged()
+    {
+        valueFormat = Localization.Get(ValueFormatKey);
+        ShowValue(playerHealth.CurrentHealth, playerHealth.MaxHealth);
+    }
+
+    private void ShowValue(int current, int max)
+    {
+        if (valueText != null)
+        {
+            // 체력이 바뀔 때만 불리므로 문자열을 만들어도 괜찮다 (매 프레임이 아님).
+            valueText.text = string.Format(valueFormat, current, max);
         }
     }
 
@@ -114,6 +141,7 @@ public class HealthBarView : MonoBehaviour
 
         fillRatio = newRatio;
         ApplyFill();
+        ShowValue(current, max);
     }
 
     private void Update()
