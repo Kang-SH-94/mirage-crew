@@ -38,6 +38,8 @@ public class SwingingLogMotion : TrapMotion
     [SerializeField, Tooltip("다시 위로 끌려 올라가는 시간 (초)")]
     private float raiseTime = 3f;
 
+    public override TrapKind Kind => TrapKind.SwingingLog;
+
     private float swingEndAngle;
 
     protected override void Awake()

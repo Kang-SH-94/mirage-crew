@@ -20,6 +20,9 @@ public abstract class TrapMotion : MonoBehaviour
     [SerializeField, Tooltip("발동한 순간부터 실제로 맞는 순간까지 걸리는 시간 (초). 통나무가 내려오는 시간, 독침이 날아가는 시간 등")]
     protected float impactDelay = 0.05f;
 
+    /// <summary>이 움직임이 어떤 함정 종류의 것인지. (개발용 이름표 등이 읽는다)</summary>
+    public abstract TrapKind Kind { get; }
+
     /// <summary>발동부터 맞는 순간까지의 시간 (초). Trap이 이만큼 기다렸다가 피해를 준다.</summary>
     public float ImpactDelay => impactDelay;
 

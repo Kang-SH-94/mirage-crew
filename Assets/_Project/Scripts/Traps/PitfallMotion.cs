@@ -19,6 +19,8 @@ public class PitfallMotion : TrapMotion
     [SerializeField, Tooltip("덮개가 바닥까지 떨어지는 시간 (초)")]
     private float fallTime = 0.4f;
 
+    public override TrapKind Kind => TrapKind.Pitfall;
+
     private Vector3 coverRestPosition;
     private Quaternion coverRestRotation;
 

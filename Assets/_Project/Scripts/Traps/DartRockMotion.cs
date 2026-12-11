@@ -33,6 +33,8 @@ public class DartRockMotion : TrapMotion
     [SerializeField, Tooltip("독침이 겨누는 높이 (발에서 몇 미터 위)")]
     private float aimHeight = 0.9f;
 
+    public override TrapKind Kind => TrapKind.DartRock;
+
     // Awake에서 자식 목록을 한 번만 배열로 만들어 둔다 (매 프레임 GetChild를 하지 않게).
     private Transform[] darts;
     private Transform[] holes;
