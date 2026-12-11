@@ -50,6 +50,8 @@ public class SnareMotion : TrapMotion
     [SerializeField, Tooltip("고리가 풀린 뒤 나무가 다시 휘는 시간 (초)")]
     private float rebendTime = 1.4f;
 
+    public override TrapKind Kind => TrapKind.Snare;
+
     private Vector3 loopRestPosition;
     private Vector3 loopRestScale;
     private Vector3 loopTargetPosition;

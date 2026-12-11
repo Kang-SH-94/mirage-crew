@@ -1,0 +1,271 @@
+// =============================================================================
+// PlayerInteractor.cs
+// 역할: 플레이어가 E키로 주변 물체(보석, 상자, 유물)와 상호작용하게 한다.
+//       가까운 물체를 골라 안내를 띄우고, 행동 중에는 제자리에 세우고 그 물체 쪽을 보게 한다.
+// 붙이는 곳: 플레이어 오브젝트 (PlayerMovement, PlayerHealth와 같이). 연결 칸은 맵 빌더가 채운다.
+//
+// 성능:
+//   - 가까운 물체 찾기는 매 프레임이 아니라 0.1초마다 한다. 물체 목록은 맵 빌더가 미리 넣어 준 배열이라
+//     물리 검사(OverlapSphere)나 GetComponent가 필요 없다.
+//   - 목록이 수백 개로 늘면 지역별로 나누거나 칸(grid)으로 묶는다.
+//
+// 맞으면(Damaged) 하던 행동이 끊기고, 들고 있던 짐을 떨어뜨린다. 쓰러지면(Died) 마찬가지.
+// =============================================================================
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+[RequireComponent(typeof(PlayerMovement))]
+public class PlayerInteractor : MonoBehaviour
+{
+    [Header("연결 (맵 빌더가 채움)")]
+    [SerializeField, Tooltip("이 지역에서 상호작용할 수 있는 물체들. 꺼진 물체는 건너뛴다")]
+    private Interactable[] candidates;
+
+    [SerializeField, Tooltip("손 자세를 만드는 스크립트 (Visual에 붙어 있다)")]
+    private CharacterActionPose actionPose;
+
+    [SerializeField, Tooltip("무거운 짐을 안는 자리 (플레이어 가슴 앞의 빈 오브젝트)")]
+    private Transform carryAnchor;
+
+    [Header("고르기")]
+    [SerializeField, Tooltip("가까운 물체를 다시 고르는 간격 (초). 작을수록 반응이 빠르지만 조금 더 계산한다")]
+    private float scanInterval = 0.1f;
+
+    [SerializeField, Tooltip("등 뒤에 있는 물체를 덜 고르게 하는 정도. 클수록 바라보는 쪽을 우선한다")]
+    private float facingPreference = 0.6f;
+
+    [Header("행동 중")]
+    [SerializeField, Tooltip("행동 위치로 발을 옮기는 빠르기 (초당 미터)")]
+    private float approachSpeed = 2.5f;
+
+    [SerializeField, Tooltip("물체 쪽으로 몸을 돌리는 빠르기")]
+    private float faceTurnSpeed = 10f;
+
+    [SerializeField, Tooltip("플레이어 번호. 혼자 하는 프로토타입은 0. 멀티에서는 서버가 정해 준다")]
+    private int playerId = 0;
+
+    private PlayerMovement movement;
+    private PlayerHealth health;
+    private CharacterController controller;
+    private InputAction interactAction;
+
+    private Interactable focused;     // 안내가 떠 있는 물체
+    private Interactable active;      // 지금 행동 중인 물체
+    private float nextScanTime;
+
+    // 행동 위치로 발 옮기기 / 바라보기
+    private bool hasStandPoint;
+    private Vector3 standPoint;
+    private bool hasLookPoint;
+    private Vector3 lookPoint;
+
+    public int PlayerId => playerId;
+    public PlayerMovement Movement => movement;
+    public CharacterActionPose Pose => actionPose;
+    public Transform CarryAnchor => carryAnchor;
+    public Interactable Focused => focused;
+    public Interactable Active => active;
+
+    /// <summary>지금 안고 있는 무거운 유물. 없으면 null. HeavyRelic이 직접 넣고 뺀다.</summary>
+    public HeavyRelic CarriedRelic { get; set; }
+
+    /// <summary>E키를 누르고 있는지. 상자처럼 "누르고 있어야" 하는 행동이 매 프레임 확인한다.</summary>
+    public bool IsInteractHeld => interactAction != null && interactAction.IsPressed();
+
+    /// <summary>이번 프레임에 E키를 새로 눌렀는지.</summary>
+    public bool WasInteractPressedThisFrame => interactAction != null && interactAction.WasPressedThisFrame();
+
+    private void Awake()
+    {
+        movement = GetComponent<PlayerMovement>();
+        health = GetComponent<PlayerHealth>();
+        controller = GetComponent<CharacterController>();
+
+        InputActionAsset actions = InputSystem.actions;
+        if (actions != null)
+        {
+            // 프로젝트 기본 입력 설정의 Interact(E키, 게임패드 Y). Hold 설정이 붙어 있지만
+            // IsPressed/WasPressedThisFrame은 그 설정과 상관없이 "키가 눌렸는지"만 본다.
+            interactAction = actions.FindAction("Player/Interact", true);
+        }
+    }
+
+    private void OnEnable()
+    {
+        if (health != null)
+        {
+            health.Damaged += OnDamaged;
+            health.Died += OnDied;
+        }
+    }
+
+    private void OnDisable()
+    {
+        if (health != null)
+        {
+            health.Damaged -= OnDamaged;
+            health.Died -= OnDied;
+        }
+    }
+
+    private void Update()
+    {
+        if (active != null)
+        {
+            UpdateActiveMovement(Time.deltaTime);
+            return; // 행동 중에는 다른 물체를 고르지 않는다. 진행은 물체가 스스로 한다.
+        }
+
+        if (health != null && health.IsDead)
+        {
+            focused = null;
+            return;
+        }
+
+        // 짐을 안고 있으면 E는 "내려놓기"다. 다른 물체는 고르지 않는다 (두 손이 바쁘다).
+        if (CarriedRelic != null)
+        {
+            focused = CarriedRelic;
+        }
+        else if (Time.time >= nextScanTime)
+        {
+            nextScanTime = Time.time + scanInterval;
+            focused = FindBestCandidate();
+        }
+
+        // 고른 뒤 0.1초 사이에 꺼졌을 수도 있어서(누가 주워 감) 켜져 있는지 한 번 더 본다
+        if (focused != null && WasInteractPressedThisFrame && focused.gameObject.activeInHierarchy && focused.CanInteract(this))
+        {
+            active = focused;
+            active.BeginInteraction(this);
+        }
+    }
+
+    // 가까우면서 바라보는 쪽에 있는 물체를 고른다. 점수가 낮을수록 좋다.
+    private Interactable FindBestCandidate()
+    {
+        if (candidates == null)
+        {
+            return null;
+        }
+        Vector3 position = transform.position;
+        Vector3 forward = transform.forward;
+        Interactable best = null;
+        float bestScore = float.MaxValue;
+
+        for (int i = 0; i < candidates.Length; i++)
+        {
+            Interactable candidate = candidates[i];
+            // activeInHierarchy: 꺼진(주워 간, 숨겨진) 물체는 건너뛴다.
+            if (candidate == null || !candidate.gameObject.activeInHierarchy)
+            {
+                continue;
+            }
+            Vector3 offset = candidate.transform.position - position;
+            offset.y = 0f;
+            float distance = offset.magnitude;
+            if (distance > candidate.InteractRange || !candidate.CanInteract(this))
+            {
+                continue;
+            }
+            // 앞에 있으면 점수가 줄어든다 (dot: 정면 1, 옆 0, 뒤 -1).
+            float facing = distance > 0.01f ? Vector3.Dot(forward, offset / distance) : 1f;
+            float score = distance - facing * facingPreference;
+            if (score < bestScore)
+            {
+                bestScore = score;
+                best = candidate;
+            }
+        }
+        return best;
+    }
+
+    // ---------------------------------------------------------------- 물체가 부르는 함수
+
+    /// <summary>
+    /// 행동을 시작할 때 물체가 부른다. 제자리에 세우고, standPoint로 발을 옮기고, lookAt 쪽을 본다.
+    /// standPoint를 쓰지 않으려면 useStandPoint를 false로.
+    /// </summary>
+    public void BeginAction(bool useStandPoint, Vector3 standPointWorld, Vector3 lookAtWorld)
+    {
+        movement.SetActionLocked(true);
+        hasStandPoint = useStandPoint;
+        standPoint = standPointWorld;
+        hasLookPoint = true;
+        lookPoint = lookAtWorld;
+    }
+
+    /// <summary>
+    /// 행동이 끝났을 때 물체가 부른다. 다시 걸을 수 있고, 다른 물체를 고를 수 있다.
+    /// </summary>
+    public void FinishInteraction(Interactable who)
+    {
+        if (active != who)
+        {
+            return;
+        }
+        active = null;
+        hasStandPoint = false;
+        hasLookPoint = false;
+        movement.SetActionLocked(false);
+        nextScanTime = 0f; // 바로 다음 물체를 고르게
+    }
+
+    // 행동 위치로 조금 옮기고 물체 쪽으로 몸을 돌린다.
+    // 사람이 물건을 집기 전에 반 걸음 다가서는 것과 같다. 거리는 짧게(0.5m 이하) 되도록 물체가 standPoint를 고른다.
+    private void UpdateActiveMovement(float deltaTime)
+    {
+        if (hasStandPoint)
+        {
+            Vector3 offset = standPoint - transform.position;
+            offset.y = 0f;
+            float distance = offset.magnitude;
+            if (distance < 0.02f)
+            {
+                hasStandPoint = false;
+            }
+            else
+            {
+                float step = Mathf.Min(distance, approachSpeed * deltaTime);
+                // controller.Move: 벽이나 다른 사람에 막히면 거기서 멈춘다 (몸이 겹치지 않는다).
+                controller.Move(offset / distance * step);
+            }
+        }
+
+        if (hasLookPoint)
+        {
+            Vector3 toLook = lookPoint - transform.position;
+            toLook.y = 0f;
+            if (toLook.sqrMagnitude > 0.0001f)
+            {
+                Quaternion targetRotation = Quaternion.LookRotation(toLook);
+                transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, faceTurnSpeed * deltaTime);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- 맞았을 때
+
+    private void OnDamaged(DamageInfo info)
+    {
+        InterruptEverything();
+    }
+
+    private void OnDied(DeathCause cause)
+    {
+        InterruptEverything();
+    }
+
+    private void InterruptEverything()
+    {
+        if (active != null)
+        {
+            active.Interrupt(this);
+        }
+        // 행동(예: 내려놓는 중)이 끝난 뒤에도 아직 안고 있으면 그 자리에 떨어뜨린다.
+        if (CarriedRelic != null)
+        {
+            CarriedRelic.DropImmediately(this);
+        }
+    }
+}
