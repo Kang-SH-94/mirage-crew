@@ -4,13 +4,15 @@
 // 붙이는 곳: 씬의 "NetworkManager" 오브젝트 (NetworkManager, UnityTransport와 같이). 맵 빌더가 만든다.
 //
 // 방식: 방장 PC가 서버를 겸한다 (리슨 서버). 따로 빌리는 서버가 없어서 서버비가 0원이다.
-//   지금은 개발용으로 "주소(IP)로 직접 접속"만 있다. 친구를 Steam 초대·친구 목록으로 바로 부르는 기능은
-//   다음 단계(Steam 연결)에서 이 스크립트에 붙인다. 화면·버튼 쪽은 이 스크립트의 함수만 부르면 된다.
+//   통로(transport)는 두 가지:
+//   - 친구와 할 때: Steam 중계 (SteamRelayTransport). 방 만들기·초대·참가는 SteamLobbyService가 이 스크립트를 부른다.
+//   - 개발 시험용: 주소(IP) 직접 접속 (UnityTransport). PC 한 대에서 창 여러 개로 시험할 때 쓴다.
 //
 // 개발용 키 (Play 중):
-//   F2 = 방 만들기 (내가 방장)
-//   F3 = 방 참가 (Inspector의 Join Address 주소로. 같은 PC면 127.0.0.1)
+//   F2 = IP 방 만들기 (내가 방장)
+//   F3 = IP 방 참가 (Inspector의 Join Address 주소로. 같은 PC면 127.0.0.1)
 //   F4 = 나가기
+//   (F5 = Steam 친구 방 만들기/초대는 SteamLobbyService에 있다)
 //
 // 혼자 할 때는 아무 키도 안 누르면 된다. 네트워크를 켜지 않으면 예전과 똑같이 혼자 하기로 돈다.
 // =============================================================================
@@ -65,9 +67,13 @@ public class NetworkSessionLauncher : MonoBehaviour
     public const string RoomFullReason = "room_full";
     // 그 밖의 이유로 끊겼을 때 (방장이 방을 닫음, 주소에 방이 없음 등)
     public const string DisconnectedReason = "disconnected";
+    // Steam이 꺼져 있어서 친구 방을 만들거나 참가하지 못했을 때
+    public const string SteamUnavailableReason = "steam_unavailable";
+    // 방장과 게임 버전이 달라서 참가하지 않았을 때
+    public const string VersionMismatchReason = "version_mismatch";
 
     private NetworkManager networkManager;
-    private UnityTransport transport;
+    private UnityTransport ipTransport; // 개발용 IP 접속 통로
 
     // 내가 F4로 나간 것인지. 스스로 나간 것은 "접속 실패"로 보이면 안 된다.
     private bool isLeavingOnPurpose;
@@ -75,7 +81,7 @@ public class NetworkSessionLauncher : MonoBehaviour
     private void Awake()
     {
         networkManager = GetComponent<NetworkManager>();
-        transport = GetComponent<UnityTransport>();
+        ipTransport = GetComponent<UnityTransport>();
     }
 
     private void OnEnable()
@@ -125,42 +131,73 @@ public class NetworkSessionLauncher : MonoBehaviour
 
     // ---------------------------------------------------------------- 밖에서 부르는 함수
 
-    /// <summary>방을 만든다. 이 PC가 방장(서버 겸 플레이어)이 된다.</summary>
+    /// <summary>방이 비어 있어서(접속도, 끝내는 중도 아님) 새 방을 만들거나 참가할 수 있으면 true</summary>
+    public bool CanStartSession => !networkManager.IsListening && !networkManager.ShutdownInProgress;
+
+    /// <summary>개발용: IP 방을 만든다. 같은 PC·같은 공유기 안에서 시험할 때 쓴다.</summary>
     public void StartHosting()
     {
-        if (networkManager.IsListening)
-        {
-            return; // 이미 방에 있다
-        }
-        LastFailReason = string.Empty;
-        isLeavingOnPurpose = false;
         // 세 번째 값 0.0.0.0 = "이 PC의 모든 네트워크 카드로 들어오는 접속을 받는다". 그래야 같은 공유기의 다른 PC도 들어올 수 있다.
-        transport.SetConnectionData("127.0.0.1", port, "0.0.0.0");
-        if (networkManager.StartHost())
-        {
-            SetState(SessionState.Host);
-        }
-        else
+        ipTransport.SetConnectionData("127.0.0.1", port, "0.0.0.0");
+        if (!StartHostWith(ipTransport) && LastFailReason.Length == 0)
         {
             Debug.LogWarning("[NetworkSessionLauncher] 방을 만들지 못했습니다. 같은 포트(" + port + ")를 다른 프로그램이 쓰고 있는지 확인하세요.");
         }
     }
 
-    /// <summary>주소로 방에 참가한다. (개발용. 친구 초대는 Steam 단계에서 붙는다)</summary>
+    /// <summary>개발용: 주소(IP)로 방에 참가한다. 친구와 할 때는 Steam 방(SteamLobbyService)을 쓴다.</summary>
     public void JoinRoom(string address)
     {
-        if (networkManager.IsListening)
+        ipTransport.SetConnectionData(address, port);
+        StartClientWith(ipTransport);
+    }
+
+    /// <summary>
+    /// 정해진 통로(transport)로 방을 연다. 이 PC가 방장(서버 겸 플레이어)이 된다.
+    /// 통로: 개발용 IP는 UnityTransport, 친구와 할 때는 SteamRelayTransport.
+    /// </summary>
+    public bool StartHostWith(NetworkTransport sessionTransport)
+    {
+        if (!CanStartSession)
         {
-            return;
+            return false; // 이미 방에 있거나, 나가는 중이다
         }
         LastFailReason = string.Empty;
         isLeavingOnPurpose = false;
-        transport.SetConnectionData(address, port);
-        if (networkManager.StartClient())
+        networkManager.NetworkConfig.NetworkTransport = sessionTransport;
+        if (!networkManager.StartHost())
         {
-            // 실제로 들어간 것은 방장이 받아 줬을 때(HandleClientConnected)다. 그 전까지는 "접속 중".
-            SetState(SessionState.Connecting);
+            return false;
         }
+        SetState(SessionState.Host);
+        return true;
+    }
+
+    /// <summary>정해진 통로(transport)로 방장에게 참가한다.</summary>
+    public bool StartClientWith(NetworkTransport sessionTransport)
+    {
+        if (!CanStartSession)
+        {
+            return false;
+        }
+        LastFailReason = string.Empty;
+        isLeavingOnPurpose = false;
+        networkManager.NetworkConfig.NetworkTransport = sessionTransport;
+        if (!networkManager.StartClient())
+        {
+            return false;
+        }
+        // 실제로 들어간 것은 방장이 받아 줬을 때(HandleClientConnected)다. 그 전까지는 "접속 중".
+        SetState(SessionState.Connecting);
+        return true;
+    }
+
+    /// <summary>방 밖의 이유(예: Steam이 꺼져 있음)로 시작하지 못했을 때, 화면에 이유를 보여 주려고 부른다.</summary>
+    public void ReportFailure(string reason)
+    {
+        LastFailReason = reason;
+        // 상태가 그대로 Offline이어도 화면이 이유를 다시 그리도록 알린다.
+        StateChanged?.Invoke(State);
     }
 
     /// <summary>방에서 나간다. 방장이 나가면 방이 닫히고 모두 혼자 하기로 돌아간다.</summary>
