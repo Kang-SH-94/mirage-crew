@@ -6,6 +6,7 @@
 // 붙이는 곳: 씬의 LocalHallucinationView 오브젝트 (맵 빌더가 만든다). 이 컴퓨터의 플레이어 하나당 하나.
 //
 // 이 스크립트는 "누가 환각에 걸렸는지", "어떤 물체가 가짜인지"를 모른다. 받은 목록만 따른다. (CLAUDE.md 7번)
+// 목록은 혼자 하기·방장이면 같은 PC의 서버 역할이, 참가자면 방장 PC가 네트워크로(HallucinationNetworkChannel) 보내 준다.
 //
 // 진짜 함정을 숨길 때는 그림(Renderer)만 끈다. 밟는 판정(Collider와 Trap)은 그대로 살아 있어서 밟으면 아프다.
 // 추가 물체는 미리 만들어 둔 풀(pool)에서 꺼내 쓴다. 게임 중에 새로 만들거나 지우지 않는다. (CLAUDE.md 1번)
@@ -49,6 +50,12 @@ public class HallucinationView : MonoBehaviour
 
     [SerializeField, Tooltip("화면 흔들림 세기 0~1 (설정에서 끄면 무시)")]
     private float crumbleShake = 0.15f;
+
+    // 참가자일 때 방장에게 "만졌어요"를 보내는 통로. 혼자 하기에서는 null.
+    private HallucinationNetworkChannel networkChannel;
+    // 마지막으로 만진 이 PC 플레이어의 체력·이동 (참가자는 판정 결과가 나중에 와서 기억해 둔다)
+    private PlayerHealth lastToucherHealth;
+    private PlayerMovement lastToucherMovement;
 
     private void Awake()
     {
@@ -131,21 +138,54 @@ public class HallucinationView : MonoBehaviour
 
     /// <summary>
     /// 추가 물체를 플레이어가 만졌을 때 부른다 (몸이 닿거나 E키로 잡거나).
-    /// 서버에 번호를 알리고, 돌아온 결과대로 연출만 한다. 피해 같은 실제 결과는 서버 역할이 준다.
+    /// 서버 역할에 번호만 알리고, 돌아온 결과대로 연출만 한다. 피해 같은 실제 결과도 판정 결과대로만 준다.
     /// toucher: 만진 플레이어의 아무 컴포넌트 (PlayerMovement, PlayerInteractor 등). 여기서 체력과 이동을 꺼낸다.
     /// </summary>
     public void ReportTouch(PhantomObject phantom, Component toucher)
     {
-        PlayerHealth health = null;
-        PlayerMovement movement = null;
         if (toucher != null)
         {
             // 만질 때 한 번만 불리므로 TryGetComponent를 써도 괜찮다.
-            toucher.TryGetComponent(out health);
-            toucher.TryGetComponent(out movement);
+            // 참가자는 결과가 나중에 오므로, 그때 쓰려고 기억해 둔다 (이 PC의 플레이어는 한 명뿐이다).
+            toucher.TryGetComponent(out lastToucherHealth);
+            toucher.TryGetComponent(out lastToucherMovement);
         }
 
-        SightingTouchResult result = authority.ResolveSightingTouch(phantom.SightingId, health, movement);
+        // 참가자: 정답이 방장 PC에 있으므로 번호만 보내고, 결과는 ApplyNetworkTouchResult로 받는다.
+        if (networkChannel != null && networkChannel.IsRemoteClient)
+        {
+            networkChannel.RequestTouch(phantom.SightingId);
+            return;
+        }
+
+        // 혼자 하기·방장: 같은 PC의 서버 역할에 바로 묻는다.
+        SightingTouchResult result = authority.ResolveSightingTouch(phantom.SightingId, lastToucherHealth, lastToucherMovement);
+        PlayTouchResult(phantom, result);
+    }
+
+    /// <summary>참가자 PC: 방장이 보낸 판정 결과를 받았을 때. 신기루 함정이면 이 PC의 내 캐릭터가 다친다.</summary>
+    public void ApplyNetworkTouchResult(int sightingId, SightingTouchResult result)
+    {
+        PhantomObject phantom = FindInUse(sightingId);
+        if (phantom == null || result == SightingTouchResult.Nothing)
+        {
+            return;
+        }
+        if (result == SightingTouchResult.MirageTrap)
+        {
+            authority.ApplyMirageTrapEffect(lastToucherHealth, lastToucherMovement, phantom.Visual.position);
+        }
+        PlayTouchResult(phantom, result);
+    }
+
+    /// <summary>이 PC 플레이어의 네트워크 통로를 연결한다 (대원이 생길 때 연결, 사라질 때 null).</summary>
+    public void SetNetworkChannel(HallucinationNetworkChannel channel)
+    {
+        networkChannel = channel;
+    }
+
+    private void PlayTouchResult(PhantomObject phantom, SightingTouchResult result)
+    {
         if (result == SightingTouchResult.Nothing)
         {
             return;
@@ -161,6 +201,26 @@ public class HallucinationView : MonoBehaviour
         {
             phantom.BeginDispel();
         }
+    }
+
+    private PhantomObject FindInUse(int sightingId)
+    {
+        // 풀은 몇 개뿐이라 순서대로 찾아도 비용이 거의 없다.
+        for (int i = 0; i < trapPool.Length; i++)
+        {
+            if (trapPool[i].IsInUse && trapPool[i].SightingId == sightingId)
+            {
+                return trapPool[i];
+            }
+        }
+        for (int i = 0; i < treasurePool.Length; i++)
+        {
+            if (treasurePool[i].IsInUse && treasurePool[i].SightingId == sightingId)
+            {
+                return treasurePool[i];
+            }
+        }
+        return null;
     }
 
     // 보석이 손안에서 모래로 부서진다: 모래 먼지 + 모래 알갱이 + 약한 흔들림. 번쩍임은 없다.

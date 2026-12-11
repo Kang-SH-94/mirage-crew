@@ -67,6 +67,8 @@ public static class NetworkSetupBuilder
         body.center = Vector3.zero;
 
         NetworkCrewAvatar avatar = root.AddComponent<NetworkCrewAvatar>();
+        // 환각 정보를 이 사람에게만 주고받는 통로
+        root.AddComponent<HallucinationNetworkChannel>();
 
         // 겉모습은 내 캐릭터와 같은 가면 대원. 발바닥이 -1m (몸 가운데가 기준이므로 키 2m의 절반 아래).
         // 대원마다 색을 다르게 하는 것은 그래픽 작업과 함께 나중에 한다.

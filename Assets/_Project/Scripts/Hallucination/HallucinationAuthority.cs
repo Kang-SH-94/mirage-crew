@@ -1,18 +1,21 @@
 // =============================================================================
 // HallucinationAuthority.cs
-// 역할: 환각의 "서버 역할". 지역이 시작될 때 환각 배정을 하고, 정답을 혼자만 들고 있다.
-//       화면 쪽(HallucinationView)에는 "무엇을 숨기고 어디에 무엇을 그릴지"만 보낸다.
+// 역할: 환각의 "서버 역할". 지역이 시작될 때 사람마다 환각을 배정하고, 정답을 혼자만 들고 있다.
+//       각 사람의 화면 쪽(HallucinationView)에는 "무엇을 숨기고 어디에 무엇을 그릴지"만, 그 사람에게만 보낸다.
 //       화면 쪽이 물체를 만졌다고 알려 오면, 그게 신기루였는지 판정해서 결과만 돌려준다.
 // 붙이는 곳: 씬의 HallucinationSystem 오브젝트 (맵 빌더가 만든다). 지역마다 하나.
 //
-// 지금은 혼자 하는 프로토타입이라 같은 컴퓨터 안에서 함수로 부르지만,
-// 멀티플레이를 붙이면 이 스크립트는 서버(방장)에서만 돌고, 아래 두 통로만 네트워크 메시지로 바뀐다.
-//   보내기: localPlayerView.ApplyView(...)        → "이 플레이어에게만" 보내는 메시지
-//   받기:   ResolveSightingTouch(번호, 만진 사람)  → 플레이어가 보내는 "만졌어요" 메시지 (가짜 보물이면 여기서 피해를 준다)
+// 어디서 도나 (사람이 아니라 게임 코드가 자동으로 정한다):
+//   - 혼자 하기: 내 PC에서 돈다. 나 한 명 분만 정한다.
+//   - 방장:     방장 PC에서 돈다. 방 안 모든 사람 분을 사람마다 다른 씨앗으로 정한다.
+//               방장 화면에도 남의 정답은 나오지 않는다 (자기 몫의 "보여 줄 목록"만 자기 화면에 간다).
+//   - 참가자:   이 스크립트는 쉰다. 방장이 보내 준 자기 몫의 목록만 화면에 그린다.
+//   네트워크로 주고받는 일은 HallucinationNetworkChannel(각 대원 프리팹에 붙음)이 맡는다.
 //
-// 지금 남아 있는 한계 (멀티 때 고칠 것):
-//   진짜 함정은 씬에 미리 놓여 있어서 이 목록을 거치지 않는다. 멀티에서는 진짜 함정도 서버가
-//   같은 "보여 줄 목록"으로 보내야, 클라이언트가 진짜와 가짜를 구분할 방법이 완전히 없어진다.
+// 방장 메모리 속 숨은 값: 신기루 종류는 판마다 바뀌는 열쇠로 섞어서 둔다 (HiddenValueMask). 치트 도구로 쉽게 못 찾게.
+//
+// 남은 한계 (LATER.md): 진짜 함정은 씬에 미리 놓여 있어서, 내 PC 메모리를 뒤지는 치트 도구를 쓰면
+//   "내 화면의 추가 물체 중 무엇이 씬에 없는지"로 내 가짜를 알아낼 수 있다. 남의 환각은 내 PC에 아예 오지 않는다.
 // =============================================================================
 using System;
 using System.Collections.Generic;
@@ -54,101 +57,262 @@ public class HallucinationAuthority : MonoBehaviour
     private float fakeTreasureSlowMultiplier = 0.6f;
 
     [Header("연결")]
-    [SerializeField, Tooltip("이 컴퓨터 플레이어의 화면 쪽. 멀티에서는 플레이어마다 따로 보낸다")]
+    [SerializeField, Tooltip("이 컴퓨터 플레이어의 화면 쪽. 혼자 하기와 방장 자신은 여기로 바로 보낸다")]
     private HallucinationView localPlayerView;
 
     // 지역이 새로 시작됐을 때 알린다. 지금은 디버그 도구만 듣는다.
     public event Action RegionStarted;
 
+    // 혼자 하기와 방장 자신의 번호. (Netcode에서 방장의 번호는 항상 0이다)
+    public const ulong LocalPlayerKey = 0;
+
     // ---- 서버만 아는 값 (화면 쪽에 그대로 넘기지 않는다) ----
-    private HallucinationPlan currentPlan = HallucinationPlan.None;
+
+    // 한 사람 몫의 환각 상태
+    private class PlayerHallucination
+    {
+        // 남에게 보낼 통로. 혼자 하기·방장 자신은 null (내 화면으로 바로 보낸다)
+        public IHallucinationViewSender sender;
+        // 아직 살아 있는 신기루: 번호 → 섞어 둔 종류 + 위치. 번호가 여기 있으면 "이 사람 화면의 가짜"다.
+        public readonly Dictionary<int, MaskedSighting> phantoms = new Dictionary<int, MaskedSighting>(8);
+        // 디버그(F7/F8)용 정답표. 내 몫만 들고, 남의 몫은 보내고 나면 버린다 (메모리에 덜 남기려고).
+        public HallucinationPlan plan = HallucinationPlan.None;
+    }
+
+    // 섞어 둔 신기루 정보. kind는 HiddenValueMask로 섞은 값이다.
+    private struct MaskedSighting
+    {
+        public int maskedKind;
+        public Vector3 position;
+    }
+
+    // 플레이어 번호 → 그 사람의 환각 상태. 최대 8명이라 처음부터 8칸.
+    private readonly Dictionary<ulong, PlayerHallucination> players = new Dictionary<ulong, PlayerHallucination>(8);
     private int currentSeed;
-    // 아직 살아 있는 신기루: 번호 → (종류, 위치). 만졌을 때 무슨 일이 일어날지 여기서 정한다.
-    // Dictionary: 번호로 바로 찾는 표. 처음 크기를 잡아 두면 게임 중에 다시 늘어나지 않는다.
-    private readonly Dictionary<int, Sighting> activePhantoms = new Dictionary<int, Sighting>(16);
     private int nextSightingId = 1;
-    // 지역마다 새로 만들지 않고 재사용하는 보낼 목록
+    private HiddenValueMask kindMask = new HiddenValueMask(1);
+    // 지역마다 새로 만들지 않고 재사용하는 보낼 목록 (한 사람씩 채워서 보내고 비운다)
     private readonly HallucinationViewData viewData = new HallucinationViewData();
     // 숨길 수 있는 진짜 함정의 id(realTraps 순서 번호) 목록. 지역을 시작할 때마다 다시 채운다.
     private readonly List<int> hideableTrapIds = new List<int>(16);
 
+    // 네트워크 상태를 알려 주는 연결 관리자 (씬에 없으면 혼자 하기만)
+    private NetworkSessionLauncher launcher;
+
+    /// <summary>참가자 PC면 true. 이때는 이 스크립트가 정답을 만들지 않는다 (방장 PC가 만든다).</summary>
+    public bool IsClientOnly => launcher != null
+        && (launcher.State == NetworkSessionLauncher.SessionState.Client
+            || launcher.State == NetworkSessionLauncher.SessionState.Connecting);
+
+    private void Awake()
+    {
+        // 씬에서 한 번만 찾는다.
+        launcher = FindAnyObjectByType<NetworkSessionLauncher>();
+    }
+
+    private void OnEnable()
+    {
+        if (launcher != null)
+        {
+            launcher.StateChanged += HandleSessionStateChanged;
+        }
+    }
+
+    private void OnDisable()
+    {
+        if (launcher != null)
+        {
+            launcher.StateChanged -= HandleSessionStateChanged;
+        }
+    }
+
     private void Start()
     {
+        ResetToSolo();
+    }
+
+    // 방을 만들거나, 남의 방에 들어가거나, 혼자 하기로 돌아올 때 환각을 처음부터 다시 정한다.
+    private void HandleSessionStateChanged(NetworkSessionLauncher.SessionState state)
+    {
+        switch (state)
+        {
+            case NetworkSessionLauncher.SessionState.Offline:
+                ResetToSolo();
+                break;
+            case NetworkSessionLauncher.SessionState.Host:
+                // 방장: 나부터 새로 정한다. 참가자는 들어올 때(RegisterRemotePlayer) 정한다.
+                ResetToSolo();
+                break;
+            default:
+                // 참가자: 내 PC의 정답은 모두 버린다. 방장이 내 몫을 보내 줄 때까지 기다린다.
+                players.Clear();
+                break;
+        }
+    }
+
+    private void ResetToSolo()
+    {
+        players.Clear();
+        players.Add(LocalPlayerKey, new PlayerHallucination());
         StartRegion(fixedSeed != 0 ? fixedSeed : NewRandomSeed());
     }
 
     /// <summary>
-    /// 지역을 시작한다: 환각을 새로 배정하고 화면 쪽에 보여 줄 목록을 보낸다.
+    /// 지역을 시작한다: 방 안 모든 사람의 환각을 새로 배정하고, 각자에게 자기 몫만 보낸다.
     /// 환각은 이 지역이 끝날 때까지 유지되고, 다음 지역에서 다시 정한다.
     /// </summary>
     public void StartRegion(int seed)
     {
-        currentSeed = seed;
-        CollectHideableTraps();
-        // 배정 계산에는 "숨길 수 있는 함정" 수만 넘긴다. 결과 번호는 hideableTrapIds의 몇 번째인지를 뜻한다.
-        currentPlan = HallucinationPlanner.CreatePlan(seed, rules, forceMode,
-            hideableTrapIds.Count, Count(fakeTrapSpots), Count(fakeTreasureSpots));
-
-        activePhantoms.Clear();
-        viewData.Clear();
-
-        for (int i = 0; i < currentPlan.HiddenRealTrapIndices.Count; i++)
+        if (IsClientOnly)
         {
-            // 몇 번째 "숨길 수 있는 함정"인지 → 진짜 함정 id로 바꿔서 보낸다
-            viewData.hiddenTrapIds.Add(hideableTrapIds[currentPlan.HiddenRealTrapIndices[i]]);
+            return; // 참가자 PC는 정답을 만들지 않는다
         }
-        AddSightings(currentPlan.FakeTrapSpotIndices, fakeTrapSpots, SightingKind.Trap);
-        AddSightings(currentPlan.FakeTreasureSpotIndices, fakeTreasureSpots, SightingKind.Treasure);
+        currentSeed = seed;
+        kindMask.Reseed(NewRandomSeed()); // 지역마다 섞는 열쇠도 바꾼다
+        CollectHideableTraps();
 
-        if (localPlayerView != null)
+        // foreach는 Dictionary를 돌 때 쓴다. 지역 시작 때 한 번이라 비용 문제는 없다.
+        foreach (KeyValuePair<ulong, PlayerHallucination> pair in players)
         {
-            localPlayerView.ApplyView(viewData);
+            PlanAndSend(pair.Key, pair.Value);
         }
         RegionStarted?.Invoke();
     }
 
+    // ---------------------------------------------------------------- 방장: 참가자 등록
+
+    /// <summary>방장 PC에서, 참가자의 대원이 생겼을 때 부른다. 그 사람 몫의 환각을 정해서 보낸다.</summary>
+    public void RegisterRemotePlayer(ulong playerKey, IHallucinationViewSender sender)
+    {
+        if (IsClientOnly || playerKey == LocalPlayerKey)
+        {
+            return;
+        }
+        if (!players.TryGetValue(playerKey, out PlayerHallucination player))
+        {
+            player = new PlayerHallucination();
+            players.Add(playerKey, player);
+        }
+        player.sender = sender;
+        CollectHideableTraps();
+        PlanAndSend(playerKey, player);
+    }
+
+    /// <summary>참가자가 나갔을 때. 그 사람 몫의 정답을 지운다.</summary>
+    public void UnregisterRemotePlayer(ulong playerKey)
+    {
+        if (playerKey != LocalPlayerKey)
+        {
+            players.Remove(playerKey);
+        }
+    }
+
+    // ---------------------------------------------------------------- 만졌을 때
+
     /// <summary>
-    /// 화면 쪽에서 "이 번호의 물체를 만졌다"고 알려 오면 결과를 정하고, 피해 같은 실제 결과는 여기서 준다.
+    /// 판정만 한다: 이 사람(playerKey) 화면의 이 번호 물체가 신기루였는지.
     ///   가짜 함정 → Dispel: 아무 일 없이 사라진다.
     ///   가짜 보물 → MirageTrap: 모래로 부서지며 만진 사람이 조금 다치고 잠깐 느려진다.
-    /// 같은 번호는 한 번만 처리한다.
-    /// toucherHealth / toucherMovement: 만진 사람. 멀티에서는 "누가 보낸 메시지인지"로 서버가 직접 안다.
+    /// 같은 번호는 한 번만 처리한다. 남의 번호를 보내도 그 사람 목록에 없으니 Nothing이다.
     /// </summary>
-    public SightingTouchResult ResolveSightingTouch(int sightingId, PlayerHealth toucherHealth, PlayerMovement toucherMovement)
+    public SightingTouchResult ResolveTouch(ulong playerKey, int sightingId, out Vector3 sightingPosition)
     {
-        // TryGetValue + Remove: 들어 있었으면 꺼내고 지운다. 두 번째 신호는 못 찾아서 무시된다.
-        if (!activePhantoms.TryGetValue(sightingId, out Sighting sighting))
+        sightingPosition = Vector3.zero;
+        if (IsClientOnly || !players.TryGetValue(playerKey, out PlayerHallucination player))
         {
             return SightingTouchResult.Nothing;
         }
-        activePhantoms.Remove(sightingId);
-
-        if (sighting.kind != SightingKind.Treasure)
+        // TryGetValue + Remove: 들어 있었으면 꺼내고 지운다. 두 번째 신호는 못 찾아서 무시된다.
+        if (!player.phantoms.TryGetValue(sightingId, out MaskedSighting sighting))
         {
-            return SightingTouchResult.Dispel;
+            return SightingTouchResult.Nothing;
         }
+        player.phantoms.Remove(sightingId);
+        sightingPosition = sighting.position;
 
-        // 신기루 함정: 이 피해는 "진짜"다. 다른 사람 눈에는 보석이 없으니, 혼자 갑자기 다친 것처럼 보인다.
-        // (기획: "왜 너만 다쳐?" 하는 의심 거리)
-        if (toucherHealth != null && toucherHealth.TakeDamage(fakeTreasureDamage, sighting.position, HitStyle.Sting)
+        SightingKind kind = (SightingKind)kindMask.Unmask(sighting.maskedKind, sightingId);
+        return kind == SightingKind.Treasure ? SightingTouchResult.MirageTrap : SightingTouchResult.Dispel;
+    }
+
+    /// <summary>
+    /// 혼자 하기·방장 자신이 만졌을 때: 판정하고, 신기루 함정이면 피해까지 준다.
+    /// </summary>
+    public SightingTouchResult ResolveSightingTouch(int sightingId, PlayerHealth toucherHealth, PlayerMovement toucherMovement)
+    {
+        SightingTouchResult result = ResolveTouch(LocalPlayerKey, sightingId, out Vector3 position);
+        if (result == SightingTouchResult.MirageTrap)
+        {
+            ApplyMirageTrapEffect(toucherHealth, toucherMovement, position);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// 신기루 함정의 피해와 느려짐을 준다. 이 피해는 "진짜"다. 다른 사람 눈에는 보석이 없으니,
+    /// 혼자 갑자기 다친 것처럼 보인다 (기획: "왜 너만 다쳐?" 하는 의심 거리).
+    /// 지금은 체력이 각자 PC에 있어서, 참가자는 방장의 판정 결과를 받은 뒤 자기 PC에서 이 함수를 부른다.
+    /// (체력을 방장 PC로 옮기는 것은 다음 단계)
+    /// </summary>
+    public void ApplyMirageTrapEffect(PlayerHealth toucherHealth, PlayerMovement toucherMovement, Vector3 sourcePosition)
+    {
+        if (toucherHealth != null && toucherHealth.TakeDamage(fakeTreasureDamage, sourcePosition, HitStyle.Sting)
             && toucherMovement != null && fakeTreasureSlowSeconds > 0f)
         {
             toucherMovement.ApplySlow(fakeTreasureSlowMultiplier, fakeTreasureSlowSeconds);
         }
-        return SightingTouchResult.MirageTrap;
+    }
+
+    // ---------------------------------------------------------------- 배정과 보내기
+
+    // 한 사람의 정답표를 만들고, 그 사람에게만 "보여 줄 목록"을 보낸다.
+    private void PlanAndSend(ulong playerKey, PlayerHallucination player)
+    {
+        // 배정 계산에는 "숨길 수 있는 함정" 수만 넘긴다. 결과 번호는 hideableTrapIds의 몇 번째인지를 뜻한다.
+        HallucinationPlan plan = HallucinationPlanner.CreatePlan(HallucinationSeeds.ForPlayer(currentSeed, playerKey),
+            rules, forceMode, hideableTrapIds.Count, Count(fakeTrapSpots), Count(fakeTreasureSpots));
+
+        player.phantoms.Clear();
+        viewData.Clear();
+        for (int i = 0; i < plan.HiddenRealTrapIndices.Count; i++)
+        {
+            // 몇 번째 "숨길 수 있는 함정"인지 → 진짜 함정 id로 바꿔서 보낸다
+            viewData.hiddenTrapIds.Add(hideableTrapIds[plan.HiddenRealTrapIndices[i]]);
+        }
+        AddSightings(player, plan.FakeTrapSpotIndices, fakeTrapSpots, SightingKind.Trap);
+        AddSightings(player, plan.FakeTreasureSpotIndices, fakeTreasureSpots, SightingKind.Treasure);
+
+        bool isLocal = player.sender == null;
+        // 남의 정답표는 보내고 나면 들고 있지 않는다. 내 몫만 디버그용으로 남긴다.
+        player.plan = isLocal ? plan : HallucinationPlan.None;
+
+        if (isLocal)
+        {
+            if (localPlayerView != null)
+            {
+                localPlayerView.ApplyView(viewData);
+            }
+        }
+        else
+        {
+            player.sender.SendView(viewData);
+        }
+        viewData.Clear();
     }
 
     // 정답표에서 고른 후보 자리마다 번호를 새로 붙여 "보여 줄 목록"에 넣는다.
-    // 번호는 지역이 바뀌어도 계속 늘어나서, 지난 지역의 번호와 겹치지 않는다.
-    private void AddSightings(IReadOnlyList<int> spotIndices, Transform[] spots, SightingKind kind)
+    // 번호는 지역이 바뀌어도, 사람이 달라도 계속 늘어나서 서로 겹치지 않는다.
+    private void AddSightings(PlayerHallucination player, IReadOnlyList<int> spotIndices, Transform[] spots, SightingKind kind)
     {
         for (int i = 0; i < spotIndices.Count; i++)
         {
             Transform spot = spots[spotIndices[i]];
             int id = nextSightingId++;
-            Sighting sighting = new Sighting(id, kind, spot.position, spot.eulerAngles.y);
-            activePhantoms.Add(id, sighting);
-            viewData.sightings.Add(sighting);
+            player.phantoms.Add(id, new MaskedSighting
+            {
+                maskedKind = kindMask.Mask((int)kind, id),
+                position = spot.position,
+            });
+            viewData.sightings.Add(new Sighting(id, kind, spot.position, spot.eulerAngles.y));
         }
     }
 
@@ -187,7 +351,9 @@ public class HallucinationAuthority : MonoBehaviour
         set => forceMode = value;
     }
 
-    public HallucinationPlan DebugCurrentPlan => currentPlan;
+    // 내(이 PC 플레이어) 몫의 정답표. 참가자 PC에서는 정답이 없어서 항상 "환각 없음"이다.
+    public HallucinationPlan DebugCurrentPlan =>
+        players.TryGetValue(LocalPlayerKey, out PlayerHallucination local) ? local.plan : HallucinationPlan.None;
 
     /// <summary>정답표의 "숨긴 함정" 번호(숨길 수 있는 함정 중 몇 번째)를 진짜 함정 id로 바꾼다.</summary>
     public int DebugHiddenTrapId(int planIndex)
@@ -198,6 +364,6 @@ public class HallucinationAuthority : MonoBehaviour
 
     public bool DebugIsPhantom(int sightingId)
     {
-        return activePhantoms.ContainsKey(sightingId);
+        return players.TryGetValue(LocalPlayerKey, out PlayerHallucination local) && local.phantoms.ContainsKey(sightingId);
     }
 }
