@@ -90,6 +90,17 @@ public abstract class TrapMotion : MonoBehaviour
         return GetHorizontalDirection(transform.position, victimPosition, -transform.forward);
     }
 
+    /// <summary>
+    /// 사람을 매달아 두는 함정(올가미)만 쓴다. 지금 매달린 발목의 월드 위치와 몸이 뒤집힌 정도(0~1)를 알려 준다.
+    /// false를 돌려주면 "밧줄이 풀렸다"는 뜻이고, Trap이 사람을 떨어뜨린다. 기본은 매달지 않음(false).
+    /// </summary>
+    public virtual bool TryGetHoldAnkle(out Vector3 anklePosition, out float upsideDown)
+    {
+        anklePosition = Vector3.zero;
+        upsideDown = 0f;
+        return false;
+    }
+
     /// <summary>from에서 to로 향하는 수평 방향 (길이 1). 두 점이 겹치면 fallback을 쓴다.</summary>
     protected static Vector3 GetHorizontalDirection(Vector3 from, Vector3 to, Vector3 fallback)
     {

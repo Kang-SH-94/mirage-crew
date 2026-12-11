@@ -14,6 +14,10 @@
 // 발동 순서: 밟음 → TrapMotion.Play (가시가 솟거나 통나무가 내려오기 시작) → ImpactDelay초 뒤 "맞는 순간"
 //            → 그때 아직 맞는 범위 안에 있으면 피해. (통나무는 빨리 지나가면 피할 수 있다)
 //
+// "떨어져서 아픈" 함정은 피해를 주는 때가 다르다 (보는 사람이 왜 아픈지 알 수 있게):
+//   - 꺼지는 땅: 밟음 → 덮개와 함께 깊은 구덩이로 떨어짐 → 바닥(말뚝)에 "착지하는 순간" 피해.
+//   - 올가미:    밟음 → 발목이 낚여 거꾸로 매달림(피해 없음) → 밧줄이 풀려 머리부터 떨어짐 → 착지하는 순간 피해.
+//
 // 성능: 기다릴 일이 있을 때만 Update를 켠다. 가만히 있는 함정은 Update가 돌지 않는다.
 // =============================================================================
 using System;
@@ -48,6 +52,16 @@ public class Trap : MonoBehaviour
 
     [SerializeField, Tooltip("느려졌을 때 속도 배율. 0.5면 절반 속도")]
     private float slowMultiplier = 0.6f;
+
+    [Header("떨어짐 (꺼지는 땅, 올가미)")]
+    [SerializeField, Tooltip("켜면 '맞는 순간'에 바로 피해를 주지 않고, 떨어져서 땅에 닿는 순간 피해를 준다")]
+    private bool damageOnLanding = false;
+
+    [SerializeField, Tooltip("발목을 낚아채 매달아 두는 함정인지 (올가미). 매달리는 위치와 시간은 TrapMotion이 정한다")]
+    private bool holdsVictim = false;
+
+    [SerializeField, Tooltip("구덩이에서 빠져나오는 통나무 경사로의 충돌체. 함정이 숨어 있을 때는 꺼 둔다 (켜 두면 덮개 밑 경사로를 걸어 내려가게 된다)")]
+    private Collider escapeRamp;
 
     [Header("다시 장전")]
     [SerializeField, Tooltip("켜면 밟은 사람이 떠나고 시간이 지난 뒤 다시 숨은 상태로 돌아간다. 끄면 한 번만 발동한다")]
@@ -97,6 +111,8 @@ public class Trap : MonoBehaviour
     {
         Armed,             // 숨어서 기다리는 중
         WaitingForImpact,  // 발동했고, 맞는 순간을 기다리는 중
+        Holding,           // 올가미에 매달아 둔 중
+        WaitingForLanding, // 떨어지는 중. 땅에 닿는 순간을 기다린다
         Sprung,            // 끝남. 다시 장전을 기다리는 중
     }
 
@@ -111,7 +127,12 @@ public class Trap : MonoBehaviour
 
     private float impactTime;
     private float rearmTime;
+    private float landingStartTime;
 
+    // 떨어지기 시작하고 이 시간 안에는 착지로 치지 않는다 (밟은 순간에는 아직 땅에 서 있으므로).
+    private const float MinFallTime = 0.12f;
+    // 이 시간 안에 땅에 닿지 않으면 (맵 밖으로 떨어지는 등) 피해 없이 끝낸다.
+    private const float MaxFallTime = 4f;
     // Reset은 Inspector에서 컴포넌트를 처음 붙이거나 Reset 메뉴를 누를 때 에디터에서만 불린다.
     // Is Trigger를 깜빡하는 실수를 막으려고 자동으로 켜 준다.
     private void Reset()
@@ -123,7 +144,7 @@ public class Trap : MonoBehaviour
     {
         triggerCollider = GetComponent<Collider>();
         TryGetComponent(out motion);
-
+        SetEscapeRampActive(false);
         // 기다릴 일이 없으면 Update를 끈다.
         enabled = false;
     }
@@ -152,7 +173,8 @@ public class Trap : MonoBehaviour
     {
         Vector3 victimPosition = GetVictimFeetPosition();
         state = TrapState.WaitingForImpact;
-
+        // 구덩이가 열렸으니 빠져나올 경사로를 밟을 수 있게 한다.
+        SetEscapeRampActive(true);
         if (motion != null)
         {
             motion.Play(victimPosition);
@@ -181,6 +203,17 @@ public class Trap : MonoBehaviour
             return;
         }
 
+        if (state == TrapState.Holding)
+        {
+            UpdateHolding();
+            return;
+        }
+
+        if (state == TrapState.WaitingForLanding)
+        {
+            UpdateWaitingForLanding();
+            return;
+        }
         if (state == TrapState.Sprung && Time.time >= rearmTime && !IsVictimNearby())
         {
             Rearm();
@@ -193,19 +226,103 @@ public class Trap : MonoBehaviour
         Vector3 victimPosition = GetVictimFeetPosition();
         Vector3 impactPoint = motion != null ? motion.GetImpactPoint(victimPosition) : transform.position;
 
+        // 올가미: 발목을 낚아채 매달기 시작. 이때는 피해가 없다 (떨어질 때 아프다).
+        if (holdsVictim && motion != null && victimMovement != null && victimHealth != null && !victimHealth.IsDead)
+        {
+            victimMovement.BeginHold(victimPosition);
+            PlayImpactEffects(impactPoint);
+            state = TrapState.Holding;
+            enabled = true;
+            return;
+        }
+
+        // 꺼지는 땅: 몸이 구덩이 바닥에 닿을 때까지 기다린다.
+        if (damageOnLanding && victimMovement != null)
+        {
+            StartWaitingForLanding();
+            return;
+        }
         if (victimHealth != null && IsInHitRange(victimPosition, impactPoint))
         {
             HitVictim(victimPosition, impactPoint);
         }
 
         PlayImpactEffects(impactPoint);
+        // 다시 장전하지 않는 함정은 더 기다릴 일이 없다 (FinishSprung 안에서 Update를 끈다).
+        FinishSprung();
+    }
 
+    // 매달아 둔 동안: TrapMotion이 알려 주는 발목 위치로 몸을 옮긴다. 밧줄이 풀리면 떨어지기 시작.
+    private void UpdateHolding()
+    {
+        // 그사이 쓰러지거나 부활해서(순간이동) 매달림이 풀렸으면 그만둔다.
+        if (victimHealth == null || victimHealth.IsDead || !victimMovement.IsHeld)
+        {
+            if (victimMovement != null && victimMovement.IsHeld)
+            {
+                victimMovement.EndHold();
+            }
+            FinishSprung();
+            return;
+        }
+
+        if (motion.TryGetHoldAnkle(out Vector3 anklePosition, out float upsideDown))
+        {
+            victimMovement.SetHoldAnkle(anklePosition, upsideDown);
+            return;
+        }
+
+        // 밧줄이 풀렸다 → 거꾸로 떨어진다.
+        victimMovement.EndHold();
+        StartWaitingForLanding();
+    }
+
+    private void StartWaitingForLanding()
+    {
+        state = TrapState.WaitingForLanding;
+        landingStartTime = Time.time;
+        enabled = true;
+    }
+
+    // 떨어지는 동안: 땅에 닿는 순간 피해. (구덩이는 바닥 말뚝, 올가미는 머리부터 쿵)
+    private void UpdateWaitingForLanding()
+    {
+        float fallTime = Time.time - landingStartTime;
+        if (victimHealth == null || victimHealth.IsDead || fallTime > MaxFallTime)
+        {
+            FinishSprung();
+            return;
+        }
+        if (fallTime < MinFallTime || !victimMovement.IsGrounded)
+        {
+            return;
+        }
+
+        // 떨어진 자리가 곧 맞은 자리. 흙먼지도 거기서 피어오른다.
+        Vector3 landingPoint = GetVictimFeetPosition();
+        Vector3 rangeCenter = motion != null ? motion.GetImpactPoint(landingPoint) : transform.position;
+        if (IsInHitRange(landingPoint, rangeCenter))
+        {
+            HitVictim(landingPoint, landingPoint);
+        }
+        PlayImpactEffects(landingPoint);
+        FinishSprung();
+    }
+
+    private void FinishSprung()
+    {
         state = TrapState.Sprung;
         rearmTime = Time.time + rearmDelay;
-        // 다시 장전하지 않는 함정은 더 기다릴 일이 없다.
         enabled = rearms;
     }
 
+    private void SetEscapeRampActive(bool isActive)
+    {
+        if (escapeRamp != null)
+        {
+            escapeRamp.enabled = isActive;
+        }
+    }
     // 밟은 사람의 발 위치. 플레이어 오브젝트의 기준점은 몸 한가운데라서, 충돌체의 가장 아래(발바닥)를 쓴다.
     // (올가미가 발목을 감고, 독침이 가슴 높이를 겨누려면 발 위치가 정확해야 한다)
     private Vector3 GetVictimFeetPosition()
@@ -234,7 +351,7 @@ public class Trap : MonoBehaviour
     {
         // 무적 시간이거나 이미 쓰러졌으면 피해가 안 들어가고, 그러면 넉백·발 묶기도 하지 않는다.
         // 맞은 위치(impactPoint)를 넘겨서 몸이 맞은 쪽으로 젖혀지게 한다.
-        if (!victimHealth.TakeDamage(damage, impactPoint))
+        if (!victimHealth.TakeDamage(damage, impactPoint, HitStyleUtility.FromTrapKind(kind)))
         {
             return;
         }
@@ -316,6 +433,7 @@ public class Trap : MonoBehaviour
         victimHealth = null;
         victimMovement = null;
         victimCollider = null;
+        SetEscapeRampActive(false);
         state = TrapState.Armed;
         enabled = false;
     }
@@ -333,6 +451,8 @@ public class Trap : MonoBehaviour
         hitRadius = 0f;
         immobilizeDuration = 0f;
         slowDuration = 0f;
+        damageOnLanding = false;
+        holdsVictim = false;
         rearmDelay = 8f;
         debrisCount = 10;
 
@@ -350,9 +470,13 @@ public class Trap : MonoBehaviour
                 break;
 
             case TrapKind.Snare:
-                // 피해는 작고, 발이 묶여서 뒤따르는 사람과 거리가 벌어지는 게 벌.
-                damage = 10;
-                immobilizeDuration = 1.6f;
+                // 발목이 낚여 거꾸로 매달렸다가(약 2초, 동료와 거리가 벌어지는 게 진짜 벌) 머리부터 떨어진다.
+                // 피해는 떨어져 땅에 닿을 때만 조금. 매달리는 순간은 아프지 않다.
+                damage = 8;
+                holdsVictim = true;
+                damageOnLanding = true;
+                immobilizeDuration = 0.5f; // 떨어진 뒤 정신 차리는 시간
+                rearmDelay = 6f;
                 dustSize = 0.5f;
                 dustCount = 4;
                 debrisColor = new Color(0.58f, 0.66f, 0.50f, 1f); // 풀잎
@@ -386,10 +510,12 @@ public class Trap : MonoBehaviour
                 break;
 
             case TrapKind.Pitfall:
-                // 떨어지는 충격 + 잠깐 못 움직임. 구덩이에서 점프로 기어 나와야 한다.
+                // 2.4m 깊이 구덩이 바닥의 뾰족한 말뚝에 떨어지는 충격 + 잠깐 못 움직임.
+                // 벽이 가팔라 점프로는 못 나오고, 한쪽에 걸쳐 둔 통나무 경사로로 걸어 나와야 한다 (시간 손해).
                 damage = 20;
-                immobilizeDuration = 0.6f;
-                hitRadius = 1.15f; // 구덩이 가장자리를 스치기만 하고 안 빠졌으면 안 맞는다
+                damageOnLanding = true;
+                immobilizeDuration = 0.8f;
+                hitRadius = 2.2f; // 구덩이 안에 떨어졌으면 맞는다 (가운데 기준 수평 거리)
                 dustSize = 1f;
                 dustCount = 10;
                 debrisColor = new Color(0.60f, 0.52f, 0.42f, 1f); // 무너진 흙과 가지

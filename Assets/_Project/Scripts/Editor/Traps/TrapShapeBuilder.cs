@@ -65,16 +65,37 @@ public static class TrapShapeBuilder
     /// 함정 주변의 자연물 받침(나무, 큰 바위)을 만든다. 받침이 필요 없는 종류는 아무것도 안 한다.
     /// 함정 루트를 제자리에 옮긴 "다음"에 부른다 (받침은 땅 높이에 맞춰 놓기 때문).
     /// </summary>
-    public static void CreateSupport(TrapKind kind, GameObject trapShape, Transform parent, TestMapMaterials materials)
+    public static Transform CreateSupport(TrapKind kind, GameObject trapShape, Transform parent, TestMapMaterials materials)
     {
         switch (kind)
         {
+            case TrapKind.Pitfall:
+                return GroundTrapShapes.BuildPitfallSupport(trapShape.transform, parent, materials);
             case TrapKind.SwingingLog:
                 RiggedTrapShapes.BuildSwingingLogSupport(trapShape.transform, parent, materials);
-                break;
+                return null;
             case TrapKind.DartRock:
                 RiggedTrapShapes.BuildDartRockSupport(trapShape.transform, parent, materials);
-                break;
+                return null;
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// 받침 안에 함정이 켜고 끌 것이 있으면 진짜 함정(Trap)에 연결한다.
+    /// 지금은 꺼지는 땅의 탈출 경사로("EscapeRamp") 하나뿐이다.
+    /// </summary>
+    public static void LinkSupport(Trap trap, Transform support)
+    {
+        if (support == null)
+        {
+            return;
+        }
+        Transform ramp = support.Find("EscapeRamp");
+        if (ramp != null)
+        {
+            EditorAssetUtility.SetReference(trap, "escapeRamp", ramp.GetComponent<Collider>());
         }
     }
 
@@ -86,12 +107,12 @@ public static class TrapShapeBuilder
         switch (kind)
         {
             case TrapKind.Snare:
-                localCenter = new Vector3(1f, 0f, 0f); // 고리와 어린나무 사이
-                radius = 2.2f;
+                localCenter = new Vector3(1.6f, 0f, 0f); // 고리와 어린나무 사이 (사람이 매달려 흔들리는 자리까지)
+                radius = 2.8f;
                 break;
             case TrapKind.Pitfall:
                 localCenter = Vector3.zero;
-                radius = 1.9f;
+                radius = TestMapLayout.PitRimRadius + 0.8f; // 구덩이 + 둘레 (나무가 구덩이 안에 서지 않게)
                 break;
             case TrapKind.SwingingLog:
                 localCenter = new Vector3(0f, 0f, -1.5f); // 나무 두 그루와 통나무가 숨은 뒤쪽까지
