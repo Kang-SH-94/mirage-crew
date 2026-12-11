@@ -7,6 +7,7 @@
 //         4) 축 늘어짐: 팔은 머리 위로 뻗고 다리는 벌어지고, 가면은 옆으로 돌아간 채 멈춘다
 //       부활하면 원래 자세로 돌려놓고 걷기 동작(CharacterLimbAnimator)을 다시 켠다.
 // 붙이는 곳: 플레이어 아래 "Visual" 오브젝트 (CharacterLimbAnimator와 같은 곳).
+//            네트워크 대원 프리팹의 "Visual"에도 붙는다 (남의 캐릭터가 맞고 쓰러지는 모습).
 //
 // 왜 물리 래그돌(Rigidbody 여러 개) 대신 코드로 하나:
 //   - 우리 캐릭터는 뼈대가 없는 조각 모양이라 래그돌을 만들려면 조각마다 Rigidbody와 관절이 필요하다.
@@ -67,7 +68,7 @@ public class CharacterDeathMotion : MonoBehaviour
     // 지금 어느 단계인지. enum = 이름 붙인 번호 목록 (VBA의 Enum과 같다).
     private enum Phase { None, Stagger, Fall, Bounce, Limp }
 
-    private PlayerHealth health;
+    private ICrewHealthEvents health; // 내 캐릭터면 PlayerHealth, 남의 캐릭터면 NetworkCrewAvatar
     private CharacterLimbAnimator limbs;
     private CharacterHitReaction hitReaction;
     private Transform upperBody;
@@ -91,7 +92,7 @@ public class CharacterDeathMotion : MonoBehaviour
     {
         limbs = GetComponent<CharacterLimbAnimator>();
         TryGetComponent(out hitReaction); // 없어도 된다
-        health = GetComponentInParent<PlayerHealth>();
+        health = GetComponentInParent<ICrewHealthEvents>();
         upperBody = limbs.UpperBody;
         head = limbs.Head;
         leftArm = limbs.LeftArm;

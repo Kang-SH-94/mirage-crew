@@ -27,11 +27,18 @@ public class RewardNetworkChannel : NetworkBehaviour
     public const byte RelicDelivered = 2;
 
     private RewardAuthority authority;
+    // 같은 대원의 몸. 방장 PC가 "쓰러진 사람의 요청은 받지 않는다"를 확인할 때 쓴다.
+    private NetworkCrewAvatar avatar;
+
+    // 보낸 사람이 쓰러져 있으면 줍기·열기·들기 요청을 받지 않는다 (쓰러진 사람은 손을 쓸 수 없다).
+    // 내려놓기·취소는 받는다: 쓰러지면서 떨어뜨린 유물과 놓친 상자를 정리해야 하기 때문이다.
+    private bool IsSenderDowned => avatar != null && avatar.IsDowned;
 
     public override void OnNetworkSpawn()
     {
         // 씬에서 한 번만 찾는다.
         authority = FindAnyObjectByType<RewardAuthority>();
+        avatar = GetComponent<NetworkCrewAvatar>();
         if (authority == null)
         {
             return;
@@ -84,7 +91,7 @@ public class RewardNetworkChannel : NetworkBehaviour
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
     private void ClaimPickupRpc(int pickupId)
     {
-        if (authority != null)
+        if (authority != null && !IsSenderDowned)
         {
             authority.ServerHandleClaimPickup(OwnerClientId, pickupId);
         }
@@ -95,7 +102,7 @@ public class RewardNetworkChannel : NetworkBehaviour
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
     private void BeginChestRpc(int chestId)
     {
-        if (authority != null)
+        if (authority != null && !IsSenderDowned)
         {
             authority.ServerHandleBeginChest(OwnerClientId, chestId);
         }
@@ -117,7 +124,7 @@ public class RewardNetworkChannel : NetworkBehaviour
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
     private void FinishChestRpc(int chestId)
     {
-        if (authority != null)
+        if (authority != null && !IsSenderDowned)
         {
             authority.ServerHandleFinishChest(OwnerClientId, chestId);
         }
@@ -128,7 +135,7 @@ public class RewardNetworkChannel : NetworkBehaviour
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
     private void TakeRelicRpc(int relicId)
     {
-        if (authority != null)
+        if (authority != null && !IsSenderDowned)
         {
             authority.ServerHandleTakeRelic(OwnerClientId, relicId);
         }
@@ -150,7 +157,7 @@ public class RewardNetworkChannel : NetworkBehaviour
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
     private void DeliverRelicRpc(int relicId, Vector3 position, float yaw)
     {
-        if (authority != null)
+        if (authority != null && !IsSenderDowned)
         {
             // transform.position: 방장 PC가 보고 있는 이 사람 대원의 위치. "캠프에서 멀리 있으면서 놓았다"는 속임을 막는다.
             authority.ServerHandleDeliverRelic(OwnerClientId, relicId, position, yaw, transform.position);

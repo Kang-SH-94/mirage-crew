@@ -7,6 +7,7 @@
 //         Sting      : 따끔! 어깨를 움츠리고 맞은 쪽으로 몸을 비틀며 손으로 감쌈 (독침)
 //         HardLanding: 떨어져서 쿵! 몸이 납작 눌리고 다리가 벌어지고 팔이 땅을 짚듯 퍼짐 (구덩이, 올가미)
 // 붙이는 곳: 플레이어 아래 "Visual" 오브젝트 (CharacterLimbAnimator와 같은 곳).
+//            네트워크 대원 프리팹의 "Visual"에도 붙는다 (남의 캐릭터가 맞고 쓰러지는 모습).
 //
 // 어떻게 섞나:
 //   CharacterLimbAnimator가 매 프레임 걷기 자세를 "덮어쓴" 다음에, 이 스크립트가 그 위에 움찔 각도를 "더한다".
@@ -74,7 +75,7 @@ public class CharacterHitReaction : MonoBehaviour
     [SerializeField, Tooltip("가면이 흔들리는 빠르기 (초당 흔들림 횟수)")]
     private float headWobbleFrequency = 5f;
 
-    private PlayerHealth health;
+    private ICrewHealthEvents health; // 내 캐릭터면 PlayerHealth, 남의 캐릭터면 NetworkCrewAvatar
     private Transform upperBody;
     private Transform head;
     private Transform leftArm;
@@ -100,7 +101,7 @@ public class CharacterHitReaction : MonoBehaviour
         rightArm = limbs.RightArm;
         leftLeg = limbs.LeftLeg;
         rightLeg = limbs.RightLeg;
-        health = GetComponentInParent<PlayerHealth>();
+        health = GetComponentInParent<ICrewHealthEvents>();
 
         if (health == null || upperBody == null || head == null ||
             leftArm == null || rightArm == null || leftLeg == null || rightLeg == null)
