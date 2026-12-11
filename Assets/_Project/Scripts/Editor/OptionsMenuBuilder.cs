@@ -6,7 +6,7 @@
 //
 // 화면 배치 (기준 해상도 1920x1080):
 //   ┌──────────────────── 옵션 ────────────────────┐
-//   │ [화면] [그래픽] [언어]                        │  ← 탭
+//   │ [화면] [그래픽] [소리] [조작] [언어]          │  ← 탭
 //   │  창 모드                <  테두리 없는 창  >   │  ← 고르기 줄 (OptionSelector)
 //   │  밝기                   ━━━━━●━━━━━   0      │  ← 밀대 줄 (OptionSlider)
 //   │  ...                                         │
@@ -27,8 +27,9 @@ public static class OptionsMenuBuilder
 {
     // ---------------------------------------------------------------- 크기와 색
 
-    private static readonly Vector2 WindowSize = new Vector2(1120f, 800f);
+    private static readonly Vector2 WindowSize = new Vector2(1120f, 900f);
     private const float RowHeight = 56f;
+    private const float KeyRowHeight = 40f; // 키 줄은 개수가 많아서 조금 낮게
     private const float RowSpacing = 8f;
     private const int LabelFontSize = 30;
     private const int ValueFontSize = 28;
@@ -98,6 +99,7 @@ public static class OptionsMenuBuilder
         AddTab("options.tab.display", BuildDisplayPage(pageArea.transform, menu), tabBar.transform, tabButtons, pages);
         AddTab("options.tab.graphics", BuildGraphicsPage(pageArea.transform, menu), tabBar.transform, tabButtons, pages);
         AddTab("options.tab.audio", BuildAudioPage(pageArea.transform, menu), tabBar.transform, tabButtons, pages);
+        AddTab("options.tab.controls", BuildControlsPage(pageArea.transform, menu), tabBar.transform, tabButtons, pages);
         AddTab("options.tab.language", BuildLanguagePage(pageArea.transform, menu), tabBar.transform, tabButtons, pages);
 
         // 아래 버튼 줄: 왼쪽 기본값, 오른쪽 적용·닫기
@@ -170,6 +172,32 @@ public static class OptionsMenuBuilder
         return view;
     }
 
+    private static OptionsPage BuildControlsPage(Transform parent, OptionsMenu menu)
+    {
+        Transform page = CreatePage("ControlsPage", parent);
+        ControlsOptionsPage view = page.gameObject.AddComponent<ControlsOptionsPage>();
+        EditorAssetUtility.SetReference(view, "menu", menu);
+        EditorAssetUtility.SetReference(view, "mouseSensitivityRow", CreateSliderRow(page, "options.mouseSensitivity"));
+        EditorAssetUtility.SetReference(view, "invertYRow", CreateSelectorRow(page, "options.invertY"));
+
+        // 바꿀 수 있는 키 (입력 이름, 이동처럼 묶인 입력의 칸 이름, 화면 이름표 키)
+        KeyBindingRow[] keyRows =
+        {
+            CreateKeyRow(page, "options.key.moveForward", "Player/Move", "up"),
+            CreateKeyRow(page, "options.key.moveBack", "Player/Move", "down"),
+            CreateKeyRow(page, "options.key.moveLeft", "Player/Move", "left"),
+            CreateKeyRow(page, "options.key.moveRight", "Player/Move", "right"),
+            CreateKeyRow(page, "options.key.jump", "Player/Jump", ""),
+            CreateKeyRow(page, "options.key.sprint", "Player/Sprint", ""),
+            CreateKeyRow(page, "options.key.interact", "Player/Interact", ""),
+            CreateKeyRow(page, "options.key.pushToTalk", "Voice/PushToTalk", ""),
+            CreateKeyRow(page, "options.key.micDown", "Voice/MicVolumeDown", ""),
+            CreateKeyRow(page, "options.key.micUp", "Voice/MicVolumeUp", ""),
+        };
+        EditorAssetUtility.SetReferenceArray(view, "keyRows", keyRows);
+        return view;
+    }
+
     private static OptionsPage BuildLanguagePage(Transform parent, OptionsMenu menu)
     {
         Transform page = CreatePage("LanguagePage", parent);
@@ -224,12 +252,12 @@ public static class OptionsMenuBuilder
     }
 
     // 한 줄의 바탕과 왼쪽 이름표. 오른쪽 절반(값 칸)은 각 줄 종류가 채운다.
-    private static Transform CreateRowBase(Transform page, string labelKey, out RectTransform valueArea)
+    private static Transform CreateRowBase(Transform page, string labelKey, out RectTransform valueArea, float height = RowHeight)
     {
         GameObject row = CreateImage(labelKey.Replace("options.", "") + "Row", page, RowColor, false);
         LayoutElement layout = row.AddComponent<LayoutElement>();
-        layout.preferredHeight = RowHeight;
-        layout.minHeight = RowHeight;
+        layout.preferredHeight = height;
+        layout.minHeight = height;
 
         Text label = CreateText("Label", row.transform, labelKey, LabelFontSize, TextAnchor.MiddleLeft, TextColor);
         RectTransform labelRect = label.rectTransform;
@@ -325,6 +353,33 @@ public static class OptionsMenuBuilder
         EditorAssetUtility.SetReference(optionSlider, "slider", slider);
         EditorAssetUtility.SetReference(optionSlider, "valueText", value);
         return optionSlider;
+    }
+
+    //  [이름표]                    [  W  ]
+    private static KeyBindingRow CreateKeyRow(Transform page, string labelKey, string actionPath, string compositePart)
+    {
+        Transform row = CreateRowBase(page, labelKey, out RectTransform area, KeyRowHeight);
+
+        GameObject buttonObject = CreateImage("KeyButton", area, ButtonColor, true);
+        RectTransform rect = buttonObject.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(0.25f, 0f);
+        rect.anchorMax = new Vector2(0.75f, 1f);
+        rect.offsetMin = Vector2.zero;
+        rect.offsetMax = Vector2.zero;
+        Button button = buttonObject.AddComponent<Button>();
+        button.targetGraphic = buttonObject.GetComponent<Image>();
+
+        Text keyText = CreateText("KeyText", buttonObject.transform, null, ValueFontSize - 2, TextAnchor.MiddleCenter, TextColor);
+        Stretch(keyText.rectTransform);
+
+        KeyBindingRow keyRow = row.gameObject.AddComponent<KeyBindingRow>();
+        SerializedObject serialized = new SerializedObject(keyRow);
+        serialized.FindProperty("actionPath").stringValue = actionPath;
+        serialized.FindProperty("compositePart").stringValue = compositePart;
+        serialized.FindProperty("keyButton").objectReferenceValue = button;
+        serialized.FindProperty("keyText").objectReferenceValue = keyText;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+        return keyRow;
     }
 
     // ---------------------------------------------------------------- 작은 부품

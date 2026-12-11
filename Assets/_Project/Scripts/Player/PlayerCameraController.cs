@@ -22,7 +22,7 @@ public class PlayerCameraController : MonoBehaviour
     private float pivotHeight = 1.5f;
 
     [Header("마우스")]
-    [SerializeField, Tooltip("마우스 감도. 클수록 카메라가 빨리 돈다")]
+    [SerializeField, Tooltip("기본 마우스 감도. 클수록 카메라가 빨리 돈다. 옵션 메뉴의 감도(배율)가 여기에 곱해진다")]
     private float mouseSensitivity = 0.15f;
 
     [SerializeField, Tooltip("위아래 반전")]
@@ -103,8 +103,13 @@ public class PlayerCameraController : MonoBehaviour
         if (Cursor.lockState == CursorLockMode.Locked)
         {
             Vector2 lookDelta = lookAction.ReadValue<Vector2>();
-            yaw += lookDelta.x * mouseSensitivity;
-            pitch += (invertY ? lookDelta.y : -lookDelta.y) * mouseSensitivity;
+            // 옵션 메뉴의 마우스 감도(배율)와 Y축 반전을 함께 쓴다. 설정 값 읽기는 이미 불러온 상자를 보는 것이라 가볍다.
+            GameSettingsData settings = GameSettingsStore.Current;
+            float sensitivity = mouseSensitivity * settings.mouseSensitivity;
+            // Inspector의 반전과 옵션의 반전 중 하나만 켜져 있으면 반전 (둘 다 켜면 원래대로)
+            bool invert = invertY != settings.invertY;
+            yaw += lookDelta.x * sensitivity;
+            pitch += (invert ? lookDelta.y : -lookDelta.y) * sensitivity;
             pitch = Mathf.Clamp(pitch, minPitch, maxPitch);
         }
 
