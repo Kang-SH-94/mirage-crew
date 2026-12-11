@@ -9,6 +9,10 @@
 //   - 맞으면 그 자리에 떨어뜨린다. 떨어진 유물은 누구나 다시 들 수 있다 (남이 가로채 캠프에 가져가면 기여도는 그 사람 것).
 //   - 낭떠러지 아래로 떨어뜨리면 처음 자리로 돌아간다 (영영 잃어버리지 않게).
 //
+// 멀티: 남이 들고 있는 유물은 그 사람의 네트워크 대원(NetworkCrewAvatar) 가슴 앞을 따라간다 (ApplyCarriedByOther).
+//       남이 내려놓거나 캠프에 가져다 놓으면 서버 역할이 알려 준 자리로 옮긴다 (ApplyPlacedByOther).
+//       참가자 PC에서는 들기를 먼저 보여 주고, 방장 PC가 거절하면(남이 먼저 들었다) ApplyDenied로 되돌린다.
+//
 // 성능: 들거나 내려놓는 짧은 순간에만 Update를 돌린다. 들고 다닐 때는 플레이어의 자식으로 붙어서 따라가므로 계산이 없다.
 // =============================================================================
 using UnityEngine;
@@ -53,6 +57,9 @@ public class HeavyRelic : Interactable
     [SerializeField, Tooltip("두 손 사이 거리의 절반 (미터). 항아리 폭에 맞춘다")]
     private float gripHalfWidth = 0.27f;
 
+    [SerializeField, Tooltip("남이 들고 있을 때 그 사람 몸 가운데 기준 유물 자리 (미터). 내 캐릭터의 CarryAnchor와 같게: 아래로 0.4, 앞으로 0.62")]
+    private Vector3 remoteCarryOffset = new Vector3(0f, -0.4f, 0.62f);
+
     // 땅을 찾을 때 위에서 아래로 쏘는 광선 길이 (미터)
     private const float GroundProbeHeight = 2f;
     private const float GroundProbeLength = 6f;
@@ -66,12 +73,128 @@ public class HeavyRelic : Interactable
     private Quaternion moveFromRotation;
     private Vector3 moveToPosition;
     private Quaternion moveToRotation;
+    // 남이 들고 있을 때 따라갈 대상 (그 사람의 네트워크 대원). 내가 들 때는 비어 있다.
+    private Transform remoteCarrier;
+    // 남을 따라가는 중인지. 대원이 지워지면 remoteCarrier가 null처럼 보여서, 따로 표시를 둔다.
+    private bool followsRemoteCarrier;
 
     private void Awake()
     {
         homePosition = transform.position;
         homeRotation = transform.rotation;
         enabled = false;
+    }
+
+    private void Start()
+    {
+        // 서버 역할에 번호로 등록한다 (남이 들었다·내려놓았다는 소식을 번호로 찾으려고).
+        if (authority != null)
+        {
+            authority.RegisterRelic(relicId, this);
+        }
+    }
+
+    /// <summary>지금 남이 들고 있는지 (멀티에서 다른 사람 대원을 따라가는 중)</summary>
+    public bool IsCarriedByOther => followsRemoteCarrier;
+
+    // ---------------------------------------------------------------- 멀티: 서버가 알려 준 소식
+
+    /// <summary>
+    /// 멀티: 다른 사람이 이 유물을 들었다. 그 사람 대원(carrierBody)의 가슴 앞을 따라간다.
+    /// 내가 들고 있다고 먼저 보여 주던 중이면(동시에 손을 뻗었다) 방장 PC의 판정을 따라 내려놓는다.
+    /// </summary>
+    public void ApplyCarriedByOther(Transform carrierBody)
+    {
+        if (carrier != null)
+        {
+            DetachFromLocalCarrier();
+        }
+        if (carrierBody == null)
+        {
+            // 대원을 못 찾았다 (이미 나갔다). 제자리에 둔다. 곧 서버가 놓인 자리를 알려 준다.
+            return;
+        }
+        remoteCarrier = carrierBody;
+        followsRemoteCarrier = true;
+        phase = Phase.Carried;
+        solidCollider.enabled = false;
+        enabled = true; // Update가 따라간다
+    }
+
+    /// <summary>
+    /// 멀티: 다른 사람이 이 유물을 이 자리에 내려놓았다 (delivered면 캠프에 도착해서 더는 못 든다).
+    /// </summary>
+    public void ApplyPlacedByOther(Vector3 position, float yawDegrees, bool delivered)
+    {
+        if (carrier != null)
+        {
+            DetachFromLocalCarrier();
+        }
+        remoteCarrier = null;
+        followsRemoteCarrier = false;
+        enabled = false;
+        transform.SetParent(null, true);
+        transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yawDegrees, 0f));
+        solidCollider.enabled = true;
+        phase = delivered ? Phase.Delivered : Phase.Resting;
+    }
+
+    /// <summary>
+    /// 멀티 참가자 PC: 내가 캠프에 내려놓은 유물을 방장 PC가 "도착"으로 인정했다. 더는 못 들게 한다.
+    /// (내려놓는 동작은 이미 끝나서 자리는 그대로 둔다)
+    /// </summary>
+    public void MarkDeliveredIfResting()
+    {
+        if (phase == Phase.Resting)
+        {
+            phase = Phase.Delivered;
+        }
+    }
+
+    /// <summary>
+    /// 멀티 참가자 PC: 방장 PC가 내 "들기"를 거절했다 (남이 먼저 들었거나 이미 캠프에 있다).
+    /// 들던 유물을 처음 자리에 내려놓고 손을 뗀다.
+    /// </summary>
+    public void ApplyDenied()
+    {
+        if (carrier == null)
+        {
+            return; // 이미 서버 소식(남이 들었다 등)으로 정리됐다
+        }
+        DetachFromLocalCarrier();
+        PlaceOnGroundOrHome(moveFromPosition, moveFromRotation);
+        phase = Phase.Resting;
+    }
+
+    /// <summary>
+    /// 방장 PC: 이 유물을 들고 있던 참가자가 방을 나갔다. 따라가던 자리 아래 땅에 떨어뜨린다.
+    /// 떨어진 자리를 돌려준다 (다른 사람들에게 알려 주려고).
+    /// </summary>
+    public void DropFromLeaver(out Vector3 position, out float yawDegrees)
+    {
+        remoteCarrier = null;
+        followsRemoteCarrier = false;
+        enabled = false;
+        Vector3 ground = FindGround(transform.position, out bool found);
+        PlaceOnGroundOrHome(ground, Quaternion.Euler(0f, transform.eulerAngles.y, 0f), forceHome: !found);
+        phase = Phase.Resting;
+        position = transform.position;
+        yawDegrees = transform.eulerAngles.y;
+    }
+
+    /// <summary>방에 들어가거나 나와서 판이 새로 시작될 때: 처음 자리로 되돌린다.</summary>
+    public void ResetToStart()
+    {
+        if (carrier != null)
+        {
+            DetachFromLocalCarrier();
+        }
+        remoteCarrier = null;
+        followsRemoteCarrier = false;
+        enabled = false;
+        transform.SetParent(null, true);
+        PlaceOnGroundOrHome(homePosition, homeRotation, forceHome: true);
+        phase = Phase.Resting;
     }
 
     public override string GetPromptKey(PlayerInteractor who)
@@ -131,6 +254,11 @@ public class HeavyRelic : Interactable
     {
         phaseTime += Time.deltaTime;
 
+        if (followsRemoteCarrier)
+        {
+            FollowRemoteCarrier();
+            return;
+        }
         if (phase == Phase.Lifting)
         {
             // 처음 0.3초는 허리를 숙여 손을 대는 시간, 그 뒤에 들어 올린다 (바로 뜨면 무게감이 없다).
@@ -234,6 +362,41 @@ public class HeavyRelic : Interactable
         {
             who.FinishInteraction(this);
         }
+    }
+
+    // 남의 대원 가슴 앞으로 옮긴다. 자식으로 붙이지 않는 이유: 그 사람이 나가서 대원이 지워지면
+    // 자식인 유물까지 같이 지워지기 때문이다. 대원이 사라지면(null) 그 자리 땅에 떨어뜨린다.
+    private void FollowRemoteCarrier()
+    {
+        // Unity 오브젝트는 지워지면 == null이 참이 된다.
+        if (remoteCarrier == null)
+        {
+            DropFromLeaver(out _, out _);
+            return;
+        }
+        Vector3 position = remoteCarrier.position + remoteCarrier.rotation * remoteCarryOffset;
+        transform.SetPositionAndRotation(position, remoteCarrier.rotation);
+    }
+
+    // 내 캐릭터가 들고 있던(또는 들던·내려놓던) 상태를 모두 풀어 준다. 서버 소식을 따를 때 쓴다.
+    private void DetachFromLocalCarrier()
+    {
+        PlayerInteractor who = carrier;
+        bool wasActing = phase != Phase.Carried;
+        transform.SetParent(null, true);
+        enabled = false;
+        carrier = null;
+        who.CarriedRelic = null;
+        who.Movement.SetCarryLimits(1f, false);
+        if (who.Pose != null)
+        {
+            who.Pose.ClearPose();
+        }
+        if (wasActing)
+        {
+            who.FinishInteraction(this);
+        }
+        solidCollider.enabled = true;
     }
 
     private void ReleaseFromCarrier(PlayerInteractor who, bool tryDeliver)

@@ -5,17 +5,28 @@
 //       판이 끝나면(탈출) 모두의 돈과 기여도를 한 번에 공개하고 순위를 매긴다.
 // 붙이는 곳: 씬의 RewardSystem 오브젝트 (맵 빌더가 만든다). 지역마다 하나.
 //
-// 지금은 혼자 하는 프로토타입이라 같은 컴퓨터 안에서 함수로 부르지만,
-// 멀티플레이를 붙이면 이 스크립트는 서버(방장)에서만 돌고, 아래 Try... 함수들이 "요청 메시지"가 된다.
-//   - 결과 중 금액(상자 속, 주머니)은 요청한 사람에게만 보낸다.
-//   - 판 끝 결과(EndRun)만 모두에게 보낸다.
+// 멀티플레이에서 하는 일 (방장 방식: 방장 PC가 서버 역할):
+//   - 혼자 하기·방장 PC: 장부를 들고 직접 판정한다. 사람마다 장부 칸(0~7)이 있고, 0번은 이 PC의 나다.
+//   - 참가자 PC: 장부를 쓰지 않는다. 아래 Try... 함수가 불리면 내 통로(RewardNetworkChannel)로 방장 PC에 "요청"만 보낸다.
+//     화면은 먼저 움직이고(빠른 반응), 돈은 방장 PC가 인정한 뒤에 "내 잔액"으로 들어온다.
+//   - 방장(사람)이 정하는 것은 하나도 없다. 판정은 이 코드가 규칙대로 자동으로 한다.
+//
+// 누가 무엇을 받나 (CLAUDE.md 7번: 숨겨진 정보는 알아야 하는 사람에게만):
+//   - 내 잔액, 내가 연 상자 금액  → 나에게만
+//   - "몇 번 보물이 주워졌다", "몇 번 상자가 열렸다", "유물을 누가 들었다/어디 놓였다" → 모두에게 (금액 없음)
+//   - 판 끝 결과(모두의 돈·기여도)  → 모두에게, 판이 끝났을 때 한 번
+//
 // 화면 쪽 스크립트(TreasurePickup, RewardChest, HeavyRelic)는 번호(id)만 들고 있고, 금액을 모른다.
 // =============================================================================
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 public class RewardAuthority : MonoBehaviour
 {
+    // 한 방 최대 인원 (방장 포함). 장부를 처음부터 이 칸 수로 만들어 둔다.
+    public const int MaxPlayers = 8;
+
     [Header("규칙")]
     [SerializeField, Tooltip("보물 종류별 값, 상자 금액 범위, 유물 값, 기여도, 상자 여는 시간")]
     private RewardRules rules = new RewardRules();
@@ -39,60 +50,192 @@ public class RewardAuthority : MonoBehaviour
     [SerializeField, Tooltip("캠프 반지름 (미터). 이 안에 유물을 내려놓아야 한다")]
     private float campRadius = 6f;
 
+    [Header("멀티 판정")]
+    [SerializeField, Tooltip("참가자가 \"캠프에 내려놓았다\"고 보낸 자리와 그 사람의 실제 위치가 이만큼(미터)까지 달라도 인정한다. " +
+                             "너무 크면 멀리서 캠프에 놓았다고 속일 수 있다")]
+    private float deliverPositionTolerance = 3f;
+
     [Header("연결")]
-    [SerializeField, Tooltip("플레이어 번호 순서대로 지갑. 혼자 하는 프로토타입은 하나뿐 (번호 0)")]
-    private PlayerWallet[] playerWallets;
+    [SerializeField, Tooltip("이 PC 플레이어의 지갑 (잔액을 보여 주는 곳)")]
+    private PlayerWallet localWallet;
 
     [SerializeField, Tooltip("판 끝 결과 화면")]
     private RunResultsView resultsView;
 
     // 상자를 열었을 때 "연 사람에게만" 금액을 알린다. 넘겨주는 값: (플레이어 번호, 금액)
-    // 멀티에서는 그 플레이어에게만 가는 메시지다.
+    // 이 PC의 나는 언제나 0번이라, 화면(ChestLootPopup)은 0번에게 온 것만 보여 준다.
     public event Action<int, int> ChestLootRevealed;
 
-    // ---- 서버만 아는 값 ----
+    // ---- 서버(혼자 하기·방장)만 쓰는 값 ----
     private RewardLedger ledger;
-    // 판 끝 결과 (재사용하는 배열). 순위와, 플레이어 번호별 돈·기여도.
+    private RewardPlayerSlots slots;
+    // 참가자 통로: 접속 번호 → 그 사람 통로. 그 사람에게만 보낼 메시지(잔액, 상자 금액, 거절)에 쓴다.
+    private readonly Dictionary<ulong, RewardNetworkChannel> remoteChannels = new Dictionary<ulong, RewardNetworkChannel>(MaxPlayers);
+    // 재사용하는 배열 (판 끝, 나간 사람 유물 정리)
     private int[] ranking;
     private int[] resultMoney;
     private int[] resultContribution;
+    private int[] releasedRelicBuffer;
+
+    // ---- 모든 PC가 쓰는 값 ----
+    private RewardWorldSync world;
+    private NetworkSessionLauncher launcher;
+    // 이 PC 주인의 통로 (방에 있을 때만). 참가자는 요청을 보내고, 방장은 모두에게 알리는 데 쓴다.
+    private RewardNetworkChannel localChannel;
+    private bool clientMode;
 
     /// <summary>상자를 열 때 눌러야 하는 시간. 화면 쪽 진행 막대에 쓴다 (공개해도 되는 값).</summary>
     public float ChestOpenSeconds => rules.ChestOpenSeconds;
 
+    /// <summary>참가자 PC면 true. 이때는 판정하지 않고 방장 PC에 요청만 보낸다.</summary>
+    public bool IsClientMode => clientMode;
+
+    // 방장일 때만 "모두에게 알리기"를 한다. 혼자 하기에서는 알릴 사람이 없다.
+    private RewardNetworkChannel Broadcaster =>
+        launcher != null && launcher.State == NetworkSessionLauncher.SessionState.Host ? localChannel : null;
+
+    // 이 PC의 접속 번호. 모두에게 오는 소식 중 "내가 한 일"을 걸러 내는 데 쓴다.
+    private static ulong LocalClientId =>
+        Unity.Netcode.NetworkManager.Singleton != null ? Unity.Netcode.NetworkManager.Singleton.LocalClientId : 0;
+
     private void Awake()
     {
-        // Awake에서 만드는 이유: 다른 스크립트의 Start가 장부를 써도 이미 만들어져 있게.
-        int seed = fixedSeed != 0 ? fixedSeed : UnityEngine.Random.Range(1, int.MaxValue);
-        int playerCount = playerWallets != null ? playerWallets.Length : 0;
-        ledger = new RewardLedger(rules, playerCount, pickupKinds, chestCount, relicCount, seed);
-        ranking = new int[playerCount];
-        resultMoney = new int[playerCount];
-        resultContribution = new int[playerCount];
+        // Awake에서 만드는 이유: 다른 스크립트의 Start(물체 등록)가 이걸 써도 이미 만들어져 있게.
+        launcher = FindAnyObjectByType<NetworkSessionLauncher>();
+        CreateLedger();
+        world = new RewardWorldSync(pickupKinds != null ? pickupKinds.Length : 0, chestCount, relicCount);
+        ranking = new int[MaxPlayers];
+        resultMoney = new int[MaxPlayers];
+        resultContribution = new int[MaxPlayers];
+        releasedRelicBuffer = new int[Mathf.Max(1, relicCount)];
     }
 
-    // ---------------------------------------------------------------- 줍는 보물
+    private void OnEnable()
+    {
+        if (launcher != null)
+        {
+            launcher.StateChanged += HandleSessionStateChanged;
+        }
+    }
+
+    private void OnDisable()
+    {
+        if (launcher != null)
+        {
+            launcher.StateChanged -= HandleSessionStateChanged;
+        }
+    }
+
+    // 장부를 새로 만든다 (처음, 그리고 남의 방에서 나와 혼자 하기로 돌아올 때).
+    private void CreateLedger()
+    {
+        int seed = fixedSeed != 0 ? fixedSeed : UnityEngine.Random.Range(1, int.MaxValue);
+        ledger = new RewardLedger(rules, MaxPlayers, pickupKinds, chestCount, relicCount, seed);
+        // 방장의 접속 번호는 Netcode에서 언제나 0이다 (NetworkManager.ServerClientId).
+        slots = new RewardPlayerSlots(MaxPlayers, 0);
+    }
+
+    // ---------------------------------------------------------------- 네트워크 상태가 바뀔 때
+
+    private void HandleSessionStateChanged(NetworkSessionLauncher.SessionState state)
+    {
+        bool nowClient = state == NetworkSessionLauncher.SessionState.Client
+                         || state == NetworkSessionLauncher.SessionState.Connecting;
+
+        if (nowClient && !clientMode)
+        {
+            // 남의 방에 들어간다: 내 PC의 보상 진행은 버리고, 방장 PC가 보내 줄 현재 상태를 기다린다.
+            clientMode = true;
+            world.ResetAll();
+            SetLocalMoney(0);
+        }
+        else if (!nowClient && clientMode)
+        {
+            // 남의 방에서 나와 혼자 하기로: 새 판처럼 처음부터.
+            clientMode = false;
+            localChannel = null;
+            CreateLedger();
+            world.ResetAll();
+            SetLocalMoney(0);
+        }
+        else if (state == NetworkSessionLauncher.SessionState.Offline)
+        {
+            // 내가 연 방이 닫혔다: 참가자들은 모두 나간 것으로 정리한다 (내 진행은 그대로 이어서 혼자 하기).
+            foreach (ulong clientId in new List<ulong>(remoteChannels.Keys))
+            {
+                ServerHandlePlayerLeft(clientId);
+            }
+            slots.ReleaseAllRemote();
+            localChannel = null;
+        }
+    }
+
+    /// <summary>이 PC 주인의 네트워크 통로가 생기거나(this) 사라질 때(null) 통로가 부른다.</summary>
+    public void SetLocalChannel(RewardNetworkChannel channel)
+    {
+        localChannel = channel;
+    }
+
+    // ---------------------------------------------------------------- 물체 등록
+
+    public void RegisterPickup(int id, TreasurePickup pickup)
+    {
+        world.RegisterPickup(id, pickup);
+    }
+
+    public void RegisterChest(int id, RewardChest chest)
+    {
+        world.RegisterChest(id, chest);
+    }
+
+    public void RegisterRelic(int id, HeavyRelic relic)
+    {
+        world.RegisterRelic(id, relic);
+    }
+
+    // =====================================================================================
+    // 이 PC의 물체가 부르는 함수 (playerId는 이 PC의 나 = 0번)
+    // 참가자 PC에서는 요청만 보내고, 혼자 하기·방장 PC에서는 바로 판정한다.
+    // =====================================================================================
 
     public bool TryClaimPickup(int playerId, int pickupId)
     {
-        if (!ledger.TryClaimPickup(playerId, pickupId, out int amount))
+        if (clientMode)
         {
-            return false;
+            if (localChannel == null)
+            {
+                return false; // 아직 방에 완전히 들어가지 않았다
+            }
+            localChannel.RequestClaimPickup(pickupId);
+            return true; // 먼저 줍는 모습을 보여 준다. 돈은 방장 PC가 인정하면 들어온다.
         }
-        SendPocketToPlayer(playerId, amount);
-        return true;
+        return ServerClaimPickup(playerId, pickupId);
     }
-
-    // ---------------------------------------------------------------- 상자
 
     public bool TryBeginChestOpen(int playerId, int chestId)
     {
-        // 시간은 서버 시계로 잰다. 클라이언트가 "다 열었어요"를 빨리 보내도 장부가 거절한다.
-        return ledger.TryBeginChestOpen(playerId, chestId, Time.time);
+        if (clientMode)
+        {
+            if (localChannel == null)
+            {
+                return false;
+            }
+            localChannel.RequestBeginChest(chestId);
+            return true; // 남이 먼저 열고 있으면 방장 PC가 거절을 보내고, 상자가 ApplyDenied로 되돌린다.
+        }
+        return ServerBeginChest(playerId, chestId);
     }
 
     public void CancelChestOpen(int playerId, int chestId)
     {
+        if (clientMode)
+        {
+            if (localChannel != null)
+            {
+                localChannel.RequestCancelChest(chestId);
+            }
+            return;
+        }
         ledger.CancelChestOpen(playerId, chestId);
     }
 
@@ -102,39 +245,64 @@ public class RewardAuthority : MonoBehaviour
     /// </summary>
     public bool TryFinishChestOpen(int playerId, int chestId)
     {
-        if (!ledger.TryFinishChestOpen(playerId, chestId, Time.time, out int contents))
+        if (clientMode)
         {
-            return false;
+            if (localChannel == null)
+            {
+                return false;
+            }
+            localChannel.RequestFinishChest(chestId);
+            return true; // 금액은 방장 PC가 나에게만 보내 준다
         }
-        SendPocketToPlayer(playerId, contents);
-        ChestLootRevealed?.Invoke(playerId, contents);
-        return true;
+        return ServerFinishChest(playerId, chestId);
     }
-
-    // ---------------------------------------------------------------- 유물
 
     public bool TryTakeRelic(int playerId, int relicId)
     {
-        return ledger.TryTakeRelic(playerId, relicId);
+        if (clientMode)
+        {
+            if (localChannel == null)
+            {
+                return false;
+            }
+            localChannel.RequestTakeRelic(relicId);
+            return true;
+        }
+        return ServerTakeRelic(playerId, relicId);
     }
 
+    /// <summary>유물을 캠프 밖에 내려놓았거나 떨어뜨렸다. 유물이 놓인 자리는 유물 오브젝트에서 읽는다.</summary>
     public void ReleaseRelic(int playerId, int relicId)
     {
-        ledger.ReleaseRelic(playerId, relicId);
+        world.GetRelicPose(relicId, out Vector3 position, out float yaw);
+        if (clientMode)
+        {
+            if (localChannel != null)
+            {
+                localChannel.RequestReleaseRelic(relicId, position, yaw);
+            }
+            return;
+        }
+        ServerReleaseRelic(playerId, relicId, position, yaw);
     }
 
     /// <summary>
     /// 유물을 이 자리에 내려놓았다. 캠프 안이면 나른 사람 주머니에 돈을 넣고 기여도를 올린 뒤 true.
     /// 자리 판정도 서버가 한다 (클라이언트가 "캠프 안이에요"라고 우겨도 소용없게).
+    /// 참가자 PC는 요청만 보내고 false를 돌려준다 (유물은 일단 놓인 상태, 방장 PC가 인정하면 "도착"이 된다).
     /// </summary>
     public bool TryDeliverRelic(int playerId, int relicId, Vector3 position)
     {
-        if (!ledger.TryDeliverRelic(playerId, relicId, IsInsideCamp(position), out int amount))
+        world.GetRelicPose(relicId, out Vector3 _, out float yaw);
+        if (clientMode)
         {
+            if (localChannel != null)
+            {
+                localChannel.RequestDeliverRelic(relicId, position, yaw);
+            }
             return false;
         }
-        SendPocketToPlayer(playerId, amount);
-        return true;
+        return ServerDeliverRelic(playerId, relicId, position, yaw, IsInsideCamp(position));
     }
 
     /// <summary>이 위치가 캠프 안인지. 캠프 위치는 모두가 아는 정보라 화면 안내에도 쓴다.</summary>
@@ -150,40 +318,474 @@ public class RewardAuthority : MonoBehaviour
         return dx * dx + dz * dz <= campRadius * campRadius;
     }
 
+    // =====================================================================================
+    // 서버 판정 (혼자 하기·방장 PC에서만 돈다). slot = 장부 칸 번호 (0 = 이 PC의 나)
+    // =====================================================================================
+
+    private bool ServerClaimPickup(int slot, int pickupId)
+    {
+        if (!ledger.TryClaimPickup(slot, pickupId, out int _))
+        {
+            return false; // 이미 누가 주웠다. 참가자 화면은 "주워졌다" 소식으로 정리된다.
+        }
+        SendPocket(slot);
+        if (slot != RewardPlayerSlots.LocalSlot)
+        {
+            world.ApplyPickupTaken(pickupId); // 방장 화면에서도 사라지게
+        }
+        if (Broadcaster != null)
+        {
+            Broadcaster.BroadcastPickupTaken(pickupId, slots.GetClientId(slot));
+        }
+        return true;
+    }
+
+    private bool ServerBeginChest(int slot, int chestId)
+    {
+        // 시간은 서버 시계로 잰다. 클라이언트가 "다 열었어요"를 빨리 보내도 장부가 거절한다.
+        if (ledger.TryBeginChestOpen(slot, chestId, Time.time))
+        {
+            return true;
+        }
+        SendChestDenied(slot, chestId);
+        return false;
+    }
+
+    private bool ServerFinishChest(int slot, int chestId)
+    {
+        if (!ledger.TryFinishChestOpen(slot, chestId, Time.time, out int contents))
+        {
+            // 시간이 모자라는 등 인정할 수 없다: 상자를 다시 닫아서 누구나 열 수 있게 한다.
+            ledger.CancelChestOpen(slot, chestId);
+            SendChestDenied(slot, chestId);
+            return false;
+        }
+        SendPocket(slot);
+        RevealChestLoot(slot, contents);
+        if (slot != RewardPlayerSlots.LocalSlot)
+        {
+            world.ApplyChestEmptied(chestId);
+        }
+        if (Broadcaster != null)
+        {
+            Broadcaster.BroadcastChestEmptied(chestId, slots.GetClientId(slot));
+        }
+        return true;
+    }
+
+    private bool ServerTakeRelic(int slot, int relicId)
+    {
+        if (!ledger.TryTakeRelic(slot, relicId))
+        {
+            if (slot != RewardPlayerSlots.LocalSlot && TryGetChannel(slot, out RewardNetworkChannel channel))
+            {
+                channel.SendRelicDenied(relicId);
+            }
+            return false;
+        }
+        ulong carrierClientId = slots.GetClientId(slot);
+        if (slot != RewardPlayerSlots.LocalSlot)
+        {
+            world.ApplyRelicCarried(relicId, carrierClientId); // 방장 화면: 그 사람 대원이 들고 간다
+        }
+        if (Broadcaster != null)
+        {
+            Broadcaster.BroadcastRelicCarried(relicId, carrierClientId);
+        }
+        return true;
+    }
+
+    private void ServerReleaseRelic(int slot, int relicId, Vector3 position, float yaw)
+    {
+        if (ledger.GetRelicCarrier(relicId) != slot)
+        {
+            return; // 들고 있지 않은 사람의 요청 (이미 캠프에 도착 처리된 경우 등)
+        }
+        ledger.ReleaseRelic(slot, relicId);
+        PublishRelicPlaced(slot, relicId, position, yaw, false);
+    }
+
+    private bool ServerDeliverRelic(int slot, int relicId, Vector3 position, float yaw, bool isInsideCamp)
+    {
+        if (!ledger.TryDeliverRelic(slot, relicId, isInsideCamp, out int _))
+        {
+            return false;
+        }
+        SendPocket(slot);
+        PublishRelicPlaced(slot, relicId, position, yaw, true);
+        return true;
+    }
+
+    // 유물이 놓였다는 소식: 방장 화면에 반영하고(남이 놓은 경우), 모두에게 알린다.
+    private void PublishRelicPlaced(int slot, int relicId, Vector3 position, float yaw, bool delivered)
+    {
+        if (slot != RewardPlayerSlots.LocalSlot)
+        {
+            world.ApplyRelicPlaced(relicId, position, yaw, delivered);
+        }
+        if (Broadcaster != null)
+        {
+            Broadcaster.BroadcastRelicPlaced(relicId, position, yaw, delivered, slots.GetClientId(slot));
+        }
+    }
+
+    // ---------------------------------------------------------------- 서버: 한 사람에게만 보내기
+
+    // 그 사람의 잔액을 알려 준다. 나(0번)면 내 지갑에 바로, 참가자면 그 사람 통로로.
+    private void SendPocket(int slot)
+    {
+        int total = ledger.GetPocket(slot);
+        if (slot == RewardPlayerSlots.LocalSlot)
+        {
+            SetLocalMoney(total);
+        }
+        else if (TryGetChannel(slot, out RewardNetworkChannel channel))
+        {
+            channel.SendPocket(total);
+        }
+    }
+
+    private void RevealChestLoot(int slot, int amount)
+    {
+        if (slot == RewardPlayerSlots.LocalSlot)
+        {
+            ChestLootRevealed?.Invoke(RewardPlayerSlots.LocalSlot, amount);
+        }
+        else if (TryGetChannel(slot, out RewardNetworkChannel channel))
+        {
+            channel.SendChestLoot(amount);
+        }
+    }
+
+    private void SendChestDenied(int slot, int chestId)
+    {
+        if (slot != RewardPlayerSlots.LocalSlot && TryGetChannel(slot, out RewardNetworkChannel channel))
+        {
+            channel.SendChestDenied(chestId);
+        }
+    }
+
+    private bool TryGetChannel(int slot, out RewardNetworkChannel channel)
+    {
+        channel = null;
+        return slots.IsActive(slot) && remoteChannels.TryGetValue(slots.GetClientId(slot), out channel) && channel != null;
+    }
+
+    private void SetLocalMoney(int total)
+    {
+        if (localWallet != null)
+        {
+            localWallet.SetMoneyFromServer(total);
+        }
+    }
+
+    // =====================================================================================
+    // 방장 PC: 통로(RewardNetworkChannel)가 참가자의 요청을 받아 부르는 함수
+    // 누가 보냈는지(clientId)는 통로 주인으로 정해진다. 메시지 내용으로 남인 척할 수 없다.
+    // =====================================================================================
+
+    /// <summary>참가자가 들어왔다: 장부 칸을 주고, 지금 보상 상태(주워진 보물, 열린 상자, 유물 자리, 내 잔액)를 보낸다.</summary>
+    public void ServerHandlePlayerJoined(ulong clientId, RewardNetworkChannel channel)
+    {
+        if (clientMode)
+        {
+            return;
+        }
+        int slot = slots.AssignSlot(clientId, out bool isNew);
+        if (slot == RewardPlayerSlots.NoSlot)
+        {
+            return; // 방이 꽉 찼다 (접속 단계에서 이미 막지만 혹시 몰라서)
+        }
+        if (isNew)
+        {
+            ledger.ResetPlayer(slot); // 앞서 이 칸을 쓰던 사람의 돈을 물려받지 않게
+        }
+        remoteChannels[clientId] = channel;
+        SendSnapshot(slot, channel);
+    }
+
+    /// <summary>참가자가 나갔다: 들고 있던 유물은 그 자리에 떨어지고, 열던 상자는 다시 닫힌다.</summary>
+    public void ServerHandlePlayerLeft(ulong clientId)
+    {
+        int slot = slots.FindSlot(clientId);
+        remoteChannels.Remove(clientId);
+        if (slot == RewardPlayerSlots.NoSlot || slot == RewardPlayerSlots.LocalSlot)
+        {
+            return;
+        }
+        ledger.CancelAllChestsOf(slot);
+        int count = ledger.ReleaseAllRelicsOf(slot, releasedRelicBuffer);
+        for (int i = 0; i < count && i < releasedRelicBuffer.Length; i++)
+        {
+            int relicId = releasedRelicBuffer[i];
+            if (world.DropRelicOfLeaver(relicId, out Vector3 position, out float yaw) && Broadcaster != null)
+            {
+                Broadcaster.BroadcastRelicPlaced(relicId, position, yaw, false, clientId);
+            }
+        }
+        slots.Release(clientId);
+    }
+
+    public void ServerHandleClaimPickup(ulong clientId, int pickupId)
+    {
+        int slot = RemoteSlotOf(clientId);
+        if (slot != RewardPlayerSlots.NoSlot)
+        {
+            ServerClaimPickup(slot, pickupId);
+        }
+    }
+
+    public void ServerHandleBeginChest(ulong clientId, int chestId)
+    {
+        int slot = RemoteSlotOf(clientId);
+        if (slot != RewardPlayerSlots.NoSlot)
+        {
+            ServerBeginChest(slot, chestId);
+        }
+    }
+
+    public void ServerHandleCancelChest(ulong clientId, int chestId)
+    {
+        int slot = RemoteSlotOf(clientId);
+        if (slot != RewardPlayerSlots.NoSlot)
+        {
+            ledger.CancelChestOpen(slot, chestId);
+        }
+    }
+
+    public void ServerHandleFinishChest(ulong clientId, int chestId)
+    {
+        int slot = RemoteSlotOf(clientId);
+        if (slot != RewardPlayerSlots.NoSlot)
+        {
+            ServerFinishChest(slot, chestId);
+        }
+    }
+
+    public void ServerHandleTakeRelic(ulong clientId, int relicId)
+    {
+        int slot = RemoteSlotOf(clientId);
+        if (slot != RewardPlayerSlots.NoSlot)
+        {
+            ServerTakeRelic(slot, relicId);
+        }
+    }
+
+    public void ServerHandleReleaseRelic(ulong clientId, int relicId, Vector3 position, float yaw)
+    {
+        int slot = RemoteSlotOf(clientId);
+        if (slot != RewardPlayerSlots.NoSlot)
+        {
+            ServerReleaseRelic(slot, relicId, position, yaw);
+        }
+    }
+
+    /// <summary>
+    /// 참가자가 유물을 캠프에 놓았다고 한다. senderPosition: 방장 PC가 보고 있는 그 사람 대원의 위치.
+    /// 보낸 자리가 캠프 안이고, 그 사람이 실제로 그 근처에 있을 때만 인정한다.
+    /// 인정되지 않으면 참가자가 곧이어 보내는 "내려놓기"로 처리된다.
+    /// </summary>
+    public void ServerHandleDeliverRelic(ulong clientId, int relicId, Vector3 position, float yaw, Vector3 senderPosition)
+    {
+        int slot = RemoteSlotOf(clientId);
+        if (slot == RewardPlayerSlots.NoSlot)
+        {
+            return;
+        }
+        float dx = position.x - senderPosition.x;
+        float dz = position.z - senderPosition.z;
+        bool nearSender = dx * dx + dz * dz <= deliverPositionTolerance * deliverPositionTolerance;
+        ServerDeliverRelic(slot, relicId, position, yaw, nearSender && IsInsideCamp(position));
+    }
+
+    private int RemoteSlotOf(ulong clientId)
+    {
+        if (clientMode)
+        {
+            return RewardPlayerSlots.NoSlot;
+        }
+        int slot = slots.FindSlot(clientId);
+        return slot == RewardPlayerSlots.LocalSlot ? RewardPlayerSlots.NoSlot : slot;
+    }
+
+    // 늦게 들어온 사람에게 지금 상태를 한 번에 보낸다. 사람이 들어올 때 한 번이라 배열을 새로 만들어도 괜찮다.
+    // 금액(상자 속, 남의 잔액)은 넣지 않는다. 그 사람 잔액만 넣는다.
+    private void SendSnapshot(int slot, RewardNetworkChannel channel)
+    {
+        List<int> takenPickups = new List<int>();
+        int pickupCount = pickupKinds != null ? pickupKinds.Length : 0;
+        for (int i = 0; i < pickupCount; i++)
+        {
+            if (ledger.IsPickupTaken(i))
+            {
+                takenPickups.Add(i);
+            }
+        }
+        List<int> emptiedChests = new List<int>();
+        for (int i = 0; i < chestCount; i++)
+        {
+            if (ledger.IsChestEmptied(i))
+            {
+                emptiedChests.Add(i);
+            }
+        }
+        byte[] relicStates = new byte[relicCount];
+        Vector3[] relicPositions = new Vector3[relicCount];
+        float[] relicYaws = new float[relicCount];
+        ulong[] relicCarriers = new ulong[relicCount];
+        for (int i = 0; i < relicCount; i++)
+        {
+            world.GetRelicPose(i, out relicPositions[i], out relicYaws[i]);
+            int carrierSlot = ledger.GetRelicCarrier(i);
+            if (ledger.IsRelicDelivered(i))
+            {
+                relicStates[i] = RewardNetworkChannel.RelicDelivered;
+            }
+            else if (carrierSlot != RewardLedger.NoPlayer)
+            {
+                relicStates[i] = RewardNetworkChannel.RelicCarried;
+                relicCarriers[i] = slots.GetClientId(carrierSlot);
+            }
+            else
+            {
+                relicStates[i] = RewardNetworkChannel.RelicResting;
+            }
+        }
+        channel.SendSnapshot(takenPickups.ToArray(), emptiedChests.ToArray(),
+            relicStates, relicPositions, relicYaws, relicCarriers, ledger.GetPocket(slot));
+    }
+
+    // =====================================================================================
+    // 참가자 PC: 내 통로가 방장 PC의 메시지를 받아 부르는 함수
+    // =====================================================================================
+
+    public void ClientReceivePocket(int total)
+    {
+        SetLocalMoney(total);
+    }
+
+    public void ClientReceiveChestLoot(int amount)
+    {
+        // 참가자 PC에서도 "나"는 0번이라 화면(ChestLootPopup)이 그대로 보여 준다.
+        ChestLootRevealed?.Invoke(RewardPlayerSlots.LocalSlot, amount);
+    }
+
+    public void ClientChestDenied(int chestId)
+    {
+        world.ApplyChestDenied(chestId);
+    }
+
+    public void ClientRelicDenied(int relicId)
+    {
+        world.ApplyRelicDenied(relicId);
+    }
+
+    // 아래 소식은 모두에게 온다. 내가 한 일이면 내 화면은 이미 그렇게 움직였으니 건너뛴다.
+    public void ClientPickupTaken(int pickupId, ulong actorClientId)
+    {
+        if (actorClientId != LocalClientId)
+        {
+            world.ApplyPickupTaken(pickupId);
+        }
+    }
+
+    public void ClientChestEmptied(int chestId, ulong actorClientId)
+    {
+        if (actorClientId != LocalClientId)
+        {
+            world.ApplyChestEmptied(chestId);
+        }
+    }
+
+    public void ClientRelicCarried(int relicId, ulong carrierClientId)
+    {
+        if (carrierClientId != LocalClientId)
+        {
+            world.ApplyRelicCarried(relicId, carrierClientId);
+        }
+    }
+
+    public void ClientRelicPlaced(int relicId, Vector3 position, float yaw, bool delivered, ulong actorClientId)
+    {
+        if (actorClientId == LocalClientId)
+        {
+            // 내가 놓은 것: 자리는 이미 맞다. 캠프 도착으로 인정됐으면 더는 못 들게만 한다.
+            if (delivered)
+            {
+                world.MarkRelicDelivered(relicId);
+            }
+            return;
+        }
+        world.ApplyRelicPlaced(relicId, position, yaw, delivered);
+    }
+
+    public void ClientApplySnapshot(int[] takenPickups, int[] emptiedChests, byte[] relicStates,
+        Vector3[] relicPositions, float[] relicYaws, ulong[] relicCarriers, int pocket)
+    {
+        world.ResetAll();
+        for (int i = 0; i < takenPickups.Length; i++)
+        {
+            world.ApplyPickupTaken(takenPickups[i]);
+        }
+        for (int i = 0; i < emptiedChests.Length; i++)
+        {
+            world.ApplyChestEmptied(emptiedChests[i]);
+        }
+        int relics = Mathf.Min(relicStates.Length, world.RelicCount);
+        for (int i = 0; i < relics; i++)
+        {
+            if (relicStates[i] == RewardNetworkChannel.RelicCarried)
+            {
+                world.ApplyRelicCarried(i, relicCarriers[i]);
+            }
+            else
+            {
+                world.ApplyRelicPlaced(i, relicPositions[i], relicYaws[i], relicStates[i] == RewardNetworkChannel.RelicDelivered);
+            }
+        }
+        SetLocalMoney(pocket);
+    }
+
+    public void ClientShowRunResults(int[] shownRanking, int[] money, int[] contribution)
+    {
+        if (resultsView != null)
+        {
+            resultsView.Show(shownRanking, money, contribution);
+        }
+    }
+
     // ---------------------------------------------------------------- 판 끝
 
     /// <summary>
     /// 판이 끝났다 (탈출). 모두의 돈과 기여도를 처음으로 공개하고 순위를 매겨 결과 화면에 보낸다.
     /// 지금은 탈출 기능이 없어서 개발용 키(F11, RewardDebugTools)로 부른다.
+    /// 참가자 PC에서는 아무 일도 하지 않는다 (결과는 방장 PC가 정해서 보내 준다).
     /// </summary>
     public void EndRun()
     {
-        ledger.FillRanking(ranking);
-        for (int i = 0; i < ranking.Length; i++)
-        {
-            resultMoney[i] = ledger.GetPocket(i);
-            resultContribution[i] = ledger.GetContribution(i);
-        }
-        // 화면 쪽에는 계산이 끝난 숫자만 보낸다 (멀티에서는 모두에게 가는 메시지)
-        if (resultsView != null)
-        {
-            resultsView.Show(ranking, resultMoney, resultContribution);
-        }
-    }
-
-    // ---------------------------------------------------------------- 보내기
-
-    // 그 사람 주머니에 돈을 넣는다. 멀티에서는 "이 사람에게만" 보내는 메시지 자리.
-    private void SendPocketToPlayer(int playerId, int amount)
-    {
-        if (amount <= 0 || playerWallets == null || playerId < 0 || playerId >= playerWallets.Length)
+        if (clientMode)
         {
             return;
         }
-        PlayerWallet wallet = playerWallets[playerId];
-        if (wallet != null)
+        // 지금 방에 있는 사람만 순위에 넣는다 (혼자 하기면 0번 한 명).
+        int count = ledger.FillRanking(ranking, slots.ActiveFlags);
+        int[] shownRanking = new int[count]; // 판이 끝날 때 한 번이라 새로 만들어도 괜찮다
+        Array.Copy(ranking, shownRanking, count);
+        for (int i = 0; i < MaxPlayers; i++)
         {
-            wallet.AddMoney(amount);
+            // 방에 없는 칸은 0으로 보낸다 (나간 사람의 숫자를 남길 이유가 없다)
+            bool active = slots.IsActive(i);
+            resultMoney[i] = active ? ledger.GetPocket(i) : 0;
+            resultContribution[i] = active ? ledger.GetContribution(i) : 0;
+        }
+        // 화면 쪽에는 계산이 끝난 숫자만 보낸다
+        if (resultsView != null)
+        {
+            resultsView.Show(shownRanking, resultMoney, resultContribution);
+        }
+        if (Broadcaster != null)
+        {
+            Broadcaster.BroadcastRunResults(shownRanking, resultMoney, resultContribution);
         }
     }
 }

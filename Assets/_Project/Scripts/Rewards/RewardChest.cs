@@ -7,6 +7,9 @@
 // 이 스크립트는 상자 속 금액을 모른다. 번호(chestId)만 있고, 금액은 서버 역할(RewardAuthority)이 다 열었을 때 알려 준다.
 // 다른 사람 눈에는 "누가 상자 앞에서 뚜껑을 열고 안을 뒤진다"만 보인다. 얼마였는지는 모른다.
 //
+// 멀티: 남이 다 연 상자는 서버 역할이 ApplyEmptiedByOther를 불러서 내 화면에서도 뚜껑이 열린다 (금액은 안 온다).
+//       참가자 PC에서는 여는 동작을 먼저 보여 주고, 방장 PC가 거절하면(남이 먼저 열었다) ApplyDenied로 되돌린다.
+//
 // 여는 동안은 무방비다: 손을 떼거나 맞으면 처음부터 다시 열어야 한다.
 // 성능: 뚜껑이 움직이는 동안만 Update를 돌리고, 그 외에는 꺼 둔다.
 // =============================================================================
@@ -64,9 +67,60 @@ public class RewardChest : Interactable
     private float holdTime;
     private float lidAngle;
     private PlayerInteractor opener;
+    // 내가 다 열었다고 화면에 먼저 보여 준 상자인지. 방장 PC가 나중에 거절하면 되돌리려고 기억한다.
+    private bool openedByMe;
 
     private void Awake()
     {
+        enabled = false;
+    }
+
+    private void Start()
+    {
+        // 서버 역할에 번호로 등록한다 (남이 열었다는 소식을 번호로 찾으려고).
+        if (authority != null)
+        {
+            authority.RegisterChest(chestId, this);
+        }
+    }
+
+    /// <summary>멀티: 다른 사람이 이 상자를 다 열었다. 뚜껑이 젖혀지고 빈 상자가 된다.</summary>
+    public void ApplyEmptiedByOther()
+    {
+        if (phase == Phase.Looting || phase == Phase.Emptied)
+        {
+            return;
+        }
+        ReleaseOpener();
+        openedByMe = false;
+        phase = Phase.Emptied;
+        enabled = true; // Update가 뚜껑을 끝까지 젖힌다
+    }
+
+    /// <summary>
+    /// 멀티: 방장 PC가 내 "열기"를 거절했다 (남이 먼저 열고 있었거나, 시간이 맞지 않았다).
+    /// 상자는 닫힌 상태로 돌아가고 나는 손을 뗀다.
+    /// </summary>
+    public void ApplyDenied()
+    {
+        if (opener == null && !openedByMe)
+        {
+            return; // 내가 열던 상자가 아니다 (남이 연 빈 상자 등). 늦게 온 거절은 무시한다.
+        }
+        openedByMe = false;
+        phase = Phase.Closed;
+        ReleaseOpener();
+        enabled = true; // Update가 뚜껑을 닫는다
+    }
+
+    /// <summary>방에 들어가거나 나와서 판이 새로 시작될 때: 닫힌 상자로 되돌린다.</summary>
+    public void ResetToStart()
+    {
+        ReleaseOpener();
+        openedByMe = false;
+        phase = Phase.Closed;
+        holdTime = 0f;
+        SetLidAngle(0f);
         enabled = false;
     }
 
@@ -206,6 +260,7 @@ public class RewardChest : Interactable
             return;
         }
         phase = Phase.Looting;
+        openedByMe = true;
         holdTime = 0f;
         // 뚜껑은 뒤로 젖혀지고, 손은 상자 안으로 넣는다 (꺼내는 자세)
         if (opener.Pose != null)
