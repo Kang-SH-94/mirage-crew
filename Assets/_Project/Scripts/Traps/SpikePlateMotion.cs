@@ -30,6 +30,8 @@ public class SpikePlateMotion : TrapMotion
     [SerializeField, Tooltip("밟혔을 때 덮개가 꺼지는 깊이 (미터)")]
     private float coverSinkDepth = 0.05f;
 
+    public override TrapKind Kind => TrapKind.SpikePlate;
+
     private Vector3 spikesRestPosition;
     private Vector3 coverRestPosition;
     private Quaternion coverRestRotation;
