@@ -243,7 +243,7 @@ public static class TestMapBuilder
 
     private static void SetupLight()
     {
-        Light sun = Object.FindFirstObjectByType<Light>();
+        Light sun = Object.FindAnyObjectByType<Light>();
         if (sun == null)
         {
             return;
