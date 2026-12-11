@@ -12,7 +12,8 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 [RequireComponent(typeof(CharacterController))]
-public class PlayerMovement : MonoBehaviour
+// ICrewMotionSource: 팔다리 움직임 코드가 속도·땅 여부를 읽어 가는 약속 (아래 HorizontalSpeed 등)
+public class PlayerMovement : MonoBehaviour, ICrewMotionSource
 {
     [Header("이동")]
     [SerializeField, Tooltip("걷는 속도 (초당 미터)")]

@@ -155,3 +155,6 @@ crashlytics-build.properties
 
 # 유니티가 패키지를 열 때마다 다시 쓰는 잠금 파일. 혼자 쓰는 프로젝트라 manifest.json만 올린다.
 /Packages/packages-lock.json
+
+# 맵 빌더(NetworkSetupBuilder)가 만드는 네트워크 대원 프리팹. 원본은 만드는 코드다.
+/Assets/_Project/Prefabs/Generated/
