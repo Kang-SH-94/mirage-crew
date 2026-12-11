@@ -1,0 +1,193 @@
+// =============================================================================
+// PlayerMovement.cs
+// 역할: 플레이어 캐릭터를 걷기/달리기/점프로 움직이고, 함정에 맞았을 때 밀려나게 한다.
+// 붙이는 곳: 플레이어 오브젝트 (CharacterController가 같이 붙어 있어야 한다).
+//
+// 왜 Rigidbody가 아니라 CharacterController인가:
+//   Rigidbody(물리 엔진)는 미끄러짐, 튕김 같은 예측하기 어려운 움직임이 생기고
+//   나중에 멀티플레이에서 위치를 맞추기도 까다롭다. CharacterController는
+//   "이만큼 움직여라"를 우리가 직접 계산해서 넘기므로 조작감이 정확하고 가볍다.
+// =============================================================================
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+[RequireComponent(typeof(CharacterController))]
+public class PlayerMovement : MonoBehaviour
+{
+    [Header("이동")]
+    [SerializeField, Tooltip("걷는 속도 (초당 미터)")]
+    private float walkSpeed = 4f;
+
+    [SerializeField, Tooltip("달리기 키(왼쪽 Shift)를 누르고 있을 때 속도 (초당 미터)")]
+    private float sprintSpeed = 7f;
+
+    [SerializeField, Tooltip("목표 속도까지 붙는 빠르기. 클수록 키를 누르자마자 최고 속도가 된다")]
+    private float acceleration = 30f;
+
+    [SerializeField, Tooltip("캐릭터가 이동 방향으로 몸을 돌리는 빠르기. 클수록 빨리 돈다")]
+    private float turnSpeed = 12f;
+
+    [Header("점프와 중력")]
+    [SerializeField, Tooltip("점프 높이 (미터)")]
+    private float jumpHeight = 1.2f;
+
+    [SerializeField, Tooltip("중력 가속도. 음수여야 아래로 떨어진다. 현실은 -9.81이지만 게임은 조금 세게 해야 덜 둥둥 뜬다")]
+    private float gravity = -20f;
+
+    [Header("넉백(밀려남)")]
+    [SerializeField, Tooltip("함정에 맞고 밀려난 힘이 줄어드는 빠르기. 클수록 빨리 멈춘다")]
+    private float knockbackDamping = 8f;
+
+    [Header("연결")]
+    [SerializeField, Tooltip("이동 방향의 기준이 되는 카메라. 비워 두면 시작할 때 Main Camera를 찾는다")]
+    private Transform cameraTransform;
+
+    // 땅에 서 있을 때 아래로 살짝 눌러 주는 속도.
+    // 0으로 두면 경사로를 내려갈 때 isGrounded가 깜빡여서 점프가 안 되는 문제가 생긴다.
+    private const float GroundStickVelocity = -2f;
+
+    private CharacterController controller;
+
+    // 입력 액션은 Awake에서 한 번만 찾아 둔다. (매 프레임 FindAction을 하면 느리다)
+    private InputAction moveAction;
+    private InputAction jumpAction;
+    private InputAction sprintAction;
+
+    // 현재 속도. 수평(바닥 방향)과 수직(위아래)을 따로 관리하면 점프/중력 계산이 쉬워진다.
+    private Vector3 horizontalVelocity;
+    private float verticalVelocity;
+    private Vector3 knockbackVelocity;
+
+    private void Awake()
+    {
+        controller = GetComponent<CharacterController>();
+
+        if (cameraTransform == null && Camera.main != null)
+        {
+            cameraTransform = Camera.main.transform;
+        }
+
+        // InputSystem.actions = 프로젝트 전체에서 쓰는 입력 설정(Assets/InputSystem_Actions).
+        // 나중에 키 변경(리바인딩) 기능을 붙여도 여기 코드는 그대로 쓸 수 있다.
+        InputActionAsset actions = InputSystem.actions;
+        if (actions == null)
+        {
+            Debug.LogError("[PlayerMovement] 프로젝트 입력 설정(InputSystem.actions)을 찾지 못했습니다. Project Settings > Input System Package를 확인하세요.");
+            enabled = false;
+            return;
+        }
+        moveAction = actions.FindAction("Player/Move", true);
+        jumpAction = actions.FindAction("Player/Jump", true);
+        sprintAction = actions.FindAction("Player/Sprint", true);
+    }
+
+    private void Update()
+    {
+        float deltaTime = Time.deltaTime;
+
+        UpdateHorizontalVelocity(deltaTime);
+        UpdateVerticalVelocity(deltaTime);
+
+        // 넉백은 시간이 지나면서 0으로 줄어든다.
+        knockbackVelocity = Vector3.MoveTowards(knockbackVelocity, Vector3.zero, knockbackDamping * deltaTime);
+
+        // Vector3는 struct(값 타입)라서 new를 써도 힙 메모리 할당(가비지)이 생기지 않는다.
+        Vector3 finalVelocity = horizontalVelocity + knockbackVelocity;
+        finalVelocity.y = verticalVelocity;
+        controller.Move(finalVelocity * deltaTime);
+    }
+
+    // 키 입력을 카메라 기준 방향으로 바꿔서 수평 속도를 정한다.
+    private void UpdateHorizontalVelocity(float deltaTime)
+    {
+        Vector2 input = moveAction.ReadValue<Vector2>();
+        Vector3 moveDirection = GetCameraRelativeDirection(input);
+
+        float targetSpeed = sprintAction.IsPressed() ? sprintSpeed : walkSpeed;
+        Vector3 targetVelocity = moveDirection * targetSpeed;
+
+        // MoveTowards: 현재 값에서 목표 값으로 "최대 이만큼씩만" 다가간다. 갑자기 튀지 않게 해 준다.
+        horizontalVelocity = Vector3.MoveTowards(horizontalVelocity, targetVelocity, acceleration * deltaTime);
+
+        // 움직이는 중일 때만 몸을 이동 방향으로 돌린다. (멈추면 마지막 방향 유지)
+        if (moveDirection.sqrMagnitude > 0.001f)
+        {
+            Quaternion targetRotation = Quaternion.LookRotation(moveDirection);
+            transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, turnSpeed * deltaTime);
+        }
+    }
+
+    // W를 누르면 "카메라가 보는 쪽"으로 가야 자연스럽다. 그래서 카메라의 앞/오른쪽 방향을 기준으로 바꾼다.
+    private Vector3 GetCameraRelativeDirection(Vector2 input)
+    {
+        if (cameraTransform == null)
+        {
+            return new Vector3(input.x, 0f, input.y);
+        }
+
+        // 카메라가 아래를 내려다봐도 땅을 파고들지 않도록 높이(y) 성분은 버린다.
+        Vector3 forward = cameraTransform.forward;
+        forward.y = 0f;
+        forward.Normalize();
+        Vector3 right = cameraTransform.right;
+        right.y = 0f;
+        right.Normalize();
+
+        Vector3 direction = forward * input.y + right * input.x;
+
+        // 대각선(W+D)으로 갈 때 더 빨라지지 않도록 길이를 1 이하로 자른다.
+        if (direction.sqrMagnitude > 1f)
+        {
+            direction.Normalize();
+        }
+        return direction;
+    }
+
+    // 점프와 중력으로 위아래 속도를 정한다.
+    private void UpdateVerticalVelocity(float deltaTime)
+    {
+        bool isGrounded = controller.isGrounded;
+
+        if (isGrounded && verticalVelocity < 0f)
+        {
+            verticalVelocity = GroundStickVelocity;
+        }
+
+        if (isGrounded && jumpAction.WasPressedThisFrame())
+        {
+            // 물리 공식 v = √(2gh): 정확히 jumpHeight 만큼 올라가는 데 필요한 처음 속도.
+            verticalVelocity = Mathf.Sqrt(jumpHeight * -2f * gravity);
+        }
+
+        verticalVelocity += gravity * deltaTime;
+    }
+
+    /// <summary>
+    /// 캐릭터를 순간적으로 밀어낸다. 함정 같은 곳에서 부른다.
+    /// impulse의 y가 양수면 위로도 튀어 오른다.
+    /// </summary>
+    public void ApplyKnockback(Vector3 impulse)
+    {
+        knockbackVelocity = new Vector3(impulse.x, 0f, impulse.z);
+        if (impulse.y > 0f)
+        {
+            verticalVelocity = impulse.y;
+        }
+    }
+
+    /// <summary>
+    /// 캐릭터를 지정한 위치로 순간이동시킨다. (부활 지점으로 돌아갈 때 사용)
+    /// </summary>
+    public void TeleportTo(Vector3 position)
+    {
+        // CharacterController가 켜져 있으면 transform.position을 바꿔도 다음 프레임에 원래 위치로 되돌아간다.
+        // 그래서 잠깐 끄고 옮긴 뒤 다시 켠다.
+        controller.enabled = false;
+        transform.position = position;
+        controller.enabled = true;
+
+        horizontalVelocity = Vector3.zero;
+        verticalVelocity = 0f;
+        knockbackVelocity = Vector3.zero;
+    }
+}

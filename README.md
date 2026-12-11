@@ -16,11 +16,14 @@
 | Scripts/Hallucination | 환각 배정과 가짜 오브젝트 표시 |
 | Scripts/Network | 멀티플레이 연결 |
 | Scripts/UI | 화면 UI |
+| Scripts/Editor | 에디터 전용 도구 (게임 빌드에 안 들어감) |
 | Scenes | 씬 |
 | Prefabs | 프리팹 |
 | Art | 모델, 텍스처, 머티리얼 (무료 에셋) |
 | Audio | 효과음, 음악 |
+| Localization | 번역표 (Resources/Strings.csv: 한/영/일/중) |
 
 ## 현재 단계
 
 프로토타입 1단계: 혼자 걸어다니는 작은 맵, 함정과 보물 몇 개.
+테스트 맵은 Unity 메뉴 `Mirage Crew → Build Test Map`으로 만든다.
