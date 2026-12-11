@@ -53,6 +53,11 @@
 - 우리가 만드는 파일은 모두 `Assets/_Project` 아래에 둔다. 구조는 README 참고.
 - 종류별로 나눈다: 스크립트는 `Scripts`, 프리팹은 `Prefabs`, 씬은 `Scenes`, 모델·텍스처·머티리얼은 `Art`, 소리는 `Audio`, 번역표는 `Localization`.
 - 파일 이름은 뜻이 보이는 영어로 짓는다 (예: `PlayerMovement.cs`, `TestMap.unity`).
+- 코드로 만드는 결과물(Build Test Map 같은 메뉴가 만드는 씬, 머티리얼, 메시, 텍스처, 효과)은 git에 올리지 않는다. 원본은 만드는 코드다.
+  - 새 결과물 폴더를 만들면 그 폴더를 `.gitignore`에 넣고, 폴더의 `.meta`만 올린다.
+  - 결과물 GUID를 다른 파일(Build Settings 등)이 기억하면 만드는 코드가 GUID를 고정 값으로 쓴다 (예: `TestMapBuilder.SceneGuid`).
+  - 만드는 메뉴는 "저장할까요?", "덮어쓸까요?" 같은 창을 띄우지 않는다. 결과물은 묻지 않고 새로 만든다.
+  - 목표: 받아오기 → 메뉴 실행 → Play를 해도 GitHub Desktop의 변경 목록이 비어 있어야 한다.
 
 ## 5. 에셋 라이선스
 
