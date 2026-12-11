@@ -1,0 +1,137 @@
+// =============================================================================
+// NetworkSetupBuilder.cs  (에디터 전용)
+// 역할: 테스트 맵에 멀티플레이 기본 틀을 넣는다.
+//   1) 네트워크 대원 프리팹 NetworkCrewAvatar (다른 사람 눈에 보이는 내 모습) 를 만든다
+//   2) 씬에 NetworkManager 오브젝트 (연결 담당) 를 만든다
+//   3) HUD 위쪽 가운데에 네트워크 상태 글자를 만든다
+// 붙이는 곳: 어디에도 붙이지 않는다. TestMapBuilder.Build()가 플레이어와 HUD를 만든 뒤에 부른다.
+//
+// 프리팹은 코드로 만드는 결과물이라 git에 올리지 않는다 (.gitignore의 Prefabs/Generated).
+// 같은 경로에 덮어쓰면 유니티가 파일 번호(GUID)를 그대로 지켜 줘서, 씬의 연결이 끊기지 않는다.
+// =============================================================================
+using Unity.Netcode;
+using Unity.Netcode.Components;
+using Unity.Netcode.Transports.UTP;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.UI;
+
+public static class NetworkSetupBuilder
+{
+    private const string PrefabFolder = "Assets/_Project/Prefabs/Generated";
+    private const string AvatarPrefabPath = PrefabFolder + "/NetworkCrewAvatar.prefab";
+
+    // 카메라 벽 검사에서 캐릭터를 빼려고 "Ignore Raycast"(2번) 레이어에 둔다 (내 Player와 같다).
+    private const int IgnoreRaycastLayer = 2;
+
+    // 내 Player의 CharacterController와 같은 크기. 남의 몸도 같은 크기로 길을 막아야 공평하다.
+    private const float BodyHeight = 2f;
+    private const float BodyRadius = 0.55f;
+
+    // 1초에 몇 번 상태를 주고받을지. 30이면 움직임이 충분히 부드럽고 통신량도 작다.
+    private const uint NetworkTickRate = 30;
+
+    /// <summary>프리팹, NetworkManager, 상태 글자를 만든다. hud = HUD 캔버스.</summary>
+    public static void Build(Transform hud)
+    {
+        GameObject avatarPrefab = BuildAvatarPrefab();
+        NetworkSessionLauncher launcher = CreateNetworkManager(avatarPrefab);
+        CreateStatusText(hud, launcher);
+    }
+
+    // ---------------------------------------------------------------- 1) 대원 프리팹
+
+    private static GameObject BuildAvatarPrefab()
+    {
+        // 씬에 잠깐 만들어서 프리팹으로 저장하고 지운다.
+        GameObject root = new GameObject("NetworkCrewAvatar");
+        root.layer = IgnoreRaycastLayer;
+
+        root.AddComponent<NetworkObject>();
+
+        // 위치·방향 보내기. 각자 자기 위치를 정한다(Owner). 필요한 값만 보내서 통신량을 줄인다.
+        NetworkTransform networkTransform = root.AddComponent<NetworkTransform>();
+        networkTransform.AuthorityMode = NetworkTransform.AuthorityModes.Owner;
+        networkTransform.SyncRotAngleX = false; // 앞뒤로 기울지 않는다
+        networkTransform.SyncRotAngleZ = false; // 옆으로 기울지 않는다
+        networkTransform.SyncScaleX = false;    // 크기는 바뀌지 않는다
+        networkTransform.SyncScaleY = false;
+        networkTransform.SyncScaleZ = false;
+        networkTransform.UseHalfFloatPrecision = true; // 숫자를 반 크기로 보낸다 (약 1mm 정밀도면 충분)
+        networkTransform.Interpolate = true;           // 받은 위치 사이를 부드럽게 이어서 뚝뚝 끊기지 않게
+
+        // 몸통 충돌체. 내 Player의 CharacterController와 기준점(몸 한가운데)이 같다.
+        CapsuleCollider body = root.AddComponent<CapsuleCollider>();
+        body.height = BodyHeight;
+        body.radius = BodyRadius;
+        body.center = Vector3.zero;
+
+        NetworkCrewAvatar avatar = root.AddComponent<NetworkCrewAvatar>();
+
+        // 겉모습은 내 캐릭터와 같은 가면 대원. 발바닥이 -1m (몸 가운데가 기준이므로 키 2m의 절반 아래).
+        // 대원마다 색을 다르게 하는 것은 그래픽 작업과 함께 나중에 한다.
+        MaskCrewCharacterBuilder.Build(root.transform, MaskCrewCharacterBuilder.CoralCrew(), -BodyHeight * 0.5f);
+        GameObject visual = root.transform.Find("Visual").gameObject;
+
+        EditorAssetUtility.SetReference(avatar, "visualRoot", visual);
+        EditorAssetUtility.SetReference(avatar, "bodyCollider", body);
+
+        EditorAssetUtility.EnsureFolder(PrefabFolder);
+        GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, AvatarPrefabPath);
+        Object.DestroyImmediate(root);
+        return prefab;
+    }
+
+    // ---------------------------------------------------------------- 2) NetworkManager
+
+    private static NetworkSessionLauncher CreateNetworkManager(GameObject avatarPrefab)
+    {
+        GameObject managerObject = new GameObject("NetworkManager");
+        UnityTransport transport = managerObject.AddComponent<UnityTransport>();
+        NetworkManager manager = managerObject.AddComponent<NetworkManager>();
+
+        // 코드로 붙이면 설정 묶음이 비어 있을 수 있어서 직접 만든다.
+        if (manager.NetworkConfig == null)
+        {
+            manager.NetworkConfig = new NetworkConfig();
+        }
+        manager.NetworkConfig.NetworkTransport = transport;
+        manager.NetworkConfig.PlayerPrefab = avatarPrefab;     // 들어온 사람마다 이 프리팹을 하나씩 만든다
+        manager.NetworkConfig.ConnectionApproval = true;       // 8명이 차면 거절하려고 켠다 (NetworkSessionLauncher가 판단)
+        manager.NetworkConfig.TickRate = NetworkTickRate;
+
+        NetworkSessionLauncher launcher = managerObject.AddComponent<NetworkSessionLauncher>();
+        EditorUtility.SetDirty(manager);
+        return launcher;
+    }
+
+    // ---------------------------------------------------------------- 3) 상태 글자
+
+    private static void CreateStatusText(Transform hud, NetworkSessionLauncher launcher)
+    {
+        GameObject textObject = new GameObject("NetworkStatusText", typeof(RectTransform));
+        textObject.transform.SetParent(hud, false);
+
+        // 화면 위쪽 가운데. 왼쪽 위(체력)와 오른쪽 위(골드)를 가리지 않는다.
+        RectTransform rect = textObject.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(0.5f, 1f);
+        rect.anchorMax = new Vector2(0.5f, 1f);
+        rect.pivot = new Vector2(0.5f, 1f);
+        rect.anchoredPosition = new Vector2(0f, -24f);
+        rect.sizeDelta = new Vector2(900f, 40f);
+
+        Text text = textObject.AddComponent<Text>();
+        text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); // HudStyle이 나중에 게임 글꼴로 바꾼다
+        text.fontSize = 24;
+        text.alignment = TextAnchor.UpperCenter;
+        // 눈이 피로하지 않게 흰색보다 조금 누른 색, 살짝 투명하게 (게임 화면을 가리지 않는 안내 글자)
+        text.color = new Color(1f, 0.96f, 0.9f, 0.85f);
+        text.raycastTarget = false; // 클릭을 받지 않는 글자는 꺼야 UI 검사 비용이 줄어든다
+
+        Shadow shadow = textObject.AddComponent<Shadow>();
+        shadow.effectDistance = new Vector2(2f, -2f);
+
+        NetworkStatusView view = textObject.AddComponent<NetworkStatusView>();
+        EditorAssetUtility.SetReference(view, "launcher", launcher);
+    }
+}
