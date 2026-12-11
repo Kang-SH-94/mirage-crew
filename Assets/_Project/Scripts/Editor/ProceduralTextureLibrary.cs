@@ -70,6 +70,28 @@ public static class ProceduralTextureLibrary
         return SaveTexture("T_Grain", size, size, pixels, false);
     }
 
+    /// <summary>
+    /// 부드러운 동그라미: 가운데는 진하고 가장자리로 갈수록 투명해진다. 흙먼지 파티클에 쓴다.
+    /// 64px이면 충분하다 (먼지는 흐릿해서 크게 그려도 티가 안 난다).
+    /// </summary>
+    public static Texture2D GetSoftDot()
+    {
+        const int size = 64;
+        Color[] pixels = new Color[size * size];
+        float center = (size - 1) * 0.5f;
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float distance = Vector2.Distance(new Vector2(x, y), new Vector2(center, center)) / center; // 0=가운데, 1=가장자리
+                float alpha = Mathf.Clamp01(1f - distance);
+                alpha *= alpha; // 제곱: 가장자리가 더 빨리 흐려져 경계선이 안 보인다
+                pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
+            }
+        }
+        return SaveTexture("T_SoftDot", size, size, pixels, true);
+    }
+
     /// <summary>원정대 문장: 반쪽 해 + 물결 한 줄. 배낭 덮개에 붙인다. 바탕은 투명.</summary>
     public static Texture2D GetCrewEmblem()
     {

@@ -43,6 +43,9 @@ public class PlayerCameraController : MonoBehaviour
 
     private InputAction lookAction;
 
+    // 같은 오브젝트의 화면 흔들림 (없으면 null). Awake에서 한 번만 찾아 둔다.
+    private CameraShake cameraShake;
+
     // 현재 카메라 각도. yaw = 좌우 회전, pitch = 위아래 회전.
     private float yaw;
     private float pitch = 15f;
@@ -60,6 +63,7 @@ public class PlayerCameraController : MonoBehaviour
             return;
         }
         lookAction = InputSystem.actions.FindAction("Player/Look", true);
+        TryGetComponent(out cameraShake);
 
         // 시작 각도를 현재 카메라 방향에서 가져와 첫 프레임에 화면이 튀지 않게 한다.
         yaw = transform.eulerAngles.y;
@@ -126,8 +130,16 @@ public class PlayerCameraController : MonoBehaviour
             actualDistance = hit.distance;
         }
 
+        Vector3 position = pivot + backward * actualDistance;
+
+        // 함정이 터졌으면 화면을 살짝 흔든다 (설정에서 끄면 아무것도 안 한다).
+        if (cameraShake != null)
+        {
+            cameraShake.ApplyShake(ref position, ref rotation);
+        }
+
         // 위치와 회전을 한 번에 바꾸는 게 따로 바꾸는 것보다 빠르다.
-        transform.SetPositionAndRotation(pivot + backward * actualDistance, rotation);
+        transform.SetPositionAndRotation(position, rotation);
     }
 
     private static void SetCursorLocked(bool isLocked)

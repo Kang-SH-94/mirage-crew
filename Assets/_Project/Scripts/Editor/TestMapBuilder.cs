@@ -2,7 +2,7 @@
 // TestMapBuilder.cs  (에디터 전용)
 // 역할: 메뉴 한 번으로 테스트 맵 씬을 자동으로 만든다.
 //       노을 파스텔 지형(협곡과 밧줄 다리), 캠프, 나무·바위·풀, 바위 계단, 함정, 보물,
-//       가면 원정대 플레이어, 카메라, 하늘·조명, 체력/돈 HUD, 환각 시스템, 피격·쓰러짐 효과까지 배치하고 서로 연결한다.
+//       가면 원정대 플레이어, 카메라, 하늘·조명, 체력/돈 HUD, 환각 시스템, 피격·쓰러짐 효과, 함정 5종과 발동 효과까지 배치하고 서로 연결한다.
 // 사용법: Unity 위쪽 메뉴 Mirage Crew → Build Test Map
 //         결과: Assets/_Project/Scenes/TestMap.unity
 //
@@ -34,14 +34,55 @@ public static class TestMapBuilder
     };
     private static readonly float[] StepBoulderHeights = { 0.9f, 1.8f, 2.7f };
 
-    // 함정 위치: 길 바로 옆 풀밭. 지름길로 가로지르는 사람이 밟기 쉬운 자리.
-    private static readonly Vector2[] TrapPositions =
+    // 함정 하나의 자리: 종류, 위치(x, z), 방향(도). 방향은 함정의 앞쪽(+Z)이 향하는 쪽.
+    private struct TrapPlacement
     {
-        new Vector2(3.2f, -18f),
-        new Vector2(-3.6f, -7f),
-        new Vector2(3.4f, 19f),
-        new Vector2(5f, -6f),
-    };
+        public TrapKind kind;
+        public Vector2 position;
+        public float yaw;
+
+        public TrapPlacement(TrapKind kind, Vector2 position, float yaw)
+        {
+            this.kind = kind;
+            this.position = position;
+            this.yaw = yaw;
+        }
+    }
+
+    // 가시 발판 1번 자리. 바로 옆에 보물을 둔다 (욕심 테스트).
+    private static readonly Vector2 SpikePlatePosition = new Vector2(3.2f, -18f);
+
+    // 함정 자리 (종류마다 어울리는 곳):
+    //   가시 발판 = 길 옆 풀밭, 지름길로 가로지르는 사람이 밟기 쉬운 곳
+    //   올가미     = 언덕 가는 풀밭 (어린나무가 자랄 만한 곳)
+    //   흔들 통나무 = 다리를 건넌 뒤 숲길 위. 줄이 길을 가로지른다
+    //   독침 바위   = 캠프와 다리 사이 길 위. 큰 바위가 길 서쪽에 있다
+    //   꺼지는 땅   = 다리 건너 북쪽, 길에서 조금 떨어진 풀밭 (보물로 꾄다). 지형도 같이 파인다 (TestMapLayout)
+    private static TrapPlacement[] GetTrapPlacements()
+    {
+        // 길 위 함정은 길 방향에 맞춰 돌린다. (길 점 사이를 비율로 골라 정확히 길 위에 놓는다)
+        Vector2[] path = TestMapLayout.PathPoints;
+        Vector2 logPosition = Vector2.Lerp(path[3], path[4], 0.35f);
+        float logYaw = GetYaw(path[4] - path[3]);                  // 앞쪽 = 북쪽 숲 방향, 통나무는 다리 쪽 위에 숨는다
+        Vector2 dartPosition = Vector2.Lerp(path[1], path[2], 0.3f);
+        float dartYaw = GetYaw(path[1] - path[2]);                 // 앞쪽 = 남쪽이라 오른쪽(+X, 바위 쪽)이 서쪽이 된다
+
+        return new[]
+        {
+            new TrapPlacement(TrapKind.SpikePlate, SpikePlatePosition, 0f),
+            new TrapPlacement(TrapKind.SpikePlate, new Vector2(-3.6f, -7f), 40f),
+            new TrapPlacement(TrapKind.Snare, new Vector2(5f, -6f), 0f),
+            new TrapPlacement(TrapKind.SwingingLog, logPosition, logYaw),
+            new TrapPlacement(TrapKind.DartRock, dartPosition, dartYaw),
+            new TrapPlacement(TrapKind.Pitfall, TestMapLayout.PitfallCenters[0], 15f),
+        };
+    }
+
+    // 방향 (x, z)을 바라보는 각도 (도). 0도 = +Z(북쪽), 90도 = +X(동쪽).
+    private static float GetYaw(Vector2 direction)
+    {
+        return Mathf.Atan2(direction.x, direction.y) * Mathf.Rad2Deg;
+    }
 
     // 환각 후보 자리: 환각에 걸린 사람에게만 가짜 함정·보물이 나타날 수 있는 곳.
     // 진짜 함정처럼 길 옆 풀밭에 두고, 그 자리는 풀을 비워 둔다 (진짜 함정 자리와 똑같이 보이게).
@@ -108,9 +149,10 @@ public static class TestMapBuilder
             new NatureDecorator.ClearSpot(bridge.SouthEnd, 2.5f),
             new NatureDecorator.ClearSpot(bridge.NorthEnd, 2.5f),
         };
-        for (int i = 0; i < TrapPositions.Length; i++)
+        TrapPlacement[] trapPlacements = GetTrapPlacements();
+        for (int i = 0; i < trapPlacements.Length; i++)
         {
-            clearSpots.Add(new NatureDecorator.ClearSpot(TrapPositions[i], 1.3f));
+            clearSpots.Add(GetTrapClearSpot(trapPlacements[i]));
         }
         for (int i = 0; i < StepBoulderPositions.Length; i++)
         {
@@ -145,7 +187,8 @@ public static class TestMapBuilder
         nature.Build(world);
 
         // 5) 함정과 보물
-        Trap[] traps = BuildTraps(materials);
+        Trap[] traps = BuildTraps(materials, trapPlacements, world);
+        TrapEffectsSetup.Build(); // 함정이 터질 때의 흙먼지·파편·소리 (씬에 하나)
         BuildTreasures(materials.treasure, treasurePositions);
 
         // 5-1) 환각 시스템 (서버 역할 + 이 컴퓨터 화면 쪽 + 가짜 물체 풀)
@@ -194,59 +237,36 @@ public static class TestMapBuilder
 
     // ---------------------------------------------------------------- 함정과 보물
 
-    private static Trap[] BuildTraps(TestMapMaterials materials)
+    private static Trap[] BuildTraps(TestMapMaterials materials, TrapPlacement[] placements, Transform world)
     {
         Transform parent = new GameObject("Traps").transform;
-        Trap[] traps = new Trap[TrapPositions.Length];
+        Transform supports = new GameObject("TrapSupports").transform; // 함정 주변 나무·바위 (환각과 상관없이 늘 보임)
+        supports.SetParent(world, false);
+        Trap[] traps = new Trap[placements.Length];
 
-        for (int i = 0; i < TrapPositions.Length; i++)
+        for (int i = 0; i < placements.Length; i++)
         {
-            Vector2 p = TrapPositions[i];
-            float ground = TestMapLayout.GetSurfaceHeight(p.x, p.y);
-            GameObject trap = CreateTrapShape("Trap_" + (i + 1), parent, materials);
-            trap.transform.position = new Vector3(p.x, ground, p.y);
-            trap.transform.rotation = Quaternion.Euler(0f, i * 47f, 0f);
-            traps[i] = trap.AddComponent<Trap>();
-            NatureDecorator.MarkStatic(trap);
+            TrapPlacement placement = placements[i];
+            Vector2 p = placement.position;
+            // 꺼지는 땅은 구덩이 가장자리 높이(파기 전 땅)에 덮개를 놓는다. 나머지는 실제 땅 높이.
+            float ground = placement.kind == TrapKind.Pitfall
+                ? TestMapLayout.GetHeightBeforePits(p.x, p.y)
+                : TestMapLayout.GetSurfaceHeight(p.x, p.y);
+
+            GameObject trap = TrapShapeBuilder.CreateTrapShape(placement.kind, "Trap_" + (i + 1) + "_" + placement.kind, parent, materials);
+            trap.transform.SetPositionAndRotation(new Vector3(p.x, ground, p.y), Quaternion.Euler(0f, placement.yaw, 0f));
+            TrapShapeBuilder.CreateSupport(placement.kind, trap, supports, materials);
+            traps[i] = TrapShapeBuilder.AddRealTrap(trap, placement.kind);
+            // 함정은 움직이는 부품(가시, 통나무 등)이 있어서 Static으로 표시하지 않는다.
         }
         return traps;
     }
 
-    /// <summary>
-    /// 함정 모양 하나를 만든다: 밟는 범위(Trigger) + 겉모습 자식 "Visual".
-    /// 진짜 함정과 환각 속 가짜 함정이 이 함수 하나로 만들어져서 생김새가 절대 다를 수 없다.
-    /// </summary>
-    private static GameObject CreateTrapShape(string name, Transform parent, TestMapMaterials materials)
+    private static NatureDecorator.ClearSpot GetTrapClearSpot(TrapPlacement placement)
     {
-        Mesh coverMesh = NatureMeshLibrary.GetLumpySphere("Lumpy_TrapCover", 1, 0.1f, 61);
-        GameObject trap = new GameObject(name);
-        trap.transform.SetParent(parent, false);
-        Transform visual = new GameObject("Visual").transform;
-        visual.SetParent(trap.transform, false);
-
-        // 덮개: 거의 평평한 흙더미. 색이 주변 풀과 거의 같아서 멀리서는 안 보인다.
-        // 단서: 덮개 위에 엇갈린 나뭇가지, 그리고 그 자리만 풀이 없다 (자세히 보면 알 수 있다).
-        NatureDecorator.CreateMeshObject("Cover", visual, coverMesh, materials.trapCover,
-            new Vector3(0f, 0.01f, 0f), Quaternion.identity, new Vector3(0.95f, 0.07f, 0.85f), local: true);
-        for (int s = 0; s < 4; s++)
-        {
-            GameObject stick = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            stick.name = "Stick";
-            stick.transform.SetParent(visual, false);
-            stick.transform.localPosition = new Vector3((s - 1.5f) * 0.18f, 0.07f, 0f);
-            // 가지를 눕혀서(Z축 90도) 엇갈리게 놓는다
-            stick.transform.localRotation = Quaternion.Euler(0f, s * 41f + 15f, 90f);
-            stick.transform.localScale = new Vector3(0.035f, 0.55f - s * 0.05f, 0.035f);
-            stick.GetComponent<MeshRenderer>().sharedMaterial = materials.trapStick;
-            Object.DestroyImmediate(stick.GetComponent<Collider>());
-        }
-
-        // 밟았는지 감지하는 범위 (보이지 않음)
-        BoxCollider trigger = trap.AddComponent<BoxCollider>();
-        trigger.isTrigger = true;
-        trigger.size = new Vector3(1.7f, 1f, 1.5f);
-        trigger.center = new Vector3(0f, 0.5f, 0f);
-        return trap;
+        TrapShapeBuilder.GetClearArea(placement.kind, out Vector3 localCenter, out float radius);
+        Vector3 offset = Quaternion.Euler(0f, placement.yaw, 0f) * localCenter;
+        return new NatureDecorator.ClearSpot(placement.position + new Vector2(offset.x, offset.z), radius);
     }
 
     // 바위 계단 위를 뺀 보물 자리 (바위 위 보물은 바위를 만든 뒤 더한다)
@@ -256,7 +276,8 @@ public static class TestMapBuilder
         {
             TestMapLayout.CampCenter + new Vector2(4.5f, 3.5f), // 시작 지점 근처 (먼저 주워 보라고)
             TestMapLayout.HillCenter,                            // 언덕 꼭대기
-            TrapPositions[0] + new Vector2(1.6f, 0.4f),          // 함정 바로 옆 (욕심 테스트)
+            SpikePlatePosition + new Vector2(1.6f, 0.4f),        // 함정 바로 옆 (욕심 테스트)
+            new Vector2(1.15f, 23.4f),                           // 구덩이(꺼지는 땅) 바로 너머 (길에서 곧장 가면 빠진다)
             new Vector2(5.5f, 16.5f),                            // 다리 건너편
             new Vector2(-24f, -24f),                             // 남서쪽 구석
             new Vector2(-20f, 30f),                              // 북서쪽 숲 속
@@ -333,7 +354,9 @@ public static class TestMapBuilder
         for (int i = 0; i < PhantomPoolSize; i++)
         {
             // 이름에 "Phantom"을 넣지 않는다. 멀티에서 이름이 힌트가 되지 않게 (디버그 때는 Hierarchy에서 구분 가능).
-            trapPool[i] = CreatePhantom(CreateTrapShape("TrapShape_" + (i + 1), viewObject.transform, materials));
+            // 가짜 함정은 받침(나무·바위)이 필요 없는 종류만 쓴다: 가시 발판, 올가미를 번갈아.
+            TrapKind phantomKind = i % 2 == 0 ? TrapKind.SpikePlate : TrapKind.Snare;
+            trapPool[i] = CreatePhantom(TrapShapeBuilder.CreateTrapShape(phantomKind, "TrapShape_" + (i + 1), viewObject.transform, materials));
             treasurePool[i] = CreatePhantom(CreateTreasureShape("TreasureShape_" + (i + 1), viewObject.transform, materials.treasure));
         }
 
@@ -420,6 +443,8 @@ public static class TestMapBuilder
 
         PlayerCameraController cameraController = camera.gameObject.AddComponent<PlayerCameraController>();
         EditorAssetUtility.SetReference(cameraController, "target", player);
+        // 함정이 가까이서 터지면 화면을 살짝 흔든다 (설정에서 끌 수 있다)
+        camera.gameObject.AddComponent<CameraShake>();
 
         PlayerMovement movement = player.GetComponent<PlayerMovement>();
         EditorAssetUtility.SetReference(movement, "cameraTransform", camera.transform);

@@ -13,6 +13,7 @@
 | --- | --- |
 | Scripts/Core | 게임 흐름, 판 진행, 지역 전환 |
 | Scripts/Player | 이동, 조작, 카메라 |
+| Scripts/Traps | 함정 움직임(종류별)과 발동 효과(흙먼지, 소리) |
 | Scripts/Hallucination | 환각 배정과 가짜 오브젝트 표시 |
 | Scripts/Network | 멀티플레이 연결 |
 | Scripts/UI | 화면 UI |

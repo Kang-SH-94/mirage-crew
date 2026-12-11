@@ -9,7 +9,7 @@
 //   80m 맵 하나는 점 2.6만 개짜리 메시 한 장이면 충분하고, 그리기 호출도 3번(머티리얼 3개)뿐이다.
 //
 // 칠하는 규칙 (CLAUDE.md 11번: 지형 논리):
-//   - 가파른 곳(절벽)과 협곡 아래는 바위. 절벽과 협곡 바닥에는 풀을 칠하지 않는다.
+//   - 가파른 곳(절벽), 협곡 아래, 구덩이 함정 안은 바위. 절벽과 협곡 바닥에는 풀을 칠하지 않는다.
 //   - 길 위는 흙.
 //   - 나머지 평평한 곳은 풀밭.
 // =============================================================================
@@ -111,7 +111,9 @@ public static class TerrainMeshBuilder
         Vector3 center = (pa + pb + pc) / 3f;
 
         List<int> target;
-        if (normal.y < SteepNormalY || center.y < ChasmRockHeight)
+        // 구덩이 안쪽도 바위·어두운 흙으로 칠한다 (CLAUDE.md 11번: 깊은 곳은 바위와 어둠으로)
+        bool isInsidePit = TestMapLayout.GetPitDepth(center.x, center.z) > 0.25f;
+        if (normal.y < SteepNormalY || center.y < ChasmRockHeight || isInsidePit)
         {
             target = rock;
         }

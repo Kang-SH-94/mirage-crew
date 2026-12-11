@@ -1,0 +1,224 @@
+// =============================================================================
+// TrapShapeBuilder.cs  (에디터 전용)
+// 역할: 함정 모양을 종류별로 만드는 입구. 진짜 함정과 환각 속 가짜 함정이 모두 이 함수로 만들어진다.
+//       그래서 진짜와 가짜의 생김새가 절대 다를 수 없다.
+// 붙이는 곳: 어디에도 붙이지 않는다. TestMapBuilder가 불러 쓴다.
+//
+// 만들어지는 구조 (환각 시스템과 맞춘 약속):
+//   함정 루트 (Trigger Collider + 종류별 TrapMotion)
+//     └ Visual  ← 눈에 보이는 것 전부. 환각의 흔들림·사라짐 연출은 이것만 건드린다.
+//   진짜 함정은 루트에 Trap을 더 붙이고(AddRealTrap), 가짜는 PhantomObject를 붙인다.
+//
+// 받침(Support): 흔들 통나무의 나무 두 그루, 독침 바위의 큰 바위처럼 "원래 그 자리에 있던 자연물"은
+//   함정 루트 밖에 따로 만든다(CreateSupport). 환각으로 함정이 안 보여도 나무와 바위는 그대로 보여야 하기 때문.
+//
+// 모양 숫자는 종류별 파일에 있다: GroundTrapShapes.cs (가시 발판, 올가미, 꺼지는 땅),
+//                              RiggedTrapShapes.cs (흔들 통나무, 독침 바위)
+// =============================================================================
+using UnityEditor;
+using UnityEngine;
+
+public static class TrapShapeBuilder
+{
+    /// <summary>
+    /// 함정 모양 하나를 만든다 (Trap은 붙이지 않는다). 위치는 (0,0,0)에 만들어지니 만든 뒤 옮긴다.
+    /// 루트의 앞쪽(+Z)은 흔들 통나무가 휩쓰는 방향, 오른쪽(+X)은 올가미 나무·독침 바위가 놓이는 방향이다.
+    /// </summary>
+    public static GameObject CreateTrapShape(TrapKind kind, string name, Transform parent, TestMapMaterials materials)
+    {
+        GameObject root = new GameObject(name);
+        root.transform.SetParent(parent, false);
+        Transform visual = CreateGroup("Visual", root.transform, Vector3.zero);
+
+        switch (kind)
+        {
+            case TrapKind.SpikePlate:
+                GroundTrapShapes.BuildSpikePlate(root, visual, materials);
+                break;
+            case TrapKind.Snare:
+                GroundTrapShapes.BuildSnare(root, visual, materials);
+                break;
+            case TrapKind.Pitfall:
+                GroundTrapShapes.BuildPitfall(root, visual, materials);
+                break;
+            case TrapKind.SwingingLog:
+                RiggedTrapShapes.BuildSwingingLog(root, visual, materials);
+                break;
+            case TrapKind.DartRock:
+                RiggedTrapShapes.BuildDartRock(root, visual, materials);
+                break;
+        }
+        return root;
+    }
+
+    /// <summary>
+    /// 진짜 함정으로 만든다: Trap을 붙이고 종류별 기본 숫자를 채운다.
+    /// </summary>
+    public static Trap AddRealTrap(GameObject trapShape, TrapKind kind)
+    {
+        Trap trap = trapShape.AddComponent<Trap>();
+        trap.ApplyDefaults(kind);
+        return trap;
+    }
+
+    /// <summary>
+    /// 함정 주변의 자연물 받침(나무, 큰 바위)을 만든다. 받침이 필요 없는 종류는 아무것도 안 한다.
+    /// 함정 루트를 제자리에 옮긴 "다음"에 부른다 (받침은 땅 높이에 맞춰 놓기 때문).
+    /// </summary>
+    public static void CreateSupport(TrapKind kind, GameObject trapShape, Transform parent, TestMapMaterials materials)
+    {
+        switch (kind)
+        {
+            case TrapKind.SwingingLog:
+                RiggedTrapShapes.BuildSwingingLogSupport(trapShape.transform, parent, materials);
+                break;
+            case TrapKind.DartRock:
+                RiggedTrapShapes.BuildDartRockSupport(trapShape.transform, parent, materials);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// 나무·풀을 비워 둘 자리 (함정 기준 좌표의 가운데, 반지름). 받침 나무와 숲 나무가 겹치지 않게 한다.
+    /// </summary>
+    public static void GetClearArea(TrapKind kind, out Vector3 localCenter, out float radius)
+    {
+        switch (kind)
+        {
+            case TrapKind.Snare:
+                localCenter = new Vector3(1f, 0f, 0f); // 고리와 어린나무 사이
+                radius = 2.2f;
+                break;
+            case TrapKind.Pitfall:
+                localCenter = Vector3.zero;
+                radius = 1.9f;
+                break;
+            case TrapKind.SwingingLog:
+                localCenter = new Vector3(0f, 0f, -1.5f); // 나무 두 그루와 통나무가 숨은 뒤쪽까지
+                radius = 4.2f;
+                break;
+            case TrapKind.DartRock:
+                localCenter = new Vector3(1.5f, 0f, 0f); // 발판과 바위 사이
+                radius = 2.6f;
+                break;
+            default:
+                localCenter = Vector3.zero;
+                radius = 1.3f;
+                break;
+        }
+    }
+
+    // ------------------------------------------------------------------ 종류별 파일이 같이 쓰는 도움 함수
+
+    public static Transform CreateGroup(string name, Transform parent, Vector3 localPosition)
+    {
+        Transform group = new GameObject(name).transform;
+        group.SetParent(parent, false);
+        group.localPosition = localPosition;
+        return group;
+    }
+
+    /// <summary>메시 하나짜리 부품 (부모 기준 좌표).</summary>
+    public static GameObject CreatePart(string name, Transform parent, Mesh mesh, Material material,
+        Vector3 localPosition, Quaternion localRotation, Vector3 scale)
+    {
+        GameObject part = NatureDecorator.CreateMeshObject(name, parent, mesh, material, localPosition, localRotation, scale, local: true);
+        // 작은 부품은 그림자를 받기만 하고 만들지 않는다. 그림자 계산이 줄어 저사양에서 가볍다.
+        part.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        return part;
+    }
+
+    /// <summary>
+    /// 유니티 기본 원기둥 (높이 2m, 반지름 0.5m). 충돌체는 지운다 (보기만 하는 부품).
+    /// </summary>
+    public static Transform CreateCylinder(string name, Transform parent, Material material, bool castShadow)
+    {
+        GameObject cylinder = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        cylinder.name = name;
+        cylinder.transform.SetParent(parent, false);
+        MeshRenderer renderer = cylinder.GetComponent<MeshRenderer>();
+        renderer.sharedMaterial = material;
+        if (!castShadow)
+        {
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+        Object.DestroyImmediate(cylinder.GetComponent<Collider>());
+        return cylinder.transform;
+    }
+
+    /// <summary>두 점(부모 기준 좌표) 사이에 원기둥 막대를 놓는다. 밧줄, 나뭇가지, 들보.</summary>
+    public static Transform CreateStick(string name, Transform parent, Material material,
+        Vector3 localFrom, Vector3 localTo, float thickness, bool castShadow)
+    {
+        Transform stick = CreateCylinder(name, parent, material, castShadow);
+        TrapMotion.StretchBetween(stick, parent.TransformPoint(localFrom), parent.TransformPoint(localTo), thickness);
+        return stick;
+    }
+
+    /// <summary>밟았는지 감지하는 범위 (보이지 않음).</summary>
+    public static void AddTrigger(GameObject root, Vector3 size, Vector3 center)
+    {
+        BoxCollider trigger = root.AddComponent<BoxCollider>();
+        trigger.isTrigger = true;
+        trigger.size = size;
+        trigger.center = center;
+    }
+
+    /// <summary>
+    /// 풀 몇 포기를 원 둘레에 놓는다. 함정 가장자리의 맨땅 경계를 흐리게 해서 덜 눈에 띄게 한다.
+    /// </summary>
+    public static void AddGrassRing(Transform parent, TestMapMaterials materials, int count, float radius, float scale, int seed)
+    {
+        Mesh tuft = NatureMeshLibrary.GetGrassTuft("Grass_Tuft", 7, 0.45f, 0.07f, 41); // 맵의 풀과 같은 메시
+        System.Random random = new System.Random(seed);
+        for (int i = 0; i < count; i++)
+        {
+            // 고르게 돌리지 않고 각도와 거리를 조금씩 흔들어 자연스럽게 (CLAUDE.md 11번: 고르게 뿌리지 않는다)
+            float angle = (i + (float)random.NextDouble() * 0.6f) / count * Mathf.PI * 2f;
+            float distance = radius * (0.85f + (float)random.NextDouble() * 0.3f);
+            Vector3 position = new Vector3(Mathf.Cos(angle) * distance, 0f, Mathf.Sin(angle) * distance);
+            float size = scale * (0.75f + (float)random.NextDouble() * 0.5f);
+            CreatePart("GrassTuft", parent, tuft, materials.grassTuft, position,
+                Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f), Vector3.one * size);
+        }
+    }
+
+    /// <summary>
+    /// 마른 낙엽 몇 장을 흩어 놓는다. 덮개를 숲 바닥처럼 보이게 한다.
+    /// </summary>
+    public static void AddLeafLitter(Transform parent, TestMapMaterials materials, int count, float radius, float height, int seed)
+    {
+        Mesh leaf = NatureMeshLibrary.GetLumpySphere("Lumpy_Leaf", 0, 0.1f, 71);
+        System.Random random = new System.Random(seed);
+        for (int i = 0; i < count; i++)
+        {
+            float angle = (float)random.NextDouble() * Mathf.PI * 2f;
+            // 제곱근: 원 안에 고르게 퍼지게 (그냥 쓰면 가운데에 몰린다)
+            float distance = Mathf.Sqrt((float)random.NextDouble()) * radius;
+            Vector3 position = new Vector3(Mathf.Cos(angle) * distance, height, Mathf.Sin(angle) * distance);
+            CreatePart("Leaf", parent, leaf, materials.trapLeafLitter, position,
+                Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f),
+                new Vector3(0.13f, 0.012f, 0.08f) * (0.8f + (float)random.NextDouble() * 0.5f));
+        }
+    }
+
+    /// <summary>
+    /// 물체를 그 자리 땅 높이에 맞춘다 (월드 x, z는 그대로 두고 y만 바꾼다).
+    /// heightAboveGround: 땅에서 얼마나 위에 둘지 (음수면 땅속으로 묻는다).
+    /// </summary>
+    public static void PlaceOnGround(Transform target, float heightAboveGround)
+    {
+        Vector3 position = target.position;
+        position.y = TestMapLayout.GetSurfaceHeight(position.x, position.z) + heightAboveGround;
+        target.position = position;
+    }
+
+    public static void MarkStatic(GameObject root)
+    {
+        Transform[] all = root.GetComponentsInChildren<Transform>(true);
+        for (int i = 0; i < all.Length; i++)
+        {
+            GameObjectUtility.SetStaticEditorFlags(all[i].gameObject, StaticEditorFlags.BatchingStatic);
+        }
+    }
+}
