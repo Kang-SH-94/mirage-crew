@@ -69,6 +69,19 @@ public class HealthBarView : MonoBehaviour
         }
 
         playerHealth.HealthChanged += OnHealthChanged;
+        RedrawNow();
+    }
+
+    // 게임 시작 때 이 OnEnable이 PlayerHealth.Awake(체력을 최대로 채우는 곳)보다 먼저 불릴 수 있다.
+    // 그러면 체력이 0으로 읽혀 막대가 빈 채로 시작한다. 모든 Awake가 끝난 뒤인 Start에서 한 번 더 그린다.
+    private void Start()
+    {
+        RedrawNow();
+    }
+
+    // 지금 체력으로 막대와 잔상을 잔상 효과 없이 바로 맞춘다.
+    private void RedrawNow()
+    {
         fillRatio = GetRatio(playerHealth.CurrentHealth, playerHealth.MaxHealth);
         trailRatio = fillRatio;
         ApplyFill();
