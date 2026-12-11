@@ -34,6 +34,9 @@ public class HallucinationAuthority : MonoBehaviour
     [SerializeField, Tooltip("진짜 함정 목록. 순서 번호가 함정의 id다. HallucinationView의 목록과 순서가 같아야 한다")]
     private Trap[] realTraps;
 
+    [SerializeField, Tooltip("환각으로 숨기지 않는 함정 종류. 꺼지는 땅은 지형에 구덩이가 실제로 파여 있어서, 덮개만 숨기면 구덩이가 그대로 보인다")]
+    private TrapKind[] unhideableKinds = { TrapKind.Pitfall };
+
     [SerializeField, Tooltip("가짜 함정이 나타날 수 있는 후보 자리. 위치와 회전을 쓴다")]
     private Transform[] fakeTrapSpots;
 
@@ -54,6 +57,8 @@ public class HallucinationAuthority : MonoBehaviour
     private int nextSightingId = 1;
     // 지역마다 새로 만들지 않고 재사용하는 보낼 목록
     private readonly HallucinationViewData viewData = new HallucinationViewData();
+    // 숨길 수 있는 진짜 함정의 id(realTraps 순서 번호) 목록. 지역을 시작할 때마다 다시 채운다.
+    private readonly List<int> hideableTrapIds = new List<int>(16);
 
     private void Start()
     {
@@ -67,15 +72,18 @@ public class HallucinationAuthority : MonoBehaviour
     public void StartRegion(int seed)
     {
         currentSeed = seed;
+        CollectHideableTraps();
+        // 배정 계산에는 "숨길 수 있는 함정" 수만 넘긴다. 결과 번호는 hideableTrapIds의 몇 번째인지를 뜻한다.
         currentPlan = HallucinationPlanner.CreatePlan(seed, rules, forceMode,
-            Count(realTraps), Count(fakeTrapSpots), Count(fakeTreasureSpots));
+            hideableTrapIds.Count, Count(fakeTrapSpots), Count(fakeTreasureSpots));
 
         activePhantomIds.Clear();
         viewData.Clear();
 
         for (int i = 0; i < currentPlan.HiddenRealTrapIndices.Count; i++)
         {
-            viewData.hiddenTrapIds.Add(currentPlan.HiddenRealTrapIndices[i]);
+            // 몇 번째 "숨길 수 있는 함정"인지 → 진짜 함정 id로 바꿔서 보낸다
+            viewData.hiddenTrapIds.Add(hideableTrapIds[currentPlan.HiddenRealTrapIndices[i]]);
         }
         AddSightings(currentPlan.FakeTrapSpotIndices, fakeTrapSpots, SightingKind.Trap);
         AddSightings(currentPlan.FakeTreasureSpotIndices, fakeTreasureSpots, SightingKind.Treasure);
@@ -110,6 +118,22 @@ public class HallucinationAuthority : MonoBehaviour
         }
     }
 
+    private void CollectHideableTraps()
+    {
+        hideableTrapIds.Clear();
+        if (realTraps == null)
+        {
+            return;
+        }
+        for (int i = 0; i < realTraps.Length; i++)
+        {
+            if (realTraps[i] != null && System.Array.IndexOf(unhideableKinds, realTraps[i].Kind) < 0)
+            {
+                hideableTrapIds.Add(i);
+            }
+        }
+    }
+
     private static int Count<T>(T[] array)
     {
         return array != null ? array.Length : 0;
@@ -130,6 +154,12 @@ public class HallucinationAuthority : MonoBehaviour
     }
 
     public HallucinationPlan DebugCurrentPlan => currentPlan;
+
+    /// <summary>정답표의 "숨긴 함정" 번호(숨길 수 있는 함정 중 몇 번째)를 진짜 함정 id로 바꾼다.</summary>
+    public int DebugHiddenTrapId(int planIndex)
+    {
+        return hideableTrapIds[planIndex];
+    }
     public int DebugCurrentSeed => currentSeed;
 
     public bool DebugIsPhantom(int sightingId)

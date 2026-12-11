@@ -114,7 +114,7 @@ public class HallucinationDebugTools : MonoBehaviour
         HallucinationPlan plan = authority.DebugCurrentPlan;
         for (int i = 0; i < plan.HiddenRealTrapIndices.Count; i++)
         {
-            Renderer[] renderers = view.DebugGetTrapRenderers(plan.HiddenRealTrapIndices[i]);
+            Renderer[] renderers = view.DebugGetTrapRenderers(authority.DebugHiddenTrapId(plan.HiddenRealTrapIndices[i]));
             if (renderers == null)
             {
                 continue;
