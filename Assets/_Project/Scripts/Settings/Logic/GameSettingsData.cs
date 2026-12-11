@@ -94,11 +94,11 @@ public class GameSettingsData
 
     // ------------------------------------------------------------ 그래픽
     public GraphicsPreset graphicsPreset = GraphicsPreset.Medium;
-    public ShadowQualityOption shadowQuality = ShadowQualityOption.Medium;
+    public ShadowQualityOption shadowQuality = ShadowQualityOption.High;  // 기본 = 중간 프리셋 (GraphicsPresets와 맞춘다)
     public bool fog = true;
     public ViewDistanceOption viewDistance = ViewDistanceOption.Normal;
     public bool ambientOcclusion = true;
-    public AntiAliasingOption antiAliasing = AntiAliasingOption.Fxaa;
+    public AntiAliasingOption antiAliasing = AntiAliasingOption.Smaa;
 
     // 렌더 배율. 1 = 화면 해상도 그대로, 0.7 = 70% 크기로 그린 뒤 늘림 (흐려지지만 빨라짐).
     public float renderScale = 1f;
