@@ -67,6 +67,6 @@
         "*.sln": "*.csproj",
         "*.slnx": "*.csproj"
     },
-    "dotnet.defaultSolution": "Mirage Crew.slnx",
+    "dotnet.defaultSolution": "MirageCrew.slnx",
     "dotnet.enableWorkspaceBasedDevelopment": false
 }
