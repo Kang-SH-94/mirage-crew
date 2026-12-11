@@ -17,7 +17,7 @@
 | Scripts/Hallucination | 환각 배정과 가짜 오브젝트 표시 |
 | Scripts/Interaction | E키 상호작용 공통 틀 |
 | Scripts/Rewards | 보상(땅의 보물, 상자, 무거운 유물)과 보상 장부 |
-| Scripts/Network | 멀티플레이 연결 |
+| Scripts/Network | 멀티플레이 연결 (방 만들기·참가, Steam 방·중계) |
 | Scripts/UI | 화면 UI |
 | Scripts/World | 맵에 놓이는 것 (풀 그리기 등) |
 | Scripts/Audio | 소리 크기 설정 반영 (전체/효과음/음악) |
@@ -28,6 +28,7 @@
 | Prefabs | 프리팹 |
 | Art | 모델, 텍스처, 머티리얼, 셰이더, 후처리 설정 (코드로 만든 것 + 무료 에셋) |
 | Audio | 효과음, 음악 |
+| Plugins | 외부 코드 라이브러리 (Steamworks: Steam 연결) |
 | Localization | 번역표 (Resources/Strings.csv: 한/영/일/중) |
 | Tests/EditMode | 자동 테스트 (Window → General → Test Runner에서 실행) |
 

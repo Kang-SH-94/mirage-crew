@@ -26,6 +26,8 @@ public class NetworkStatusView : MonoBehaviour
     private const string ClientKey = "net.client";
     private const string RoomFullKey = "net.roomFull";
     private const string DisconnectedKey = "net.disconnected";
+    private const string SteamUnavailableKey = "net.steamUnavailable";
+    private const string VersionMismatchKey = "net.versionMismatch";
 
     private Text label;
 
@@ -97,6 +99,14 @@ public class NetworkStatusView : MonoBehaviour
         if (reason == NetworkSessionLauncher.RoomFullReason)
         {
             return Localization.Get(RoomFullKey);
+        }
+        if (reason == NetworkSessionLauncher.SteamUnavailableReason)
+        {
+            return Localization.Get(SteamUnavailableKey);
+        }
+        if (reason == NetworkSessionLauncher.VersionMismatchReason)
+        {
+            return Localization.Get(VersionMismatchKey);
         }
         if (!string.IsNullOrEmpty(reason))
         {
