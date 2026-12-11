@@ -103,6 +103,8 @@ public class OptionsMenu : MonoBehaviour
     {
         panel.SetActive(false);
         Draft = null;
+        // 조작 탭에서 키를 바꿔 보고 적용하지 않았으면 저장된 키로 되돌린다.
+        KeyBindingApplier.RevertToSaved();
         GameplayInputGate.SetMenuOpen(false);
     }
 

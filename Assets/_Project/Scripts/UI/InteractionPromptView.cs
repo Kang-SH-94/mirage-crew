@@ -1,12 +1,13 @@
 // =============================================================================
 // InteractionPromptView.cs
-// 역할: 화면 아래 가운데에 "[E] 줍기" 같은 안내와, 길게 누르는 행동의 진행 막대를 보여 준다.
+// 역할: 화면 아래 가운데에 "[E] 줍기" 같은 안내(E는 옵션에서 바꾼 키 이름)와, 길게 누르는 행동의 진행 막대를 보여 준다.
 // 붙이는 곳: HUD 캔버스 오브젝트. 플레이어의 PlayerInteractor와 글자, 막대 이미지를 연결한다 (맵 빌더가 만든다).
 //
 // 성능: 안내 글자는 고른 물체나 안내 종류가 바뀔 때만 새로 넣는다. 막대는 가로 크기 숫자만 바꿔서 가볍다.
 // 눈 피로: 막대는 차분한 색이고 깜빡이지 않는다.
 // =============================================================================
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 public class InteractionPromptView : MonoBehaviour
@@ -25,19 +26,35 @@ public class InteractionPromptView : MonoBehaviour
 
     private string shownKey;
 
+    // 상호작용 키 이름 (기본 "E"). 옵션에서 키를 바꾸면 안내 글자의 {0} 자리에 새 키 이름이 들어간다.
+    private InputAction interactAction;
+    private string interactKeyName;
+
+    private void Awake()
+    {
+        interactAction = InputSystem.actions != null ? InputSystem.actions.FindAction("Player/Interact") : null;
+    }
+
     private void OnEnable()
     {
         Localization.LanguageChanged += ForceRefresh;
+        GameSettingsStore.Changed += ForceRefresh; // 키를 바꾸고 적용했을 때
+        ForceRefresh();
     }
 
     private void OnDisable()
     {
         Localization.LanguageChanged -= ForceRefresh;
+        GameSettingsStore.Changed -= ForceRefresh;
     }
 
     private void ForceRefresh()
     {
         shownKey = null;
+        // 키보드·마우스 쪽 키 이름만 보여 준다 (게임패드 키는 나중에)
+        interactKeyName = interactAction != null
+            ? interactAction.GetBindingDisplayString(InputBinding.MaskByGroup("Keyboard&Mouse"))
+            : "E";
     }
 
     private void LateUpdate()
@@ -83,7 +100,8 @@ public class InteractionPromptView : MonoBehaviour
         promptText.enabled = show;
         if (show)
         {
-            promptText.text = Localization.Get(key);
+            // 번역표 글자의 {0} 자리에 지금 상호작용 키 이름을 넣는다 (예: "[{0}] 줍기" → "[E] 줍기")
+            promptText.text = string.Format(Localization.Get(key), interactKeyName);
         }
     }
 }

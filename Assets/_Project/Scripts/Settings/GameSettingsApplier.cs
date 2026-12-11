@@ -1,7 +1,7 @@
 // =============================================================================
 // GameSettingsApplier.cs
 // 역할: 게임이 켜질 때 저장된 설정을 불러와 반영하고, 설정이 바뀌거나 씬이 바뀔 때마다 다시 반영한다.
-//       (화면, 그래픽, 언어, 전체 볼륨. 마우스 감도처럼 한 스크립트만 쓰는 값은 그 스크립트가 직접 읽는다)
+//       (화면, 그래픽, 언어, 전체 볼륨, 바꾼 키. 마우스 감도처럼 한 스크립트만 쓰는 값은 그 스크립트가 직접 읽는다)
 //       음성 키(누르고 말하기, 마이크 볼륨)를 듣는 VoiceInputController도 같은 오브젝트에 붙인다.
 // 붙이는 곳: 씬에 붙일 필요 없다. 게임이 시작되면 스스로 "GameSettings" 오브젝트를 만들어 붙는다.
 //
@@ -35,6 +35,7 @@ public class GameSettingsApplier : MonoBehaviour
         ApplyLanguage(settings);
         DisplaySettingsApplier.Apply(settings);
         AudioVolume.ApplyMaster(settings);
+        KeyBindingApplier.Apply(settings);
     }
 
     private void OnEnable()
@@ -55,6 +56,8 @@ public class GameSettingsApplier : MonoBehaviour
     {
         graphicsApplier.CaptureSceneDefaults();
         graphicsApplier.Apply(GameSettingsStore.Current);
+        // 게임 시작 직후에는 입력 설정이 아직 준비 안 됐을 수 있어서 씬이 열릴 때 한 번 더 입힌다 (같으면 건너뜀).
+        KeyBindingApplier.Apply(GameSettingsStore.Current);
     }
 
     private void HandleSettingsChanged()
@@ -63,6 +66,7 @@ public class GameSettingsApplier : MonoBehaviour
         ApplyLanguage(settings);
         DisplaySettingsApplier.Apply(settings);
         AudioVolume.ApplyMaster(settings);
+        KeyBindingApplier.Apply(settings);
         graphicsApplier.Apply(settings);
     }
 
