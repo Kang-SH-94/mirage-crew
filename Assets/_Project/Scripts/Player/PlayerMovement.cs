@@ -73,6 +73,12 @@ public class PlayerMovement : MonoBehaviour
     private float carrySpeedMultiplier = 1f;
     private bool carryBlocksJump;
 
+    // 올가미에 발목이 걸려 매달린 상태. 함정이 매 프레임 "발목 위치"를 정해 주고, 몸은 그 위치를 따라간다.
+    // 매달린 동안은 키 입력, 중력, 넉백을 모두 무시한다 (몸의 위치는 함정이 정한다).
+    private bool isHeld;
+    private Vector3 heldAnklePosition;
+    private float heldUpsideDown; // 0 = 똑바로, 1 = 거꾸로. 발목에서 몸 가운데까지 방향을 정한다
+
     // ---- 애니메이션 등 다른 스크립트가 "읽기만" 하는 현재 상태 ----
     // 값을 바꾸는 건 이 스크립트만 한다. (멀티플레이에서는 다른 사람 캐릭터의 이 값들을 서버에서 받아 채우게 된다)
 
@@ -96,6 +102,12 @@ public class PlayerMovement : MonoBehaviour
 
     /// <summary>독침 등으로 느려진 중인지.</summary>
     public bool IsSlowed => Time.time < slowedUntilTime;
+
+    /// <summary>올가미 등에 매달려 있는지. 매달린 자세(CharacterHangPose)가 읽는다.</summary>
+    public bool IsHeld => isHeld;
+
+    /// <summary>매달린 몸이 얼마나 뒤집혔는지 (0 = 똑바로, 1 = 완전히 거꾸로). 매달린 자세가 읽는다.</summary>
+    public float HeldUpsideDown => heldUpsideDown;
 
     private void Awake()
     {
@@ -123,6 +135,12 @@ public class PlayerMovement : MonoBehaviour
     private void Update()
     {
         float deltaTime = Time.deltaTime;
+
+        if (isHeld)
+        {
+            MoveToHeldPosition();
+            return;
+        }
 
         UpdateHorizontalVelocity(deltaTime);
         UpdateVerticalVelocity(deltaTime);
@@ -269,6 +287,50 @@ public class PlayerMovement : MonoBehaviour
     }
 
     /// <summary>
+    /// 매달리기 시작 (올가미가 발목을 낚아챘을 때). 이때부터 몸은 SetHoldAnkle로 받은 위치를 따라간다.
+    /// </summary>
+    public void BeginHold(Vector3 anklePosition)
+    {
+        isHeld = true;
+        heldAnklePosition = anklePosition;
+        heldUpsideDown = 0f;
+        horizontalVelocity = Vector3.zero;
+        verticalVelocity = 0f;
+        knockbackVelocity = Vector3.zero;
+    }
+
+    /// <summary>
+    /// 매달린 동안 매 프레임 부른다. anklePosition = 밧줄 끝(발목)의 월드 위치,
+    /// upsideDown = 몸이 얼마나 뒤집혔는지 (0 = 똑바로 서 있음, 1 = 발목이 위, 머리가 아래).
+    /// </summary>
+    public void SetHoldAnkle(Vector3 anklePosition, float upsideDown)
+    {
+        heldAnklePosition = anklePosition;
+        heldUpsideDown = Mathf.Clamp01(upsideDown);
+    }
+
+    /// <summary>
+    /// 매달림을 끝낸다 (밧줄이 풀렸을 때). 그 자리에서 중력을 받아 떨어진다.
+    /// </summary>
+    public void EndHold()
+    {
+        isHeld = false;
+        verticalVelocity = 0f;
+    }
+
+    // 몸 가운데 = 발목에서 (키의 절반)만큼 떨어진 곳. 똑바로면 아래, 거꾸로면 위가 발목이다.
+    //   upsideDown 0 → 가운데 = 발목 + 위로 절반 (발이 아래)
+    //   upsideDown 1 → 가운데 = 발목 - 위로 절반 (발이 위, 머리가 아래)
+    private void MoveToHeldPosition()
+    {
+        float halfHeight = controller.height * 0.5f;
+        Vector3 target = heldAnklePosition + Vector3.up * (halfHeight * (1f - 2f * heldUpsideDown));
+        // Move로 옮기면 땅이나 바위에 박히지 않는다 (순간이동과 달리 충돌을 계산한다).
+        controller.Move(target - transform.position);
+        IsGrounded = false;
+    }
+
+    /// <summary>
     /// 캐릭터를 지정한 위치로 순간이동시킨다. (부활 지점으로 돌아갈 때 사용)
     /// </summary>
     public void TeleportTo(Vector3 position)
@@ -284,6 +346,7 @@ public class PlayerMovement : MonoBehaviour
         knockbackVelocity = Vector3.zero;
 
         // 부활하면 함정 효과도 풀린다.
+        isHeld = false;
         immobilizedUntilTime = 0f;
         slowedUntilTime = 0f;
     }

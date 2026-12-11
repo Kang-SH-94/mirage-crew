@@ -41,10 +41,13 @@ public static class TestMapLayout
 
     // ---------------------------------------------------------------- 구덩이 함정 (꺼지는 땅)
     // 지형을 실제로 파낸다. 위는 함정 덮개가 가린다. 길에서 조금 떨어진 지름길 풀밭.
-    public static readonly Vector2[] PitfallCenters = { new Vector2(-0.5f, 22.5f) };
-    public const float PitRimRadius = 1.3f;     // 구덩이 가장자리 반지름 (덮개 크기와 맞춘다)
-    public const float PitFloorRadius = 0.75f;  // 바닥 반지름
-    public const float PitDepth = 1.05f;        // 깊이. 점프 높이(1.2m)보다 얕아서 점프로 기어 나올 수 있다
+    // 길 가장자리에서 0.4m쯤 비켜 있다 (길만 따라가면 안 빠지고, 보물 쪽 지름길로 가면 빠진다).
+    public static readonly Vector2[] PitfallCenters = { new Vector2(0.3f, 22.8f) };
+    public const float PitRimRadius = 2.3f;     // 구덩이 가장자리 반지름 (덮개 크기와 맞춘다). 지름 약 4.6m
+    public const float PitFloorRadius = 1.5f;   // 바닥 반지름. 벽이 가팔라(약 70도) 걸어서 못 올라간다
+    public const float PitDepth = 2.4f;         // 깊이. 키(2m)보다 깊고 점프 높이(1.2m)의 두 배라서 점프로는 못 나온다
+    // 빠져나오는 통나무 경사로가 놓인 방향 (구덩이 가운데에서 길 쪽). 떨어지면 길 쪽으로 되돌아 나와야 한다.
+    public static readonly Vector2 PitExitDirection = new Vector2(-0.87f, -0.49f);
 
     // 길은 꺾은선 점들을 이어 만든다 (캠프 → 다리 → 북쪽 숲).
     public static readonly Vector2[] PathPoints =

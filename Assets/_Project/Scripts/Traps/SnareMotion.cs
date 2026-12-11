@@ -1,8 +1,14 @@
 // =============================================================================
 // SnareMotion.cs
-// 역할: 올가미의 움직임. 밟으면 휘어 있던 어린나무가 튕겨 올라가며 밧줄 고리가 발목을 조이고,
-//       잠시 붙잡았다가 고리가 풀리면 나무가 다시 휘어 원래대로 돌아간다.
+// 역할: 올가미의 움직임. 밟으면 휘어 있던 어린나무가 튕겨 올라가며 밧줄 고리가 발목을 낚아채
+//       사람을 거꾸로 매달아 올린다. 매달린 채 대롱대롱 흔들리다가 밧줄 매듭이 미끄러져 풀리면
+//       사람은 머리부터 떨어지고, 가벼워진 나무가 한 번 더 튀어 오른 뒤 천천히 다시 휜다.
 // 붙이는 곳: 올가미 함정 오브젝트 (Trap과 같이). TrapShapeBuilder가 자동으로 붙이고 연결한다.
+//
+// 역할 나누기:
+//   이 파일은 "보이는 움직임"과 "지금 발목이 어디 있어야 하는지"만 계산한다.
+//   실제로 사람을 매달고 떨어뜨리고 피해를 주는 것은 Trap이 TryGetHoldAnkle을 물어보고 한다.
+//   (환각의 가짜 올가미는 Trap이 없어서 나무만 튀어 오르고 아무도 매달지 않는다)
 //
 // 구조: 어린나무(sapling)는 뿌리 쪽이 기준점이라 Z축으로 돌리면 휘었다 펴진다.
 //       밧줄(rope)은 나무 끝(saplingTip)과 고리(loop)를 잇는 가는 원기둥이라, 둘이 움직이면 매 프레임 다시 늘인다.
@@ -25,11 +31,17 @@ public class SnareMotion : TrapMotion
     private Transform rope;
 
     [Header("모양")]
-    [SerializeField, Tooltip("평소 어린나무가 휘어 있는 각도 (도)")]
-    private float bentAngle = 70f;
+    [SerializeField, Tooltip("평소 어린나무가 휘어 있는 각도 (도). 나무 끝이 고리 바로 위에 오게 맞춘다")]
+    private float bentAngle = 78f;
 
-    [SerializeField, Tooltip("튕겨 올라갔을 때 각도 (도). 0이면 똑바로 선다")]
-    private float uprightAngle = 8f;
+    [SerializeField, Tooltip("사람이 매달렸을 때 나무가 무게로 휘는 각도 (도)")]
+    private float hangAngle = 22f;
+
+    [SerializeField, Tooltip("밧줄이 풀려 가벼워진 나무가 튀어 오르는 각도 (도). 0이면 똑바로 선다")]
+    private float releasedAngle = 6f;
+
+    [SerializeField, Tooltip("매달렸을 때 나무 끝에서 발목까지 밧줄 길이 (미터)")]
+    private float hangRopeLength = 0.45f;
 
     [SerializeField, Tooltip("밧줄 굵기 (미터)")]
     private float ropeThickness = 0.025f;
@@ -37,83 +49,138 @@ public class SnareMotion : TrapMotion
     [SerializeField, Tooltip("발목을 조였을 때 고리 크기 배율")]
     private float tightLoopScale = 0.35f;
 
-    [SerializeField, Tooltip("고리가 조이는 발목 높이 (미터)")]
+    [SerializeField, Tooltip("고리가 조이는 발목 높이 (발바닥에서 미터)")]
     private float ankleHeight = 0.22f;
 
     [Header("시간")]
-    [SerializeField, Tooltip("나무가 튕겨 오르는 시간 (초)")]
-    private float snapTime = 0.18f;
+    [SerializeField, Tooltip("나무가 튕겨 올라 사람을 거꾸로 들어 올리는 시간 (초)")]
+    private float snapTime = 0.35f;
 
-    [SerializeField, Tooltip("발목을 붙잡고 있는 시간 (초). Trap의 '움직일 수 없는 시간'과 비슷하게 맞춘다")]
-    private float holdTime = 1.6f;
+    [SerializeField, Tooltip("거꾸로 매달아 두는 시간 (초). 끝나면 매듭이 풀려 떨어진다")]
+    private float holdTime = 2f;
 
-    [SerializeField, Tooltip("고리가 풀린 뒤 나무가 다시 휘는 시간 (초)")]
-    private float rebendTime = 1.4f;
+    [SerializeField, Tooltip("풀린 뒤 나무가 튀어 올랐다가 잠시 서 있는 시간 (초)")]
+    private float releasedPause = 1.2f;
+
+    [SerializeField, Tooltip("나무가 다시 휘어 고리가 제자리로 돌아가는 시간 (초)")]
+    private float rebendTime = 1.6f;
 
     public override TrapKind Kind => TrapKind.Snare;
 
     private Vector3 loopRestPosition;
     private Vector3 loopRestScale;
-    private Vector3 loopTargetPosition;
+    private Quaternion loopRestRotation;
+
+    // 이번 발동에서 계산한 값. Trap이 TryGetHoldAnkle로 읽어 간다.
+    private Vector3 victimAnkleStart; // 밟은 순간 발목 (월드)
+    private Vector3 currentAnkle;     // 지금 발목이 있어야 할 곳 (월드)
+    private float currentUpsideDown;  // 0 = 똑바로, 1 = 거꾸로
+    private bool isHolding;           // 아직 매달고 있는지
+    private Vector3 releasedLoopWorld; // 풀린 순간 고리 위치 (월드). 거기서 나무 끝 아래로 늘어진다
 
     protected override void Awake()
     {
         base.Awake();
         loopRestPosition = loop.localPosition;
         loopRestScale = loop.localScale;
+        loopRestRotation = loop.localRotation;
+        if (impactDelay <= 0f)
+        {
+            impactDelay = 0.02f; // 밟자마자 낚아챈다
+        }
         SetSaplingAngle(bentAngle);
         UpdateRope();
     }
 
     protected override void OnPlay(Vector3 victimPosition)
     {
-        // 고리가 조일 곳 = 밟은 사람 발목. 고리의 부모 기준 좌표로 바꿔 둔다.
-        loopTargetPosition = loop.parent.InverseTransformPoint(victimPosition + Vector3.up * ankleHeight);
+        victimAnkleStart = victimPosition + Vector3.up * ankleHeight;
+        currentAnkle = victimAnkleStart;
+        currentUpsideDown = 0f;
+        isHolding = true;
     }
 
     protected override bool UpdateMotion(float time)
     {
         if (time < snapTime)
         {
-            // 튕겨 오르기: EaseOut으로 처음에 확 펴진다.
+            // 1) 낚아채기: 나무가 확 펴지고, 발목이 나무 끝 아래로 끌려 올라가며 몸이 뒤집힌다.
             float t = EaseOut(time / snapTime);
-            SetSaplingAngle(Mathf.Lerp(bentAngle, uprightAngle, t));
-            loop.localPosition = Vector3.Lerp(loopRestPosition, loopTargetPosition, t);
-            loop.localScale = Vector3.Lerp(loopRestScale, loopRestScale * tightLoopScale, t);
+            SetSaplingAngle(Mathf.Lerp(bentAngle, hangAngle, t));
+            Vector3 hangPoint = saplingTip.position + Vector3.down * hangRopeLength;
+            currentAnkle = Vector3.Lerp(victimAnkleStart, hangPoint, t);
+            // SmoothStep: 처음과 끝이 부드럽다. 몸이 휙 넘어가는 느낌.
+            currentUpsideDown = Mathf.SmoothStep(0f, 1f, time / snapTime);
+            PlaceLoopAt(currentAnkle, t);
         }
         else if (time < snapTime + holdTime)
         {
-            // 붙잡는 동안 나무 끝이 줄에 당겨져 조금씩 출렁인다 (점점 잦아드는 흔들림).
+            // 2) 매달림: 무게 때문에 나무가 출렁이다 잦아들고, 몸은 나무 끝 아래에 대롱대롱.
             float holdT = time - snapTime;
-            float wobble = Mathf.Sin(holdT * 14f) * 6f * Mathf.Exp(-holdT * 3f);
-            SetSaplingAngle(uprightAngle + wobble);
-            loop.localPosition = loopTargetPosition;
-            loop.localScale = loopRestScale * tightLoopScale;
+            float bounce = Mathf.Sin(holdT * 11f) * 7f * Mathf.Exp(-holdT * 2.5f);
+            float breathe = Mathf.Sin(holdT * 2.2f) * 1.5f; // 몸부림 때문에 조금씩 계속 움직임
+            SetSaplingAngle(hangAngle + bounce + breathe);
+            currentAnkle = saplingTip.position + Vector3.down * hangRopeLength;
+            currentUpsideDown = 1f;
+            PlaceLoopAt(currentAnkle, 1f);
         }
         else
         {
-            // 고리가 풀려 바닥 자리로 돌아가고, 나무가 다시 휜다.
-            // (실제로는 사람이 다시 걸어 둬야 하지만, 프로토타입에서는 다시 장전되는 모습을 단순하게 보여 준다)
-            float t = Mathf.SmoothStep(0f, 1f, (time - snapTime - holdTime) / rebendTime);
-            SetSaplingAngle(Mathf.Lerp(uprightAngle, bentAngle, t));
-            loop.localPosition = Vector3.Lerp(loopTargetPosition, loopRestPosition, t);
-            loop.localScale = Vector3.Lerp(loopRestScale * tightLoopScale, loopRestScale, t);
-            if (t >= 1f)
+            // 3) 풀림: 매듭이 미끄러져 사람이 떨어진다. 가벼워진 나무가 튀어 오르고 빈 고리가 흔들린다.
+            if (isHolding)
             {
-                UpdateRope();
-                return true;
+                isHolding = false;
+                releasedLoopWorld = loop.position;
+            }
+            float releaseT = time - snapTime - holdTime;
+            if (releaseT < releasedPause)
+            {
+                float t = EaseOut(Mathf.Clamp01(releaseT / 0.25f));
+                float wobble = Mathf.Sin(releaseT * 13f) * 8f * Mathf.Exp(-releaseT * 3f);
+                SetSaplingAngle(Mathf.Lerp(hangAngle, releasedAngle, t) + wobble);
+                // 빈 고리는 풀린 채 나무 끝 아래에 늘어진다 (조금 더 길게, 고리가 다시 벌어짐).
+                Vector3 dangle = saplingTip.position + Vector3.down * (hangRopeLength + 0.25f);
+                loop.position = Vector3.Lerp(releasedLoopWorld, dangle, t);
+                loop.localScale = Vector3.Lerp(loopRestScale * tightLoopScale, loopRestScale * 0.7f, t);
+            }
+            else
+            {
+                // 4) 다시 장전: 나무가 천천히 휘고 고리가 풀 속 제자리로 돌아간다.
+                //    (실제로는 사람이 다시 걸어 둬야 하지만, 프로토타입에서는 다시 장전되는 모습을 단순하게 보여 준다)
+                float t = Mathf.SmoothStep(0f, 1f, (releaseT - releasedPause) / rebendTime);
+                SetSaplingAngle(Mathf.Lerp(releasedAngle, bentAngle, t));
+                Vector3 dangle = saplingTip.position + Vector3.down * (hangRopeLength + 0.25f);
+                Vector3 rest = loop.parent.TransformPoint(loopRestPosition);
+                loop.position = Vector3.Lerp(dangle, rest, t);
+                loop.localScale = Vector3.Lerp(loopRestScale * 0.7f, loopRestScale, t);
+                loop.localRotation = Quaternion.Slerp(loop.localRotation, loopRestRotation, t);
+                if (t >= 1f)
+                {
+                    UpdateRope();
+                    return true;
+                }
             }
         }
+
         UpdateRope();
         return false;
     }
 
     protected override void OnResetToArmed()
     {
+        isHolding = false;
         SetSaplingAngle(bentAngle);
         loop.localPosition = loopRestPosition;
         loop.localScale = loopRestScale;
+        loop.localRotation = loopRestRotation;
         UpdateRope();
+    }
+
+    public override bool TryGetHoldAnkle(out Vector3 anklePosition, out float upsideDown)
+    {
+        anklePosition = currentAnkle;
+        upsideDown = currentUpsideDown;
+        return isHolding;
     }
 
     public override Vector3 GetImpactPoint(Vector3 victimPosition)
@@ -121,10 +188,11 @@ public class SnareMotion : TrapMotion
         return victimPosition;
     }
 
-    public override Vector3 GetKnockbackDirection(Vector3 victimPosition)
+    // 고리를 발목 자리에 두고, 조인 만큼 작게 만든다. 고리를 눕혀 발목을 감은 모양으로.
+    private void PlaceLoopAt(Vector3 worldPosition, float tighten)
     {
-        // 나무 쪽으로 살짝 끌려간다.
-        return GetHorizontalDirection(victimPosition, sapling.position, transform.forward);
+        loop.position = worldPosition;
+        loop.localScale = Vector3.Lerp(loopRestScale, loopRestScale * tightLoopScale, tighten);
     }
 
     private void SetSaplingAngle(float angle)

@@ -5,6 +5,7 @@
 //
 // 구덩이 자체는 지형에 실제로 파여 있다 (TestMapLayout의 PitfallCenters). 덮개는 보기만 하는 것이고
 // 충돌체가 없어서, 밟는 순간 몸은 이미 구덩이로 떨어지기 시작한다. 덮개는 그 모습을 따라 무너진다.
+// 구덩이는 위가 넓고 바닥이 좁아서, 덮개는 떨어지면서 작게 구겨진다 (벽을 뚫고 보이지 않게).
 // =============================================================================
 using UnityEngine;
 
@@ -14,25 +15,26 @@ public class PitfallMotion : TrapMotion
     private Transform cover;
 
     [SerializeField, Tooltip("구덩이 깊이 (미터). 덮개가 이만큼 떨어진다")]
-    private float pitDepth = 1.05f;
+    private float pitDepth = 2.4f;
 
     [SerializeField, Tooltip("덮개가 바닥까지 떨어지는 시간 (초)")]
-    private float fallTime = 0.4f;
+    private float fallTime = 0.55f;
+
+    [SerializeField, Tooltip("바닥에 떨어졌을 때 덮개 크기 배율 (구덩이 바닥이 위보다 좁아서 구겨진다)")]
+    private float crumpledScale = 0.6f;
 
     public override TrapKind Kind => TrapKind.Pitfall;
 
     private Vector3 coverRestPosition;
     private Quaternion coverRestRotation;
-
+    private Vector3 coverRestScale;
     protected override void Awake()
     {
         base.Awake();
         coverRestPosition = cover.localPosition;
         coverRestRotation = cover.localRotation;
-        if (impactDelay <= 0f)
-        {
-            impactDelay = 0.35f; // 1m 정도 떨어지는 시간 (중력 -20 기준 약 0.32초)
-        }
+        coverRestScale = cover.localScale;
+        // 피해는 Trap이 "바닥에 착지한 순간" 준다 (damageOnLanding). 그래서 여기서는 맞는 시간을 따로 두지 않는다.
     }
 
     protected override void OnPlay(Vector3 victimPosition)
@@ -45,7 +47,8 @@ public class PitfallMotion : TrapMotion
         float t = EaseIn(time / fallTime);
         // 바닥에 닿으면 조금 기운 채로 놓인다. (덮개가 바닥보다 약간 위에 있도록 90%만 떨어뜨린다)
         cover.localPosition = coverRestPosition + Vector3.down * (pitDepth * 0.9f * t);
-        cover.localRotation = coverRestRotation * Quaternion.Euler(10f * t, 0f, -7f * t);
+        cover.localRotation = coverRestRotation * Quaternion.Euler(14f * t, 0f, -9f * t);
+        cover.localScale = Vector3.Lerp(coverRestScale, coverRestScale * crumpledScale, t);
         return time >= fallTime;
     }
 
@@ -53,6 +56,7 @@ public class PitfallMotion : TrapMotion
     {
         cover.localPosition = coverRestPosition;
         cover.localRotation = coverRestRotation;
+        cover.localScale = coverRestScale;
     }
 
     public override Vector3 GetImpactPoint(Vector3 victimPosition)

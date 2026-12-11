@@ -200,6 +200,8 @@ public static class TestMapBuilder
         DuskLightingSetup.Apply(Camera.main, FindSun());
         Transform hud = CreateHud(player);
         DamageFeedbackBuilder.Build(player, Camera.main, hud); // 맞았을 때·쓰러졌을 때 효과
+        // 올가미에 거꾸로 매달린 자세 (함정이 PlayerMovement를 "매달림" 상태로 바꾸면 이 스크립트가 몸을 뒤집는다)
+        player.transform.Find("Visual").gameObject.AddComponent<CharacterHangPose>();
 
         // 7) 보상: 상자, 무거운 유물, E키 상호작용, 팀 금고 (환각 시스템과 플레이어가 다 만들어진 뒤에)
         RewardSystemBuilder.Build(materials, world, player, hud, realTreasures);
@@ -260,8 +262,9 @@ public static class TestMapBuilder
 
             GameObject trap = TrapShapeBuilder.CreateTrapShape(placement.kind, "Trap_" + (i + 1) + "_" + placement.kind, parent, materials);
             trap.transform.SetPositionAndRotation(new Vector3(p.x, ground, p.y), Quaternion.Euler(0f, placement.yaw, 0f));
-            TrapShapeBuilder.CreateSupport(placement.kind, trap, supports, materials);
+            Transform support = TrapShapeBuilder.CreateSupport(placement.kind, trap, supports, materials);
             traps[i] = TrapShapeBuilder.AddRealTrap(trap, placement.kind);
+            TrapShapeBuilder.LinkSupport(traps[i], support);
             // 함정은 움직이는 부품(가시, 통나무 등)이 있어서 Static으로 표시하지 않는다.
         }
         return traps;
@@ -282,7 +285,7 @@ public static class TestMapBuilder
             TestMapLayout.CampCenter + new Vector2(4.5f, 3.5f), // 시작 지점 근처 (먼저 주워 보라고)
             TestMapLayout.HillCenter,                            // 언덕 꼭대기
             SpikePlatePosition + new Vector2(1.6f, 0.4f),        // 함정 바로 옆 (욕심 테스트)
-            new Vector2(1.15f, 23.4f),                           // 구덩이(꺼지는 땅) 바로 너머 (길에서 곧장 가면 빠진다)
+            new Vector2(3.3f, 24.5f),                            // 구덩이(꺼지는 땅) 바로 너머 (길에서 곧장 가면 빠진다)
             new Vector2(5.5f, 16.5f),                            // 다리 건너편
             new Vector2(-24f, -24f),                             // 남서쪽 구석
             new Vector2(-20f, 30f),                              // 북서쪽 숲 속
