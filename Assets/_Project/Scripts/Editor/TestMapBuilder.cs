@@ -209,6 +209,9 @@ public static class TestMapBuilder
         // 7-1) 멀티플레이 기본 틀: 네트워크 대원 프리팹, NetworkManager, 상태 글자 (혼자 할 때는 아무 일도 안 한다)
         NetworkSetupBuilder.Build(hud);
 
+        // 7-2) Esc 옵션 메뉴 (HUD 안에 따로 Canvas를 두고, 클릭을 받기 위한 EventSystem도 만든다)
+        OptionsMenuBuilder.Build(hud);
+
         // 8) HUD 글자를 모두 게임 글꼴로 (다른 빌더가 만든 글자까지 한 번에)
         HudStyle.ApplyFontToAll(hud);
 
