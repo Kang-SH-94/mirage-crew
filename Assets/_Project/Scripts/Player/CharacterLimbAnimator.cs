@@ -2,7 +2,8 @@
 // CharacterLimbAnimator.cs
 // 역할: 가면 원정대 캐릭터의 팔다리를 코드로 움직인다. 대기(숨쉬기·두리번), 걷기, 달리기, 점프, 착지.
 // 붙이는 곳: 플레이어 아래의 "Visual" 오브젝트 (발바닥이 기준점인 캐릭터 모양 묶음).
-//            부모 쪽에 PlayerMovement가 있어야 한다. 팔·다리·몸·머리 칸은 만들기 도구가 자동으로 채운다.
+//            부모 쪽에 속도를 알려 주는 스크립트(ICrewMotionSource: 내 캐릭터는 PlayerMovement,
+//            다른 사람 캐릭터는 NetworkCrewAvatar)가 있어야 한다. 팔·다리·몸·머리 칸은 만들기 도구가 자동으로 채운다.
 //
 // 왜 애니메이션 파일(Animator) 대신 코드로 움직이나:
 //   우리 캐릭터는 조각(몸통, 팔, 다리)을 이어 붙인 모양이라 뼈대(리그)가 없다.
@@ -82,7 +83,8 @@ public class CharacterLimbAnimator : MonoBehaviour
     public Transform LeftLeg => leftLeg;
     public Transform RightLeg => rightLeg;
 
-    private PlayerMovement movement;
+    // 내 캐릭터면 PlayerMovement, 다른 사람 캐릭터면 NetworkCrewAvatar가 들어온다. 팔다리 코드는 어느 쪽인지 몰라도 된다.
+    private ICrewMotionSource movement;
 
     // 처음 자세를 기억해 두고, 매 프레임 "처음 자세 + 흔들림"으로 덮어쓴다.
     // (흔들림을 누적해서 더하면 오차가 쌓여 팔다리가 점점 틀어진다)
@@ -99,7 +101,7 @@ public class CharacterLimbAnimator : MonoBehaviour
 
     private void Awake()
     {
-        movement = GetComponentInParent<PlayerMovement>();
+        movement = GetComponentInParent<ICrewMotionSource>();
         if (movement == null || upperBody == null || head == null ||
             leftArm == null || rightArm == null || leftLeg == null || rightLeg == null)
         {
