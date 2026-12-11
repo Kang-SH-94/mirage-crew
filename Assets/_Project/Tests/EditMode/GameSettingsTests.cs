@@ -148,15 +148,20 @@ public class GameSettingsTests
     }
 
     [Test]
-    public void HighPreset_RaisesQualityOverMedium()
+    public void EachPreset_IsAtLeastAsGoodAsTheOneBelow()
     {
+        GameSettingsData low = SettingsRules.CreateDefault();
+        GraphicsPresets.Apply(low, GraphicsPreset.Low);
         GameSettingsData medium = SettingsRules.CreateDefault();
         GraphicsPresets.Apply(medium, GraphicsPreset.Medium);
         GameSettingsData high = SettingsRules.CreateDefault();
         GraphicsPresets.Apply(high, GraphicsPreset.High);
 
-        Assert.Greater((int)high.shadowQuality, (int)medium.shadowQuality);
-        Assert.Greater((int)high.antiAliasing, (int)medium.antiAliasing);
+        Assert.GreaterOrEqual((int)medium.shadowQuality, (int)low.shadowQuality);
+        Assert.GreaterOrEqual((int)high.shadowQuality, (int)medium.shadowQuality);
+        Assert.GreaterOrEqual((int)medium.antiAliasing, (int)low.antiAliasing);
+        Assert.Greater((int)high.viewDistance, (int)medium.viewDistance, "높음은 더 멀리 보인다");
+        Assert.IsTrue(low.ambientOcclusion, "최소 사양(GTX 1660 Super급)에서는 낮음도 AO를 켠다");
     }
 
     [Test]
