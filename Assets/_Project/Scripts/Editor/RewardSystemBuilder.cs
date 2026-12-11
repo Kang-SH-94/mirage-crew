@@ -283,17 +283,15 @@ public static class RewardSystemBuilder
         EditorAssetUtility.SetReference(promptView, "progressFill", barFill);
 
         // 상자 나누기 창: 화면 가운데 아래쪽. 차분한 어두운 바탕 (눈부시지 않게)
-        RectTransform panel = CreatePanel("ChestSplitPanel", hud, new Vector2(0.5f, 0f), new Vector2(0f, 300f), new Vector2(680f, 190f),
+        RectTransform panel = CreatePanel("ChestSplitPanel", hud, new Vector2(0.5f, 0f), new Vector2(0f, 300f), new Vector2(680f, 140f),
             new Color(0.17f, 0.14f, 0.2f, 0.78f));
         Text title = CreateText("Title", panel, new Vector2(0.5f, 1f), new Vector2(0f, -20f), new Vector2(640f, 50f), 36, TextAnchor.MiddleCenter);
-        Text split = CreateText("Split", panel, new Vector2(0.5f, 1f), new Vector2(0f, -78f), new Vector2(640f, 46f), 30, TextAnchor.MiddleCenter);
-        Text help = CreateText("Help", panel, new Vector2(0.5f, 1f), new Vector2(0f, -132f), new Vector2(640f, 40f), 24, TextAnchor.MiddleCenter);
+        Text help = CreateText("Help", panel, new Vector2(0.5f, 1f), new Vector2(0f, -82f), new Vector2(640f, 40f), 28, TextAnchor.MiddleCenter);
         help.color = new Color(0.88f, 0.85f, 0.9f);
 
         ChestSplitView splitView = hud.gameObject.AddComponent<ChestSplitView>();
         EditorAssetUtility.SetReference(splitView, "panel", panel.gameObject);
         EditorAssetUtility.SetReference(splitView, "titleText", title);
-        EditorAssetUtility.SetReference(splitView, "splitText", split);
         EditorAssetUtility.SetReference(splitView, "helpText", help);
         panel.gameObject.SetActive(false);
         return splitView;

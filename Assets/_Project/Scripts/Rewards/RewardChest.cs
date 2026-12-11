@@ -18,7 +18,7 @@ public class RewardChest : Interactable
     {
         Closed,
         Opening,        // E를 누르고 있는 중
-        Choosing,       // 다 열었다. 금고/주머니 나누기를 고르는 중
+        Choosing,       // 다 열었다. 금고/주머니 중 하나를 고르는 중
         Emptied,        // 빈 상자 (다시 못 연다)
     }
 
@@ -29,7 +29,7 @@ public class RewardChest : Interactable
     [SerializeField, Tooltip("보상 서버 역할")]
     private RewardAuthority authority;
 
-    [SerializeField, Tooltip("나누기 화면")]
+    [SerializeField, Tooltip("금고/주머니 선택 창")]
     private ChestSplitView splitView;
 
     [SerializeField, Tooltip("뚜껑 경첩. X축으로 돌아가며 열린다")]
@@ -201,7 +201,7 @@ public class RewardChest : Interactable
     }
 
     /// <summary>
-    /// 나누기 화면에서 확정을 누르면 불린다. vaultAmount는 팀 금고로, 나머지는 주머니로.
+    /// 선택 창에서 1키(전부 금고) 또는 2키(전부 주머니)를 누르면 바로 불린다. vaultAmount는 팀 금고로, 나머지는 주머니로.
     /// </summary>
     public void ConfirmSplit(int vaultAmount)
     {
