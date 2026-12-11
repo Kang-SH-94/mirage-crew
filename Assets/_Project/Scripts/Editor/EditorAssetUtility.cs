@@ -117,4 +117,24 @@ public static class EditorAssetUtility
         property.objectReferenceValue = value;
         serialized.ApplyModifiedPropertiesWithoutUndo();
     }
+
+    /// <summary>
+    /// private [SerializeField] 배열 칸에 여러 개의 연결을 넣는다. (SetReference의 배열판)
+    /// </summary>
+    public static void SetReferenceArray<T>(Object component, string fieldName, T[] values) where T : Object
+    {
+        SerializedObject serialized = new SerializedObject(component);
+        SerializedProperty property = serialized.FindProperty(fieldName);
+        if (property == null || !property.isArray)
+        {
+            Debug.LogError("[EditorAssetUtility] " + component.GetType().Name + "에 " + fieldName + " 배열 칸이 없습니다. 변수 이름이 바뀌었는지 확인하세요.");
+            return;
+        }
+        property.arraySize = values.Length;
+        for (int i = 0; i < values.Length; i++)
+        {
+            property.GetArrayElementAtIndex(i).objectReferenceValue = values[i];
+        }
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+    }
 }

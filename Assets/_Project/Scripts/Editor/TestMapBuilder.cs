@@ -2,7 +2,7 @@
 // TestMapBuilder.cs  (에디터 전용)
 // 역할: 메뉴 한 번으로 테스트 맵 씬을 자동으로 만든다.
 //       노을 파스텔 지형(협곡과 밧줄 다리), 캠프, 나무·바위·풀, 바위 계단, 함정, 보물,
-//       가면 원정대 플레이어, 카메라, 하늘·조명, 체력/돈 HUD, 피격·쓰러짐 효과까지 배치하고 서로 연결한다.
+//       가면 원정대 플레이어, 카메라, 하늘·조명, 체력/돈 HUD, 환각 시스템, 피격·쓰러짐 효과까지 배치하고 서로 연결한다.
 // 사용법: Unity 위쪽 메뉴 Mirage Crew → Build Test Map
 //         결과: Assets/_Project/Scenes/TestMap.unity
 //
@@ -42,6 +42,29 @@ public static class TestMapBuilder
         new Vector2(3.4f, 19f),
         new Vector2(5f, -6f),
     };
+
+    // 환각 후보 자리: 환각에 걸린 사람에게만 가짜 함정·보물이 나타날 수 있는 곳.
+    // 진짜 함정처럼 길 옆 풀밭에 두고, 그 자리는 풀을 비워 둔다 (진짜 함정 자리와 똑같이 보이게).
+    // 환각이 아닌 사람에게는 그냥 풀이 없는 작은 맨땅으로 보인다.
+    private static readonly Vector2[] FakeTrapSpotPositions =
+    {
+        new Vector2(-3f, -21f),
+        new Vector2(2.4f, -11f),
+        new Vector2(3f, -1.5f),
+        new Vector2(-3.2f, 14f),
+        new Vector2(-4f, 28.5f),
+    };
+
+    private static readonly Vector2[] FakeTreasureSpotPositions =
+    {
+        new Vector2(-8f, -20f),
+        new Vector2(12f, -16f),
+        new Vector2(14f, 20f),
+        new Vector2(-14f, 16f),
+    };
+
+    // 가짜 물체 풀 크기. HallucinationRules의 최대 개수(기본 2)보다 넉넉하게.
+    private const int PhantomPoolSize = 3;
 
     [MenuItem("Mirage Crew/Build Test Map")]
     public static void Build()
@@ -93,6 +116,14 @@ public static class TestMapBuilder
         {
             clearSpots.Add(new NatureDecorator.ClearSpot(StepBoulderPositions[i], 2.2f));
         }
+        for (int i = 0; i < FakeTrapSpotPositions.Length; i++)
+        {
+            clearSpots.Add(new NatureDecorator.ClearSpot(FakeTrapSpotPositions[i], 1.3f));
+        }
+        for (int i = 0; i < FakeTreasureSpotPositions.Length; i++)
+        {
+            clearSpots.Add(new NatureDecorator.ClearSpot(FakeTreasureSpotPositions[i], 1f));
+        }
         List<Vector3> treasurePositions = GetTreasurePositions();
         for (int i = 0; i < treasurePositions.Count; i++)
         {
@@ -114,8 +145,11 @@ public static class TestMapBuilder
         nature.Build(world);
 
         // 5) 함정과 보물
-        BuildTraps(materials);
+        Trap[] traps = BuildTraps(materials);
         BuildTreasures(materials.treasure, treasurePositions);
+
+        // 5-1) 환각 시스템 (서버 역할 + 이 컴퓨터 화면 쪽 + 가짜 물체 풀)
+        BuildHallucinationSystem(materials, traps);
 
         // 6) 플레이어, 카메라, 하늘·조명, HUD
         Vector2 spawn = TestMapLayout.CampCenter + new Vector2(1.5f, -1f);
@@ -160,46 +194,59 @@ public static class TestMapBuilder
 
     // ---------------------------------------------------------------- 함정과 보물
 
-    private static void BuildTraps(TestMapMaterials materials)
+    private static Trap[] BuildTraps(TestMapMaterials materials)
     {
         Transform parent = new GameObject("Traps").transform;
-        Mesh coverMesh = NatureMeshLibrary.GetLumpySphere("Lumpy_TrapCover", 1, 0.1f, 61);
+        Trap[] traps = new Trap[TrapPositions.Length];
 
         for (int i = 0; i < TrapPositions.Length; i++)
         {
             Vector2 p = TrapPositions[i];
             float ground = TestMapLayout.GetSurfaceHeight(p.x, p.y);
-            GameObject trap = new GameObject("Trap_" + (i + 1));
-            trap.transform.SetParent(parent, false);
+            GameObject trap = CreateTrapShape("Trap_" + (i + 1), parent, materials);
             trap.transform.position = new Vector3(p.x, ground, p.y);
             trap.transform.rotation = Quaternion.Euler(0f, i * 47f, 0f);
-
-            // 덮개: 거의 평평한 흙더미. 색이 주변 풀과 거의 같아서 멀리서는 안 보인다.
-            // 단서: 덮개 위에 엇갈린 나뭇가지, 그리고 그 자리만 풀이 없다 (자세히 보면 알 수 있다).
-            NatureDecorator.CreateMeshObject("Cover", trap.transform, coverMesh, materials.trapCover,
-                new Vector3(0f, 0.01f, 0f), Quaternion.identity, new Vector3(0.95f, 0.07f, 0.85f), local: true);
-            for (int s = 0; s < 4; s++)
-            {
-                GameObject stick = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                stick.name = "Stick";
-                stick.transform.SetParent(trap.transform, false);
-                stick.transform.localPosition = new Vector3((s - 1.5f) * 0.18f, 0.07f, 0f);
-                // 가지를 눕혀서(Z축 90도) 엇갈리게 놓는다
-                stick.transform.localRotation = Quaternion.Euler(0f, s * 41f + 15f, 90f);
-                stick.transform.localScale = new Vector3(0.035f, 0.55f - s * 0.05f, 0.035f);
-                stick.GetComponent<MeshRenderer>().sharedMaterial = materials.trapStick;
-                Object.DestroyImmediate(stick.GetComponent<Collider>());
-            }
-
-            // 밟았는지 감지하는 범위 (보이지 않음)
-            BoxCollider trigger = trap.AddComponent<BoxCollider>();
-            trigger.isTrigger = true;
-            trigger.size = new Vector3(1.7f, 1f, 1.5f);
-            trigger.center = new Vector3(0f, 0.5f, 0f);
-
-            trap.AddComponent<Trap>();
+            traps[i] = trap.AddComponent<Trap>();
             NatureDecorator.MarkStatic(trap);
         }
+        return traps;
+    }
+
+    /// <summary>
+    /// 함정 모양 하나를 만든다: 밟는 범위(Trigger) + 겉모습 자식 "Visual".
+    /// 진짜 함정과 환각 속 가짜 함정이 이 함수 하나로 만들어져서 생김새가 절대 다를 수 없다.
+    /// </summary>
+    private static GameObject CreateTrapShape(string name, Transform parent, TestMapMaterials materials)
+    {
+        Mesh coverMesh = NatureMeshLibrary.GetLumpySphere("Lumpy_TrapCover", 1, 0.1f, 61);
+        GameObject trap = new GameObject(name);
+        trap.transform.SetParent(parent, false);
+        Transform visual = new GameObject("Visual").transform;
+        visual.SetParent(trap.transform, false);
+
+        // 덮개: 거의 평평한 흙더미. 색이 주변 풀과 거의 같아서 멀리서는 안 보인다.
+        // 단서: 덮개 위에 엇갈린 나뭇가지, 그리고 그 자리만 풀이 없다 (자세히 보면 알 수 있다).
+        NatureDecorator.CreateMeshObject("Cover", visual, coverMesh, materials.trapCover,
+            new Vector3(0f, 0.01f, 0f), Quaternion.identity, new Vector3(0.95f, 0.07f, 0.85f), local: true);
+        for (int s = 0; s < 4; s++)
+        {
+            GameObject stick = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            stick.name = "Stick";
+            stick.transform.SetParent(visual, false);
+            stick.transform.localPosition = new Vector3((s - 1.5f) * 0.18f, 0.07f, 0f);
+            // 가지를 눕혀서(Z축 90도) 엇갈리게 놓는다
+            stick.transform.localRotation = Quaternion.Euler(0f, s * 41f + 15f, 90f);
+            stick.transform.localScale = new Vector3(0.035f, 0.55f - s * 0.05f, 0.035f);
+            stick.GetComponent<MeshRenderer>().sharedMaterial = materials.trapStick;
+            Object.DestroyImmediate(stick.GetComponent<Collider>());
+        }
+
+        // 밟았는지 감지하는 범위 (보이지 않음)
+        BoxCollider trigger = trap.AddComponent<BoxCollider>();
+        trigger.isTrigger = true;
+        trigger.size = new Vector3(1.7f, 1f, 1.5f);
+        trigger.center = new Vector3(0f, 0.5f, 0f);
+        return trap;
     }
 
     // 바위 계단 위를 뺀 보물 자리 (바위 위 보물은 바위를 만든 뒤 더한다)
@@ -226,18 +273,104 @@ public static class TestMapBuilder
     private static void BuildTreasures(Material material, List<Vector3> positions)
     {
         Transform parent = new GameObject("Treasures").transform;
-        // 정이십면체(면 20개) 보석. 각진 면이 해를 받아 반짝인다.
-        Mesh gem = NatureMeshLibrary.GetLumpySphere("Lumpy_Gem", 0, 0f, 1);
-
         for (int i = 0; i < positions.Count; i++)
         {
-            GameObject treasure = NatureDecorator.CreateMeshObject("Treasure_" + (i + 1), parent, gem, material,
-                positions[i], Quaternion.Euler(20f, 0f, 15f), new Vector3(0.3f, 0.38f, 0.3f));
-            SphereCollider trigger = treasure.AddComponent<SphereCollider>();
-            trigger.isTrigger = true;
-            trigger.radius = 1.6f; // 보석 크기(0.3m)의 1.6배 = 약 0.5m 안에 들어오면 줍는다
+            GameObject treasure = CreateTreasureShape("Treasure_" + (i + 1), parent, material);
+            treasure.transform.position = positions[i];
             treasure.AddComponent<Treasure>();
         }
+    }
+
+    /// <summary>
+    /// 보물 모양 하나를 만든다: 줍는 범위(Trigger) + 빙글빙글 도는 움직임 + 겉모습 자식 "Visual".
+    /// 진짜 보물과 환각 속 가짜 보물이 이 함수 하나로 만들어진다.
+    /// </summary>
+    private static GameObject CreateTreasureShape(string name, Transform parent, Material material)
+    {
+        // 정이십면체(면 20개) 보석. 각진 면이 해를 받아 반짝인다.
+        Mesh gem = NatureMeshLibrary.GetLumpySphere("Lumpy_Gem", 0, 0f, 1);
+        GameObject treasure = new GameObject(name);
+        treasure.transform.SetParent(parent, false);
+        // 기울기와 크기는 겉모습(Visual)에만 준다. 그래야 흔들림·사라짐 연출이 줍는 범위를 건드리지 않는다.
+        NatureDecorator.CreateMeshObject("Visual", treasure.transform, gem, material,
+            Vector3.zero, Quaternion.Euler(20f, 0f, 15f), new Vector3(0.3f, 0.38f, 0.3f), local: true);
+
+        SphereCollider trigger = treasure.AddComponent<SphereCollider>();
+        trigger.isTrigger = true;
+        trigger.radius = 0.55f; // 이 안에 들어오면 줍는다
+        treasure.AddComponent<FloatingSpin>();
+        return treasure;
+    }
+
+    // ---------------------------------------------------------------- 환각 시스템
+
+    private static void BuildHallucinationSystem(TestMapMaterials materials, Trap[] traps)
+    {
+        // 후보 자리: 위치와 회전만 있는 빈 오브젝트
+        Transform spots = new GameObject("HallucinationSpots").transform;
+        Transform[] fakeTrapSpots = new Transform[FakeTrapSpotPositions.Length];
+        for (int i = 0; i < FakeTrapSpotPositions.Length; i++)
+        {
+            Vector2 p = FakeTrapSpotPositions[i];
+            fakeTrapSpots[i] = CreateSpot("FakeTrapSpot_" + (i + 1), spots,
+                new Vector3(p.x, TestMapLayout.GetSurfaceHeight(p.x, p.y), p.y), i * 61f + 20f);
+        }
+        Transform[] fakeTreasureSpots = new Transform[FakeTreasureSpotPositions.Length];
+        for (int i = 0; i < FakeTreasureSpotPositions.Length; i++)
+        {
+            Vector2 p = FakeTreasureSpotPositions[i];
+            // 진짜 보물과 같은 높이 (땅에서 0.8m)
+            fakeTreasureSpots[i] = CreateSpot("FakeTreasureSpot_" + (i + 1), spots,
+                new Vector3(p.x, TestMapLayout.GetSurfaceHeight(p.x, p.y) + 0.8f, p.y), 0f);
+        }
+
+        // 화면 쪽 + 가짜 물체 풀
+        GameObject viewObject = new GameObject("LocalHallucinationView");
+        HallucinationWobble wobble = viewObject.AddComponent<HallucinationWobble>();
+        HallucinationView view = viewObject.AddComponent<HallucinationView>();
+        PhantomObject[] trapPool = new PhantomObject[PhantomPoolSize];
+        PhantomObject[] treasurePool = new PhantomObject[PhantomPoolSize];
+        for (int i = 0; i < PhantomPoolSize; i++)
+        {
+            // 이름에 "Phantom"을 넣지 않는다. 멀티에서 이름이 힌트가 되지 않게 (디버그 때는 Hierarchy에서 구분 가능).
+            trapPool[i] = CreatePhantom(CreateTrapShape("TrapShape_" + (i + 1), viewObject.transform, materials));
+            treasurePool[i] = CreatePhantom(CreateTreasureShape("TreasureShape_" + (i + 1), viewObject.transform, materials.treasure));
+        }
+
+        // 서버 역할 + 디버그 도구
+        GameObject systemObject = new GameObject("HallucinationSystem");
+        HallucinationAuthority authority = systemObject.AddComponent<HallucinationAuthority>();
+        HallucinationDebugTools debugTools = systemObject.AddComponent<HallucinationDebugTools>();
+
+        EditorAssetUtility.SetReferenceArray(authority, "realTraps", traps);
+        EditorAssetUtility.SetReferenceArray(authority, "fakeTrapSpots", fakeTrapSpots);
+        EditorAssetUtility.SetReferenceArray(authority, "fakeTreasureSpots", fakeTreasureSpots);
+        EditorAssetUtility.SetReference(authority, "localPlayerView", view);
+
+        EditorAssetUtility.SetReference(view, "authority", authority);
+        EditorAssetUtility.SetReference(view, "wobble", wobble);
+        EditorAssetUtility.SetReferenceArray(view, "worldTraps", traps);
+        EditorAssetUtility.SetReferenceArray(view, "trapPool", trapPool);
+        EditorAssetUtility.SetReferenceArray(view, "treasurePool", treasurePool);
+
+        EditorAssetUtility.SetReference(debugTools, "authority", authority);
+        EditorAssetUtility.SetReference(debugTools, "view", view);
+    }
+
+    private static Transform CreateSpot(string name, Transform parent, Vector3 position, float yaw)
+    {
+        Transform spot = new GameObject(name).transform;
+        spot.SetParent(parent, false);
+        spot.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
+        return spot;
+    }
+
+    private static PhantomObject CreatePhantom(GameObject shape)
+    {
+        PhantomObject phantom = shape.AddComponent<PhantomObject>();
+        EditorAssetUtility.SetReference(phantom, "visual", shape.transform.Find("Visual"));
+        shape.SetActive(false); // 풀에 넣어 둔다. 환각 목록을 받으면 켜진다.
+        return phantom;
     }
 
     // ---------------------------------------------------------------- 플레이어
