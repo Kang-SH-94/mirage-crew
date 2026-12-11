@@ -1,16 +1,19 @@
 // =============================================================================
 // TestMapBuilder.cs  (에디터 전용)
-// 역할: 메뉴 한 번으로 프로토타입 테스트 맵 씬을 자동으로 만든다.
-//       땅, 벽, 발판, 경사로, 함정, 보물, 플레이어, 카메라, 체력/돈 HUD까지 배치하고 서로 연결한다.
+// 역할: 메뉴 한 번으로 테스트 맵 씬을 자동으로 만든다.
+//       노을 파스텔 지형(협곡과 밧줄 다리), 캠프, 나무·바위·풀, 바위 계단, 함정, 보물,
+//       가면 원정대 플레이어, 카메라, 하늘·조명, 체력/돈 HUD까지 배치하고 서로 연결한다.
 // 사용법: Unity 위쪽 메뉴 Mirage Crew → Build Test Map
-//         결과: Assets/_Project/Scenes/TestMap.unity, 머티리얼은 Assets/_Project/Art/Materials
+//         결과: Assets/_Project/Scenes/TestMap.unity
 //
 // 왜 씬 파일을 직접 올리지 않고 만드는 도구를 올렸나:
 //   씬 파일은 사람이 읽기 어렵고 손으로 쓰면 깨지기 쉽다. 코드로 만들면 무엇이 어디에 놓였는지
-//   이 파일에서 읽을 수 있고, 맵을 바꾸고 싶으면 숫자만 고쳐서 다시 만들면 된다.
+//   읽을 수 있고, 맵을 바꾸고 싶으면 숫자만 고쳐서 다시 만들면 된다.
+//   맵 모양(높이, 협곡, 길) 숫자는 Map/TestMapLayout.cs 에 모여 있다.
 //
 // "Editor" 폴더 안의 스크립트는 게임 빌드에 들어가지 않는다 (용량 0).
 // =============================================================================
+using System.Collections.Generic;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -20,14 +23,25 @@ using UnityEngine.UI;
 public static class TestMapBuilder
 {
     private const string ScenePath = "Assets/_Project/Scenes/TestMap.unity";
-    private const string MaterialFolder = "Assets/_Project/Art/Materials";
 
     // 유니티 기본 레이어 2번 "Ignore Raycast". 카메라 벽 검사에서 플레이어를 빼려고 쓴다.
     private const int IgnoreRaycastLayer = 2;
 
-    // 맵 크기 (미터). 바닥은 MapSize x MapSize 정사각형.
-    private const float MapSize = 40f;
-    private const float WallHeight = 3f;
+    // 바위 계단 (점프 연습): 위치와 꼭대기 높이. 한 칸씩 0.9m 높아진다 (점프 높이 1.2m 안).
+    private static readonly Vector2[] StepBoulderPositions =
+    {
+        new Vector2(-12f, -14f), new Vector2(-15.5f, -11f), new Vector2(-19f, -8f),
+    };
+    private static readonly float[] StepBoulderHeights = { 0.9f, 1.8f, 2.7f };
+
+    // 함정 위치: 길 바로 옆 풀밭. 지름길로 가로지르는 사람이 밟기 쉬운 자리.
+    private static readonly Vector2[] TrapPositions =
+    {
+        new Vector2(3.2f, -18f),
+        new Vector2(-3.6f, -7f),
+        new Vector2(3.4f, 19f),
+        new Vector2(5f, -6f),
+    };
 
     [MenuItem("Mirage Crew/Build Test Map")]
     public static void Build()
@@ -53,130 +67,174 @@ public static class TestMapBuilder
         // 기본 카메라와 조명이 들어 있는 새 씬에서 시작한다.
         Scene scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
 
-        MapMaterials materials = MapMaterials.CreateOrLoad();
+        TestMapMaterials materials = TestMapMaterials.CreateOrLoad();
+        Transform world = new GameObject("World").transform;
 
-        Transform spawnPoint = CreateSpawnPoint(new Vector3(0f, 1.1f, -15f));
-        BuildEnvironment(materials);
-        BuildTraps(materials.trap);
-        BuildTreasures(materials.treasure);
+        // 1) 땅과 경계
+        TerrainMeshBuilder.Build(world, materials.grass, materials.path, materials.cliffRock);
+        BuildBoundaryWalls(world);
 
+        // 2) 사람이 만든 것: 다리와 캠프
+        RopeBridgeBuilder bridge = new RopeBridgeBuilder(materials, 0f);
+        bridge.Build(world);
+        new CampBuilder(materials).Build(world);
+
+        // 3) 놀이 요소 자리를 먼저 정하고, 그 자리는 나무·풀을 비워 둔다
+        List<NatureDecorator.ClearSpot> clearSpots = new List<NatureDecorator.ClearSpot>
+        {
+            new NatureDecorator.ClearSpot(bridge.SouthEnd, 2.5f),
+            new NatureDecorator.ClearSpot(bridge.NorthEnd, 2.5f),
+        };
+        for (int i = 0; i < TrapPositions.Length; i++)
+        {
+            clearSpots.Add(new NatureDecorator.ClearSpot(TrapPositions[i], 1.3f));
+        }
+        for (int i = 0; i < StepBoulderPositions.Length; i++)
+        {
+            clearSpots.Add(new NatureDecorator.ClearSpot(StepBoulderPositions[i], 2.2f));
+        }
+        List<Vector3> treasurePositions = GetTreasurePositions();
+        for (int i = 0; i < treasurePositions.Count; i++)
+        {
+            clearSpots.Add(new NatureDecorator.ClearSpot(new Vector2(treasurePositions[i].x, treasurePositions[i].z), 1f));
+        }
+
+        // 4) 자연물. 바위 계단을 먼저 놓아야 그 주변에 풀이 자란다.
+        NatureDecorator nature = new NatureDecorator(materials, clearSpots);
+        Transform jumpRocks = new GameObject("JumpRocks").transform;
+        jumpRocks.SetParent(world, false);
+        for (int i = 0; i < StepBoulderPositions.Length; i++)
+        {
+            Vector3 top = nature.CreateStepBoulder(jumpRocks, "StepBoulder_" + (i + 1), StepBoulderPositions[i], StepBoulderHeights[i]);
+            if (i > 0)
+            {
+                treasurePositions.Add(top + Vector3.up * 0.8f); // 2, 3번째 바위 위 보물 (점프 연습 보상)
+            }
+        }
+        nature.Build(world);
+
+        // 5) 함정과 보물
+        BuildTraps(materials);
+        BuildTreasures(materials.treasure, treasurePositions);
+
+        // 6) 플레이어, 카메라, 하늘·조명, HUD
+        Vector2 spawn = TestMapLayout.CampCenter + new Vector2(1.5f, -1f);
+        Transform spawnPoint = CreateSpawnPoint(new Vector3(spawn.x, TestMapLayout.GetSurfaceHeight(spawn.x, spawn.y) + 1.1f, spawn.y));
         GameObject player = CreatePlayer(spawnPoint);
         SetupCamera(player.transform);
-        SetupLight();
+        DuskLightingSetup.Apply(Camera.main, FindSun());
         CreateHud(player);
 
+        AssetDatabase.SaveAssets();
         EditorSceneManager.SaveScene(scene, ScenePath);
         AddSceneToBuildSettings(ScenePath);
 
         Debug.Log("[TestMapBuilder] 테스트 맵을 만들었습니다: " + ScenePath + "  Play 버튼을 눌러 보세요.");
     }
 
-    // ---------------------------------------------------------------- 지형
+    // ---------------------------------------------------------------- 경계
 
-    private static void BuildEnvironment(MapMaterials materials)
+    // 가장자리 언덕이 가팔라서 보통은 못 넘어가지만, 혹시 몰라 맵 끝에 보이지 않는 벽을 세운다.
+    private static void BuildBoundaryWalls(Transform parent)
     {
-        Transform parent = new GameObject("Environment").transform;
-
-        // 바닥: Plane 대신 두께 있는 Cube를 쓴다. Plane은 아래가 뚫려 있어 빠르게 떨어지면 통과할 수 있다.
-        CreateBlock("Ground", parent, new Vector3(0f, -0.5f, 0f), new Vector3(MapSize, 1f, MapSize), materials.ground);
-
-        // 바깥 벽 4개
-        float half = MapSize * 0.5f;
-        Vector3 wallSizeX = new Vector3(MapSize, WallHeight, 1f);
-        Vector3 wallSizeZ = new Vector3(1f, WallHeight, MapSize);
-        float wallY = WallHeight * 0.5f;
-        CreateBlock("Wall_North", parent, new Vector3(0f, wallY, half), wallSizeX, materials.wall);
-        CreateBlock("Wall_South", parent, new Vector3(0f, wallY, -half), wallSizeX, materials.wall);
-        CreateBlock("Wall_East", parent, new Vector3(half, wallY, 0f), wallSizeZ, materials.wall);
-        CreateBlock("Wall_West", parent, new Vector3(-half, wallY, 0f), wallSizeZ, materials.wall);
-
-        // 점프 연습용 바위/발판 (계단처럼 점점 높아진다)
-        CreateBlock("Rock_1", parent, new Vector3(-8f, 0.5f, -6f), new Vector3(3f, 1f, 3f), materials.rock);
-        CreateBlock("Rock_2", parent, new Vector3(-11f, 1f, -2f), new Vector3(3f, 2f, 3f), materials.rock);
-        CreateBlock("Rock_3", parent, new Vector3(-14f, 1.5f, 2f), new Vector3(3f, 3f, 3f), materials.rock);
-
-        // 경사로 + 그 위 높은 단 (보물을 숨겨 둔다)
-        CreateBlock("HighPlatform", parent, new Vector3(10f, 1.5f, 10f), new Vector3(6f, 3f, 6f), materials.rock);
-        GameObject ramp = CreateBlock("Ramp", parent, new Vector3(10f, 1.5f, 3.3f), new Vector3(4f, 0.5f, 8f), materials.rock);
-        ramp.transform.rotation = Quaternion.Euler(-21f, 0f, 0f); // 기울기. CharacterController 기본 오를 수 있는 각도(45도)보다 완만하게
-
-        // 가운데 기둥 몇 개 (카메라가 가려질 때 앞으로 당겨지는지 확인용)
-        CreateBlock("Pillar_1", parent, new Vector3(4f, 2f, -4f), new Vector3(1.5f, 4f, 1.5f), materials.wall);
-        CreateBlock("Pillar_2", parent, new Vector3(-3f, 2f, 8f), new Vector3(1.5f, 4f, 1.5f), materials.wall);
+        Transform walls = new GameObject("BoundaryWalls").transform;
+        walls.SetParent(parent, false);
+        float half = TestMapLayout.MapHalfSize;
+        const float height = 40f;
+        CreateInvisibleWall(walls, new Vector3(0f, 0f, half), new Vector3(half * 2f, height, 1f));
+        CreateInvisibleWall(walls, new Vector3(0f, 0f, -half), new Vector3(half * 2f, height, 1f));
+        CreateInvisibleWall(walls, new Vector3(half, 0f, 0f), new Vector3(1f, height, half * 2f));
+        CreateInvisibleWall(walls, new Vector3(-half, 0f, 0f), new Vector3(1f, height, half * 2f));
     }
 
-    private static GameObject CreateBlock(string name, Transform parent, Vector3 position, Vector3 size, Material material)
+    private static void CreateInvisibleWall(Transform parent, Vector3 position, Vector3 size)
     {
-        GameObject block = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        block.name = name;
-        block.transform.SetParent(parent, false);
-        block.transform.localPosition = position;
-        block.transform.localScale = size;
-        block.GetComponent<MeshRenderer>().sharedMaterial = material;
-
-        // 움직이지 않는 지형은 Static으로 표시한다. 유니티가 여러 개를 묶어서 한 번에 그려(배칭) 더 빠르다.
-        GameObjectUtility.SetStaticEditorFlags(block, StaticEditorFlags.BatchingStatic);
-        return block;
+        GameObject wall = new GameObject("InvisibleWall");
+        wall.transform.SetParent(parent, false);
+        wall.transform.localPosition = position;
+        // 카메라 벽 검사에서 빼려고 Ignore Raycast 레이어에 둔다 (몸은 그대로 막힌다)
+        wall.layer = IgnoreRaycastLayer;
+        wall.AddComponent<BoxCollider>().size = size;
     }
 
     // ---------------------------------------------------------------- 함정과 보물
 
-    private static void BuildTraps(Material material)
+    private static void BuildTraps(TestMapMaterials materials)
     {
         Transform parent = new GameObject("Traps").transform;
-        Vector3[] positions =
-        {
-            new Vector3(0f, 0f, -8f),
-            new Vector3(-6f, 0f, 2f),
-            new Vector3(6f, 0f, 0f),
-            new Vector3(0f, 0f, 12f),
-        };
+        Mesh coverMesh = NatureMeshLibrary.GetLumpySphere("Lumpy_TrapCover", 1, 0.1f, 61);
 
-        for (int i = 0; i < positions.Length; i++)
+        for (int i = 0; i < TrapPositions.Length; i++)
         {
-            // 납작한 빨간 판. 플레이어가 지나갈 수 있도록 Collider를 Trigger로 바꾼다.
-            GameObject trap = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            trap.name = "Trap_" + (i + 1);
+            Vector2 p = TrapPositions[i];
+            float ground = TestMapLayout.GetSurfaceHeight(p.x, p.y);
+            GameObject trap = new GameObject("Trap_" + (i + 1));
             trap.transform.SetParent(parent, false);
-            trap.transform.localPosition = positions[i] + new Vector3(0f, 0.1f, 0f);
-            trap.transform.localScale = new Vector3(2f, 0.2f, 2f);
-            trap.GetComponent<MeshRenderer>().sharedMaterial = material;
+            trap.transform.position = new Vector3(p.x, ground, p.y);
+            trap.transform.rotation = Quaternion.Euler(0f, i * 47f, 0f);
 
-            BoxCollider trigger = trap.GetComponent<BoxCollider>();
+            // 덮개: 거의 평평한 흙더미. 색이 주변 풀과 거의 같아서 멀리서는 안 보인다.
+            // 단서: 덮개 위에 엇갈린 나뭇가지, 그리고 그 자리만 풀이 없다 (자세히 보면 알 수 있다).
+            NatureDecorator.CreateMeshObject("Cover", trap.transform, coverMesh, materials.trapCover,
+                new Vector3(0f, 0.01f, 0f), Quaternion.identity, new Vector3(0.95f, 0.07f, 0.85f), local: true);
+            for (int s = 0; s < 4; s++)
+            {
+                GameObject stick = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                stick.name = "Stick";
+                stick.transform.SetParent(trap.transform, false);
+                stick.transform.localPosition = new Vector3((s - 1.5f) * 0.18f, 0.07f, 0f);
+                // 가지를 눕혀서(Z축 90도) 엇갈리게 놓는다
+                stick.transform.localRotation = Quaternion.Euler(0f, s * 41f + 15f, 90f);
+                stick.transform.localScale = new Vector3(0.035f, 0.55f - s * 0.05f, 0.035f);
+                stick.GetComponent<MeshRenderer>().sharedMaterial = materials.trapStick;
+                Object.DestroyImmediate(stick.GetComponent<Collider>());
+            }
+
+            // 밟았는지 감지하는 범위 (보이지 않음)
+            BoxCollider trigger = trap.AddComponent<BoxCollider>();
             trigger.isTrigger = true;
-            // 판이 얇아서 감지 범위를 위로 늘린다 (높이 0.2 x 5 = 1m).
-            trigger.size = new Vector3(1f, 5f, 1f);
-            trigger.center = new Vector3(0f, 2f, 0f);
+            trigger.size = new Vector3(1.7f, 1f, 1.5f);
+            trigger.center = new Vector3(0f, 0.5f, 0f);
 
             trap.AddComponent<Trap>();
+            NatureDecorator.MarkStatic(trap);
         }
     }
 
-    private static void BuildTreasures(Material material)
+    // 바위 계단 위를 뺀 보물 자리 (바위 위 보물은 바위를 만든 뒤 더한다)
+    private static List<Vector3> GetTreasurePositions()
+    {
+        Vector2[] spots =
+        {
+            TestMapLayout.CampCenter + new Vector2(4.5f, 3.5f), // 시작 지점 근처 (먼저 주워 보라고)
+            TestMapLayout.HillCenter,                            // 언덕 꼭대기
+            TrapPositions[0] + new Vector2(1.6f, 0.4f),          // 함정 바로 옆 (욕심 테스트)
+            new Vector2(5.5f, 16.5f),                            // 다리 건너편
+            new Vector2(-24f, -24f),                             // 남서쪽 구석
+            new Vector2(-20f, 30f),                              // 북서쪽 숲 속
+        };
+        List<Vector3> positions = new List<Vector3>();
+        for (int i = 0; i < spots.Length; i++)
+        {
+            float ground = TestMapLayout.GetSurfaceHeight(spots[i].x, spots[i].y);
+            positions.Add(new Vector3(spots[i].x, ground + 0.8f, spots[i].y));
+        }
+        return positions;
+    }
+
+    private static void BuildTreasures(Material material, List<Vector3> positions)
     {
         Transform parent = new GameObject("Treasures").transform;
-        Vector3[] positions =
-        {
-            new Vector3(3f, 1f, -12f),     // 시작 지점 근처 (먼저 주워 보라고)
-            new Vector3(-8f, 2f, -6f),     // 바위 1 위
-            new Vector3(-14f, 4f, 2f),     // 바위 3 위 (점프 필요)
-            new Vector3(10f, 4f, 11f),     // 높은 단 위
-            new Vector3(6f, 1f, 1.8f),     // 함정 바로 옆 (욕심 테스트)
-            new Vector3(-15f, 1f, 15f),    // 구석
-        };
+        // 정이십면체(면 20개) 보석. 각진 면이 해를 받아 반짝인다.
+        Mesh gem = NatureMeshLibrary.GetLumpySphere("Lumpy_Gem", 0, 0f, 1);
 
-        for (int i = 0; i < positions.Length; i++)
+        for (int i = 0; i < positions.Count; i++)
         {
-            // 큐브를 45도 기울여 보석 모양처럼 보이게 한다.
-            GameObject treasure = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            treasure.name = "Treasure_" + (i + 1);
-            treasure.transform.SetParent(parent, false);
-            treasure.transform.localPosition = positions[i];
-            treasure.transform.localRotation = Quaternion.Euler(45f, 0f, 45f);
-            treasure.transform.localScale = new Vector3(0.5f, 0.5f, 0.5f);
-            treasure.GetComponent<MeshRenderer>().sharedMaterial = material;
-            treasure.GetComponent<BoxCollider>().isTrigger = true;
-
+            GameObject treasure = NatureDecorator.CreateMeshObject("Treasure_" + (i + 1), parent, gem, material,
+                positions[i], Quaternion.Euler(20f, 0f, 15f), new Vector3(0.3f, 0.38f, 0.3f));
+            SphereCollider trigger = treasure.AddComponent<SphereCollider>();
+            trigger.isTrigger = true;
+            trigger.radius = 1.6f; // 보석 크기(0.3m)의 1.6배 = 약 0.5m 안에 들어오면 줍는다
             treasure.AddComponent<Treasure>();
         }
     }
@@ -207,7 +265,7 @@ public static class TestMapBuilder
         player.AddComponent<PlayerMovement>();
         PlayerHealth health = player.AddComponent<PlayerHealth>();
         player.AddComponent<PlayerWallet>();
-        SetReference(health, "respawnPoint", spawnPoint);
+        EditorAssetUtility.SetReference(health, "respawnPoint", spawnPoint);
 
         player.layer = IgnoreRaycastLayer;
 
@@ -223,26 +281,14 @@ public static class TestMapBuilder
         camera.transform.position = player.position + new Vector3(0f, 3f, -6f);
         camera.transform.rotation = Quaternion.identity;
 
-        // 멀리까지 그릴수록 느려진다. 테스트 맵은 40m라 80m면 충분하다.
-        camera.farClipPlane = 80f;
+        // 멀리까지 그릴수록 느려진다. 안개가 140m에서 끝나므로 그 뒤는 그릴 필요가 없다.
+        camera.farClipPlane = 150f;
 
         PlayerCameraController cameraController = camera.gameObject.AddComponent<PlayerCameraController>();
-        SetReference(cameraController, "target", player);
+        EditorAssetUtility.SetReference(cameraController, "target", player);
 
         PlayerMovement movement = player.GetComponent<PlayerMovement>();
-        SetReference(movement, "cameraTransform", camera.transform);
-    }
-
-    private static void SetupLight()
-    {
-        Light sun = Object.FindAnyObjectByType<Light>();
-        if (sun == null)
-        {
-            return;
-        }
-        sun.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
-        // 부드러운 그림자는 저사양에서 비싸다. 낮은 폴리곤 그림체에는 딱딱한 그림자도 잘 어울린다.
-        sun.shadows = LightShadows.Hard;
+        EditorAssetUtility.SetReference(movement, "cameraTransform", camera.transform);
     }
 
     // ---------------------------------------------------------------- HUD
@@ -263,10 +309,10 @@ public static class TestMapBuilder
         Text moneyText = CreateHudText("MoneyText", canvasObject.transform, new Vector2(30f, -80f));
 
         PlayerHud hud = canvasObject.AddComponent<PlayerHud>();
-        SetReference(hud, "playerHealth", player.GetComponent<PlayerHealth>());
-        SetReference(hud, "playerWallet", player.GetComponent<PlayerWallet>());
-        SetReference(hud, "healthText", healthText);
-        SetReference(hud, "moneyText", moneyText);
+        EditorAssetUtility.SetReference(hud, "playerHealth", player.GetComponent<PlayerHealth>());
+        EditorAssetUtility.SetReference(hud, "playerWallet", player.GetComponent<PlayerWallet>());
+        EditorAssetUtility.SetReference(hud, "healthText", healthText);
+        EditorAssetUtility.SetReference(hud, "moneyText", moneyText);
     }
 
     private static Text CreateHudText(string name, Transform parent, Vector2 topLeftOffset)
@@ -296,19 +342,19 @@ public static class TestMapBuilder
 
     // ---------------------------------------------------------------- 도움 함수
 
-    // private [SerializeField] 칸은 코드 밖에서 직접 넣을 수 없어서,
-    // Inspector가 쓰는 방식(SerializedObject)으로 값을 넣는다. 칸 이름은 스크립트의 변수 이름과 같아야 한다.
-    private static void SetReference(Object component, string fieldName, Object value)
+    // 새 씬에 기본으로 들어 있는 해(Directional Light)를 찾는다.
+    // 모닥불 빛(Point Light)도 있으므로 종류를 확인해서 고른다.
+    private static Light FindSun()
     {
-        SerializedObject serialized = new SerializedObject(component);
-        SerializedProperty property = serialized.FindProperty(fieldName);
-        if (property == null)
+        Light[] lights = Object.FindObjectsByType<Light>(FindObjectsSortMode.None);
+        for (int i = 0; i < lights.Length; i++)
         {
-            Debug.LogError("[TestMapBuilder] " + component.GetType().Name + "에 " + fieldName + " 칸이 없습니다. 변수 이름이 바뀌었는지 확인하세요.");
-            return;
+            if (lights[i].type == LightType.Directional)
+            {
+                return lights[i];
+            }
         }
-        property.objectReferenceValue = value;
-        serialized.ApplyModifiedPropertiesWithoutUndo();
+        return null;
     }
 
     private static void AddSceneToBuildSettings(string path)
@@ -329,58 +375,4 @@ public static class TestMapBuilder
         EditorBuildSettings.scenes = updated;
     }
 
-    // ---------------------------------------------------------------- 머티리얼(색)
-
-    // 맵에 쓰는 색깔 머티리얼 묶음. 텍스처 없이 색만 써서 용량이 거의 0이다.
-    private class MapMaterials
-    {
-        public Material ground;
-        public Material wall;
-        public Material rock;
-        public Material trap;
-        public Material treasure;
-
-        public static MapMaterials CreateOrLoad()
-        {
-            EnsureFolder(MaterialFolder);
-            return new MapMaterials
-            {
-                ground = CreateOrLoadMaterial("M_Ground", new Color(0.45f, 0.70f, 0.35f)),
-                wall = CreateOrLoadMaterial("M_Wall", new Color(0.55f, 0.45f, 0.35f)),
-                rock = CreateOrLoadMaterial("M_Rock", new Color(0.60f, 0.60f, 0.62f)),
-                trap = CreateOrLoadMaterial("M_Trap", new Color(0.90f, 0.20f, 0.20f)),
-                treasure = CreateOrLoadMaterial("M_Treasure", new Color(1.00f, 0.82f, 0.15f)),
-            };
-        }
-
-        private static Material CreateOrLoadMaterial(string name, Color color)
-        {
-            string path = MaterialFolder + "/" + name + ".mat";
-            Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
-            if (material != null)
-            {
-                return material; // 이미 있으면 그대로 쓴다 (손으로 바꾼 색을 지키기 위해)
-            }
-
-            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
-            material = new Material(shader);
-            material.SetColor("_BaseColor", color);
-            material.SetFloat("_Smoothness", 0.1f); // 반짝임을 줄여 귀엽고 무광인 로우폴리 느낌으로
-            AssetDatabase.CreateAsset(material, path);
-            return material;
-        }
-
-        private static void EnsureFolder(string folderPath)
-        {
-            if (AssetDatabase.IsValidFolder(folderPath))
-            {
-                return;
-            }
-            int lastSlash = folderPath.LastIndexOf('/');
-            string parent = folderPath.Substring(0, lastSlash);
-            string child = folderPath.Substring(lastSlash + 1);
-            EnsureFolder(parent);
-            AssetDatabase.CreateFolder(parent, child);
-        }
-    }
 }

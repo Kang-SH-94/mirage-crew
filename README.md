@@ -16,10 +16,11 @@
 | Scripts/Hallucination | 환각 배정과 가짜 오브젝트 표시 |
 | Scripts/Network | 멀티플레이 연결 |
 | Scripts/UI | 화면 UI |
+| Scripts/World | 맵에 놓이는 것 (풀 그리기 등) |
 | Scripts/Editor | 에디터 전용 도구 (게임 빌드에 안 들어감) |
 | Scenes | 씬 |
 | Prefabs | 프리팹 |
-| Art | 모델, 텍스처, 머티리얼 (무료 에셋) |
+| Art | 모델, 텍스처, 머티리얼, 셰이더, 후처리 설정 (코드로 만든 것 + 무료 에셋) |
 | Audio | 효과음, 음악 |
 | Localization | 번역표 (Resources/Strings.csv: 한/영/일/중) |
 
