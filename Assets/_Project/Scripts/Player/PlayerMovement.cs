@@ -58,6 +58,24 @@ public class PlayerMovement : MonoBehaviour
     private float verticalVelocity;
     private Vector3 knockbackVelocity;
 
+    // ---- 애니메이션 등 다른 스크립트가 "읽기만" 하는 현재 상태 ----
+    // 값을 바꾸는 건 이 스크립트만 한다. (멀티플레이에서는 다른 사람 캐릭터의 이 값들을 서버에서 받아 채우게 된다)
+
+    /// <summary>수평 이동 속도 (초당 미터). 넉백으로 밀려나는 속도는 빼고, 스스로 걷거나 뛰는 속도만.</summary>
+    public float HorizontalSpeed => horizontalVelocity.magnitude;
+
+    /// <summary>위아래 속도 (초당 미터). 양수면 올라가는 중, 음수면 떨어지는 중.</summary>
+    public float VerticalSpeed => verticalVelocity;
+
+    /// <summary>땅에 서 있는지.</summary>
+    public bool IsGrounded { get; private set; }
+
+    /// <summary>걷기 속도. 애니메이션이 "지금 걷는지 뛰는지" 판단할 때 기준으로 쓴다.</summary>
+    public float WalkSpeed => walkSpeed;
+
+    /// <summary>달리기 속도.</summary>
+    public float SprintSpeed => sprintSpeed;
+
     private void Awake()
     {
         controller = GetComponent<CharacterController>();
@@ -147,6 +165,7 @@ public class PlayerMovement : MonoBehaviour
     private void UpdateVerticalVelocity(float deltaTime)
     {
         bool isGrounded = controller.isGrounded;
+        IsGrounded = isGrounded;
 
         if (isGrounded && verticalVelocity < 0f)
         {
