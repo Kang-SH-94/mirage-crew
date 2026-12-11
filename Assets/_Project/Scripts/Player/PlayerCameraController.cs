@@ -47,6 +47,10 @@ public class PlayerCameraController : MonoBehaviour
     private float yaw;
     private float pitch = 15f;
 
+    // 플레이어가 "마우스를 잠가 둔 상태"를 원하는지. Esc를 누르면 false, 게임 화면을 클릭하면 true.
+    // 실제 잠금(Cursor.lockState)은 창이 포커스를 잃으면 풀릴 수 있어서, 이 값을 따로 기억해 두고 다시 잠근다.
+    private bool wantCursorLocked = true;
+
     private void Awake()
     {
         if (InputSystem.actions == null)
@@ -74,10 +78,20 @@ public class PlayerCameraController : MonoBehaviour
 
         if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
         {
+            // Esc: 마우스를 풀어서 보이게 한다 (에디터의 정지 버튼이나 다른 창을 누를 수 있게)
+            wantCursorLocked = false;
             SetCursorLocked(false);
         }
         else if (mouse != null && mouse.leftButton.wasPressedThisFrame && Cursor.lockState != CursorLockMode.Locked)
         {
+            // 게임 화면을 다시 클릭하면 마우스를 잠근다
+            wantCursorLocked = true;
+            SetCursorLocked(true);
+        }
+        else if (wantCursorLocked && Cursor.lockState != CursorLockMode.Locked && Application.isFocused)
+        {
+            // 시작할 때 게임 창이 아직 포커스를 못 받았거나, 다른 창을 갔다 와서 잠금이 풀린 경우 다시 잠근다.
+            // (잠기지 않으면 마우스가 화면 밖으로 나가 버린다)
             SetCursorLocked(true);
         }
     }
