@@ -151,7 +151,9 @@ public class TrapDebugLabels : MonoBehaviour
             // 화면 좌표는 아래가 0, GUI 좌표는 위가 0이라 y를 뒤집는다.
             GUI.Label(new Rect(screen.x - 90f, Screen.height - screen.y - 12f, 180f, 24f), labels[i], labelStyle);
         }
-        GUI.Label(new Rect(16f, 16f, 420f, 400f), listText, listStyle);
+        // 오른쪽 위 골드·팀 금고 글자 아래에 둔다 (왼쪽 위는 체력 막대와 개발용 안내 자리).
+        float hudScale = Screen.height / 1080f;
+        GUI.Label(new Rect(Screen.width - 436f, 140f * hudScale, 420f, 400f), listText, listStyle);
     }
 #endif
 }

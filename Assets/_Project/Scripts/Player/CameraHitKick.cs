@@ -8,7 +8,8 @@
 //   그래서 [DefaultExecutionOrder(100)]로 나중에 실행되게 했다.
 //
 // 멀미·눈 피로 (CLAUDE.md 11번): 이동 거리를 작게, 한 번만, 부드럽게 돌아오게 했다.
-// 설정 메뉴의 "카메라 흔들림 끄기"가 생기면 KickEnabled를 false로 바꾸면 된다.
+// 설정의 "화면 흔들림"(VisualComfortSettings.CameraShakeEnabled)이 꺼져 있으면 밀지 않는다.
+// 이 카메라만 따로 끄고 싶으면 KickEnabled를 false로 둔다.
 // =============================================================================
 using UnityEngine;
 
@@ -18,7 +19,7 @@ public class CameraHitKick : MonoBehaviour
     [SerializeField, Tooltip("맞은 소식을 받을 플레이어 체력")]
     private PlayerHealth playerHealth;
 
-    [SerializeField, Tooltip("켜면 맞을 때 카메라가 살짝 밀린다. 설정의 '카메라 흔들림'과 연결할 값")]
+    [SerializeField, Tooltip("켜면 맞을 때 카메라가 살짝 밀린다. 설정의 '화면 흔들림'이 꺼져 있으면 이 값과 상관없이 밀지 않는다")]
     private bool kickEnabled = true;
 
     [SerializeField, Tooltip("카메라가 밀리는 거리 (미터). 크면 멀미가 날 수 있으니 0.2 이하 권장")]
@@ -64,7 +65,7 @@ public class CameraHitKick : MonoBehaviour
 
     private void OnDamaged(DamageInfo info)
     {
-        if (!kickEnabled)
+        if (!kickEnabled || !VisualComfortSettings.CameraShakeEnabled)
         {
             return;
         }

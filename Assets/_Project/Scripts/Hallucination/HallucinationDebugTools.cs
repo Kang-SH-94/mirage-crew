@@ -260,7 +260,10 @@ public class HallucinationDebugTools : MonoBehaviour
         {
             // 화면 아래쪽 가운데 띠. 왼쪽 위 체력바·HUD와 겹치지 않는다.
             float height = statusStyle.fontSize * 3.2f;
-            GUI.Box(new Rect(16f, Screen.height - height - 12f, Screen.width - 32f, height), statusText, statusStyle);
+            // 왼쪽 위 체력 막대 바로 아래에 둔다. HUD는 1080 높이 기준으로 그려지므로 같은 비율로 맞춘다
+            // (체력 막대 아래 끝 = 기준 높이 64, 여유를 두고 80부터). 화면 아래 가운데는 상호작용 안내 자리라 비운다.
+            float hudScale = Screen.height / 1080f;
+            GUI.Box(new Rect(30f * hudScale, 80f * hudScale, Screen.width * 0.42f, height), statusText, statusStyle);
         }
 
         if (revealTruth && mainCamera != null)

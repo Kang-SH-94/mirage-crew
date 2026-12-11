@@ -1,7 +1,7 @@
 key,ko,en,ja,zh
 hud.health,"체력 {0} / {1}","HP {0} / {1}","HP {0} / {1}","生命 {0} / {1}"
 hud.money,"골드 {0}","Gold {0}","ゴールド {0}","金币 {0}"
-hud.downed,"쓰러졌다! 잠시 후 캠프에서 다시 일어납니다","Down! Getting back up at camp...","ダウン！まもなくキャンプで起き上がります","倒下了！即将在营地重新站起"
+hud.downed,"털썩… 기절!","Thud... knocked out!","バタン…気絶！","啪嗒…晕倒了！"
 trap.name.spikePlate,"가시 발판","Spike Plate","トゲ床","尖刺踏板"
 trap.name.snare,"올가미","Snare","くくり罠","套索陷阱"
 trap.name.swingingLog,"흔들 통나무","Swinging Log","振り子丸太","摆荡圆木"

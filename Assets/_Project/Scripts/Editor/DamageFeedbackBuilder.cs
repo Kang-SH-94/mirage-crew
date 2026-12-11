@@ -14,9 +14,10 @@ using UnityEngine.UI;
 
 public static class DamageFeedbackBuilder
 {
-    // 체력 막대 크기와 위치 (기준 해상도 1920x1080). 기존 "체력 글자" 바로 아래에 놓는다.
-    private static readonly Vector2 BarTopLeft = new Vector2(30f, -130f);
-    private static readonly Vector2 BarSize = new Vector2(340f, 16f);
+    // 체력 막대 크기와 위치 (기준 해상도 1920x1080). 화면 왼쪽 위 맨 위. 숫자 글자가 막대 안에 들어간다.
+    // 막대 아래(약 80 아래)는 개발용 조작키 안내 자리다 (HallucinationDebugTools).
+    private static readonly Vector2 BarTopLeft = new Vector2(30f, -30f);
+    private static readonly Vector2 BarSize = new Vector2(420f, 34f);
 
     public static void Build(GameObject player, Camera camera, Transform hudCanvas)
     {
@@ -81,10 +82,30 @@ public static class DamageFeedbackBuilder
         Image trail = CreateBarLayer("Trail", barObject.transform, new Color(0.96f, 0.86f, 0.74f, 0.9f));
         Image fill = CreateBarLayer("Fill", barObject.transform, new Color(0.62f, 0.78f, 0.62f));
 
+        // 막대 위에 겹치는 숫자 (체력 75 / 100). 막대 전체를 덮고 가운데 정렬.
+        GameObject valueObject = new GameObject("Value", typeof(RectTransform));
+        valueObject.transform.SetParent(barObject.transform, false);
+        RectTransform valueRect = valueObject.GetComponent<RectTransform>();
+        valueRect.anchorMin = Vector2.zero;
+        valueRect.anchorMax = Vector2.one;
+        valueRect.offsetMin = Vector2.zero;
+        valueRect.offsetMax = Vector2.zero;
+        Text valueText = valueObject.AddComponent<Text>();
+        valueText.font = HudStyle.LoadFont();
+        valueText.fontSize = 24;
+        valueText.alignment = TextAnchor.MiddleCenter;
+        valueText.color = new Color(0.98f, 0.95f, 0.9f); // 크림색 글자
+        valueText.raycastTarget = false;
+        // 막대가 밝은 곳(채움)과 어두운 곳(빈칸) 모두 지나가므로, 어두운 테두리를 둘러야 어디서든 읽힌다.
+        Outline outline = valueObject.AddComponent<Outline>();
+        outline.effectColor = new Color(0.16f, 0.12f, 0.18f, 0.85f);
+        outline.effectDistance = new Vector2(1.5f, -1.5f);
+
         HealthBarView view = barObject.AddComponent<HealthBarView>();
         EditorAssetUtility.SetReference(view, "playerHealth", health);
         EditorAssetUtility.SetReference(view, "fill", fill);
         EditorAssetUtility.SetReference(view, "trail", trail);
+        EditorAssetUtility.SetReference(view, "valueText", valueText);
     }
 
     // 틀 안쪽을 2픽셀 띄우고 꽉 채우는 막대 한 겹. 오른쪽 끝(anchorMax.x)은 HealthBarView가 체력에 맞춰 바꾼다.
@@ -117,8 +138,8 @@ public static class DamageFeedbackBuilder
         rect.sizeDelta = new Vector2(1000f, 60f);
 
         Text text = textObject.AddComponent<Text>();
-        text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        text.fontSize = 34;
+        text.font = HudStyle.LoadFont();
+        text.fontSize = 44;
         text.alignment = TextAnchor.MiddleCenter;
         text.color = new Color(0.97f, 0.92f, 0.86f); // 따뜻한 크림색 (순백보다 눈이 덜 피곤하다)
         text.raycastTarget = false;
