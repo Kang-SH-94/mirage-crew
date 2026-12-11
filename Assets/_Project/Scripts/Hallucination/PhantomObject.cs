@@ -24,6 +24,12 @@ public class PhantomObject : MonoBehaviour
     [SerializeField, Tooltip("사라지면서 위로 떠오르는 높이 (미터). 아지랑이가 흩어지는 느낌")]
     private float dispelRise = 0.3f;
 
+    [SerializeField, Tooltip("신기루 함정(가짜 보물)이 모래로 부서지는 시간 (초). 사라짐보다 빠르게")]
+    private float crumbleDuration = 0.35f;
+
+    [SerializeField, Tooltip("부서지면서 아래로 내려앉는 높이 (미터). 모래가 흘러내리는 느낌")]
+    private float crumbleSink = 0.25f;
+
     public int SightingId { get; private set; }
     public Transform Visual => visual;
     public bool IsInUse => gameObject.activeSelf;
@@ -34,6 +40,9 @@ public class PhantomObject : MonoBehaviour
     private Vector3 visualBasePosition;
     private float dispelElapsed;
     private bool isDispelling;
+    // 이번 사라짐의 시간과 위아래 이동. 신기루면 천천히 떠오르고, 신기루 함정이면 빠르게 내려앉는다.
+    private float currentDuration;
+    private float currentRise;
 
     public void Init(HallucinationView view)
     {
@@ -64,8 +73,22 @@ public class PhantomObject : MonoBehaviour
         gameObject.SetActive(false);
     }
 
+    /// <summary>천천히 줄어들며 떠올라 사라진다 (가짜 함정을 밟았을 때).</summary>
     public void BeginDispel()
     {
+        StartVanish(dispelDuration, dispelRise);
+    }
+
+    /// <summary>빠르게 부서져 내려앉으며 사라진다 (가짜 보물 = 신기루 함정).</summary>
+    public void BeginCrumble()
+    {
+        StartVanish(crumbleDuration, -crumbleSink);
+    }
+
+    private void StartVanish(float duration, float rise)
+    {
+        currentDuration = Mathf.Max(0.05f, duration);
+        currentRise = rise;
         isDispelling = true;
         dispelElapsed = 0f;
         touchCollider.enabled = false; // 사라지는 중에 다시 닿아도 신호를 보내지 않게
@@ -79,21 +102,21 @@ public class PhantomObject : MonoBehaviour
             return;
         }
         // 플레이어(이 컴퓨터의 캐릭터)가 닿았을 때만 알린다. out _ = 꺼낸 값은 쓰지 않는다는 뜻.
-        if (!other.TryGetComponent(out PlayerMovement _))
+        if (!other.TryGetComponent(out PlayerMovement movement))
         {
             return;
         }
-        owner.ReportTouch(this);
+        owner.ReportTouch(this, movement);
     }
 
     private void Update()
     {
         dispelElapsed += Time.deltaTime;
-        float t = Mathf.Clamp01(dispelElapsed / dispelDuration);
+        float t = Mathf.Clamp01(dispelElapsed / currentDuration);
         // SmoothStep: 처음과 끝이 부드러운 0→1 곡선. 툭 끊기지 않고 스르르 줄어든다.
         float eased = Mathf.SmoothStep(0f, 1f, t);
         visual.localScale = visualBaseScale * (1f - eased);
-        visual.localPosition = visualBasePosition + Vector3.up * (dispelRise * eased);
+        visual.localPosition = visualBasePosition + Vector3.up * (currentRise * eased);
 
         if (t >= 1f)
         {

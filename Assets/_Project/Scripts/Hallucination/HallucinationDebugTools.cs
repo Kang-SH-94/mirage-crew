@@ -44,7 +44,6 @@ public class HallucinationDebugTools : MonoBehaviour
     private MaterialPropertyBlock tintBlock;
     // 색을 칠한 그림 목록. 정답 보기를 끄거나 지역이 바뀔 때 원래대로 돌린다.
     private readonly List<Renderer> tintedRenderers = new List<Renderer>(32);
-    private readonly List<Renderer> revealedHiddenRenderers = new List<Renderer>(16);
     private readonly List<Renderer> rendererBuffer = new List<Renderer>(8);
     private string statusText = "";
     private GUIStyle statusStyle;
@@ -105,7 +104,6 @@ public class HallucinationDebugTools : MonoBehaviour
     private void OnRegionStarted()
     {
         // 지역이 새로 시작되면 화면 쪽이 함정을 다시 보이게/숨기게 정리하므로, 칠한 색을 지우고 다시 칠한다.
-        revealedHiddenRenderers.Clear();
         ApplyReveal();
         RefreshStatusText();
     }
@@ -116,19 +114,21 @@ public class HallucinationDebugTools : MonoBehaviour
         markerCount = 0;
         if (!revealTruth)
         {
-            // 정답 보기를 껐으면, 보기 때문에 켰던 숨긴 함정을 다시 끈다.
-            for (int i = 0; i < revealedHiddenRenderers.Count; i++)
-            {
-                revealedHiddenRenderers[i].enabled = false;
-            }
-            revealedHiddenRenderers.Clear();
+            // 정답 보기를 껐으면, 보기 때문에 켰던 숨긴 함정을 지금 숨김 상태대로 되돌린다.
+            // (그사이 발동해서 드러난 함정은 그대로 보인다)
+            view.DebugRestoreTrapVisibility();
             return;
         }
 
         HallucinationPlan plan = authority.DebugCurrentPlan;
         for (int i = 0; i < plan.HiddenRealTrapIndices.Count; i++)
         {
-            Renderer[] renderers = view.DebugGetTrapRenderers(authority.DebugHiddenTrapId(plan.HiddenRealTrapIndices[i]));
+            int trapId = authority.DebugHiddenTrapId(plan.HiddenRealTrapIndices[i]);
+            if (!view.DebugIsTrapHidden(trapId))
+            {
+                continue; // 이미 발동해서 드러났다
+            }
+            Renderer[] renderers = view.DebugGetTrapRenderers(trapId);
             if (renderers == null || renderers.Length == 0)
             {
                 continue;
@@ -137,7 +137,6 @@ public class HallucinationDebugTools : MonoBehaviour
             for (int r = 0; r < renderers.Length; r++)
             {
                 renderers[r].enabled = true;
-                revealedHiddenRenderers.Add(renderers[r]);
                 Tint(renderers[r], hiddenTrapColor);
             }
         }

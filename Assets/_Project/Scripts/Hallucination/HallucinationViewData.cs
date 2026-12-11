@@ -22,7 +22,9 @@ public enum SightingKind
 public enum SightingTouchResult
 {
     Nothing = 0,    // 아무 일 없음 (이미 처리됐거나 모르는 번호)
-    Dispel = 1,     // 신기루였다: 천천히 사라지게 한다
+    Dispel = 1,     // 신기루였다: 천천히 사라지게 한다 (가짜 함정)
+    MirageTrap = 2, // 신기루 함정이었다: 모래로 부서지며 만진 사람이 다친다 (가짜 보물).
+                    // 피해는 서버 역할이 이미 줬고, 화면 쪽은 부서지는 연출만 한다.
 }
 
 // struct: 작은 값 묶음. class와 달리 목록에 넣고 빼도 가비지(메모리 청소 대상)가 생기지 않는다.

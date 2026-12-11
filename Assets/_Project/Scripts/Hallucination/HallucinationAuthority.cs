@@ -8,7 +8,7 @@
 // 지금은 혼자 하는 프로토타입이라 같은 컴퓨터 안에서 함수로 부르지만,
 // 멀티플레이를 붙이면 이 스크립트는 서버(방장)에서만 돌고, 아래 두 통로만 네트워크 메시지로 바뀐다.
 //   보내기: localPlayerView.ApplyView(...)        → "이 플레이어에게만" 보내는 메시지
-//   받기:   ResolveSightingTouch(번호)             → 플레이어가 보내는 "만졌어요" 메시지
+//   받기:   ResolveSightingTouch(번호, 만진 사람)  → 플레이어가 보내는 "만졌어요" 메시지 (가짜 보물이면 여기서 피해를 준다)
 //
 // 지금 남아 있는 한계 (멀티 때 고칠 것):
 //   진짜 함정은 씬에 미리 놓여 있어서 이 목록을 거치지 않는다. 멀티에서는 진짜 함정도 서버가
@@ -43,6 +43,16 @@ public class HallucinationAuthority : MonoBehaviour
     [SerializeField, Tooltip("가짜 보물이 나타날 수 있는 후보 자리")]
     private Transform[] fakeTreasureSpots;
 
+    [Header("가짜 보물 = 신기루 함정")]
+    [SerializeField, Tooltip("가짜 보물을 만졌을 때 받는 피해 (체력 100 기준). 진짜 함정(25)보다 약하게")]
+    private int fakeTreasureDamage = 10;
+
+    [SerializeField, Tooltip("가짜 보물을 만진 뒤 느려지는 시간 (초). 손에 모래가 흘러내려 허둥대는 느낌")]
+    private float fakeTreasureSlowSeconds = 2f;
+
+    [SerializeField, Range(0.1f, 1f), Tooltip("느려졌을 때 속도 배율. 0.6이면 60% 속도")]
+    private float fakeTreasureSlowMultiplier = 0.6f;
+
     [Header("연결")]
     [SerializeField, Tooltip("이 컴퓨터 플레이어의 화면 쪽. 멀티에서는 플레이어마다 따로 보낸다")]
     private HallucinationView localPlayerView;
@@ -53,7 +63,9 @@ public class HallucinationAuthority : MonoBehaviour
     // ---- 서버만 아는 값 (화면 쪽에 그대로 넘기지 않는다) ----
     private HallucinationPlan currentPlan = HallucinationPlan.None;
     private int currentSeed;
-    private readonly HashSet<int> activePhantomIds = new HashSet<int>();
+    // 아직 살아 있는 신기루: 번호 → (종류, 위치). 만졌을 때 무슨 일이 일어날지 여기서 정한다.
+    // Dictionary: 번호로 바로 찾는 표. 처음 크기를 잡아 두면 게임 중에 다시 늘어나지 않는다.
+    private readonly Dictionary<int, Sighting> activePhantoms = new Dictionary<int, Sighting>(16);
     private int nextSightingId = 1;
     // 지역마다 새로 만들지 않고 재사용하는 보낼 목록
     private readonly HallucinationViewData viewData = new HallucinationViewData();
@@ -77,7 +89,7 @@ public class HallucinationAuthority : MonoBehaviour
         currentPlan = HallucinationPlanner.CreatePlan(seed, rules, forceMode,
             hideableTrapIds.Count, Count(fakeTrapSpots), Count(fakeTreasureSpots));
 
-        activePhantomIds.Clear();
+        activePhantoms.Clear();
         viewData.Clear();
 
         for (int i = 0; i < currentPlan.HiddenRealTrapIndices.Count; i++)
@@ -96,13 +108,34 @@ public class HallucinationAuthority : MonoBehaviour
     }
 
     /// <summary>
-    /// 화면 쪽에서 "이 번호의 물체를 만졌다"고 알려 오면 결과를 정해 준다.
-    /// 신기루였다면 Dispel(사라짐)을 돌려준다. 같은 번호는 한 번만 처리한다.
+    /// 화면 쪽에서 "이 번호의 물체를 만졌다"고 알려 오면 결과를 정하고, 피해 같은 실제 결과는 여기서 준다.
+    ///   가짜 함정 → Dispel: 아무 일 없이 사라진다.
+    ///   가짜 보물 → MirageTrap: 모래로 부서지며 만진 사람이 조금 다치고 잠깐 느려진다.
+    /// 같은 번호는 한 번만 처리한다.
+    /// toucherHealth / toucherMovement: 만진 사람. 멀티에서는 "누가 보낸 메시지인지"로 서버가 직접 안다.
     /// </summary>
-    public SightingTouchResult ResolveSightingTouch(int sightingId)
+    public SightingTouchResult ResolveSightingTouch(int sightingId, PlayerHealth toucherHealth, PlayerMovement toucherMovement)
     {
-        // HashSet.Remove: 들어 있었으면 빼고 true. 두 번째 신호는 false라서 무시된다.
-        return activePhantomIds.Remove(sightingId) ? SightingTouchResult.Dispel : SightingTouchResult.Nothing;
+        // TryGetValue + Remove: 들어 있었으면 꺼내고 지운다. 두 번째 신호는 못 찾아서 무시된다.
+        if (!activePhantoms.TryGetValue(sightingId, out Sighting sighting))
+        {
+            return SightingTouchResult.Nothing;
+        }
+        activePhantoms.Remove(sightingId);
+
+        if (sighting.kind != SightingKind.Treasure)
+        {
+            return SightingTouchResult.Dispel;
+        }
+
+        // 신기루 함정: 이 피해는 "진짜"다. 다른 사람 눈에는 보석이 없으니, 혼자 갑자기 다친 것처럼 보인다.
+        // (기획: "왜 너만 다쳐?" 하는 의심 거리)
+        if (toucherHealth != null && toucherHealth.TakeDamage(fakeTreasureDamage, sighting.position, HitStyle.Sting)
+            && toucherMovement != null && fakeTreasureSlowSeconds > 0f)
+        {
+            toucherMovement.ApplySlow(fakeTreasureSlowMultiplier, fakeTreasureSlowSeconds);
+        }
+        return SightingTouchResult.MirageTrap;
     }
 
     // 정답표에서 고른 후보 자리마다 번호를 새로 붙여 "보여 줄 목록"에 넣는다.
@@ -113,8 +146,9 @@ public class HallucinationAuthority : MonoBehaviour
         {
             Transform spot = spots[spotIndices[i]];
             int id = nextSightingId++;
-            activePhantomIds.Add(id);
-            viewData.sightings.Add(new Sighting(id, kind, spot.position, spot.eulerAngles.y));
+            Sighting sighting = new Sighting(id, kind, spot.position, spot.eulerAngles.y);
+            activePhantoms.Add(id, sighting);
+            viewData.sightings.Add(sighting);
         }
     }
 
@@ -164,6 +198,6 @@ public class HallucinationAuthority : MonoBehaviour
 
     public bool DebugIsPhantom(int sightingId)
     {
-        return activePhantomIds.Contains(sightingId);
+        return activePhantoms.ContainsKey(sightingId);
     }
 }
