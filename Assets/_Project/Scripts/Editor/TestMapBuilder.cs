@@ -206,6 +206,9 @@ public static class TestMapBuilder
         // 7) 보상: 상자, 무거운 유물, E키 상호작용, 판 끝 결과 화면 (환각 시스템과 플레이어가 다 만들어진 뒤에)
         RewardSystemBuilder.Build(materials, world, player, hud, realTreasures, TreasureKinds);
 
+        // 7-1) Esc 옵션 메뉴 (HUD 안에 따로 Canvas를 두고, 클릭을 받기 위한 EventSystem도 만든다)
+        OptionsMenuBuilder.Build(hud);
+
         // 8) HUD 글자를 모두 게임 글꼴로 (다른 빌더가 만든 글자까지 한 번에)
         HudStyle.ApplyFontToAll(hud);
 

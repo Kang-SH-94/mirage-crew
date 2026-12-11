@@ -3,7 +3,7 @@
 // 역할: 3인칭 카메라. 마우스로 플레이어 주위를 돌려 보고, 벽에 가려지면 앞으로 당겨 온다.
 // 붙이는 곳: Main Camera 오브젝트. target에 플레이어를 연결한다.
 //
-// 마우스 커서: 게임 화면을 클릭하면 커서가 잠기고(숨김), Esc를 누르면 풀린다.
+// 마우스 커서: 평소에는 잠겨(숨김) 있고, Esc로 옵션 메뉴를 열면 풀린다. 메뉴를 닫으면 다시 잠긴다.
 // =============================================================================
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -50,10 +50,6 @@ public class PlayerCameraController : MonoBehaviour
     private float yaw;
     private float pitch = 15f;
 
-    // 플레이어가 "마우스를 잠가 둔 상태"를 원하는지. Esc를 누르면 false, 게임 화면을 클릭하면 true.
-    // 실제 잠금(Cursor.lockState)은 창이 포커스를 잃으면 풀릴 수 있어서, 이 값을 따로 기억해 두고 다시 잠근다.
-    private bool wantCursorLocked = true;
-
     private void Awake()
     {
         if (InputSystem.actions == null)
@@ -76,27 +72,21 @@ public class PlayerCameraController : MonoBehaviour
 
     private void Update()
     {
-        // Keyboard.current / Mouse.current는 이미 만들어진 장치를 돌려줄 뿐이라 매 프레임 불러도 가볍다.
-        Keyboard keyboard = Keyboard.current;
-        Mouse mouse = Mouse.current;
+        // 마우스 커서는 메뉴(Esc)가 열려 있을 때만 풀어 준다. Esc 처리는 OptionsMenu가 한다.
+        bool wantCursorLocked = !GameplayInputGate.IsMenuOpen;
 
-        if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
-        {
-            // Esc: 마우스를 풀어서 보이게 한다 (에디터의 정지 버튼이나 다른 창을 누를 수 있게)
-            wantCursorLocked = false;
-            SetCursorLocked(false);
-        }
-        else if (mouse != null && mouse.leftButton.wasPressedThisFrame && Cursor.lockState != CursorLockMode.Locked)
-        {
-            // 게임 화면을 다시 클릭하면 마우스를 잠근다
-            wantCursorLocked = true;
-            SetCursorLocked(true);
-        }
-        else if (wantCursorLocked && Cursor.lockState != CursorLockMode.Locked && Application.isFocused)
+        if (wantCursorLocked)
         {
             // 시작할 때 게임 창이 아직 포커스를 못 받았거나, 다른 창을 갔다 와서 잠금이 풀린 경우 다시 잠근다.
             // (잠기지 않으면 마우스가 화면 밖으로 나가 버린다)
-            SetCursorLocked(true);
+            if (Cursor.lockState != CursorLockMode.Locked && Application.isFocused)
+            {
+                SetCursorLocked(true);
+            }
+        }
+        else if (Cursor.lockState == CursorLockMode.Locked)
+        {
+            SetCursorLocked(false);
         }
     }
 
