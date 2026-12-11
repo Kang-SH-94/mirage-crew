@@ -2,7 +2,7 @@
 // RewardSystemBuilder.cs  (에디터 전용)
 // 역할: 테스트 맵에 보상 시스템을 만든다.
 //       보상 서버 역할(RewardSystem), 상자 3개, 무거운 유물 2개, 캠프의 유물 깔개,
-//       플레이어의 상호작용(E키)·손 자세, 화면 안내(E 안내, 진행 막대, 팀 금고, 상자 나누기 창).
+//       플레이어의 상호작용(E키)·손 자세, 화면(E 안내, 진행 막대, 상자 금액 알림, 판 끝 결과 화면).
 // 붙이는 곳: 어디에도 붙이지 않는다. TestMapBuilder가 불러 쓴다.
 //
 // 크기 기준 (CLAUDE.md 11번, 캐릭터 키 약 2m):
@@ -86,8 +86,14 @@ public static class RewardSystemBuilder
         // ---- 플레이어의 상호작용 (화면 안내가 이걸 연결하므로 먼저 붙인다) ----
         PlayerInteractor interactor = player.AddComponent<PlayerInteractor>();
 
-        // ---- 화면 (상자 나누기 창이 상자보다 먼저 있어야 연결할 수 있다) ----
-        ChestSplitView splitView = BuildHudParts(hud, interactor, authority);
+        // ---- 화면: E 안내, 상자 금액 알림, 판 끝 결과 ----
+        RunResultsView resultsView = BuildHudParts(hud, interactor, authority);
+        EditorAssetUtility.SetReference(authority, "resultsView", resultsView);
+
+        // 개발용: F11 = 판 끝내기(결과 화면). 탈출 기능이 생기면 그쪽에서 EndRun을 부른다.
+        RewardDebugTools debugTools = systemObject.AddComponent<RewardDebugTools>();
+        EditorAssetUtility.SetReference(debugTools, "authority", authority);
+        EditorAssetUtility.SetReference(debugTools, "resultsView", resultsView);
 
         // ---- 상자와 유물 ----
         Transform rewards = new GameObject("Rewards").transform;
@@ -97,7 +103,7 @@ public static class RewardSystemBuilder
 
         for (int i = 0; i < ChestPositions.Length; i++)
         {
-            BuildChest(rewards, i, ChestPositions[i], ChestYaws[i], materials, authority, splitView);
+            BuildChest(rewards, i, ChestPositions[i], ChestYaws[i], materials, authority);
         }
         for (int i = 0; i < RelicPositions.Length; i++)
         {
@@ -112,7 +118,7 @@ public static class RewardSystemBuilder
     // ---------------------------------------------------------------- 상자
 
     private static void BuildChest(Transform parent, int chestId, Vector2 position, float yaw,
-        TestMapMaterials materials, RewardAuthority authority, ChestSplitView splitView)
+        TestMapMaterials materials, RewardAuthority authority)
     {
         GameObject chest = new GameObject("Chest_" + (chestId + 1));
         chest.transform.SetParent(parent, false);
@@ -152,7 +158,6 @@ public static class RewardSystemBuilder
         RewardChest component = chest.AddComponent<RewardChest>();
         SetInt(component, "chestId", chestId);
         EditorAssetUtility.SetReference(component, "authority", authority);
-        EditorAssetUtility.SetReference(component, "splitView", splitView);
         EditorAssetUtility.SetReference(component, "lid", lid);
         EditorAssetUtility.SetReference(component, "grip", grip);
         EditorAssetUtility.SetReference(component, "inside", inside);
@@ -255,14 +260,8 @@ public static class RewardSystemBuilder
 
     // ---------------------------------------------------------------- 화면
 
-    private static ChestSplitView BuildHudParts(Transform hud, PlayerInteractor interactor, RewardAuthority authority)
+    private static RunResultsView BuildHudParts(Transform hud, PlayerInteractor interactor, RewardAuthority authority)
     {
-        // 팀 금고: 오른쪽 위, 내 골드 바로 아래 (왼쪽 위는 체력 막대 자리)
-        Text vaultText = CreateText("TeamVaultText", hud, new Vector2(1f, 1f), new Vector2(-30f, -80f), new Vector2(500f, 50f), 32, TextAnchor.UpperRight);
-        TeamVaultHud vaultHud = hud.gameObject.AddComponent<TeamVaultHud>();
-        EditorAssetUtility.SetReference(vaultHud, "authority", authority);
-        EditorAssetUtility.SetReference(vaultHud, "vaultText", vaultText);
-
         // E 안내와 진행 막대: 화면 아래 가운데
         Text promptText = CreateText("InteractPrompt", hud, new Vector2(0.5f, 0f), new Vector2(0f, 190f), new Vector2(600f, 50f), 34, TextAnchor.MiddleCenter);
         promptText.enabled = false;
@@ -282,19 +281,25 @@ public static class RewardSystemBuilder
         EditorAssetUtility.SetReference(promptView, "progressRoot", barRoot.gameObject);
         EditorAssetUtility.SetReference(promptView, "progressFill", barFill);
 
-        // 상자 나누기 창: 화면 가운데 아래쪽. 차분한 어두운 바탕 (눈부시지 않게)
-        RectTransform panel = CreatePanel("ChestSplitPanel", hud, new Vector2(0.5f, 0f), new Vector2(0f, 300f), new Vector2(680f, 140f),
-            new Color(0.17f, 0.14f, 0.2f, 0.78f));
-        Text title = CreateText("Title", panel, new Vector2(0.5f, 1f), new Vector2(0f, -20f), new Vector2(640f, 50f), 36, TextAnchor.MiddleCenter);
-        Text help = CreateText("Help", panel, new Vector2(0.5f, 1f), new Vector2(0f, -82f), new Vector2(640f, 40f), 28, TextAnchor.MiddleCenter);
-        help.color = new Color(0.88f, 0.85f, 0.9f);
+        // 상자 금액 알림: E 안내 자리 조금 위. 연 사람에게만 잠깐 뜬다
+        Text lootText = CreateText("ChestLootText", hud, new Vector2(0.5f, 0f), new Vector2(0f, 250f), new Vector2(700f, 50f), 36, TextAnchor.MiddleCenter);
+        lootText.color = TestMapMaterials.HexColor("#F1DDA8");
+        ChestLootPopup lootPopup = hud.gameObject.AddComponent<ChestLootPopup>();
+        EditorAssetUtility.SetReference(lootPopup, "authority", authority);
+        EditorAssetUtility.SetReference(lootPopup, "lootText", lootText);
 
-        ChestSplitView splitView = hud.gameObject.AddComponent<ChestSplitView>();
-        EditorAssetUtility.SetReference(splitView, "panel", panel.gameObject);
-        EditorAssetUtility.SetReference(splitView, "titleText", title);
-        EditorAssetUtility.SetReference(splitView, "helpText", help);
+        // 판 끝 결과 화면: 가운데. 차분한 어두운 바탕 (눈부시지 않게)
+        RectTransform panel = CreatePanel("RunResultsPanel", hud, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(760f, 420f),
+            new Color(0.17f, 0.14f, 0.2f, 0.85f));
+        Text title = CreateText("Title", panel, new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(700f, 56f), 42, TextAnchor.MiddleCenter);
+        Text rows = CreateText("Rows", panel, new Vector2(0.5f, 1f), new Vector2(0f, -100f), new Vector2(700f, 300f), 30, TextAnchor.UpperCenter);
+
+        RunResultsView resultsView = hud.gameObject.AddComponent<RunResultsView>();
+        EditorAssetUtility.SetReference(resultsView, "panel", panel.gameObject);
+        EditorAssetUtility.SetReference(resultsView, "titleText", title);
+        EditorAssetUtility.SetReference(resultsView, "rowsText", rows);
         panel.gameObject.SetActive(false);
-        return splitView;
+        return resultsView;
     }
 
     private static Text CreateText(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size, int fontSize, TextAnchor alignment)
