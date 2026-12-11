@@ -191,6 +191,7 @@ public static class TestMapBuilder
         // 5) 함정과 보물
         Trap[] traps = BuildTraps(materials, trapPlacements, world);
         TrapEffectsSetup.Build(); // 함정이 터질 때의 흙먼지·파편·소리 (씬에 하나)
+        new GameObject("TrapDebugLabels").AddComponent<TrapDebugLabels>(); // F10: 함정 이름표 (개발용)
         TreasurePickup[] realTreasures = BuildTreasures(materials.treasure, treasurePositions);
 
         // 5-1) 환각 시스템 (서버 역할 + 이 컴퓨터 화면 쪽 + 가짜 물체 풀)
