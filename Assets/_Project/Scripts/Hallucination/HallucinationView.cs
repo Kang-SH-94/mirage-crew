@@ -34,10 +34,26 @@ public class HallucinationView : MonoBehaviour
     // 함정마다 그림(Renderer) 목록을 미리 찾아 둔다. 숨길 때마다 찾으면 느리다.
     // Renderer[][]: "목록의 목록". 함정 하나에 덮개와 나뭇가지 여러 개가 있어서 이렇게 담는다.
     private Renderer[][] trapRenderers;
+    // 지금 이 화면에서 숨겨 둔 진짜 함정인지. 발동하면 드러나서 false가 된다.
+    private bool[] trapHidden;
+
+    [Header("신기루 함정 연출 (가짜 보물이 모래로 부서질 때)")]
+    [SerializeField, Tooltip("부서지는 모래 색. 채도 낮게")]
+    private Color sandColor = new Color(0.86f, 0.78f, 0.62f, 1f);
+
+    [SerializeField, Tooltip("모래 먼지 크기")]
+    private float sandDustSize = 0.6f;
+
+    [SerializeField, Tooltip("모래 알갱이 수")]
+    private int sandGrainCount = 14;
+
+    [SerializeField, Tooltip("화면 흔들림 세기 0~1 (설정에서 끄면 무시)")]
+    private float crumbleShake = 0.15f;
 
     private void Awake()
     {
         trapRenderers = new Renderer[worldTraps.Length][];
+        trapHidden = new bool[worldTraps.Length];
         for (int i = 0; i < worldTraps.Length; i++)
         {
             trapRenderers[i] = worldTraps[i].GetComponentsInChildren<Renderer>(true);
@@ -45,6 +61,45 @@ public class HallucinationView : MonoBehaviour
 
         InitPool(trapPool);
         InitPool(treasurePool);
+    }
+
+    // 진짜 함정이 발동하는 순간을 듣는다. 숨겨 둔 함정이 발동하면 그 자리에서 드러낸다.
+    // OnEnable/OnDisable에서 구독과 해제를 짝으로 맞춘다.
+    private void OnEnable()
+    {
+        for (int i = 0; i < worldTraps.Length; i++)
+        {
+            worldTraps[i].Triggered += OnWorldTrapTriggered;
+        }
+    }
+
+    private void OnDisable()
+    {
+        for (int i = 0; i < worldTraps.Length; i++)
+        {
+            worldTraps[i].Triggered -= OnWorldTrapTriggered;
+        }
+    }
+
+    /// <summary>
+    /// 진짜 함정이 발동했다. 발동은 누구에게나 보이는 일이라 숨길 이유가 없다.
+    /// 숨겨 둔 함정이면 이 순간 드러내서, 가시가 솟는 등 원래 발동 모습이 그대로 보이게 한다.
+    /// (밟은 사람이 "무엇에 당했는지" 알 수 있게. 드러난 함정은 이 지역이 끝날 때까지 보인다)
+    /// </summary>
+    private void OnWorldTrapTriggered(Trap trap, Vector3 victimPosition)
+    {
+        // 함정은 많아야 수십 개이고 발동은 가끔이라, 순서대로 찾아도 비용이 거의 없다.
+        for (int i = 0; i < worldTraps.Length; i++)
+        {
+            if (worldTraps[i] == trap)
+            {
+                if (trapHidden[i])
+                {
+                    SetTrapVisible(i, true);
+                }
+                return;
+            }
+        }
     }
 
     /// <summary>
@@ -75,17 +130,50 @@ public class HallucinationView : MonoBehaviour
     }
 
     /// <summary>
-    /// 추가 물체가 플레이어에 닿았을 때 PhantomObject가 부른다. 서버에 번호를 알리고 결과대로 연출한다.
+    /// 추가 물체를 플레이어가 만졌을 때 부른다 (몸이 닿거나 E키로 잡거나).
+    /// 서버에 번호를 알리고, 돌아온 결과대로 연출만 한다. 피해 같은 실제 결과는 서버 역할이 준다.
+    /// toucher: 만진 플레이어의 아무 컴포넌트 (PlayerMovement, PlayerInteractor 등). 여기서 체력과 이동을 꺼낸다.
     /// </summary>
-    public void ReportTouch(PhantomObject phantom)
+    public void ReportTouch(PhantomObject phantom, Component toucher)
     {
-        SightingTouchResult result = authority.ResolveSightingTouch(phantom.SightingId);
-        if (result == SightingTouchResult.Dispel)
+        PlayerHealth health = null;
+        PlayerMovement movement = null;
+        if (toucher != null)
         {
-            // 흔들림을 먼저 멈춰야 사라지는 연출과 크기 조절이 부딪히지 않는다.
-            wobble.Remove(phantom.Visual);
+            // 만질 때 한 번만 불리므로 TryGetComponent를 써도 괜찮다.
+            toucher.TryGetComponent(out health);
+            toucher.TryGetComponent(out movement);
+        }
+
+        SightingTouchResult result = authority.ResolveSightingTouch(phantom.SightingId, health, movement);
+        if (result == SightingTouchResult.Nothing)
+        {
+            return;
+        }
+        // 흔들림을 먼저 멈춰야 사라지는 연출과 크기 조절이 부딪히지 않는다.
+        wobble.Remove(phantom.Visual);
+        if (result == SightingTouchResult.MirageTrap)
+        {
+            PlayCrumbleEffects(phantom.Visual.position);
+            phantom.BeginCrumble();
+        }
+        else
+        {
             phantom.BeginDispel();
         }
+    }
+
+    // 보석이 손안에서 모래로 부서진다: 모래 먼지 + 모래 알갱이 + 약한 흔들림. 번쩍임은 없다.
+    // 이 연출은 환각에 걸린 사람 화면에만 나온다 (다른 사람에게는 보석 자체가 없다).
+    private void PlayCrumbleEffects(Vector3 position)
+    {
+        TrapImpactEffects effects = TrapImpactEffects.Instance;
+        if (effects != null)
+        {
+            effects.PlayDust(position, sandDustSize, 6);
+            effects.PlayDebris(position, sandColor, sandGrainCount);
+        }
+        CameraShake.Shake(position, crumbleShake);
     }
 
     private void ClearView()
@@ -105,6 +193,7 @@ public class HallucinationView : MonoBehaviour
         {
             return;
         }
+        trapHidden[trapId] = !visible;
         Renderer[] renderers = trapRenderers[trapId];
         for (int i = 0; i < renderers.Length; i++)
         {
@@ -146,6 +235,25 @@ public class HallucinationView : MonoBehaviour
     public Renderer[] DebugGetTrapRenderers(int trapId)
     {
         return trapId >= 0 && trapId < trapRenderers.Length ? trapRenderers[trapId] : null;
+    }
+
+    /// <summary>정답 보기를 끌 때: 디버그가 켜 둔 그림을 지금 숨김 상태대로 되돌린다.</summary>
+    public void DebugRestoreTrapVisibility()
+    {
+        for (int i = 0; i < trapRenderers.Length; i++)
+        {
+            Renderer[] renderers = trapRenderers[i];
+            for (int r = 0; r < renderers.Length; r++)
+            {
+                renderers[r].enabled = !trapHidden[i];
+            }
+        }
+    }
+
+    /// <summary>이 함정이 지금 이 화면에서 숨겨져 있는지 (발동해서 드러났으면 false).</summary>
+    public bool DebugIsTrapHidden(int trapId)
+    {
+        return trapId >= 0 && trapId < trapHidden.Length && trapHidden[trapId];
     }
 
     public PhantomObject[] DebugTrapPool => trapPool;

@@ -10,7 +10,8 @@
 //   - 진짜: pickupId가 0 이상. 잡는 순간 보상 서버(RewardAuthority)에 "이 번호 주웠어요"를 보낸다.
 //           금액은 서버가 종류를 보고 정한다. 이 스크립트는 금액을 모른다.
 //   - 가짜: phantom 칸이 채워져 있다. 잡는 순간 환각 화면(HallucinationView)에 "만졌어요"를 보낸다.
-//           결과(사라짐, 함정 등)는 환각 쪽이 정한다.
+//           환각 쪽이 판정한다: 가짜 보물은 "신기루 함정"이라 손안에서 모래로 부서지고, 잡은 사람이 조금 다친다.
+//   이 스크립트는 환각 규칙을 모른다. 결과는 환각 쪽이 정한다.
 //
 // 성능: 평소에는 꺼 두고(enabled = false) 줍는 동안만 Update를 돌린다.
 // =============================================================================
@@ -151,7 +152,8 @@ public class TreasurePickup : Interactable
             // 판정과 연출은 환각 쪽이 한다.
             if (hallucinationView != null)
             {
-                hallucinationView.ReportTouch(phantom);
+                // 누가 만졌는지도 함께 보낸다. 신기루 함정이면 서버 역할이 이 사람에게 피해를 준다.
+                hallucinationView.ReportTouch(phantom, picker);
             }
             EndAction(pickedUp: false);
             return;
