@@ -2,7 +2,7 @@
 // TestMapBuilder.cs  (에디터 전용)
 // 역할: 메뉴 한 번으로 테스트 맵 씬을 자동으로 만든다.
 //       노을 파스텔 지형(협곡과 밧줄 다리), 캠프, 나무·바위·풀, 바위 계단, 함정, 보물,
-//       가면 원정대 플레이어, 카메라, 하늘·조명, 체력/돈 HUD까지 배치하고 서로 연결한다.
+//       가면 원정대 플레이어, 카메라, 하늘·조명, 체력/돈 HUD, 피격·쓰러짐 효과까지 배치하고 서로 연결한다.
 // 사용법: Unity 위쪽 메뉴 Mirage Crew → Build Test Map
 //         결과: Assets/_Project/Scenes/TestMap.unity
 //
@@ -123,7 +123,8 @@ public static class TestMapBuilder
         GameObject player = CreatePlayer(spawnPoint);
         SetupCamera(player.transform);
         DuskLightingSetup.Apply(Camera.main, FindSun());
-        CreateHud(player);
+        Transform hud = CreateHud(player);
+        DamageFeedbackBuilder.Build(player, Camera.main, hud); // 맞았을 때·쓰러졌을 때 효과
 
         AssetDatabase.SaveAssets();
         EditorSceneManager.SaveScene(scene, ScenePath);
@@ -293,7 +294,7 @@ public static class TestMapBuilder
 
     // ---------------------------------------------------------------- HUD
 
-    private static void CreateHud(GameObject player)
+    private static Transform CreateHud(GameObject player)
     {
         GameObject canvasObject = new GameObject("HUD");
         Canvas canvas = canvasObject.AddComponent<Canvas>();
@@ -313,6 +314,7 @@ public static class TestMapBuilder
         EditorAssetUtility.SetReference(hud, "playerWallet", player.GetComponent<PlayerWallet>());
         EditorAssetUtility.SetReference(hud, "healthText", healthText);
         EditorAssetUtility.SetReference(hud, "moneyText", moneyText);
+        return canvasObject.transform;
     }
 
     private static Text CreateHudText(string name, Transform parent, Vector2 topLeftOffset)

@@ -58,6 +58,9 @@ public class PlayerMovement : MonoBehaviour
     private float verticalVelocity;
     private Vector3 knockbackVelocity;
 
+    // false면 키 입력을 무시한다 (쓰러졌을 때 등). 중력과 넉백은 계속 받는다.
+    private bool controlEnabled = true;
+
     // ---- 애니메이션 등 다른 스크립트가 "읽기만" 하는 현재 상태 ----
     // 값을 바꾸는 건 이 스크립트만 한다. (멀티플레이에서는 다른 사람 캐릭터의 이 값들을 서버에서 받아 채우게 된다)
 
@@ -118,10 +121,11 @@ public class PlayerMovement : MonoBehaviour
     // 키 입력을 카메라 기준 방향으로 바꿔서 수평 속도를 정한다.
     private void UpdateHorizontalVelocity(float deltaTime)
     {
-        Vector2 input = moveAction.ReadValue<Vector2>();
+        // 조작이 막혀 있으면 키를 안 누른 것과 똑같이 처리한다 (속도가 부드럽게 0으로 줄어든다).
+        Vector2 input = controlEnabled ? moveAction.ReadValue<Vector2>() : Vector2.zero;
         Vector3 moveDirection = GetCameraRelativeDirection(input);
 
-        float targetSpeed = sprintAction.IsPressed() ? sprintSpeed : walkSpeed;
+        float targetSpeed = controlEnabled && sprintAction.IsPressed() ? sprintSpeed : walkSpeed;
         Vector3 targetVelocity = moveDirection * targetSpeed;
 
         // MoveTowards: 현재 값에서 목표 값으로 "최대 이만큼씩만" 다가간다. 갑자기 튀지 않게 해 준다.
@@ -172,7 +176,7 @@ public class PlayerMovement : MonoBehaviour
             verticalVelocity = GroundStickVelocity;
         }
 
-        if (isGrounded && jumpAction.WasPressedThisFrame())
+        if (isGrounded && controlEnabled && jumpAction.WasPressedThisFrame())
         {
             // 물리 공식 v = √(2gh): 정확히 jumpHeight 만큼 올라가는 데 필요한 처음 속도.
             verticalVelocity = Mathf.Sqrt(jumpHeight * -2f * gravity);
@@ -192,6 +196,15 @@ public class PlayerMovement : MonoBehaviour
         {
             verticalVelocity = impulse.y;
         }
+    }
+
+    /// <summary>
+    /// 키 입력으로 움직이는 것을 켜고 끈다. 쓰러졌을 때 PlayerHealth가 끈다.
+    /// 꺼져 있어도 중력과 넉백은 계속 적용되어 몸이 자연스럽게 땅으로 떨어진다.
+    /// </summary>
+    public void SetControlEnabled(bool isEnabled)
+    {
+        controlEnabled = isEnabled;
     }
 
     /// <summary>
