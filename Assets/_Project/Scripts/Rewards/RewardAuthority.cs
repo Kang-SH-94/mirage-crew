@@ -1,13 +1,14 @@
 // =============================================================================
 // RewardAuthority.cs
 // 역할: 보상의 "서버 역할". 보상 장부(RewardLedger)를 혼자 들고, 줍기·상자·유물 요청이 규칙에 맞는지 판정한다.
-//       상자 속 금액과 각자의 주머니 잔액은 여기서만 알고, 해당하는 사람에게만 알려 준다.
+//       상자 속 금액, 각자의 주머니 잔액과 기여도는 여기서만 알고, 해당하는 사람에게만 알려 준다.
+//       판이 끝나면(탈출) 모두의 돈과 기여도를 한 번에 공개하고 순위를 매긴다.
 // 붙이는 곳: 씬의 RewardSystem 오브젝트 (맵 빌더가 만든다). 지역마다 하나.
 //
 // 지금은 혼자 하는 프로토타입이라 같은 컴퓨터 안에서 함수로 부르지만,
 // 멀티플레이를 붙이면 이 스크립트는 서버(방장)에서만 돌고, 아래 Try... 함수들이 "요청 메시지"가 된다.
 //   - 결과 중 금액(상자 속, 주머니)은 요청한 사람에게만 보낸다.
-//   - 팀 금고 합계(TeamVaultChanged)는 모두에게 보낸다.
+//   - 판 끝 결과(EndRun)만 모두에게 보낸다.
 // 화면 쪽 스크립트(TreasurePickup, RewardChest, HeavyRelic)는 번호(id)만 들고 있고, 금액을 모른다.
 // =============================================================================
 using System;
@@ -32,7 +33,7 @@ public class RewardAuthority : MonoBehaviour
     [SerializeField, Tooltip("무거운 유물 개수")]
     private int relicCount;
 
-    [SerializeField, Tooltip("유물을 내려놓으면 팀 금고에 들어가는 캠프의 가운데")]
+    [SerializeField, Tooltip("유물을 내려놓으면 돈과 기여도가 되는 캠프의 가운데")]
     private Transform campCenter;
 
     [SerializeField, Tooltip("캠프 반지름 (미터). 이 안에 유물을 내려놓아야 한다")]
@@ -42,23 +43,32 @@ public class RewardAuthority : MonoBehaviour
     [SerializeField, Tooltip("플레이어 번호 순서대로 지갑. 혼자 하는 프로토타입은 하나뿐 (번호 0)")]
     private PlayerWallet[] playerWallets;
 
-    // 팀 금고가 바뀌면 모두에게 알린다. 넘겨주는 값: 금고 합계. (공개 정보)
-    public event Action<int> TeamVaultChanged;
+    [SerializeField, Tooltip("판 끝 결과 화면")]
+    private RunResultsView resultsView;
+
+    // 상자를 열었을 때 "연 사람에게만" 금액을 알린다. 넘겨주는 값: (플레이어 번호, 금액)
+    // 멀티에서는 그 플레이어에게만 가는 메시지다.
+    public event Action<int, int> ChestLootRevealed;
 
     // ---- 서버만 아는 값 ----
     private RewardLedger ledger;
-
-    public int TeamVault => ledger != null ? ledger.TeamVault : 0;
+    // 판 끝 결과 (재사용하는 배열). 순위와, 플레이어 번호별 돈·기여도.
+    private int[] ranking;
+    private int[] resultMoney;
+    private int[] resultContribution;
 
     /// <summary>상자를 열 때 눌러야 하는 시간. 화면 쪽 진행 막대에 쓴다 (공개해도 되는 값).</summary>
     public float ChestOpenSeconds => rules.ChestOpenSeconds;
 
     private void Awake()
     {
-        // Awake에서 만드는 이유: 다른 스크립트의 Start가 TeamVault를 읽어도 장부가 이미 있게.
+        // Awake에서 만드는 이유: 다른 스크립트의 Start가 장부를 써도 이미 만들어져 있게.
         int seed = fixedSeed != 0 ? fixedSeed : UnityEngine.Random.Range(1, int.MaxValue);
         int playerCount = playerWallets != null ? playerWallets.Length : 0;
         ledger = new RewardLedger(rules, playerCount, pickupCount, chestCount, relicCount, seed);
+        ranking = new int[playerCount];
+        resultMoney = new int[playerCount];
+        resultContribution = new int[playerCount];
     }
 
     // ---------------------------------------------------------------- 보석
@@ -87,27 +97,17 @@ public class RewardAuthority : MonoBehaviour
     }
 
     /// <summary>
-    /// 다 열었다. 성공하면 상자 속 금액을 돌려준다. 멀티에서는 "연 사람에게만" 보내는 답장이다.
+    /// 다 열었다. 성공하면 상자 속 금액이 연 사람 주머니로 바로 들어가고 기여도가 오른다.
+    /// 금액은 연 사람에게만 알린다 (ChestLootRevealed).
     /// </summary>
-    public bool TryFinishChestOpen(int playerId, int chestId, out int contents)
+    public bool TryFinishChestOpen(int playerId, int chestId)
     {
-        return ledger.TryFinishChestOpen(playerId, chestId, Time.time, out contents);
-    }
-
-    /// <summary>
-    /// 연 사람이 정한 대로 나눈다: vaultAmount는 팀 금고(공개), 나머지는 그 사람 주머니(비공개).
-    /// </summary>
-    public bool TryConfirmChestSplit(int playerId, int chestId, int vaultAmount)
-    {
-        if (!ledger.TryConfirmChestSplit(playerId, chestId, vaultAmount, out int pocketAmount))
+        if (!ledger.TryFinishChestOpen(playerId, chestId, Time.time, out int contents))
         {
             return false;
         }
-        SendPocketToPlayer(playerId, pocketAmount);
-        if (vaultAmount > 0)
-        {
-            TeamVaultChanged?.Invoke(ledger.TeamVault);
-        }
+        SendPocketToPlayer(playerId, contents);
+        ChestLootRevealed?.Invoke(playerId, contents);
         return true;
     }
 
@@ -124,16 +124,16 @@ public class RewardAuthority : MonoBehaviour
     }
 
     /// <summary>
-    /// 유물을 이 자리에 내려놓았다. 캠프 안이면 팀 금고에 넣고 true.
+    /// 유물을 이 자리에 내려놓았다. 캠프 안이면 나른 사람 주머니에 돈을 넣고 기여도를 올린 뒤 true.
     /// 자리 판정도 서버가 한다 (클라이언트가 "캠프 안이에요"라고 우겨도 소용없게).
     /// </summary>
     public bool TryDeliverRelic(int playerId, int relicId, Vector3 position)
     {
-        if (!ledger.TryDeliverRelic(playerId, relicId, IsInsideCamp(position), out _))
+        if (!ledger.TryDeliverRelic(playerId, relicId, IsInsideCamp(position), out int amount))
         {
             return false;
         }
-        TeamVaultChanged?.Invoke(ledger.TeamVault);
+        SendPocketToPlayer(playerId, amount);
         return true;
     }
 
@@ -148,6 +148,27 @@ public class RewardAuthority : MonoBehaviour
         float dx = position.x - campCenter.position.x;
         float dz = position.z - campCenter.position.z;
         return dx * dx + dz * dz <= campRadius * campRadius;
+    }
+
+    // ---------------------------------------------------------------- 판 끝
+
+    /// <summary>
+    /// 판이 끝났다 (탈출). 모두의 돈과 기여도를 처음으로 공개하고 순위를 매겨 결과 화면에 보낸다.
+    /// 지금은 탈출 기능이 없어서 개발용 키(F11, RewardDebugTools)로 부른다.
+    /// </summary>
+    public void EndRun()
+    {
+        ledger.FillRanking(ranking);
+        for (int i = 0; i < ranking.Length; i++)
+        {
+            resultMoney[i] = ledger.GetPocket(i);
+            resultContribution[i] = ledger.GetContribution(i);
+        }
+        // 화면 쪽에는 계산이 끝난 숫자만 보낸다 (멀티에서는 모두에게 가는 메시지)
+        if (resultsView != null)
+        {
+            resultsView.Show(ranking, resultMoney, resultContribution);
+        }
     }
 
     // ---------------------------------------------------------------- 보내기

@@ -1,11 +1,11 @@
 // =============================================================================
 // RewardChest.cs
-// 역할: E키를 누르고 있으면 열리는 상자. 다 열면 안의 금액이 "연 사람에게만" 보이고,
-//       팀 금고와 내 주머니에 얼마씩 넣을지 고른다 (ChestSplitView 화면).
+// 역할: E키를 누르고 있으면 열리는 상자. 다 열면 안의 돈이 연 사람 주머니로 바로 들어가고,
+//       금액은 연 사람 화면에만 잠깐 뜬다 (ChestLootPopup). 상자를 끝까지 열면 기여도도 오른다.
 // 붙이는 곳: 상자 오브젝트 (맵 빌더가 만든다). 자식으로 Lid(뚜껑 경첩), Lid/Grip(손 잡는 곳), StandPoint(서는 곳)가 있다.
 //
 // 이 스크립트는 상자 속 금액을 모른다. 번호(chestId)만 있고, 금액은 서버 역할(RewardAuthority)이 다 열었을 때 알려 준다.
-// 다른 사람 눈에는 "누가 상자 앞에 쪼그려 뚜껑을 열고 있다"와 "팀 금고가 얼마 늘었다"만 보인다.
+// 다른 사람 눈에는 "누가 상자 앞에서 뚜껑을 열고 안을 뒤진다"만 보인다. 얼마였는지는 모른다.
 //
 // 여는 동안은 무방비다: 손을 떼거나 맞으면 처음부터 다시 열어야 한다.
 // 성능: 뚜껑이 움직이는 동안만 Update를 돌리고, 그 외에는 꺼 둔다.
@@ -18,7 +18,7 @@ public class RewardChest : Interactable
     {
         Closed,
         Opening,        // E를 누르고 있는 중
-        Choosing,       // 다 열었다. 금고/주머니 중 하나를 고르는 중
+        Looting,        // 다 열었다. 상자 안에 손을 넣어 꺼내는 짧은 동작
         Emptied,        // 빈 상자 (다시 못 연다)
     }
 
@@ -28,9 +28,6 @@ public class RewardChest : Interactable
 
     [SerializeField, Tooltip("보상 서버 역할")]
     private RewardAuthority authority;
-
-    [SerializeField, Tooltip("금고/주머니 선택 창")]
-    private ChestSplitView splitView;
 
     [SerializeField, Tooltip("뚜껑 경첩. X축으로 돌아가며 열린다")]
     private Transform lid;
@@ -56,6 +53,9 @@ public class RewardChest : Interactable
 
     [SerializeField, Tooltip("손을 뗐을 때 뚜껑이 닫히는 빠르기 (초당 도)")]
     private float closeSpeed = 120f;
+
+    [SerializeField, Tooltip("다 연 뒤 상자 안에 손을 넣고 있는 시간 (초). 뒤에서 봐도 \"뒤지는 중\"이 보이게")]
+    private float lootSeconds = 0.7f;
 
     [SerializeField, Tooltip("앞쪽 이 각도 안에서만 열 수 있다 (도). 뒤에서는 경첩 때문에 못 연다")]
     private float frontAngleLimit = 70f;
@@ -122,10 +122,15 @@ public class RewardChest : Interactable
 
     public override void Interrupt(PlayerInteractor who)
     {
-        // 여는 중에 맞으면 처음부터. 고르는 화면은 맞아도 그대로 둔다 (돈을 잃게 하지 않으려고).
+        // 여는 중에 맞으면 처음부터. 이미 열었으면(돈은 들어감) 꺼내는 동작만 끝낸다.
         if (phase == Phase.Opening)
         {
             CancelOpening();
+        }
+        else if (phase == Phase.Looting)
+        {
+            phase = Phase.Emptied;
+            ReleaseOpener();
         }
     }
 
@@ -152,11 +157,20 @@ public class RewardChest : Interactable
                 }
                 break;
 
-            case Phase.Choosing:
+            case Phase.Looting:
+                holdTime += deltaTime;
+                SetLidAngle(Mathf.MoveTowards(lidAngle, openAngle, swingSpeed * deltaTime));
+                if (holdTime >= lootSeconds)
+                {
+                    phase = Phase.Emptied;
+                    ReleaseOpener();
+                }
+                break;
+
             case Phase.Emptied:
                 // 다 열렸으면 뚜껑을 끝까지 젖힌다. 끝까지 가면 Update를 끈다.
                 SetLidAngle(Mathf.MoveTowards(lidAngle, openAngle, swingSpeed * deltaTime));
-                if (phase == Phase.Emptied && lidAngle >= openAngle)
+                if (lidAngle >= openAngle)
                 {
                     enabled = false;
                 }
@@ -185,37 +199,19 @@ public class RewardChest : Interactable
 
     private void FinishOpening()
     {
-        if (!authority.TryFinishChestOpen(opener.PlayerId, chestId, out int contents))
+        // 서버가 시간을 확인하고, 돈을 연 사람 주머니에 넣고, 금액을 그 사람에게만 알린다.
+        if (!authority.TryFinishChestOpen(opener.PlayerId, chestId))
         {
             CancelOpening();
             return;
         }
-        phase = Phase.Choosing;
-        // 뚜껑은 뒤로 젖혀지고, 손은 상자 안으로 넣는다 (내용물을 확인하는 자세)
+        phase = Phase.Looting;
+        holdTime = 0f;
+        // 뚜껑은 뒤로 젖혀지고, 손은 상자 안으로 넣는다 (꺼내는 자세)
         if (opener.Pose != null)
         {
             opener.Pose.SetPose(ActionPoseKind.TwoHandGrip, inside, 0.18f);
         }
-        // 금액은 여기서 처음 알게 된다. 연 사람의 화면에만 보여 준다.
-        splitView.Show(this, contents);
-    }
-
-    /// <summary>
-    /// 선택 창에서 1키(전부 금고) 또는 2키(전부 주머니)를 누르면 바로 불린다. vaultAmount는 팀 금고로, 나머지는 주머니로.
-    /// </summary>
-    public void ConfirmSplit(int vaultAmount)
-    {
-        if (phase != Phase.Choosing || opener == null)
-        {
-            return;
-        }
-        if (!authority.TryConfirmChestSplit(opener.PlayerId, chestId, vaultAmount))
-        {
-            return; // 서버가 거절 (화면 쪽 버그). 화면은 그대로 두어 다시 고르게 한다.
-        }
-        splitView.Hide();
-        phase = Phase.Emptied;
-        ReleaseOpener();
     }
 
     private void ReleaseOpener()

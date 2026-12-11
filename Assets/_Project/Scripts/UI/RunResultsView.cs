@@ -1,0 +1,64 @@
+// =============================================================================
+// RunResultsView.cs
+// 역할: 판이 끝났을 때(탈출 후) 모두의 돈과 기여도를 처음 공개하는 결과 화면. 지금은 간단한 임시판.
+//         1위  플레이어 1   기여도 40   골드 130
+// 붙이는 곳: HUD 캔버스 오브젝트. 창 묶음(panel)과 제목, 순위 글자를 연결한다 (맵 빌더가 만든다).
+//
+// 이 화면은 순위를 계산하지 않는다. 서버 역할(RewardAuthority.EndRun)이 보낸 숫자만 보여 준다 (CLAUDE.md 7번).
+// 판 도중에는 서로의 돈과 기여도를 모르다가 여기서 "너 그렇게 많이 챙겼어?" 하는 반전이 생긴다.
+// =============================================================================
+using System.Text;
+using UnityEngine;
+using UnityEngine.UI;
+
+public class RunResultsView : MonoBehaviour
+{
+    [SerializeField, Tooltip("창 전체 묶음. 보일 때만 켠다")]
+    private GameObject panel;
+
+    [SerializeField, Tooltip("\"탐험 결과\" 제목")]
+    private Text titleText;
+
+    [SerializeField, Tooltip("순위 줄들을 한 번에 보여 줄 글자")]
+    private Text rowsText;
+
+    // 판이 끝날 때 한 번 쓰지만, 다시 열어도 새로 만들지 않게 재사용한다.
+    private readonly StringBuilder builder = new StringBuilder(256);
+
+    public bool IsShown => panel != null && panel.activeSelf;
+
+    private void Awake()
+    {
+        Hide();
+    }
+
+    /// <summary>
+    /// 결과를 보여 준다. ranking: 1등부터 플레이어 번호. money/contribution: 플레이어 번호별 값.
+    /// </summary>
+    public void Show(int[] ranking, int[] money, int[] contribution)
+    {
+        string rowFormat = Localization.Get("results.row");
+        builder.Clear();
+        for (int rank = 0; rank < ranking.Length; rank++)
+        {
+            int player = ranking[rank];
+            if (rank > 0)
+            {
+                builder.Append('\n');
+            }
+            // {0} 순위, {1} 플레이어 번호(1부터), {2} 기여도, {3} 골드
+            builder.AppendFormat(rowFormat, rank + 1, player + 1, contribution[player], money[player]);
+        }
+        titleText.text = Localization.Get("results.title");
+        rowsText.text = builder.ToString();
+        panel.SetActive(true);
+    }
+
+    public void Hide()
+    {
+        if (panel != null)
+        {
+            panel.SetActive(false);
+        }
+    }
+}

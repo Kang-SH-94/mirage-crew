@@ -1,15 +1,15 @@
 // =============================================================================
 // RewardLedger.cs
-// 역할: 보상 장부. "누가 무엇을 가져갔고, 팀 금고와 각자 주머니에 얼마가 있는지"를 계산한다.
+// 역할: 보상 장부. "누가 무엇을 가져갔고, 각자 주머니에 얼마, 기여도가 몇 점인지"를 계산한다.
 //       유니티 기능을 거의 쓰지 않는 순수 계산이라 자동 테스트로 확인할 수 있다.
 // 붙이는 곳: 붙이지 않는다. RewardAuthority(서버 역할)가 하나 만들어서 쓴다.
 //
-// 돈이 들어가는 두 곳:
-//   팀 금고  = 모두에게 공개. 넣은 만큼 "기여도"가 올라가고, 판이 끝나면 기여도로 순위와 몫을 나눈다.
-//   주머니   = 나만 아는 잔액 (CLAUDE.md 7번). 비밀 행동(상점)에 쓴다.
+// 사람마다 두 가지 숫자를 따로 쌓는다. 둘 다 판 도중에는 본인만 알고 (CLAUDE.md 7번), 탈출 후 결과 화면에서 공개한다.
+//   주머니(골드) = 주운 돈. 비밀 행동(상점)에 쓴다.
+//   기여도       = 팀을 위해 한 행동의 점수 (상자 열기, 유물 운반. 나중에 함정 피하기, 동료 돕기도).
 //
-// 상자 하나의 흐름:  닫힘 → 여는 중(한 사람이 잡고 있음) → 나누기 기다림(연 사람만 금액을 앎) → 비었음
-// 유물 하나의 흐름:  놓여 있음 ⇄ 누군가 들고 있음 → 캠프에 도착(팀 금고에 들어감)
+// 상자 하나의 흐름:  닫힘 → 여는 중(한 사람이 잡고 있음) → 비었음 (금액은 연 사람 주머니로, 연 사람만 앎)
+// 유물 하나의 흐름:  놓여 있음 ⇄ 누군가 들고 있음 → 캠프에 도착 (나른 사람 주머니 + 기여도)
 //
 // 함수 이름이 Try로 시작하면 "규칙에 맞으면 처리하고 true, 아니면 아무것도 안 바꾸고 false"라는 뜻이다.
 // 멀티플레이에서 클라이언트가 이상한 요청(이미 가져간 보석, 남이 여는 상자)을 보내도 여기서 걸러진다.
@@ -28,7 +28,6 @@ public class RewardLedger
     {
         Closed,
         Opening,
-        AwaitingSplit,
         Emptied,
     }
 
@@ -36,7 +35,6 @@ public class RewardLedger
 
     private readonly int[] pocketByPlayer;
     private readonly int[] contributionByPlayer;
-    private int teamVault;
 
     private readonly bool[] pickupTaken;
 
@@ -82,8 +80,7 @@ public class RewardLedger
 
     // ---------------------------------------------------------------- 읽기
 
-    /// <summary>팀 금고 합계. 모두에게 공개되는 값.</summary>
-    public int TeamVault => teamVault;
+    public int PlayerCount => pocketByPlayer.Length;
 
     /// <summary>이 사람의 주머니 잔액. 본인에게만 보내야 하는 값.</summary>
     public int GetPocket(int playerId)
@@ -91,7 +88,7 @@ public class RewardLedger
         return IsValid(playerId, pocketByPlayer.Length) ? pocketByPlayer[playerId] : 0;
     }
 
-    /// <summary>이 사람이 팀 금고에 넣은 총액 (판 끝 순위에 쓴다).</summary>
+    /// <summary>이 사람의 기여도 (행동 점수). 판 끝 결과 화면 전까지 본인에게만 보낸다.</summary>
     public int GetContribution(int playerId)
     {
         return IsValid(playerId, contributionByPlayer.Length) ? contributionByPlayer[playerId] : 0;
@@ -161,8 +158,8 @@ public class RewardLedger
     }
 
     /// <summary>
-    /// 다 열었다. 여는 시간을 채웠으면 상자 속 금액을 "연 사람에게만" 알려 준다 (돈은 아직 아무 데도 안 들어감).
-    /// 연 사람은 이어서 TryConfirmChestSplit으로 금고/주머니에 나눈다.
+    /// 다 열었다. 여는 시간을 채웠으면 상자 속 금액을 연 사람 주머니에 넣고, 기여도를 준다.
+    /// contents는 "연 사람에게만" 알려 주는 금액이다. 다른 사람은 얼마였는지 모른다.
     /// </summary>
     public bool TryFinishChestOpen(int playerId, int chestId, float now, out int contents)
     {
@@ -175,32 +172,9 @@ public class RewardLedger
         {
             return false; // 너무 빨리 왔다 (조작된 요청이거나 버그)
         }
-        chestStates[chestId] = ChestState.AwaitingSplit;
         contents = chestContents[chestId];
-        return true;
-    }
-
-    /// <summary>
-    /// 연 사람이 금액을 나눈다. vaultAmount는 팀 금고로, 나머지는 몰래 자기 주머니로.
-    /// 금고에 넣은 만큼 기여도가 오른다. 다른 사람은 금고가 얼마 늘었는지만 볼 수 있다.
-    /// </summary>
-    public bool TryConfirmChestSplit(int playerId, int chestId, int vaultAmount, out int pocketAmount)
-    {
-        pocketAmount = 0;
-        if (!IsValid(chestId, chestStates.Length) || chestStates[chestId] != ChestState.AwaitingSplit || chestOwner[chestId] != playerId)
-        {
-            return false;
-        }
-        int contents = chestContents[chestId];
-        if (vaultAmount < 0 || vaultAmount > contents)
-        {
-            return false; // 상자보다 많이 넣거나 음수는 안 된다
-        }
-        pocketAmount = contents - vaultAmount;
-        teamVault += vaultAmount;
-        contributionByPlayer[playerId] += vaultAmount;
-        pocketByPlayer[playerId] += pocketAmount;
-
+        pocketByPlayer[playerId] += contents;
+        contributionByPlayer[playerId] += rules.ChestOpenContribution;
         chestStates[chestId] = ChestState.Emptied;
         chestOwner[chestId] = NoPlayer;
         return true;
@@ -245,7 +219,7 @@ public class RewardLedger
     }
 
     /// <summary>
-    /// 들고 있던 유물을 캠프 안에 내려놓았다. 팀 금고에 유물 값이 들어가고 기여도는 나른 사람 것이 된다.
+    /// 들고 있던 유물을 캠프 안에 내려놓았다. 나른 사람 주머니에 유물 값이 들어가고 기여도도 오른다.
     /// isInsideCamp: 내려놓은 자리가 캠프 안인지 (서버 역할이 위치로 판단해서 넘긴다).
     /// </summary>
     public bool TryDeliverRelic(int playerId, int relicId, bool isInsideCamp, out int amount)
@@ -258,9 +232,64 @@ public class RewardLedger
         relicCarrier[relicId] = NoPlayer;
         relicDelivered[relicId] = true;
         amount = rules.RelicValue;
-        teamVault += amount;
-        contributionByPlayer[playerId] += amount;
+        pocketByPlayer[playerId] += amount;
+        contributionByPlayer[playerId] += rules.RelicDeliveryContribution;
         return true;
+    }
+
+    // ---------------------------------------------------------------- 그 밖의 기여도
+
+    /// <summary>
+    /// 상자·유물 말고 다른 행동의 기여도를 준다 (나중에: 함정 피하기, 동료 돕기). 서버 역할만 부른다.
+    /// </summary>
+    public void AddContribution(int playerId, int points)
+    {
+        if (IsValid(playerId, contributionByPlayer.Length) && points > 0)
+        {
+            contributionByPlayer[playerId] += points;
+        }
+    }
+
+    // ---------------------------------------------------------------- 판 끝 순위
+
+    /// <summary>
+    /// 탈출 후 결과 화면용 순위. 1등부터 플레이어 번호를 채워 준다 (ranking 길이 = 플레이어 수).
+    /// 순서: 기여도가 높은 사람이 위. 같으면 돈이 많은 사람이 위. 그것도 같으면 번호가 작은 사람이 위.
+    /// 배열을 밖에서 받는 이유: 판이 끝날 때 한 번이지만 새로 만들지 않고 재사용할 수 있게.
+    /// </summary>
+    public void FillRanking(int[] ranking)
+    {
+        int count = Math.Min(ranking.Length, pocketByPlayer.Length);
+        for (int i = 0; i < count; i++)
+        {
+            ranking[i] = i;
+        }
+        // 사람 수가 많아야 8명이라 단순한 삽입 정렬이면 충분하다 (LINQ는 메모리를 써서 피한다).
+        for (int i = 1; i < count; i++)
+        {
+            int current = ranking[i];
+            int j = i - 1;
+            while (j >= 0 && RanksAbove(current, ranking[j]))
+            {
+                ranking[j + 1] = ranking[j];
+                j--;
+            }
+            ranking[j + 1] = current;
+        }
+    }
+
+    // a가 b보다 순위가 위인지
+    private bool RanksAbove(int a, int b)
+    {
+        if (contributionByPlayer[a] != contributionByPlayer[b])
+        {
+            return contributionByPlayer[a] > contributionByPlayer[b];
+        }
+        if (pocketByPlayer[a] != pocketByPlayer[b])
+        {
+            return pocketByPlayer[a] > pocketByPlayer[b];
+        }
+        return a < b;
     }
 
     // ---------------------------------------------------------------- 도움 함수

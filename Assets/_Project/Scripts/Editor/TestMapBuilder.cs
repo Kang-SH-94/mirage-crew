@@ -203,7 +203,7 @@ public static class TestMapBuilder
         // 올가미에 거꾸로 매달린 자세 (함정이 PlayerMovement를 "매달림" 상태로 바꾸면 이 스크립트가 몸을 뒤집는다)
         player.transform.Find("Visual").gameObject.AddComponent<CharacterHangPose>();
 
-        // 7) 보상: 상자, 무거운 유물, E키 상호작용, 팀 금고 (환각 시스템과 플레이어가 다 만들어진 뒤에)
+        // 7) 보상: 상자, 무거운 유물, E키 상호작용, 판 끝 결과 화면 (환각 시스템과 플레이어가 다 만들어진 뒤에)
         RewardSystemBuilder.Build(materials, world, player, hud, realTreasures);
 
         // 8) HUD 글자를 모두 게임 글꼴로 (다른 빌더가 만든 글자까지 한 번에)
@@ -483,7 +483,7 @@ public static class TestMapBuilder
         // GraphicRaycaster(클릭 감지)는 누를 버튼이 없어서 붙이지 않는다. 그만큼 가볍다.
 
         // 체력은 숫자가 들어간 체력 막대(DamageFeedbackBuilder)가 왼쪽 위에 보여 준다.
-        // 돈(내 골드)은 체력 막대를 가리지 않게 오른쪽 위에 둔다. 팀 금고는 그 아래 (RewardSystemBuilder).
+        // 돈(내 골드)은 체력 막대를 가리지 않게 오른쪽 위에 둔다.
         Text moneyText = CreateHudText("MoneyText", canvasObject.transform, new Vector2(-30f, -30f));
         RectTransform moneyRect = moneyText.rectTransform;
         moneyRect.anchorMin = new Vector2(1f, 1f);

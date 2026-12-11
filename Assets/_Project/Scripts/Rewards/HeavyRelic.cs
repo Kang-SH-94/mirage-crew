@@ -1,6 +1,6 @@
 // =============================================================================
 // HeavyRelic.cs
-// 역할: 두 팔로 안고 날라야 하는 무거운 유물 (흙 항아리). 캠프 안에 내려놓으면 팀 금고에 돈이 들어가고,
+// 역할: 두 팔로 안고 날라야 하는 무거운 유물 (흙 항아리). 캠프 안에 내려놓으면 나른 사람 주머니에 돈이 들어가고,
 //       나른 사람의 기여도가 오른다.
 // 붙이는 곳: 유물 오브젝트 (맵 빌더가 만든다). 자식으로 Visual(겉모습), Grip(두 손이 잡는 곳)이 있다.
 //
@@ -228,7 +228,7 @@ public class HeavyRelic : Interactable
         {
             PlaceOnGroundOrHome(transform.position, transform.rotation, forceHome: true);
         }
-        // 떨어뜨린 것은 금고에 넣지 않는다 (캠프 안이라도 "내려놓기"를 해야 한다)
+        // 떨어뜨린 것은 돈이 되지 않는다 (캠프 안이라도 "내려놓기"를 해야 한다)
         ReleaseFromCarrier(who, tryDeliver: false);
         if (wasActing)
         {

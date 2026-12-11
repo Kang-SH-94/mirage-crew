@@ -1,10 +1,10 @@
 // =============================================================================
 // RewardLedgerTests.cs  (자동 테스트, 에디터 전용)
-// 역할: 보상 장부(RewardLedger)의 돈 계산이 약속대로 되는지 자동으로 확인한다.
+// 역할: 보상 장부(RewardLedger)의 돈·기여도 계산이 약속대로 되는지 자동으로 확인한다.
 // 실행: Unity 메뉴 Window(창) → General(일반) → Test Runner(테스트 실행기) → EditMode 탭 → Run All(모두 실행)
 //
-// 확인하는 것: 보석은 한 번만, 상자는 시간을 채워야 열리고 연 사람만 나눌 수 있다,
-//              금고/주머니 합이 상자 금액과 같다, 유물은 캠프 안에서만 금고에 들어간다.
+// 확인하는 것: 보석은 한 번만, 상자는 시간을 채워야 열리고 연 사람 주머니로만 간다,
+//              유물은 캠프 안에서만 돈과 기여도가 된다, 판 끝 순위가 기여도 → 돈 순서로 매겨진다.
 // =============================================================================
 using NUnit.Framework;
 
@@ -13,10 +13,10 @@ public class RewardLedgerTests
     private const int PlayerA = 0;
     private const int PlayerB = 1;
 
-    // 보석 10, 상자 30~30(테스트에서 금액을 알 수 있게 고정), 유물 60, 여는 시간 2초
+    // 보석 10, 상자 30~30(금액을 알 수 있게 고정), 유물 60, 상자 기여도 10, 유물 기여도 30, 여는 시간 2초
     private static RewardLedger CreateLedger()
     {
-        RewardRules rules = new RewardRules(10, 30, 30, 60, 2f);
+        RewardRules rules = new RewardRules(10, 30, 30, 60, 10, 30, 2f);
         return new RewardLedger(rules, playerCount: 2, pickupCount: 3, chestCount: 2, relicCount: 1, seed: 7);
     }
 
@@ -30,7 +30,7 @@ public class RewardLedgerTests
         Assert.IsTrue(ledger.TryClaimPickup(PlayerA, 0, out int amount));
         Assert.AreEqual(10, amount);
         Assert.AreEqual(10, ledger.GetPocket(PlayerA));
-        Assert.AreEqual(0, ledger.TeamVault, "보석은 금고가 아니라 주머니로");
+        Assert.AreEqual(0, ledger.GetContribution(PlayerA), "보석 줍기는 기여도가 아니다");
 
         Assert.IsFalse(ledger.TryClaimPickup(PlayerB, 0, out _), "이미 주운 보석은 다시 못 줍는다");
         Assert.AreEqual(0, ledger.GetPocket(PlayerB));
@@ -54,8 +54,24 @@ public class RewardLedgerTests
         Assert.IsTrue(ledger.TryBeginChestOpen(PlayerA, 0, 10f));
         Assert.IsFalse(ledger.TryFinishChestOpen(PlayerA, 0, 10.5f, out int contents), "2초를 채우지 않았다");
         Assert.AreEqual(0, contents);
+        Assert.AreEqual(0, ledger.GetPocket(PlayerA));
         Assert.IsTrue(ledger.TryFinishChestOpen(PlayerA, 0, 12f, out contents));
         Assert.AreEqual(30, contents);
+    }
+
+    [Test]
+    public void Chest_GoesToOpenersPocket_WithContribution()
+    {
+        RewardLedger ledger = CreateLedger();
+        ledger.TryBeginChestOpen(PlayerA, 0, 0f);
+        Assert.IsTrue(ledger.TryFinishChestOpen(PlayerA, 0, 2f, out int contents));
+
+        Assert.AreEqual(contents, ledger.GetPocket(PlayerA), "상자 금액은 전부 연 사람 주머니로");
+        Assert.AreEqual(10, ledger.GetContribution(PlayerA));
+        Assert.AreEqual(0, ledger.GetPocket(PlayerB));
+        Assert.IsFalse(ledger.IsChestClosed(0));
+        Assert.IsFalse(ledger.TryBeginChestOpen(PlayerB, 0, 3f), "빈 상자는 다시 못 연다");
+        Assert.IsFalse(ledger.TryFinishChestOpen(PlayerA, 0, 9f, out _), "두 번 받을 수 없다");
     }
 
     [Test]
@@ -78,42 +94,9 @@ public class RewardLedgerTests
     }
 
     [Test]
-    public void Chest_Split_AddsUpToContents()
-    {
-        RewardLedger ledger = CreateLedger();
-        ledger.TryBeginChestOpen(PlayerA, 0, 0f);
-        ledger.TryFinishChestOpen(PlayerA, 0, 2f, out int contents);
-
-        Assert.IsTrue(ledger.TryConfirmChestSplit(PlayerA, 0, 12, out int pocketAmount));
-        Assert.AreEqual(contents - 12, pocketAmount);
-        Assert.AreEqual(12, ledger.TeamVault);
-        Assert.AreEqual(12, ledger.GetContribution(PlayerA), "금고에 넣은 만큼만 기여도");
-        Assert.AreEqual(contents - 12, ledger.GetPocket(PlayerA));
-        Assert.IsFalse(ledger.IsChestClosed(0));
-    }
-
-    [Test]
-    public void Chest_Split_RejectsBadAmountsAndOtherPlayers()
-    {
-        RewardLedger ledger = CreateLedger();
-        ledger.TryBeginChestOpen(PlayerA, 0, 0f);
-        ledger.TryFinishChestOpen(PlayerA, 0, 2f, out int contents);
-
-        Assert.IsFalse(ledger.TryConfirmChestSplit(PlayerA, 0, contents + 1, out _), "상자보다 많이");
-        Assert.IsFalse(ledger.TryConfirmChestSplit(PlayerA, 0, -1, out _), "음수");
-        Assert.IsFalse(ledger.TryConfirmChestSplit(PlayerB, 0, 0, out _), "연 사람이 아님");
-        Assert.AreEqual(0, ledger.TeamVault);
-
-        Assert.IsTrue(ledger.TryConfirmChestSplit(PlayerA, 0, contents, out int pocketAmount));
-        Assert.AreEqual(0, pocketAmount);
-        Assert.IsFalse(ledger.TryConfirmChestSplit(PlayerA, 0, 0, out _), "두 번 나눌 수 없다");
-        Assert.AreEqual(contents, ledger.TeamVault);
-    }
-
-    [Test]
     public void Chest_SameSeed_SameContents()
     {
-        RewardRules rules = new RewardRules(10, 20, 80, 60, 1f);
+        RewardRules rules = new RewardRules(10, 20, 80, 60, 10, 30, 1f);
         for (int seed = 1; seed < 30; seed++)
         {
             int a = OpenFirstChest(new RewardLedger(rules, 1, 0, 1, 0, seed));
@@ -144,9 +127,8 @@ public class RewardLedgerTests
 
         Assert.IsTrue(ledger.TryDeliverRelic(PlayerA, 0, isInsideCamp: true, out int amount));
         Assert.AreEqual(60, amount);
-        Assert.AreEqual(60, ledger.TeamVault);
-        Assert.AreEqual(60, ledger.GetContribution(PlayerA));
-        Assert.AreEqual(0, ledger.GetPocket(PlayerA), "유물은 주머니가 아니라 금고로");
+        Assert.AreEqual(60, ledger.GetPocket(PlayerA), "유물 값은 나른 사람 주머니로");
+        Assert.AreEqual(30, ledger.GetContribution(PlayerA));
         Assert.IsFalse(ledger.TryTakeRelic(PlayerB, 0), "도착한 유물은 다시 못 든다");
     }
 
@@ -161,6 +143,38 @@ public class RewardLedgerTests
         Assert.IsTrue(ledger.TryTakeRelic(PlayerB, 0));
         Assert.IsTrue(ledger.TryDeliverRelic(PlayerB, 0, true, out _));
         Assert.AreEqual(0, ledger.GetContribution(PlayerA));
-        Assert.AreEqual(60, ledger.GetContribution(PlayerB), "마지막에 캠프로 나른 사람이 기여도를 받는다");
+        Assert.AreEqual(0, ledger.GetPocket(PlayerA));
+        Assert.AreEqual(30, ledger.GetContribution(PlayerB), "마지막에 캠프로 나른 사람이 받는다");
+    }
+
+    // ---------------------------------------------------------------- 판 끝 순위
+
+    [Test]
+    public void Ranking_ContributionFirst_ThenMoney()
+    {
+        RewardRules rules = new RewardRules(10, 30, 30, 60, 10, 30, 1f);
+        RewardLedger ledger = new RewardLedger(rules, playerCount: 3, pickupCount: 5, chestCount: 0, relicCount: 0, seed: 1);
+
+        // 0번: 기여도 5, 돈 0 / 1번: 기여도 5, 돈 20 / 2번: 기여도 0, 돈 30
+        ledger.AddContribution(0, 5);
+        ledger.AddContribution(1, 5);
+        ledger.TryClaimPickup(1, 0, out _);
+        ledger.TryClaimPickup(1, 1, out _);
+        ledger.TryClaimPickup(2, 2, out _);
+        ledger.TryClaimPickup(2, 3, out _);
+        ledger.TryClaimPickup(2, 4, out _);
+
+        int[] ranking = new int[3];
+        ledger.FillRanking(ranking);
+        CollectionAssert.AreEqual(new[] { 1, 0, 2 }, ranking, "기여도가 같으면 돈이 많은 쪽이 위");
+    }
+
+    [Test]
+    public void AddContribution_IgnoresBadInput()
+    {
+        RewardLedger ledger = CreateLedger();
+        ledger.AddContribution(PlayerA, -5);
+        ledger.AddContribution(9, 5);
+        Assert.AreEqual(0, ledger.GetContribution(PlayerA));
     }
 }
