@@ -60,7 +60,7 @@ public static class TestMapBuilder
         BuildTraps(materials.trap);
         BuildTreasures(materials.treasure);
 
-        GameObject player = CreatePlayer(spawnPoint, materials.player, materials.playerNose);
+        GameObject player = CreatePlayer(spawnPoint);
         SetupCamera(player.transform);
         SetupLight();
         CreateHud(player);
@@ -190,30 +190,19 @@ public static class TestMapBuilder
         return spawnPoint;
     }
 
-    private static GameObject CreatePlayer(Transform spawnPoint, Material bodyMaterial, Material noseMaterial)
+    private static GameObject CreatePlayer(Transform spawnPoint)
     {
-        // 캡슐(높이 2m, 반지름 0.5m)을 몸으로 쓴다. 나중에 귀여운 캐릭터 모델로 바꿀 자리.
-        GameObject player = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-        player.name = "Player";
+        // 빈 오브젝트에 CharacterController(높이 2m)를 붙이고, 겉모습은 자식 "Visual"로 따로 만든다.
+        // 이렇게 나누면 겉모습을 바꿔도 이동/충돌 코드는 그대로 둘 수 있다.
+        GameObject player = new GameObject("Player");
         player.transform.position = spawnPoint.position;
-        player.GetComponent<MeshRenderer>().sharedMaterial = bodyMaterial;
-
-        // 캡슐에 기본으로 붙는 CapsuleCollider는 CharacterController와 겹치므로 지운다.
-        Object.DestroyImmediate(player.GetComponent<CapsuleCollider>());
 
         CharacterController controller = player.AddComponent<CharacterController>();
         controller.height = 2f;
-        controller.radius = 0.5f;
+        // 반지름 0.55m: 통통한 몸과 배낭까지 감싸는 크기.
+        // CharacterController끼리는 서로 밀고 들어갈 수 없어서, 캐릭터 몸이 겹치지 않고 좁은 길에서는 서로 길을 막는다.
+        controller.radius = 0.55f;
         controller.center = Vector3.zero;
-
-        // 앞쪽을 알아볼 수 있게 작은 "코"를 단다. 충돌은 필요 없으니 Collider를 지운다.
-        GameObject nose = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        nose.name = "Nose";
-        nose.transform.SetParent(player.transform, false);
-        nose.transform.localPosition = new Vector3(0f, 0.5f, 0.5f);
-        nose.transform.localScale = new Vector3(0.3f, 0.2f, 0.3f);
-        nose.GetComponent<MeshRenderer>().sharedMaterial = noseMaterial;
-        Object.DestroyImmediate(nose.GetComponent<BoxCollider>());
 
         player.AddComponent<PlayerMovement>();
         PlayerHealth health = player.AddComponent<PlayerHealth>();
@@ -221,7 +210,10 @@ public static class TestMapBuilder
         SetReference(health, "respawnPoint", spawnPoint);
 
         player.layer = IgnoreRaycastLayer;
-        nose.layer = IgnoreRaycastLayer;
+
+        // 가면 원정대 캐릭터 겉모습 + 팔다리 움직임 스크립트를 붙인다.
+        // 컨트롤러 중심이 몸 한가운데(높이 2m의 절반)이므로 발바닥은 -1m 위치다.
+        MaskCrewCharacterBuilder.Build(player.transform, MaskCrewCharacterBuilder.CoralCrew(), -1f);
         return player;
     }
 
@@ -347,8 +339,6 @@ public static class TestMapBuilder
         public Material rock;
         public Material trap;
         public Material treasure;
-        public Material player;
-        public Material playerNose;
 
         public static MapMaterials CreateOrLoad()
         {
@@ -360,8 +350,6 @@ public static class TestMapBuilder
                 rock = CreateOrLoadMaterial("M_Rock", new Color(0.60f, 0.60f, 0.62f)),
                 trap = CreateOrLoadMaterial("M_Trap", new Color(0.90f, 0.20f, 0.20f)),
                 treasure = CreateOrLoadMaterial("M_Treasure", new Color(1.00f, 0.82f, 0.15f)),
-                player = CreateOrLoadMaterial("M_Player", new Color(0.30f, 0.55f, 0.95f)),
-                playerNose = CreateOrLoadMaterial("M_PlayerNose", new Color(1.00f, 0.60f, 0.30f)),
             };
         }
 
