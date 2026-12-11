@@ -121,6 +121,7 @@ public class TrapImpactEffects : MonoBehaviour
         nextAudioSource = (nextAudioSource + 1) % audioSources.Length;
 
         source.transform.position = position;
-        source.PlayOneShot(clip, volume);
+        // 옵션의 효과음 볼륨을 곱한다 (전체 볼륨은 AudioListener가 따로 곱한다)
+        source.PlayOneShot(clip, volume * AudioVolume.Sfx);
     }
 }
