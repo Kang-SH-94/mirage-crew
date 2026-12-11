@@ -15,6 +15,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
 public enum GameLanguage
@@ -25,7 +26,12 @@ public enum GameLanguage
     ChineseSimplified = 3,
 }
 
-public static class Localization
+// [AutoStaticsCleanup]: Play 버튼을 누를 때마다 이 클래스의 static 값(번역표, 언어, 이벤트 구독)을 처음 상태로 되돌린다.
+//   Unity 6.7은 빠른 Play를 위해 Play 때 코드를 다시 불러오지 않을 수 있어서,
+//   이게 없으면 지난 Play에서 남은 값(예: 꺼진 HUD의 이벤트 구독)이 다음 Play까지 남는다.
+// partial: 위 기능이 유니티가 자동으로 만든 코드를 이 클래스에 덧붙이는 방식이라 꼭 필요하다.
+[AutoStaticsCleanup]
+public static partial class Localization
 {
     // Resources 폴더 기준 경로 (확장자 .csv는 빼고 쓴다)
     private const string TablePath = "Strings";
