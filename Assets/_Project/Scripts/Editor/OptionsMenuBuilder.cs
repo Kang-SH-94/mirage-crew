@@ -97,6 +97,7 @@ public static class OptionsMenuBuilder
 
         AddTab("options.tab.display", BuildDisplayPage(pageArea.transform, menu), tabBar.transform, tabButtons, pages);
         AddTab("options.tab.graphics", BuildGraphicsPage(pageArea.transform, menu), tabBar.transform, tabButtons, pages);
+        AddTab("options.tab.audio", BuildAudioPage(pageArea.transform, menu), tabBar.transform, tabButtons, pages);
         AddTab("options.tab.language", BuildLanguagePage(pageArea.transform, menu), tabBar.transform, tabButtons, pages);
 
         // 아래 버튼 줄: 왼쪽 기본값, 오른쪽 적용·닫기
@@ -113,6 +114,8 @@ public static class OptionsMenuBuilder
         EditorAssetUtility.SetReference(menu, "applyButton", applyButton);
         EditorAssetUtility.SetReference(menu, "defaultsButton", defaultsButton);
         EditorAssetUtility.SetReference(menu, "closeButton", closeButton);
+
+        BuildMicrophoneVolumeToast(hud);
 
         // 처음에는 닫혀 있다. (OptionsMenu.Awake에서도 끄지만, 씬 화면에서 HUD를 가리지 않게 미리 끈다)
         panel.SetActive(false);
@@ -151,6 +154,22 @@ public static class OptionsMenuBuilder
         return view;
     }
 
+    private static OptionsPage BuildAudioPage(Transform parent, OptionsMenu menu)
+    {
+        Transform page = CreatePage("AudioPage", parent);
+        AudioOptionsPage view = page.gameObject.AddComponent<AudioOptionsPage>();
+        EditorAssetUtility.SetReference(view, "menu", menu);
+        EditorAssetUtility.SetReference(view, "masterVolumeRow", CreateSliderRow(page, "options.masterVolume"));
+        EditorAssetUtility.SetReference(view, "sfxVolumeRow", CreateSliderRow(page, "options.sfxVolume"));
+        EditorAssetUtility.SetReference(view, "musicVolumeRow", CreateSliderRow(page, "options.musicVolume"));
+        EditorAssetUtility.SetReference(view, "microphoneRow", CreateSelectorRow(page, "options.microphone"));
+        EditorAssetUtility.SetReference(view, "outputRow", CreateSelectorRow(page, "options.output"));
+        EditorAssetUtility.SetReference(view, "voiceChatRow", CreateSelectorRow(page, "options.voiceChat"));
+        EditorAssetUtility.SetReference(view, "voiceModeRow", CreateSelectorRow(page, "options.voiceMode"));
+        EditorAssetUtility.SetReference(view, "microphoneVolumeRow", CreateSliderRow(page, "options.microphoneVolume"));
+        return view;
+    }
+
     private static OptionsPage BuildLanguagePage(Transform parent, OptionsMenu menu)
     {
         Transform page = CreatePage("LanguagePage", parent);
@@ -167,6 +186,24 @@ public static class OptionsMenuBuilder
         pages.Add(page);
         // 첫 탭만 켜 둔다 (메뉴를 열면 OptionsMenu가 다시 정한다)
         page.gameObject.SetActive(pages.Count == 1);
+    }
+
+    // 플레이 중 [ ] 키로 마이크 볼륨을 바꾸면 오른쪽 아래에 잠깐 "마이크 75%"가 뜬다.
+    private static void BuildMicrophoneVolumeToast(Transform hud)
+    {
+        GameObject toastObject = CreateUiObject("MicrophoneVolumeToast", hud);
+        Stretch(toastObject.GetComponent<RectTransform>());
+        Text text = CreateText("Text", toastObject.transform, null, 32, TextAnchor.LowerRight, TextColor);
+        RectTransform rect = text.rectTransform;
+        rect.anchorMin = new Vector2(1f, 0f);
+        rect.anchorMax = new Vector2(1f, 0f);
+        rect.pivot = new Vector2(1f, 0f);
+        rect.anchoredPosition = new Vector2(-30f, 30f);
+        rect.sizeDelta = new Vector2(400f, 50f);
+        text.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(2f, -2f); // 밝은 바닥 위에서도 읽히게
+
+        MicrophoneVolumeToast toast = toastObject.AddComponent<MicrophoneVolumeToast>();
+        EditorAssetUtility.SetReference(toast, "volumeText", text);
     }
 
     // ---------------------------------------------------------------- 줄 만들기
