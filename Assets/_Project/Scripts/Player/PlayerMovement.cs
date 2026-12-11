@@ -67,6 +67,12 @@ public class PlayerMovement : MonoBehaviour
     private float slowedUntilTime;
     private float slowMultiplier = 1f;
 
+    // 상호작용(줍기, 상자 열기 등) 중에는 제자리에 선다. 무거운 짐을 들면 느려지고 점프를 못 한다.
+    // 함정의 Immobilize/ApplySlow와 따로 두는 이유: 저건 "몇 초 동안"이고, 이건 "행동이 끝날 때까지"라서.
+    private bool actionLocked;
+    private float carrySpeedMultiplier = 1f;
+    private bool carryBlocksJump;
+
     // ---- 애니메이션 등 다른 스크립트가 "읽기만" 하는 현재 상태 ----
     // 값을 바꾸는 건 이 스크립트만 한다. (멀티플레이에서는 다른 사람 캐릭터의 이 값들을 서버에서 받아 채우게 된다)
 
@@ -135,7 +141,7 @@ public class PlayerMovement : MonoBehaviour
     {
         // 조작이 막혀 있으면 키를 안 누른 것과 똑같이 처리한다 (속도가 부드럽게 0으로 줄어든다).
         // 발이 묶였을 때(올가미)도 같은 방식으로 제자리에 선다.
-        bool canMove = controlEnabled && !IsImmobilized;
+        bool canMove = controlEnabled && !IsImmobilized && !actionLocked;
         Vector2 input = canMove ? moveAction.ReadValue<Vector2>() : Vector2.zero;
         Vector3 moveDirection = GetCameraRelativeDirection(input);
 
@@ -144,6 +150,7 @@ public class PlayerMovement : MonoBehaviour
         {
             targetSpeed *= slowMultiplier;
         }
+        targetSpeed *= carrySpeedMultiplier;
         Vector3 targetVelocity = moveDirection * targetSpeed;
 
         // MoveTowards: 현재 값에서 목표 값으로 "최대 이만큼씩만" 다가간다. 갑자기 튀지 않게 해 준다.
@@ -194,7 +201,8 @@ public class PlayerMovement : MonoBehaviour
             verticalVelocity = GroundStickVelocity;
         }
 
-        if (isGrounded && controlEnabled && !IsImmobilized && jumpAction.WasPressedThisFrame())
+        bool canJump = controlEnabled && !IsImmobilized && !actionLocked && !carryBlocksJump;
+        if (isGrounded && canJump && jumpAction.WasPressedThisFrame())
         {
             // 물리 공식 v = √(2gh): 정확히 jumpHeight 만큼 올라가는 데 필요한 처음 속도.
             verticalVelocity = Mathf.Sqrt(jumpHeight * -2f * gravity);
@@ -241,6 +249,23 @@ public class PlayerMovement : MonoBehaviour
     {
         slowMultiplier = Mathf.Clamp01(multiplier);
         slowedUntilTime = Mathf.Max(slowedUntilTime, Time.time + duration);
+    }
+
+    /// <summary>
+    /// 상호작용 중 제자리에 세운다 (true). 끝나면 false. 키 입력만 막고 중력과 넉백은 계속 받는다.
+    /// </summary>
+    public void SetActionLocked(bool locked)
+    {
+        actionLocked = locked;
+    }
+
+    /// <summary>
+    /// 무거운 짐을 들었을 때의 제한. speedMultiplier 0.55면 걷기·달리기 모두 55% 속도. 짐을 내려놓으면 (1, false)로 되돌린다.
+    /// </summary>
+    public void SetCarryLimits(float speedMultiplier, bool blocksJump)
+    {
+        carrySpeedMultiplier = Mathf.Clamp01(speedMultiplier);
+        carryBlocksJump = blocksJump;
     }
 
     /// <summary>

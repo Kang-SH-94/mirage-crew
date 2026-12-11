@@ -1,0 +1,409 @@
+// =============================================================================
+// RewardSystemBuilder.cs  (에디터 전용)
+// 역할: 테스트 맵에 보상 시스템을 만든다.
+//       보상 서버 역할(RewardSystem), 상자 3개, 무거운 유물 2개, 캠프의 유물 깔개,
+//       플레이어의 상호작용(E키)·손 자세, 화면 안내(E 안내, 진행 막대, 팀 금고, 상자 나누기 창).
+// 붙이는 곳: 어디에도 붙이지 않는다. TestMapBuilder가 불러 쓴다.
+//
+// 크기 기준 (CLAUDE.md 11번, 캐릭터 키 약 2m):
+//   상자: 폭 0.8m, 높이 0.55m (무릎~허벅지). 뚜껑 경첩은 뒤쪽.
+//   유물(흙 항아리): 높이 0.5m, 폭 0.46m. 양옆 손잡이를 두 손으로 잡는다.
+// 모든 물건은 땅에 1~2cm 묻고, 밑동에 작은 돌을 두어 떠 보이지 않게 한다.
+// =============================================================================
+using System.Collections.Generic;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.UI;
+
+public static class RewardSystemBuilder
+{
+    private const string MaterialFolder = "Assets/_Project/Art/Materials/Map";
+    private const int IgnoreRaycastLayer = 2;
+
+    // 상자 자리와 방향(앞면이 보는 쪽, 도). 앞면은 사람이 오는 길 쪽을 본다.
+    private static readonly Vector2[] ChestPositions =
+    {
+        new Vector2(7f, -21.5f),        // 캠프 근처, 길에서 조금 벗어난 풀밭 (처음 열어 보라고)
+        new Vector2(21.5f, -6f),        // 언덕 꼭대기 옆
+        new Vector2(9f, 26f),           // 다리 건너 북동쪽 숲
+    };
+    private static readonly float[] ChestYaws = { 270f, 225f, 250f };
+
+    // 무거운 유물 자리. 캠프까지 먼 곳에 둬서 "누가 들고 오나"가 보이게 한다.
+    private static readonly Vector2[] RelicPositions =
+    {
+        new Vector2(-22f, -13f),        // 서쪽 들판 (바위 계단 너머)
+        new Vector2(-11.5f, 21.5f),     // 다리 건너 북서쪽. 밧줄 다리를 안고 건너와야 한다
+    };
+
+    // 캠프 안 유물 깔개 자리 (캠프 가운데 기준). 여기 안 놓아도 캠프 안이면 되지만, 어디에 두는지 알려 주는 표시.
+    private static readonly Vector2 RelicMatOffset = new Vector2(1.0f, -4.2f);
+
+    /// <summary>나무·풀을 비워 둘 자리. 자연물보다 먼저 정해야 해서 따로 꺼내 준다.</summary>
+    public static List<NatureDecorator.ClearSpot> GetClearSpots()
+    {
+        List<NatureDecorator.ClearSpot> spots = new List<NatureDecorator.ClearSpot>();
+        for (int i = 0; i < ChestPositions.Length; i++)
+        {
+            spots.Add(new NatureDecorator.ClearSpot(ChestPositions[i], 1.8f));
+        }
+        for (int i = 0; i < RelicPositions.Length; i++)
+        {
+            spots.Add(new NatureDecorator.ClearSpot(RelicPositions[i], 1.6f));
+        }
+        return spots;
+    }
+
+    /// <summary>
+    /// 보상 시스템 전체를 만들고 연결한다. 플레이어와 HUD를 만든 뒤에 부른다.
+    /// realTreasures: 진짜 보석들 (번호를 0부터 붙인다).
+    /// </summary>
+    public static void Build(TestMapMaterials materials, Transform world, GameObject player, Transform hud, TreasurePickup[] realTreasures)
+    {
+        // ---- 서버 역할 ----
+        GameObject systemObject = new GameObject("RewardSystem");
+        RewardAuthority authority = systemObject.AddComponent<RewardAuthority>();
+
+        Vector2 camp = TestMapLayout.CampCenter;
+        Transform campCenter = new GameObject("CampDeliveryCenter").transform;
+        campCenter.SetParent(systemObject.transform, false);
+        campCenter.position = new Vector3(camp.x, TestMapLayout.GetSurfaceHeight(camp.x, camp.y), camp.y);
+
+        SetInt(authority, "pickupCount", realTreasures.Length);
+        SetInt(authority, "chestCount", ChestPositions.Length);
+        SetInt(authority, "relicCount", RelicPositions.Length);
+        SetFloat(authority, "campRadius", TestMapLayout.CampRadius);
+        EditorAssetUtility.SetReference(authority, "campCenter", campCenter);
+        EditorAssetUtility.SetReferenceArray(authority, "playerWallets", new[] { player.GetComponent<PlayerWallet>() });
+
+        // ---- 보석: 번호와 서버 연결 ----
+        for (int i = 0; i < realTreasures.Length; i++)
+        {
+            SetInt(realTreasures[i], "pickupId", i);
+            EditorAssetUtility.SetReference(realTreasures[i], "authority", authority);
+        }
+
+        // ---- 플레이어의 상호작용 (화면 안내가 이걸 연결하므로 먼저 붙인다) ----
+        PlayerInteractor interactor = player.AddComponent<PlayerInteractor>();
+
+        // ---- 화면 (상자 나누기 창이 상자보다 먼저 있어야 연결할 수 있다) ----
+        ChestSplitView splitView = BuildHudParts(hud, interactor, authority);
+
+        // ---- 상자와 유물 ----
+        Transform rewards = new GameObject("Rewards").transform;
+        rewards.SetParent(world, false);
+        Material relicClay = EditorAssetUtility.CreateOrLoadLitMaterial(MaterialFolder, "M_Map_RelicClay",
+            TestMapMaterials.HexColor("#C79F8A"), 0.08f, ProceduralTextureLibrary.GetGrain());
+
+        for (int i = 0; i < ChestPositions.Length; i++)
+        {
+            BuildChest(rewards, i, ChestPositions[i], ChestYaws[i], materials, authority, splitView);
+        }
+        for (int i = 0; i < RelicPositions.Length; i++)
+        {
+            BuildRelic(rewards, i, RelicPositions[i], i * 47f + 15f, materials, relicClay, authority);
+        }
+        BuildRelicMat(rewards, camp + RelicMatOffset, materials);
+
+        // ---- 플레이어: 손 자세, 짐 안는 자리, 상호작용 후보 (상자·유물을 다 만든 뒤에) ----
+        SetupPlayer(player, interactor);
+    }
+
+    // ---------------------------------------------------------------- 상자
+
+    private static void BuildChest(Transform parent, int chestId, Vector2 position, float yaw,
+        TestMapMaterials materials, RewardAuthority authority, ChestSplitView splitView)
+    {
+        GameObject chest = new GameObject("Chest_" + (chestId + 1));
+        chest.transform.SetParent(parent, false);
+        chest.transform.SetPositionAndRotation(GroundedPosition(position, 0.45f), Quaternion.Euler(0f, yaw, 0f));
+
+        // 몸통과 철띠 (조금 어두운 나무)
+        Mesh body = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestBody", new Vector3(0.8f, 0.42f, 0.5f), 0.03f, 3);
+        Mesh band = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestBand", new Vector3(0.06f, 0.44f, 0.52f), 0.015f, 2);
+        AddPart("Body", chest.transform, body, materials.crateWood, new Vector3(0f, 0.2f, 0f));
+        AddPart("BandLeft", chest.transform, band, materials.plankDark, new Vector3(-0.28f, 0.2f, 0f));
+        AddPart("BandRight", chest.transform, band, materials.plankDark, new Vector3(0.28f, 0.2f, 0f));
+
+        // 뚜껑: 경첩(Lid)이 뒤쪽 위 모서리에 있고, 뚜껑 모양은 그 앞으로 뻗는다
+        Transform lid = new GameObject("Lid").transform;
+        lid.SetParent(chest.transform, false);
+        lid.localPosition = new Vector3(0f, 0.41f, -0.25f);
+        Mesh lidMesh = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestLid", new Vector3(0.82f, 0.13f, 0.52f), 0.04f, 3);
+        Mesh lidBand = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestLidBand", new Vector3(0.06f, 0.14f, 0.54f), 0.02f, 2);
+        Mesh latch = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestLatch", new Vector3(0.1f, 0.12f, 0.03f), 0.01f, 2);
+        AddPart("LidBoard", lid, lidMesh, materials.crateWood, new Vector3(0f, 0.065f, 0.25f));
+        AddPart("LidBandLeft", lid, lidBand, materials.plankDark, new Vector3(-0.28f, 0.065f, 0.25f));
+        AddPart("LidBandRight", lid, lidBand, materials.plankDark, new Vector3(0.28f, 0.065f, 0.25f));
+        AddPart("Latch", lid, latch, materials.treasure, new Vector3(0f, 0.0f, 0.515f));
+
+        Transform grip = CreatePoint("Grip", lid, new Vector3(0f, 0.08f, 0.5f));
+        Transform inside = CreatePoint("Inside", chest.transform, new Vector3(0f, 0.25f, 0.05f));
+        Transform standPoint = CreatePoint("StandPoint", chest.transform, new Vector3(0f, 0f, 0.95f));
+
+        // 밑동의 작은 돌 (땅에 놓인 느낌)
+        AddGroundStones(chest.transform, materials, 0.45f, 0.3f, chestId * 7 + 3);
+
+        // 사람이 부딪히는 충돌체 (뚜껑 포함 높이)
+        BoxCollider solid = chest.AddComponent<BoxCollider>();
+        solid.center = new Vector3(0f, 0.27f, 0f);
+        solid.size = new Vector3(0.82f, 0.54f, 0.52f);
+
+        RewardChest component = chest.AddComponent<RewardChest>();
+        SetInt(component, "chestId", chestId);
+        EditorAssetUtility.SetReference(component, "authority", authority);
+        EditorAssetUtility.SetReference(component, "splitView", splitView);
+        EditorAssetUtility.SetReference(component, "lid", lid);
+        EditorAssetUtility.SetReference(component, "grip", grip);
+        EditorAssetUtility.SetReference(component, "inside", inside);
+        EditorAssetUtility.SetReference(component, "standPoint", standPoint);
+    }
+
+    // ---------------------------------------------------------------- 유물
+
+    private static void BuildRelic(Transform parent, int relicId, Vector2 position, float yaw,
+        TestMapMaterials materials, Material clay, RewardAuthority authority)
+    {
+        GameObject relic = new GameObject("Relic_" + (relicId + 1));
+        relic.transform.SetParent(parent, false);
+        relic.transform.SetPositionAndRotation(GroundedPosition(position, 0.2f), Quaternion.Euler(0f, yaw, 0f));
+
+        // 겉모습은 Visual 아래에 모은다 (기준점 = 항아리 바닥 가운데)
+        Transform visual = new GameObject("Visual").transform;
+        visual.SetParent(relic.transform, false);
+
+        Mesh foot = NatureMeshLibrary.GetTaperedCylinder("Taper_UrnFoot", 0.12f, 0.15f, 0.07f, 12);
+        Mesh belly = NatureMeshLibrary.GetLumpySphere("Lumpy_UrnBelly", 1, 0.02f, 5);
+        Mesh neck = NatureMeshLibrary.GetTaperedCylinder("Taper_UrnNeck", 0.1f, 0.13f, 0.14f, 12);
+        Mesh goldBand = ProceduralMeshLibrary.GetTorus("Torus_UrnBand", 0.225f, 0.014f, 28, 6);
+        Mesh handle = ProceduralMeshLibrary.GetTorus("Torus_UrnHandle", 0.06f, 0.018f, 14, 6);
+
+        NatureDecorator.CreateMeshObject("Foot", visual, foot, clay, Vector3.zero, Quaternion.identity, Vector3.one, local: true);
+        NatureDecorator.CreateMeshObject("Belly", visual, belly, clay, new Vector3(0f, 0.24f, 0f), Quaternion.identity, new Vector3(0.23f, 0.2f, 0.23f), local: true);
+        NatureDecorator.CreateMeshObject("Neck", visual, neck, clay, new Vector3(0f, 0.38f, 0f), Quaternion.identity, Vector3.one, local: true);
+        NatureDecorator.CreateMeshObject("GoldBand", visual, goldBand, materials.treasure, new Vector3(0f, 0.27f, 0f), Quaternion.identity, Vector3.one, local: true);
+        // 손잡이: 양옆에 세운 고리. 두 손이 여기를 잡는다.
+        for (int side = -1; side <= 1; side += 2)
+        {
+            NatureDecorator.CreateMeshObject(side < 0 ? "HandleLeft" : "HandleRight", visual, handle, clay,
+                new Vector3(side * 0.235f, 0.3f, 0f), Quaternion.Euler(90f, 0f, 0f), Vector3.one, local: true);
+        }
+        Transform grip = CreatePoint("Grip", relic.transform, new Vector3(0f, 0.3f, 0f));
+
+        BoxCollider solid = relic.AddComponent<BoxCollider>();
+        solid.center = new Vector3(0f, 0.26f, 0f);
+        solid.size = new Vector3(0.46f, 0.52f, 0.46f);
+
+        HeavyRelic component = relic.AddComponent<HeavyRelic>();
+        SetInt(component, "relicId", relicId);
+        EditorAssetUtility.SetReference(component, "authority", authority);
+        EditorAssetUtility.SetReference(component, "grip", grip);
+        EditorAssetUtility.SetReference(component, "solidCollider", solid);
+    }
+
+    // 캠프 안 깔개: 유물을 여기 두면 된다는 표시. 네 귀퉁이를 돌로 눌러 둔다.
+    private static void BuildRelicMat(Transform parent, Vector2 position, TestMapMaterials materials)
+    {
+        GameObject mat = new GameObject("RelicMat");
+        mat.transform.SetParent(parent, false);
+        mat.transform.SetPositionAndRotation(GroundedPosition(position, 0.9f), Quaternion.Euler(0f, 12f, 0f));
+
+        GameObject cloth = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        cloth.name = "Cloth";
+        cloth.transform.SetParent(mat.transform, false);
+        cloth.transform.localPosition = new Vector3(0f, 0.01f, 0f);
+        cloth.transform.localScale = new Vector3(1.8f, 0.02f, 1.3f);
+        cloth.GetComponent<MeshRenderer>().sharedMaterial = materials.flagCloth;
+        Object.DestroyImmediate(cloth.GetComponent<Collider>());
+
+        Mesh stone = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);
+        for (int x = -1; x <= 1; x += 2)
+        {
+            for (int z = -1; z <= 1; z += 2)
+            {
+                NatureDecorator.CreateMeshObject("CornerStone", mat.transform, stone, materials.boulder,
+                    new Vector3(x * 0.85f, 0.03f, z * 0.6f), Quaternion.Euler(0f, x * 30f + z * 50f, 0f), Vector3.one * 0.09f, local: true);
+            }
+        }
+        NatureDecorator.MarkStatic(mat);
+    }
+
+    // ---------------------------------------------------------------- 플레이어
+
+    private static void SetupPlayer(GameObject player, PlayerInteractor interactor)
+    {
+        Transform visual = player.transform.Find("Visual");
+
+        // 손 자세: Visual에 붙이고 팔·다리·몸통을 연결한다 (캐릭터 만들기 도구가 지은 이름)
+        CharacterActionPose pose = visual.gameObject.AddComponent<CharacterActionPose>();
+        EditorAssetUtility.SetReference(pose, "upperBody", visual.Find("UpperBody"));
+        EditorAssetUtility.SetReference(pose, "leftArm", visual.Find("UpperBody/LeftArm"));
+        EditorAssetUtility.SetReference(pose, "rightArm", visual.Find("UpperBody/RightArm"));
+        EditorAssetUtility.SetReference(pose, "leftLeg", visual.Find("LeftLeg"));
+        EditorAssetUtility.SetReference(pose, "rightLeg", visual.Find("RightLeg"));
+
+        // 짐을 안는 자리: 발에서 0.6m 위(항아리 바닥), 몸 앞 0.62m. 플레이어 기준점은 몸 가운데(발 + 1m).
+        Transform carryAnchor = CreatePoint("CarryAnchor", player.transform, new Vector3(0f, -0.4f, 0.62f));
+
+        EditorAssetUtility.SetReference(interactor, "actionPose", pose);
+        EditorAssetUtility.SetReference(interactor, "carryAnchor", carryAnchor);
+
+        // 상호작용 후보: 씬의 모든 보석(진짜·가짜 풀 포함), 상자, 유물. 꺼져 있는 것도 포함해 미리 넣어 둔다.
+        Interactable[] all = Object.FindObjectsByType<Interactable>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        EditorAssetUtility.SetReferenceArray(interactor, "candidates", all);
+    }
+
+    // ---------------------------------------------------------------- 화면
+
+    private static ChestSplitView BuildHudParts(Transform hud, PlayerInteractor interactor, RewardAuthority authority)
+    {
+        // 팀 금고: 골드 아래
+        Text vaultText = CreateText("TeamVaultText", hud, new Vector2(0f, 1f), new Vector2(30f, -130f), new Vector2(500f, 50f), 32, TextAnchor.UpperLeft);
+        TeamVaultHud vaultHud = hud.gameObject.AddComponent<TeamVaultHud>();
+        EditorAssetUtility.SetReference(vaultHud, "authority", authority);
+        EditorAssetUtility.SetReference(vaultHud, "vaultText", vaultText);
+
+        // E 안내와 진행 막대: 화면 아래 가운데
+        Text promptText = CreateText("InteractPrompt", hud, new Vector2(0.5f, 0f), new Vector2(0f, 190f), new Vector2(600f, 50f), 34, TextAnchor.MiddleCenter);
+        promptText.enabled = false;
+
+        RectTransform barRoot = CreatePanel("InteractProgress", hud, new Vector2(0.5f, 0f), new Vector2(0f, 150f), new Vector2(320f, 14f),
+            new Color(0.15f, 0.13f, 0.18f, 0.55f));
+        RectTransform barFill = CreatePanel("Fill", barRoot, new Vector2(0f, 0.5f), Vector2.zero, new Vector2(320f, 14f),
+            TestMapMaterials.HexColor("#E9C77B"));
+        barFill.pivot = new Vector2(0f, 0.5f); // 왼쪽 기준이라 가로 크기를 늘리면 오른쪽으로 찬다
+        barFill.anchoredPosition = Vector2.zero;
+        barFill.localScale = new Vector3(0f, 1f, 1f);
+        barRoot.gameObject.SetActive(false);
+
+        InteractionPromptView promptView = hud.gameObject.AddComponent<InteractionPromptView>();
+        EditorAssetUtility.SetReference(promptView, "interactor", interactor);
+        EditorAssetUtility.SetReference(promptView, "promptText", promptText);
+        EditorAssetUtility.SetReference(promptView, "progressRoot", barRoot.gameObject);
+        EditorAssetUtility.SetReference(promptView, "progressFill", barFill);
+
+        // 상자 나누기 창: 화면 가운데 아래쪽. 차분한 어두운 바탕 (눈부시지 않게)
+        RectTransform panel = CreatePanel("ChestSplitPanel", hud, new Vector2(0.5f, 0f), new Vector2(0f, 300f), new Vector2(680f, 190f),
+            new Color(0.17f, 0.14f, 0.2f, 0.78f));
+        Text title = CreateText("Title", panel, new Vector2(0.5f, 1f), new Vector2(0f, -20f), new Vector2(640f, 50f), 36, TextAnchor.MiddleCenter);
+        Text split = CreateText("Split", panel, new Vector2(0.5f, 1f), new Vector2(0f, -78f), new Vector2(640f, 46f), 30, TextAnchor.MiddleCenter);
+        Text help = CreateText("Help", panel, new Vector2(0.5f, 1f), new Vector2(0f, -132f), new Vector2(640f, 40f), 24, TextAnchor.MiddleCenter);
+        help.color = new Color(0.88f, 0.85f, 0.9f);
+
+        ChestSplitView splitView = hud.gameObject.AddComponent<ChestSplitView>();
+        EditorAssetUtility.SetReference(splitView, "panel", panel.gameObject);
+        EditorAssetUtility.SetReference(splitView, "titleText", title);
+        EditorAssetUtility.SetReference(splitView, "splitText", split);
+        EditorAssetUtility.SetReference(splitView, "helpText", help);
+        panel.gameObject.SetActive(false);
+        return splitView;
+    }
+
+    private static Text CreateText(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size, int fontSize, TextAnchor alignment)
+    {
+        GameObject textObject = new GameObject(name, typeof(RectTransform));
+        textObject.transform.SetParent(parent, false);
+        RectTransform rect = textObject.GetComponent<RectTransform>();
+        rect.anchorMin = anchor;
+        rect.anchorMax = anchor;
+        rect.pivot = new Vector2(anchor.x, anchor.y);
+        rect.anchoredPosition = position;
+        rect.sizeDelta = size;
+
+        Text text = textObject.AddComponent<Text>();
+        text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        text.fontSize = fontSize;
+        text.alignment = alignment;
+        text.color = Color.white;
+        text.raycastTarget = false; // 클릭을 받지 않는 글자는 꺼야 UI 검사 비용이 줄어든다
+        Shadow shadow = textObject.AddComponent<Shadow>();
+        shadow.effectDistance = new Vector2(2f, -2f);
+        return text;
+    }
+
+    private static RectTransform CreatePanel(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size, Color color)
+    {
+        GameObject panelObject = new GameObject(name, typeof(RectTransform));
+        panelObject.transform.SetParent(parent, false);
+        RectTransform rect = panelObject.GetComponent<RectTransform>();
+        rect.anchorMin = anchor;
+        rect.anchorMax = anchor;
+        rect.pivot = new Vector2(0.5f, anchor.y);
+        rect.anchoredPosition = position;
+        rect.sizeDelta = size;
+        Image image = panelObject.AddComponent<Image>();
+        image.color = color;
+        image.raycastTarget = false;
+        return rect;
+    }
+
+    // ---------------------------------------------------------------- 도움 함수
+
+    // 물건 밑면의 네 귀퉁이 중 가장 낮은 땅 높이에 놓고 2cm 묻는다. 비탈에서도 한쪽이 뜨지 않게.
+    private static Vector3 GroundedPosition(Vector2 position, float halfSize)
+    {
+        float lowest = float.MaxValue;
+        for (int x = -1; x <= 1; x += 2)
+        {
+            for (int z = -1; z <= 1; z += 2)
+            {
+                lowest = Mathf.Min(lowest, TestMapLayout.GetSurfaceHeight(position.x + x * halfSize, position.y + z * halfSize));
+            }
+        }
+        return new Vector3(position.x, lowest - 0.02f, position.y);
+    }
+
+    private static void AddGroundStones(Transform parent, TestMapMaterials materials, float halfWidth, float halfDepth, int seed)
+    {
+        Mesh stone = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);
+        System.Random random = new System.Random(seed);
+        for (int i = 0; i < 3; i++)
+        {
+            float x = ((float)random.NextDouble() * 2f - 1f) * halfWidth;
+            float z = (random.NextDouble() < 0.5 ? -1f : 1f) * (halfDepth + 0.04f);
+            float size = 0.06f + (float)random.NextDouble() * 0.05f;
+            NatureDecorator.CreateMeshObject("Stone", parent, stone, materials.boulder,
+                new Vector3(x, size * 0.3f, z), Quaternion.Euler(0f, i * 70f, 0f), Vector3.one * size, local: true);
+        }
+    }
+
+    private static void AddPart(string name, Transform parent, Mesh mesh, Material material, Vector3 localPosition)
+    {
+        NatureDecorator.CreateMeshObject(name, parent, mesh, material, localPosition, Quaternion.identity, Vector3.one, local: true);
+    }
+
+    private static Transform CreatePoint(string name, Transform parent, Vector3 localPosition)
+    {
+        Transform point = new GameObject(name).transform;
+        point.SetParent(parent, false);
+        point.localPosition = localPosition;
+        return point;
+    }
+
+    // private [SerializeField] 숫자 칸에 값을 넣는다 (EditorAssetUtility.SetReference의 숫자판)
+    private static void SetInt(Object component, string fieldName, int value)
+    {
+        SerializedObject serialized = new SerializedObject(component);
+        SerializedProperty property = serialized.FindProperty(fieldName);
+        if (property == null)
+        {
+            Debug.LogError("[RewardSystemBuilder] " + component.GetType().Name + "에 " + fieldName + " 칸이 없습니다.");
+            return;
+        }
+        property.intValue = value;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    private static void SetFloat(Object component, string fieldName, float value)
+    {
+        SerializedObject serialized = new SerializedObject(component);
+        SerializedProperty property = serialized.FindProperty(fieldName);
+        if (property == null)
+        {
+            Debug.LogError("[RewardSystemBuilder] " + component.GetType().Name + "에 " + fieldName + " 칸이 없습니다.");
+            return;
+        }
+        property.floatValue = value;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+    }
+}
