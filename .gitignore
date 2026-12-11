@@ -142,9 +142,10 @@ crashlytics-build.properties
 # 만들 때마다 내용이 조금씩 달라져서(유니티가 값을 덧붙이거나 순서를 바꿈) GitHub Desktop에
 # "변경됨"으로 계속 남는다. 원본은 만드는 코드(Scripts/Editor)이므로 결과물은 올리지 않는다.
 # 처음 받은 사람은 Build Test Map을 한 번 누르면 모두 생긴다.
-# (TestMap.unity.meta와 폴더 .meta는 올려 둔다: 씬 GUID가 바뀌지 않아야 Build Settings가 그대로다)
+# (TestMap.unity.meta도 빼고, 씬 GUID는 TestMapBuilder가 고정 값으로 써서 Build Settings가 바뀌지 않게 한다)
 # ---------------------------------------------------------------------------
 /Assets/_Project/Scenes/TestMap.unity
+/Assets/_Project/Scenes/TestMap.unity.meta
 /Assets/_Project/Art/Materials/Map/
 /Assets/_Project/Art/Materials/Character/
 /Assets/_Project/Art/Materials/Effects/

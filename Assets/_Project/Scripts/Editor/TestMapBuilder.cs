@@ -14,6 +14,7 @@
 // "Editor" 폴더 안의 스크립트는 게임 빌드에 들어가지 않는다 (용량 0).
 // =============================================================================
 using System.Collections.Generic;
+using System.IO;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -23,6 +24,10 @@ using UnityEngine.UI;
 public static class TestMapBuilder
 {
     private const string ScenePath = "Assets/_Project/Scenes/TestMap.unity";
+
+    // 테스트 맵 씬의 GUID(유니티가 파일을 구분하는 번호). 씬 파일은 git에 올리지 않고 매번 새로 만들기 때문에,
+    // 번호를 고정하지 않으면 만들 때마다 바뀌어서 Build Settings(빌드 설정) 파일이 "변경됨"으로 남는다.
+    private const string SceneGuid = "86c9abaa9090daf428f390b6a24b15ef";
 
     // 유니티 기본 레이어 2번 "Ignore Raycast". 카메라 벽 검사에서 플레이어를 빼려고 쓴다.
     private const int IgnoreRaycastLayer = 2;
@@ -210,6 +215,7 @@ public static class TestMapBuilder
         RewardSystemBuilder.Build(materials, world, player, hud, realTreasures);
 
         AssetDatabase.SaveAssets();
+        EnsureSceneMetaWithFixedGuid();
         EditorSceneManager.SaveScene(scene, ScenePath);
         AddSceneToBuildSettings(ScenePath);
 
@@ -531,6 +537,26 @@ public static class TestMapBuilder
             }
         }
         return null;
+    }
+
+    // 씬 파일이 아직 없으면(처음 만들 때) 고정 GUID가 적힌 .meta 파일을 먼저 써 둔다.
+    // 유니티는 씬을 저장하면서 옆에 있는 .meta의 GUID를 그대로 쓴다. 그래서 몇 번을 새로 만들어도 번호가 같다.
+    private static void EnsureSceneMetaWithFixedGuid()
+    {
+        // 유니티 에디터의 현재 폴더는 프로젝트 폴더라서 "Assets/..." 경로를 그대로 쓸 수 있다.
+        string metaPath = ScenePath + ".meta";
+        if (File.Exists(ScenePath) || File.Exists(metaPath))
+        {
+            return;
+        }
+        File.WriteAllText(metaPath,
+            "fileFormatVersion: 2\n" +
+            "guid: " + SceneGuid + "\n" +
+            "DefaultImporter:\n" +
+            "  externalObjects: {}\n" +
+            "  userData: \n" +
+            "  assetBundleName: \n" +
+            "  assetBundleVariant: \n");
     }
 
     private static void AddSceneToBuildSettings(string path)
