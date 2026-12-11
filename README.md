@@ -20,6 +20,7 @@
 | Scripts/Network | 멀티플레이 연결 |
 | Scripts/UI | 화면 UI |
 | Scripts/World | 맵에 놓이는 것 (풀 그리기 등) |
+| Scripts/Settings | 옵션 설정 저장(settings.json)과 화면·그래픽·언어 반영 |
 | Scripts/Editor | 에디터 전용 도구 (게임 빌드에 안 들어감) |
 | Scenes | 씬 |
 | Prefabs | 프리팹 |
@@ -53,3 +54,10 @@
 - 무거운 유물(항아리): 두 팔로 안고 느리게 걷는다(점프 불가). 캠프 안에 내려놓으면 나른 사람이 골드 +60, 기여도 +30. 맞으면 떨어뜨리고, 떨어진 유물은 누구나 다시 들 수 있다.
 - 탈출한 뒤 결과 화면에서 처음으로 모두의 기여도와 골드를 공개하고 순위를 매긴다 (기여도 → 골드 순). 탈출 기능 전까지는 개발용 F11로 띄운다.
 - 금액, 주머니 잔액, 기여도는 `RewardAuthority`(서버 역할)만 계산한다. 화면 쪽은 번호(id)와 받은 결과만 안다.
+
+## 설정 (옵션)
+
+- 모든 설정은 `settings.json` 파일 하나에 저장된다 (Windows: `C:\Users\이름\AppData\LocalLow\<회사>\<게임>\settings.json`). 맨 위 `version`이 파일 형식 번호.
+- 값은 `GameSettingsStore`만 저장하고, 바뀌면 `Changed` 이벤트로 알린다. 화면·그래픽·언어는 게임이 켜질 때 저절로 생기는 `GameSettings` 오브젝트(`GameSettingsApplier`)가 반영한다.
+- 그래픽 프리셋: 낮음(GTX 1050급 넉넉히 60fps) / 중간(기본, 지금 모습) / 높음(품질만 올림, 풀·소품 수는 그대로). 세부 항목을 바꾸면 "사용자 지정".
+- 에디터에서 Play 중 바뀐 URP 설정 파일 값은 Play를 끄면 원래대로 돌아간다.
