@@ -19,7 +19,7 @@ using UnityEngine;
 
 public static class LootShapeBuilder
 {
-    private const string MaterialFolder = "Assets/_Project/Art/Materials/Map";
+    private const string MaterialFolder = "Assets/_Project/Art/Materials/Map/Props"; // 지역과 상관없는 소품 (예전 파스텔 색이 다시 쓰이지 않게 새 폴더)
 
     /// <summary>
     /// 보물 하나를 만든다. 루트 위치를 땅 표면에 두면 된다.
@@ -88,8 +88,8 @@ public static class LootShapeBuilder
         Place(setting, "Pebble", pebble, m.boulder, new Vector3(0.22f, 0.02f, 0.12f), new Vector3(0f, 60f, 0f), Vector3.one * 0.07f);
 
         // 가죽 주머니: 바닥이 눌려 땅에 앉아 있다. 입구를 묶은 끈.
-        Material leather = EditorAssetUtility.CreateOrLoadLitMaterial(MaterialFolder, "M_Map_Leather",
-            TestMapMaterials.HexColor("#8E6E5E"), 0.1f, ProceduralTextureLibrary.GetGrain());
+        Material leather = EditorAssetUtility.CreateOrLoadPhotoMaterial(MaterialFolder, "M_Map_Leather", "leather",
+            TestMapMaterials.HexColor("#B89A84"), 0.25f, 1f, 0.8f);
         Mesh pouch = NatureMeshLibrary.GetLumpySphere("Lumpy_Pouch", 1, 0.05f, 9);
         Place(visual, "Pouch", pouch, leather, new Vector3(0f, 0.07f, 0f), new Vector3(0f, 0f, 12f), new Vector3(0.13f, 0.09f, 0.11f));
         Mesh tie = ProceduralMeshLibrary.GetTorus("Torus_PouchTie", 0.04f, 0.012f, 14, 6);
@@ -112,7 +112,7 @@ public static class LootShapeBuilder
         // 바위 앞쪽 옆구리 틈에서 원석 조각 세 개가 비스듬히 삐져나와 있다.
         // 색은 채도를 낮춘 청록 (오래 봐도 눈이 편하게). 광택은 은은하게.
         Material gem = EditorAssetUtility.CreateOrLoadLitMaterial(MaterialFolder, "M_Map_RoughGem",
-            TestMapMaterials.HexColor("#9CC6BE"), 0.6f, null);
+            TestMapMaterials.HexColor("#7FA39C"), 0.6f, null);
         Mesh shard = NatureMeshLibrary.GetLumpySphere("Lumpy_Gem", 0, 0f, 1);
         visual.localPosition = new Vector3(0.05f, 0.24f, 0.36f);
         Place(visual, "Shard", shard, gem, Vector3.zero, new Vector3(40f, 0f, -15f), new Vector3(0.05f, 0.12f, 0.05f));

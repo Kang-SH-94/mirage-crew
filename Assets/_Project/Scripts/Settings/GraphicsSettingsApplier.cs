@@ -96,6 +96,16 @@ public class GraphicsSettingsApplier
         sceneSunShadows = sceneSun != null ? sceneSun.shadows : LightShadows.None;
     }
 
+    /// <summary>
+    /// 지역 분위기가 바뀌어 씬의 안개 거리가 달라졌을 때 부른다 (RegionLookSwitcher, F6).
+    /// 기준값만 바꾸고, 설정(그리는 거리 배율)은 다음 Apply에서 그대로 곱해진다.
+    /// </summary>
+    public void SetSceneFog(float start, float end)
+    {
+        sceneFogStart = start;
+        sceneFogEnd = end;
+    }
+
     public void Apply(GameSettingsData settings)
     {
         ApplyShadows(settings.shadowQuality);

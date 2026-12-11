@@ -1,19 +1,26 @@
 // =============================================================================
 // TestMapMaterials.cs  (에디터 전용)
-// 역할: 테스트 맵에 쓰는 머티리얼(색)을 한곳에서 만든다. "신기루 파스텔" 저녁 색표.
+// 역할: 테스트 맵에 쓰는 머티리얼을 지역 분위기(RegionStyle)마다 한 벌씩 만든다.
+//       A 황혼 협곡(Canyon), B 안개 고원(Highland), C 노을 산악(Alpine). 시안: art-mock/explore-*.png
 // 붙이는 곳: 어디에도 붙이지 않는다. 맵 만들기 도구들이 불러 쓴다.
 //
+// 한 벌의 "칸"(grass, path, cliffRock ...)은 세 지역이 모두 같다. 맵은 C(노을 산악) 벌로 만들고,
+// 게임 중 F6을 누르면 RegionLookSwitcher가 같은 칸의 다른 지역 머티리얼로 바꿔 끼운다 (AllSlots 순서 기준).
+//
 // 색 고르는 기준 (CLAUDE.md 11번):
-//   - 채도를 낮춘 파스텔. 형광색, 아주 진한 빨강/파랑은 쓰지 않는다 (오래 보면 눈이 피로하다).
-//   - 저녁이라 전체적으로 약간 어둡고 따뜻한 쪽(분홍, 살구)으로 기운다.
-//   - 이미 만들어진 머티리얼은 다시 만들지 않는다. Inspector에서 손으로 바꾼 색이 그대로 남는다.
-//     색표를 코드대로 되돌리고 싶으면 Art/Materials/Map 폴더의 머티리얼을 지우고 다시 만든다.
+//   - 땅·바위·나무·천은 사진 질감(CC0, Art/Textures/Regions)에 색을 곱해 지역 느낌을 낸다.
+//   - 채도는 낮게. 형광색, 아주 진한 빨강/파랑은 쓰지 않는다 (오래 보면 눈이 피로하다).
+//   - 이미 만들어진 머티리얼은 다시 만들지 않는다. 색을 코드대로 되돌리려면 Art/Materials/Map/<지역> 폴더를 지운다.
+//     (예전 파스텔 머티리얼이 쓰이지 않도록 폴더를 지역별로 새로 나눴다)
 // =============================================================================
 using UnityEngine;
 
+/// <summary>지역 분위기 종류. 맵(지역)마다 배경이 달라진다.</summary>
+public enum RegionStyle { Canyon, Highland, Alpine }
+
 public class TestMapMaterials
 {
-    private const string Folder = "Assets/_Project/Art/Materials/Map";
+    private const string RootFolder = "Assets/_Project/Art/Materials/Map";
 
     // 땅
     public Material grass;
@@ -50,46 +57,68 @@ public class TestMapMaterials
     public Material trapHole;        // 바위 구멍 속 어둠
     public Material treasure;
 
+    /// <summary>기본 지역(C 노을 산악) 머티리얼. 맵은 이 벌로 만든다.</summary>
     public static TestMapMaterials CreateOrLoad()
     {
-        Texture2D grain = ProceduralTextureLibrary.GetGrain();
-        Texture2D fabric = ProceduralTextureLibrary.GetFabric();
+        return CreateOrLoad(RegionStyle.Alpine);
+    }
+
+    /// <summary>
+    /// 모든 칸을 정해진 순서로 돌려준다. 세 지역이 같은 순서라서, 같은 번호끼리 바꿔 끼우면 지역 분위기가 바뀐다.
+    /// 칸을 새로 만들면 여기에도 꼭 더한다 (빠지면 F6을 눌러도 그 물체 색이 안 바뀐다).
+    /// </summary>
+    public Material[] AllSlots()
+    {
+        return new[]
+        {
+            grass, path, cliffRock,
+            boulder, boulderMoss, bark, leavesSage, leavesTeal, leavesOlive, pineNeedles, grassTuft,
+            plankLight, plankDark, rope, tentCanvas, tentShadow, crateWood, flagCloth, ember,
+            trapCover, trapStick, trapSpikeWood, trapLeafLitter, trapTripwire, trapDart, trapHole, treasure,
+        };
+    }
+
+    public static TestMapMaterials CreateOrLoad(RegionStyle region)
+    {
+        string folder = RootFolder + "/" + region;
+        RegionPalette c = RegionPalette.For(region);
 
         TestMapMaterials m = new TestMapMaterials
         {
-            grass = Lit("M_Map_Grass", "#93AE84", 0.05f, grain),
-            path = Lit("M_Map_Path", "#B79F8B", 0.05f, grain),
-            cliffRock = Lit("M_Map_CliffRock", "#8F8799", 0.08f, grain),
+            // 땅: UV가 4m에 1이라 tiling 1 = 4m마다 반복. 길은 조금 더 잘게.
+            grass = Photo(folder, "M_Map_Grass", c.groundSet, c.groundTint, 0.05f, 1f, 1f),
+            path = Photo(folder, "M_Map_Path", c.pathSet, c.pathTint, 0.08f, 1.4f, 1f),
+            cliffRock = Photo(folder, "M_Map_CliffRock", c.cliffSet, c.cliffTint, 0.1f, 0.6f, 1.3f),
 
-            boulder = Lit("M_Map_Boulder", "#A29CAD", 0.1f, grain),
-            boulderMoss = Lit("M_Map_BoulderMoss", "#8BA585", 0.05f, grain),
-            bark = Lit("M_Map_Bark", "#8A6E66", 0.05f, grain),
-            leavesSage = Lit("M_Map_LeavesSage", "#9DBB8E", 0.05f, null),
-            leavesTeal = Lit("M_Map_LeavesTeal", "#86AFA2", 0.05f, null),
-            leavesOlive = Lit("M_Map_LeavesOlive", "#AFB585", 0.05f, null),
-            pineNeedles = Lit("M_Map_PineNeedles", "#7E9F8E", 0.05f, null),
-            grassTuft = Lit("M_Map_GrassTuft", "#A3BC8C", 0f, null),
+            boulder = Photo(folder, "M_Map_Boulder", c.boulderSet, c.boulderTint, 0.12f, 1f, 1.3f),
+            boulderMoss = Photo(folder, "M_Map_BoulderMoss", c.mossRockSet, c.mossRockTint, 0.06f, 1f, 1.2f),
+            bark = Photo(folder, "M_Map_Bark", "pine-bark", c.barkTint, 0.05f, 1.5f, 1.2f),
+            leavesSage = Plain(folder, "M_Map_LeavesSage", c.leavesA, 0.05f),
+            leavesTeal = Plain(folder, "M_Map_LeavesTeal", c.leavesB, 0.05f),
+            leavesOlive = Plain(folder, "M_Map_LeavesOlive", c.leavesC, 0.05f),
+            pineNeedles = Plain(folder, "M_Map_PineNeedles", c.pine, 0.05f),
+            grassTuft = Plain(folder, "M_Map_GrassTuft", c.grassBlade, 0f),
 
-            plankLight = Lit("M_Map_PlankLight", "#B59A84", 0.08f, grain),
-            plankDark = Lit("M_Map_PlankDark", "#9C8170", 0.08f, grain),
-            rope = Lit("M_Map_Rope", "#CDB898", 0.05f, fabric),
-            tentCanvas = Lit("M_Map_TentCanvas", "#D9A9A0", 0.05f, fabric),
-            tentShadow = Lit("M_Map_TentShadow", "#5E5368", 0f, null),
-            crateWood = Lit("M_Map_CrateWood", "#B08E76", 0.08f, grain),
-            flagCloth = Lit("M_Map_FlagCloth", "#E3C08F", 0.05f, fabric),
-            ember = Lit("M_Map_Ember", "#F2A27E", 0.2f, null),
+            plankLight = Photo(folder, "M_Map_PlankLight", "weathered-wood", Hex("#D8CCC0"), 0.08f, 1f, 1f),
+            plankDark = Photo(folder, "M_Map_PlankDark", "weathered-wood", Hex("#A89A8E"), 0.08f, 1f, 1f),
+            rope = Photo(folder, "M_Map_Rope", "rope", Hex("#E2D4B8"), 0.05f, 2f, 1f),
+            tentCanvas = Photo(folder, "M_Map_TentCanvas", "canvas", c.canvas, 0.05f, 2f, 1f),
+            tentShadow = Plain(folder, "M_Map_TentShadow", c.deepShadow, 0f),
+            crateWood = Photo(folder, "M_Map_CrateWood", "weathered-wood", Hex("#C2AE98"), 0.08f, 1f, 1f),
+            flagCloth = Photo(folder, "M_Map_FlagCloth", "canvas", c.flag, 0.05f, 2f, 1f),
+            ember = Plain(folder, "M_Map_Ember", Hex("#E08A5E"), 0.2f),
 
-            // 함정 덮개는 주변 풀·흙과 거의 같은 색. 아주 조금 칙칙해서 "자세히 보면" 알 수 있다.
-            trapCover = Lit("M_Map_TrapCover", "#9AA584", 0.03f, grain),
-            trapStick = Lit("M_Map_TrapStick", "#9B8576", 0.05f, null),
-            trapSpikeWood = Lit("M_Map_TrapSpikeWood", "#B49C82", 0.08f, grain),
-            // 낙엽은 풀색보다 조금 노르스름하게. 맨땅 덮개를 "숲 바닥"처럼 보이게 한다.
-            trapLeafLitter = Lit("M_Map_TrapLeafLitter", "#B3A27F", 0.03f, null),
+            // 함정 덮개는 주변 땅과 같은 사진, 색만 아주 조금 칙칙하게: "자세히 보면" 알 수 있는 단서.
+            trapCover = Photo(folder, "M_Map_TrapCover", c.groundSet, c.groundTint * new Color(0.9f, 0.9f, 0.88f, 1f), 0.03f, 1f, 1f),
+            trapStick = Photo(folder, "M_Map_TrapStick", "weathered-wood", Hex("#9C8A7A"), 0.05f, 1f, 1f),
+            trapSpikeWood = Photo(folder, "M_Map_TrapSpikeWood", "weathered-wood", Hex("#C7B49C"), 0.08f, 1f, 1f),
+            trapLeafLitter = Photo(folder, "M_Map_TrapLeafLitter", c.litterSet, c.litterTint, 0.03f, 1f, 1f),
             // 줄은 밧줄보다 가늘고 조금 더 매끈해서, 노을빛을 받으면 살짝 반짝인다 (자세히 보면 보이는 단서).
-            trapTripwire = Lit("M_Map_TrapTripwire", "#D9CDB8", 0.55f, null),
-            trapDart = Lit("M_Map_TrapDart", "#8E7B6B", 0.1f, null),
-            trapHole = Lit("M_Map_TrapHole", "#4E4656", 0f, null),
-            treasure = Lit("M_Map_Treasure", "#E9C77B", 0.55f, null),
+            trapTripwire = Plain(folder, "M_Map_TrapTripwire", Hex("#BDB2A0"), 0.55f),
+            trapDart = Plain(folder, "M_Map_TrapDart", Hex("#5E5046"), 0.1f),
+            trapHole = Plain(folder, "M_Map_TrapHole", c.deepShadow, 0f),
+            // 보물은 낡은 금빛: 사진 없이 금속처럼 (번쩍이지 않게 광택 중간)
+            treasure = Plain(folder, "M_Map_Treasure", Hex("#C9A659"), 0.6f),
         };
 
         // 풀잎은 얇은 판이라 뒷면도 그려야 한다. URP Lit의 Render Face(렌더 면): 0 = 양면
@@ -97,20 +126,97 @@ public class TestMapMaterials
 
         // 모닥불 불씨는 스스로 빛나게 (Emission)
         m.ember.EnableKeyword("_EMISSION");
-        m.ember.SetColor("_EmissionColor", HexColor("#F2A27E") * 1.6f);
+        m.ember.SetColor("_EmissionColor", Hex("#E08A5E") * 1.6f);
         m.ember.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+
+        // 보물은 금속 (Metallic). 사진 대신 색만 쓴다.
+        m.treasure.SetFloat("_Metallic", 0.7f);
 
         return m;
     }
 
-    private static Material Lit(string name, string hex, float smoothness, Texture2D baseMap)
+    private static Material Photo(string folder, string name, string textureSet, Color tint, float smoothness, float tiling, float normalStrength)
     {
-        return EditorAssetUtility.CreateOrLoadLitMaterial(Folder, name, HexColor(hex), smoothness, baseMap);
+        return EditorAssetUtility.CreateOrLoadPhotoMaterial(folder, name, textureSet, tint, smoothness, tiling, normalStrength);
+    }
+
+    private static Material Plain(string folder, string name, Color color, float smoothness)
+    {
+        return EditorAssetUtility.CreateOrLoadLitMaterial(folder, name, color, smoothness, null);
     }
 
     public static Color HexColor(string hex)
     {
         ColorUtility.TryParseHtmlString(hex, out Color color);
         return color;
+    }
+
+    private static Color Hex(string hex)
+    {
+        return HexColor(hex);
+    }
+
+    // ------------------------------------------------------------------ 지역별 색표
+
+    /// <summary>
+    /// 지역 하나의 사진 질감 이름과 색. 사진 색에 곱해지므로 흰색(#FFFFFF)에 가까울수록 사진 그대로다.
+    /// </summary>
+    private struct RegionPalette
+    {
+        public string groundSet, pathSet, cliffSet, boulderSet, mossRockSet, litterSet;
+        public Color groundTint, pathTint, cliffTint, boulderTint, mossRockTint, litterTint, barkTint;
+        public Color leavesA, leavesB, leavesC, pine, grassBlade, canvas, flag, deepShadow;
+
+        public static RegionPalette For(RegionStyle region)
+        {
+            switch (region)
+            {
+                case RegionStyle.Canyon:
+                    // A 황혼 협곡: 붉은 사암 지층, 마른 풀, 바랜 흙. 나무는 메마른 올리브.
+                    return new RegionPalette
+                    {
+                        groundSet = "dry-grass", groundTint = Hex("#D9BFA2"),
+                        pathSet = "dry-dirt-rocks", pathTint = Hex("#E6CDB4"),
+                        cliffSet = "red-sandstone-cliff", cliffTint = Hex("#E8C8B4"),
+                        boulderSet = "orange-boulder", boulderTint = Hex("#D9B29C"),
+                        mossRockSet = "orange-boulder", mossRockTint = Hex("#BFA090"),
+                        litterSet = "red-cracked-ground", litterTint = Hex("#E0C8B0"),
+                        barkTint = Hex("#C8B8AC"), // 햇볕에 바랜 회갈색
+                        leavesA = Hex("#6E6A42"), leavesB = Hex("#5E5E3E"), leavesC = Hex("#7E6E44"),
+                        pine = Hex("#3E4A32"), grassBlade = Hex("#A68E5A"),
+                        canvas = Hex("#D8C0A0"), flag = Hex("#9E4A34"), deepShadow = Hex("#2E2220"),
+                    };
+                case RegionStyle.Highland:
+                    // B 안개 고원: 이끼 덮인 어두운 바위, 젖은 흙, 차갑고 짙은 초록.
+                    return new RegionPalette
+                    {
+                        groundSet = "moss", groundTint = Hex("#B8C0A8"),
+                        pathSet = "wet-soil", pathTint = Hex("#D0C8BC"),
+                        cliffSet = "lichen-rock", cliffTint = Hex("#B4B8BC"),
+                        boulderSet = "lichen-rock", boulderTint = Hex("#C0C4C4"),
+                        mossRockSet = "mossy-rock", mossRockTint = Hex("#C8CCC0"),
+                        litterSet = "damp-rocky-ground", litterTint = Hex("#C4C0B4"),
+                        barkTint = Hex("#A8A49C"),
+                        leavesA = Hex("#3A4A34"), leavesB = Hex("#2E423C"), leavesC = Hex("#46503A"),
+                        pine = Hex("#26342A"), grassBlade = Hex("#5C6E48"),
+                        canvas = Hex("#A8AC9C"), flag = Hex("#8A6A2E"), deepShadow = Hex("#1C2024"),
+                    };
+                default:
+                    // C 노을 산악: 회색 화강암에 이끼, 솔잎 바닥, 자갈길. 따뜻한 해와 푸른 그림자.
+                    return new RegionPalette
+                    {
+                        groundSet = "forest-ground", groundTint = Hex("#D4D0B8"),
+                        pathSet = "gravel-path", pathTint = Hex("#E0D4C4"),
+                        cliffSet = "granite", cliffTint = Hex("#B4B0B4"), // 주황빛 화강암을 회색 쪽으로
+                        boulderSet = "granite", boulderTint = Hex("#BEB8B8"),
+                        mossRockSet = "mossy-rock", mossRockTint = Hex("#D0CCBC"),
+                        litterSet = "pine-needle-floor", litterTint = Hex("#E0D0BC"),
+                        barkTint = Hex("#C8BCB4"),
+                        leavesA = Hex("#4E5A3A"), leavesB = Hex("#3E5046"), leavesC = Hex("#66643E"),
+                        pine = Hex("#2E3E30"), grassBlade = Hex("#7A7A48"),
+                        canvas = Hex("#C8B494"), flag = Hex("#8E3E2E"), deepShadow = Hex("#24202A"),
+                    };
+            }
+        }
     }
 }

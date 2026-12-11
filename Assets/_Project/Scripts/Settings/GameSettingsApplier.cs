@@ -16,6 +16,25 @@ public class GameSettingsApplier : MonoBehaviour
 {
     private GraphicsSettingsApplier graphicsApplier;
 
+    // 게임에 하나뿐인 설정 담당. 지역 분위기 바꾸기(SetSceneFog)에서 찾아 쓴다.
+    private static GameSettingsApplier instance;
+
+    /// <summary>
+    /// 지역 분위기가 바뀌어 안개 거리가 달라졌을 때 부른다. 그래픽 설정(그리는 거리 배율, 안개 켜기/끄기)을 지키며 새 안개를 입힌다.
+    /// </summary>
+    public static void SetSceneFog(float start, float end)
+    {
+        if (instance == null)
+        {
+            // 설정 담당이 없으면(테스트 등) 그냥 그대로 입힌다
+            RenderSettings.fogStartDistance = start;
+            RenderSettings.fogEndDistance = end;
+            return;
+        }
+        instance.graphicsApplier.SetSceneFog(start, end);
+        instance.graphicsApplier.Apply(GameSettingsStore.Current);
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void CreateOnGameStart()
     {
@@ -28,6 +47,7 @@ public class GameSettingsApplier : MonoBehaviour
 
     private void Awake()
     {
+        instance = this;
         graphicsApplier = new GraphicsSettingsApplier(transform);
 
         // 언어와 화면은 씬과 상관없으므로 바로 반영한다 (첫 화면 글자부터 고른 언어로 나오게).
