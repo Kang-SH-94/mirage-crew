@@ -1,0 +1,126 @@
+// =============================================================================
+// TrapImpactEffects.cs
+// 역할: 함정이 터질 때의 흙먼지, 파편(흙·나뭇잎·나무 조각), 소리를 낸다. 씬에 하나만 둔다.
+// 붙이는 곳: 씬의 "TrapImpactEffects" 오브젝트. 자식으로 파티클 시스템 두 개(Dust, Debris)를 연결한다.
+//            (Mirage Crew → Build Test Map이 자동으로 만든다)
+//
+// 왜 함정마다 파티클을 두지 않고 하나를 같이 쓰나:
+//   ParticleSystem.Emit(위치 지정)을 쓰면 파티클 시스템 하나가 여러 곳에서 동시에 먼지를 낼 수 있다.
+//   함정이 100개여도 파티클 시스템은 2개뿐이라 그리기 호출이 늘지 않고, 오브젝트를 새로 만들지도 않는다
+//   (= 오브젝트 풀을 따로 만들 필요가 없다).
+//   또 환각 시스템이 "숨은 진짜 함정"의 Renderer를 꺼도, 먼지는 함정 밖에 있으니 그대로 보인다.
+//
+// 소리: AudioSource 몇 개를 미리 만들어 돌려 쓴다 (오브젝트 풀). 소리 파일이 없으면 조용히 넘어간다.
+//       소리 파일은 상업 이용 가능한 무료 에셋만, 넣을 때 CREDITS.md에 적는다 (CLAUDE.md 5번).
+// =============================================================================
+using UnityEngine;
+
+public class TrapImpactEffects : MonoBehaviour
+{
+    [Header("파티클")]
+    [SerializeField, Tooltip("흙먼지 파티클 (천천히 퍼지며 사라지는 부드러운 먼지)")]
+    private ParticleSystem dust;
+
+    [SerializeField, Tooltip("파편 파티클 (흙 알갱이, 나뭇잎, 나무 조각처럼 튀었다가 떨어지는 것)")]
+    private ParticleSystem debris;
+
+    [SerializeField, Tooltip("흙먼지 색. 채도를 낮춘 흙색 (눈 피로 방지)")]
+    private Color dustColor = new Color(0.66f, 0.59f, 0.53f, 0.5f);
+
+    [Header("소리")]
+    [SerializeField, Tooltip("동시에 낼 수 있는 함정 소리 개수. 넘치면 가장 오래된 소리를 끊고 새로 낸다")]
+    private int audioSourceCount = 4;
+
+    [SerializeField, Tooltip("이 거리(미터)보다 멀면 소리가 들리지 않는다")]
+    private float soundMaxDistance = 25f;
+
+    /// <summary>씬에 하나 있는 효과 관리자. 없으면 null (함정은 효과 없이 동작한다).</summary>
+    public static TrapImpactEffects Instance { get; private set; }
+
+    private AudioSource[] audioSources;
+    private int nextAudioSource;
+
+    private void Awake()
+    {
+        Instance = this;
+
+        // 소리 내는 오브젝트를 시작할 때 한 번만 만든다. 게임 중에는 새로 만들지 않는다.
+        audioSources = new AudioSource[Mathf.Max(1, audioSourceCount)];
+        for (int i = 0; i < audioSources.Length; i++)
+        {
+            GameObject child = new GameObject("TrapAudio_" + i);
+            child.transform.SetParent(transform, false);
+            AudioSource source = child.AddComponent<AudioSource>();
+            source.playOnAwake = false;
+            source.spatialBlend = 1f; // 1 = 3D 소리 (가까울수록 크게, 왼쪽에서 나면 왼쪽에서 들린다)
+            source.rolloffMode = AudioRolloffMode.Linear;
+            source.maxDistance = soundMaxDistance;
+            audioSources[i] = source;
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this)
+        {
+            Instance = null;
+        }
+    }
+
+    /// <summary>
+    /// position에 흙먼지를 피운다. size 1이면 사람 한 명 크기, count는 먼지 덩어리 수.
+    /// </summary>
+    public void PlayDust(Vector3 position, float size, int count)
+    {
+        if (dust == null)
+        {
+            return;
+        }
+
+        // EmitParams: 파티클 하나하나의 위치·크기·색을 직접 정해서 내보낸다. struct라 가비지가 없다.
+        ParticleSystem.EmitParams emit = new ParticleSystem.EmitParams();
+        emit.applyShapeToPosition = true; // 파티클 시스템의 Shape(반구 모양)대로 조금씩 흩어서 낸다
+        emit.startColor = dustColor;
+        for (int i = 0; i < count; i++)
+        {
+            emit.position = position;
+            emit.startSize = size * Random.Range(0.6f, 1.1f);
+            dust.Emit(emit, 1);
+        }
+    }
+
+    /// <summary>
+    /// position에서 파편을 튀긴다. color로 흙(갈색), 나뭇잎(초록), 나무 조각(밝은 갈색)을 구분한다.
+    /// </summary>
+    public void PlayDebris(Vector3 position, Color color, int count)
+    {
+        if (debris == null)
+        {
+            return;
+        }
+
+        ParticleSystem.EmitParams emit = new ParticleSystem.EmitParams();
+        emit.applyShapeToPosition = true;
+        emit.position = position;
+        emit.startColor = color;
+        debris.Emit(emit, count);
+    }
+
+    /// <summary>
+    /// position에서 소리를 낸다. clip이 비어 있으면(아직 소리 파일이 없으면) 아무것도 안 한다.
+    /// </summary>
+    public void PlaySound(AudioClip clip, Vector3 position, float volume)
+    {
+        if (clip == null || audioSources == null)
+        {
+            return;
+        }
+
+        // 돌려 쓰기: 0, 1, 2, 3, 0, 1, ... 순서로 소리 오브젝트를 쓴다.
+        AudioSource source = audioSources[nextAudioSource];
+        nextAudioSource = (nextAudioSource + 1) % audioSources.Length;
+
+        source.transform.position = position;
+        source.PlayOneShot(clip, volume);
+    }
+}

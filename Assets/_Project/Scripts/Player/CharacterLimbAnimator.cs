@@ -73,6 +73,15 @@ public class CharacterLimbAnimator : MonoBehaviour
     [SerializeField, Tooltip("대기↔걷기↔달리기 자세가 섞이는 빠르기. 클수록 바로 바뀐다")]
     private float poseBlendSpeed = 8f;
 
+    // 피격 반응·쓰러짐 동작(CharacterHitReaction, CharacterDeathMotion)이 같은 팔다리를 움직이려고 읽어 간다.
+    // 읽기만 가능하다 (=> 는 "이 값을 돌려준다"는 짧은 속성 문법).
+    public Transform UpperBody => upperBody;
+    public Transform Head => head;
+    public Transform LeftArm => leftArm;
+    public Transform RightArm => rightArm;
+    public Transform LeftLeg => leftLeg;
+    public Transform RightLeg => rightLeg;
+
     private PlayerMovement movement;
 
     // 처음 자세를 기억해 두고, 매 프레임 "처음 자세 + 흔들림"으로 덮어쓴다.

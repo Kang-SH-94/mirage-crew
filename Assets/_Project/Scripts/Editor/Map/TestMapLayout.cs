@@ -39,6 +39,13 @@ public static class TestMapLayout
     public const float HillHeight = 3.5f;
     public const float HillRadius = 6f;            // 언덕 경사가 완만해서 걸어서 오를 수 있다
 
+    // ---------------------------------------------------------------- 구덩이 함정 (꺼지는 땅)
+    // 지형을 실제로 파낸다. 위는 함정 덮개가 가린다. 길에서 조금 떨어진 지름길 풀밭.
+    public static readonly Vector2[] PitfallCenters = { new Vector2(-0.5f, 22.5f) };
+    public const float PitRimRadius = 1.3f;     // 구덩이 가장자리 반지름 (덮개 크기와 맞춘다)
+    public const float PitFloorRadius = 0.75f;  // 바닥 반지름
+    public const float PitDepth = 1.05f;        // 깊이. 점프 높이(1.2m)보다 얕아서 점프로 기어 나올 수 있다
+
     // 길은 꺾은선 점들을 이어 만든다 (캠프 → 다리 → 북쪽 숲).
     public static readonly Vector2[] PathPoints =
     {
@@ -86,6 +93,14 @@ public static class TestMapLayout
     /// </summary>
     public static float GetRawHeight(float x, float z)
     {
+        return GetHeightBeforePits(x, z) - GetPitDepth(x, z);
+    }
+
+    /// <summary>
+    /// 구덩이를 파기 전 땅 높이. 구덩이 덮개(함정)를 구덩이 가장자리 높이에 놓을 때 쓴다.
+    /// </summary>
+    public static float GetHeightBeforePits(float x, float z)
+    {
         // 1) 완만한 기복: 사인 물결 두 개를 겹친다. 너무 평평하면 인공적으로 보이고, 너무 울퉁불퉁하면 걷기 불편하다.
         float height = 0.6f * Mathf.Sin(x * 0.13f) * Mathf.Cos(z * 0.11f)
                      + 0.35f * Mathf.Sin(x * 0.31f + z * 0.17f + 1.3f);
@@ -122,6 +137,27 @@ public static class TestMapLayout
         }
 
         return height;
+    }
+
+    /// <summary>
+    /// 점 (x, z)가 구덩이 안이면 얼마나 파였는지 (미터, 0 이상). 구덩이 밖이면 0.
+    /// 바닥은 평평하고, 벽은 가장자리로 갈수록 부드럽게 올라온다.
+    /// </summary>
+    public static float GetPitDepth(float x, float z)
+    {
+        float deepest = 0f;
+        for (int i = 0; i < PitfallCenters.Length; i++)
+        {
+            float distance = (new Vector2(x, z) - PitfallCenters[i]).magnitude;
+            if (distance >= PitRimRadius)
+            {
+                continue;
+            }
+            // 0 = 가장자리, 1 = 바닥
+            float t = Mathf.InverseLerp(PitRimRadius, PitFloorRadius, distance);
+            deepest = Mathf.Max(deepest, PitDepth * Mathf.SmoothStep(0f, 1f, t));
+        }
+        return deepest;
     }
 
     /// <summary>

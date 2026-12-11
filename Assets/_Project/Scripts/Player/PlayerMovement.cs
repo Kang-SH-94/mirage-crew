@@ -58,6 +58,15 @@ public class PlayerMovement : MonoBehaviour
     private float verticalVelocity;
     private Vector3 knockbackVelocity;
 
+    // false면 키 입력을 무시한다 (쓰러졌을 때 등). 중력과 넉백은 계속 받는다.
+    private bool controlEnabled = true;
+
+    // 함정 효과: 발이 묶인 시간(올가미, 구덩이 착지), 느려진 시간(독침).
+    // "언제까지"를 시각으로 저장하면 매 프레임 남은 시간을 빼 줄 필요가 없다.
+    private float immobilizedUntilTime;
+    private float slowedUntilTime;
+    private float slowMultiplier = 1f;
+
     // ---- 애니메이션 등 다른 스크립트가 "읽기만" 하는 현재 상태 ----
     // 값을 바꾸는 건 이 스크립트만 한다. (멀티플레이에서는 다른 사람 캐릭터의 이 값들을 서버에서 받아 채우게 된다)
 
@@ -75,6 +84,12 @@ public class PlayerMovement : MonoBehaviour
 
     /// <summary>달리기 속도.</summary>
     public float SprintSpeed => sprintSpeed;
+
+    /// <summary>올가미 등에 발이 묶여 움직일 수 없는 중인지. 애니메이션이 "버둥거리는" 자세를 고를 때 쓸 수 있다.</summary>
+    public bool IsImmobilized => Time.time < immobilizedUntilTime;
+
+    /// <summary>독침 등으로 느려진 중인지.</summary>
+    public bool IsSlowed => Time.time < slowedUntilTime;
 
     private void Awake()
     {
@@ -118,10 +133,17 @@ public class PlayerMovement : MonoBehaviour
     // 키 입력을 카메라 기준 방향으로 바꿔서 수평 속도를 정한다.
     private void UpdateHorizontalVelocity(float deltaTime)
     {
-        Vector2 input = moveAction.ReadValue<Vector2>();
+        // 조작이 막혀 있으면 키를 안 누른 것과 똑같이 처리한다 (속도가 부드럽게 0으로 줄어든다).
+        // 발이 묶였을 때(올가미)도 같은 방식으로 제자리에 선다.
+        bool canMove = controlEnabled && !IsImmobilized;
+        Vector2 input = canMove ? moveAction.ReadValue<Vector2>() : Vector2.zero;
         Vector3 moveDirection = GetCameraRelativeDirection(input);
 
-        float targetSpeed = sprintAction.IsPressed() ? sprintSpeed : walkSpeed;
+        float targetSpeed = canMove && sprintAction.IsPressed() ? sprintSpeed : walkSpeed;
+        if (IsSlowed)
+        {
+            targetSpeed *= slowMultiplier;
+        }
         Vector3 targetVelocity = moveDirection * targetSpeed;
 
         // MoveTowards: 현재 값에서 목표 값으로 "최대 이만큼씩만" 다가간다. 갑자기 튀지 않게 해 준다.
@@ -172,7 +194,7 @@ public class PlayerMovement : MonoBehaviour
             verticalVelocity = GroundStickVelocity;
         }
 
-        if (isGrounded && jumpAction.WasPressedThisFrame())
+        if (isGrounded && controlEnabled && !IsImmobilized && jumpAction.WasPressedThisFrame())
         {
             // 물리 공식 v = √(2gh): 정확히 jumpHeight 만큼 올라가는 데 필요한 처음 속도.
             verticalVelocity = Mathf.Sqrt(jumpHeight * -2f * gravity);
@@ -195,6 +217,33 @@ public class PlayerMovement : MonoBehaviour
     }
 
     /// <summary>
+    /// 키 입력으로 움직이는 것을 켜고 끈다. 쓰러졌을 때 PlayerHealth가 끈다.
+    /// 꺼져 있어도 중력과 넉백은 계속 적용되어 몸이 자연스럽게 땅으로 떨어진다.
+    /// </summary>
+    public void SetControlEnabled(bool isEnabled)
+    {
+        controlEnabled = isEnabled;
+    }
+
+    /// <summary>
+    /// 정해진 시간 동안 걷기와 점프를 막는다. (올가미, 구덩이에 떨어진 직후)
+    /// 이미 묶여 있으면 더 늦게 끝나는 쪽을 따른다. 넉백과 중력은 계속 받는다.
+    /// </summary>
+    public void Immobilize(float duration)
+    {
+        immobilizedUntilTime = Mathf.Max(immobilizedUntilTime, Time.time + duration);
+    }
+
+    /// <summary>
+    /// 정해진 시간 동안 이동 속도를 줄인다. multiplier 0.5면 절반 속도.
+    /// </summary>
+    public void ApplySlow(float multiplier, float duration)
+    {
+        slowMultiplier = Mathf.Clamp01(multiplier);
+        slowedUntilTime = Mathf.Max(slowedUntilTime, Time.time + duration);
+    }
+
+    /// <summary>
     /// 캐릭터를 지정한 위치로 순간이동시킨다. (부활 지점으로 돌아갈 때 사용)
     /// </summary>
     public void TeleportTo(Vector3 position)
@@ -208,5 +257,9 @@ public class PlayerMovement : MonoBehaviour
         horizontalVelocity = Vector3.zero;
         verticalVelocity = 0f;
         knockbackVelocity = Vector3.zero;
+
+        // 부활하면 함정 효과도 풀린다.
+        immobilizedUntilTime = 0f;
+        slowedUntilTime = 0f;
     }
 }

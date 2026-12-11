@@ -43,6 +43,11 @@ public class TestMapMaterials
     // 놀이 요소
     public Material trapCover;
     public Material trapStick;
+    public Material trapSpikeWood;   // 깎은 나무 가시
+    public Material trapLeafLitter;  // 덮개 위 마른 낙엽
+    public Material trapTripwire;    // 통나무 함정의 가는 줄 (살짝 반짝이는 단서)
+    public Material trapDart;        // 독침 대
+    public Material trapHole;        // 바위 구멍 속 어둠
     public Material treasure;
 
     public static TestMapMaterials CreateOrLoad()
@@ -77,6 +82,13 @@ public class TestMapMaterials
             // 함정 덮개는 주변 풀·흙과 거의 같은 색. 아주 조금 칙칙해서 "자세히 보면" 알 수 있다.
             trapCover = Lit("M_Map_TrapCover", "#9AA584", 0.03f, grain),
             trapStick = Lit("M_Map_TrapStick", "#9B8576", 0.05f, null),
+            trapSpikeWood = Lit("M_Map_TrapSpikeWood", "#B49C82", 0.08f, grain),
+            // 낙엽은 풀색보다 조금 노르스름하게. 맨땅 덮개를 "숲 바닥"처럼 보이게 한다.
+            trapLeafLitter = Lit("M_Map_TrapLeafLitter", "#B3A27F", 0.03f, null),
+            // 줄은 밧줄보다 가늘고 조금 더 매끈해서, 노을빛을 받으면 살짝 반짝인다 (자세히 보면 보이는 단서).
+            trapTripwire = Lit("M_Map_TrapTripwire", "#D9CDB8", 0.55f, null),
+            trapDart = Lit("M_Map_TrapDart", "#8E7B6B", 0.1f, null),
+            trapHole = Lit("M_Map_TrapHole", "#4E4656", 0f, null),
             treasure = Lit("M_Map_Treasure", "#E9C77B", 0.55f, null),
         };
 
