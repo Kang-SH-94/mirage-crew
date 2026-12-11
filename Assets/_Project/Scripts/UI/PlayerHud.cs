@@ -56,6 +56,14 @@ public class PlayerHud : MonoBehaviour
         }
     }
 
+    // Start: 씬의 모든 Awake가 끝난 뒤에 불린다.
+    // OnEnable은 플레이어의 Awake(체력을 최대치로 채우는 곳)보다 먼저 불릴 수 있어서,
+    // 그때 읽으면 체력이 0으로 보인다. 그래서 시작할 때 한 번 더 지금 값으로 그린다.
+    private void Start()
+    {
+        RefreshAll();
+    }
+
     private void OnDisable()
     {
         Localization.LanguageChanged -= RefreshAll;
