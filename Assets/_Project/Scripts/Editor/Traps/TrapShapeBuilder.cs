@@ -13,7 +13,8 @@
 //   함정 루트 밖에 따로 만든다(CreateSupport). 환각으로 함정이 안 보여도 나무와 바위는 그대로 보여야 하기 때문.
 //
 // 모양 숫자는 종류별 파일에 있다: GroundTrapShapes.cs (가시 발판, 올가미, 꺼지는 땅),
-//                              RiggedTrapShapes.cs (흔들 통나무, 독침 바위)
+//                              RiggedTrapShapes.cs (흔들 통나무, 독침 바위),
+//                              ExtraTrapShapes.cs (이빨 덫, 굴러오는 바위, 포자 버섯, 벽 창)
 // =============================================================================
 using UnityEditor;
 using UnityEngine;
@@ -52,6 +53,10 @@ public static class TrapShapeBuilder
                 break;
             case TrapKind.DartRock:
                 RiggedTrapShapes.BuildDartRock(root, visual, materials);
+                break;
+            default:
+                // 2차 함정 (이빨 덫, 굴러오는 바위, 포자 버섯, 벽 창)은 ExtraTrapShapes.cs에 있다
+                ExtraTrapShapes.BuildShape(kind, root, visual, materials, indoor);
                 break;
         }
         return root;
@@ -104,7 +109,7 @@ public static class TrapShapeBuilder
                 RiggedTrapShapes.BuildDartRockSupport(trapShape.transform, parent, materials);
                 return null;
             default:
-                return null;
+                return ExtraTrapShapes.BuildSupport(kind, trapShape, parent, materials);
         }
     }
 
@@ -149,9 +154,12 @@ public static class TrapShapeBuilder
                 localCenter = new Vector3(1.5f, 0f, 0f); // 발판과 바위 사이
                 radius = 2.6f;
                 break;
-            default:
+            case TrapKind.SpikePlate:
                 localCenter = Vector3.zero;
                 radius = 1.3f;
+                break;
+            default:
+                ExtraTrapShapes.GetClearArea(kind, out localCenter, out radius);
                 break;
         }
     }

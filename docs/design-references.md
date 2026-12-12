@@ -7,3 +7,8 @@
 - 핵심: ① 보기 좋음보다 쓰기 편함이 먼저 (자주 쓰는 물건은 바로 닿게) ② 분류 없는 긴 목록은 나쁜 예 — 칸/분류로 나눈다 ③ 모든 물건에 그림 + 이름 + 설명(툴팁) ④ 소모/사용은 한 번에, 개수 한도가 눈에 보이게 ⑤ 쓴 뒤 즉시 피드백.
 - 우리가 따른 것: 줄마다 그림·이름·개수(들고 있는 수/한도)·설명·[사용] 버튼, 보물은 따로 한 줄 요약(분류), 쓸 필요 없으면 버튼 비활성(낭비 방지), 사용 직후 화면 안내 글. 단축키는 화면 아래 한 줄에 표시.
 - 한계: 검색에서 Valheim·PEAK·Deep Rock Galactic 화면 자체를 다룬 자료는 못 찾았다. 일반 원칙만 반영했고, 해당 게임 화면 비교는 다음 조사 때 보강한다.
+
+## 2차 함정 4종 (이빨 덫, 굴러오는 바위, 포자 버섯, 벽 창) — 2026-12-13
+- 출처: [Spelunky 2 함정 목록 (fandom)](https://spelunky.fandom.com/wiki/Sticky_Trap_(2)), [Spelunky 2 화살 함정 피하기 (Attack of the Fanboy)](https://attackofthefanboy.com/guides/spelunky-2-how-to-avoid-arrow-traps/), [Lethal Company 위험도 설명 (PC Invasion)](https://www.pcinvasion.com/hazard-levels-in-lethal-company-explained/), [Deep Rock Galactic 지역 순위 (TheGamer)](https://www.thegamer.com/deep-rock-galactic-every-biome-hoxxes-iv-ranked/)
+- 핵심: ① Spelunky 화살 함정은 "생김새로 방향을 알 수 있고(입이 화살 방향)" 즉사가 아니며, 물건을 던져 미리 터뜨릴 수 있다 ② 밟는 곳과 터지는 곳이 떨어진 장치(화살·통나무·굴러오는 바위)가 많다 ③ 협동 게임 함정은 "누가 걸렸나"보다 "무리에게 어떤 일이 생기나"가 재미.
+- 우리가 따른 것: 벽 창 = 벽의 틈 줄이 방향 단서, 딸깍 뒤 0.35초 예고, 즉사 없음. 굴러오는 바위·벽 창은 밟는 곳과 맞는 곳을 3m 넘게 떨어뜨려 "뒤사람이 밟으면 앞사람이 맞는" 의심을 만든다(게임 본질 = 심리전). 포자 버섯은 연막(구름 속 행동이 안 보임), 이빨 덫은 한 사람을 묶어 "기다려 줄까"를 고르게 한다. 맞는 장치는 환각으로 숨지 않는다(보이지 않는 것에 이유 없이 맞지 않게).
