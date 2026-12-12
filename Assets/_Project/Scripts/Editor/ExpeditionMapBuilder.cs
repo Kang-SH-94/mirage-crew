@@ -445,13 +445,8 @@ public static class ExpeditionMapBuilder
         pole.transform.localScale = new Vector3(0.14f, 2.6f, 0.14f);
         pole.GetComponent<MeshRenderer>().sharedMaterial = materials.bark;
 
-        GameObject flag = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        flag.name = "BeaconFlag";
-        flag.transform.SetParent(beacon, false);
-        flag.transform.localPosition = new Vector3(0.6f, 4.3f, 0f);
-        flag.transform.localScale = new Vector3(1.1f, 0.7f, 0.03f);
-        flag.GetComponent<MeshRenderer>().sharedMaterial = materials.flagCloth;
-        Object.DestroyImmediate(flag.GetComponent<Collider>());
+        // 탈출구 깃발: 장대 꼭대기에 묶인 큰 천 (처지고 해진 모양, 양면). 예전엔 납작한 상자였다.
+        CampPropBuilder.BuildBanner(beacon, "BeaconFlag", new Vector3(0.07f, 4.8f, 0f), 1.2f, 0.8f, materials.flagCloth, 71);
 
         Mesh stone = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);
         for (int i = 0; i < 3; i++)
