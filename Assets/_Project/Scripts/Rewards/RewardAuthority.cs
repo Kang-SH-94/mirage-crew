@@ -1336,6 +1336,15 @@ public class RewardAuthority : MonoBehaviour
         }
     }
 
+    /// <summary>판 끝 결과 화면 줄 끝 두 번째 글자 (신기루 정체 공개). 장부 칸 번호 순서.</summary>
+    public void SetRoleResultSuffixes(string[] suffixBySlot)
+    {
+        if (resultsView != null)
+        {
+            resultsView.SetRoleSuffixes(suffixBySlot);
+        }
+    }
+
     // 접속 번호 → 장부 칸. 참가자 PC에서는 장부가 없으니 언제나 NoSlot.
     private int ServerSlotOf(ulong clientId)
     {

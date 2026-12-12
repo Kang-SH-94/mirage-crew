@@ -487,6 +487,28 @@ public class RunDirector : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// 판 끝 판정용(신기루 승리 조건): 이 PC의 나가 살아 있는지 (유령이 아닌지).
+    /// </summary>
+    public bool IsLocalAlive => localHealth == null || !localHealth.IsDead;
+
+    /// <summary>
+    /// 판 끝 판정용: 다른 대원(접속 번호)이 살아 있는지. 통로를 못 찾으면(나간 사람) 탈출 못 한 것으로 본다.
+    /// 판 끝에 한 번만 부르므로 목록을 도는 비용은 괜찮다.
+    /// </summary>
+    public bool IsRemoteAlive(ulong clientId)
+    {
+        for (int i = 0; i < channels.Count; i++)
+        {
+            RunNetworkChannel channel = channels[i];
+            if (channel != null && !channel.IsLocalOwner && channel.OwnerClientId == clientId)
+            {
+                return !channel.IsDowned;
+            }
+        }
+        return false;
+    }
+
     // ---------------------------------------------------------------- 네트워크
 
     /// <summary>대원이 생길 때 그 대원의 통로가 부른다 (모든 PC).</summary>
