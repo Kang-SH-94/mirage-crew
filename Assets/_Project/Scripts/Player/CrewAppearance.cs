@@ -32,6 +32,9 @@ public class CrewAppearance : MonoBehaviour
     /// <summary>고를 수 있는 생김새 수</summary>
     public int LookCount => faceVariants != null ? faceVariants.Length : 0;
 
+    /// <summary>지금 고른 생김새 번호. 유령 모양(CrewGhostForm)이 같은 가면을 쓰도록 따라 읽는다.</summary>
+    public int CurrentLook { get; private set; }
+
     /// <summary>생김새를 번호로 고른다. 번호가 수보다 크면 돌아가며 쓴다 (5번째 사람 = 1번 생김새).</summary>
     public void ApplyLook(int index)
     {
@@ -41,6 +44,7 @@ public class CrewAppearance : MonoBehaviour
             return;
         }
         index = ((index % count) + count) % count; // 음수가 들어와도 0 ~ count-1
+        CurrentLook = index;
 
         for (int i = 0; i < count; i++)
         {
