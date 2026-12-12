@@ -138,6 +138,7 @@ PR을 올리거나 합치기 전에 확인한다.
   - 보물 줍기(`TreasurePickup`): `OneHandReach` 몸을 숙여 한 손으로 집고, 주운 뒤 손을 등 뒤 배낭으로 가져간다
   - 상자 열기(`RewardChest`): `TwoHandGrip` 두 손으로 뚜껑 앞 모서리를 잡고, 뚜껑을 따라 들어 올린다
   - 유물 들기·안고 걷기(`HeavyRelic`): `TwoHandGrip` → `TwoHandCarry` 두 팔로 품고 허리를 젖혀 무게를 받친다
+  - 들고 다니는 물건은 두 손바닥이 물건 면에 실제로 닿아야 한다. 손 간격은 고정값이 아니라 물건 크기(충돌체 폭)에서 계산하고, 1인칭 손도 물건의 실제 잡는 점을 따라간다 (`SetPose(..., sideGrip: true)`)
   - 매듭 울타리(`KnotFence`): `UntieKnot` 두 손으로 매듭을 잡고 번갈아 비틀며 당긴다
   - 무거운 울타리(`HeavyFence`): `LiftHeavy` 발을 앞뒤로 벌려 버티고 두 손으로 받쳐 힘주어 밀어 올린다
   - 썩은 울타리(`BreakableFence`): `KickBreak` 팔을 벌려 균형을 잡고 발로 걷어찬다
