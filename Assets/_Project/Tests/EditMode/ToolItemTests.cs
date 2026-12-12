@@ -45,4 +45,29 @@ public class ToolItemTests
         Assert.IsTrue(state.IsFull);
         Assert.AreEqual(100f, state.CurrentSeconds, 0.001f);
     }
+
+    [Test]
+    public void DeceptionItems_HaveLimitsAndPrices_AndAreNotLoot()
+    {
+        InventoryData data = new InventoryData(ItemRules.CreateDefault());
+        Assert.AreEqual(2, data.GetMax(ItemKind.Flare));
+        Assert.AreEqual(2, data.GetMax(ItemKind.ForgedMarker));
+        Assert.AreEqual(1, data.GetMax(ItemKind.TruthPowder));
+        RewardRules rules = new RewardRules();
+        Assert.Greater(rules.GetSupplyPrice(ItemKind.TruthPowder), rules.GetSupplyPrice(ItemKind.ForgedMarker), "확인 도구가 위조보다 비싸다");
+        Assert.IsFalse(ItemKindInfo.IsLoot(ItemKind.Flare));
+    }
+
+    [Test]
+    public void SignalCooldown_BlocksRapidUse_PerSlot()
+    {
+        SignalCooldown cooldown = new SignalCooldown(4);
+        Assert.IsTrue(cooldown.TryUse(1, 10f, 4f));
+        Assert.IsFalse(cooldown.TryUse(1, 12f, 4f), "4초 안에는 다시 못 쓴다");
+        Assert.IsTrue(cooldown.TryUse(2, 12f, 4f), "다른 사람의 쿨다운과 섞이지 않는다");
+        Assert.IsTrue(cooldown.TryUse(1, 14.1f, 4f));
+        Assert.IsFalse(cooldown.TryUse(9, 99f, 4f), "범위 밖 자리는 거절");
+        cooldown.Reset();
+        Assert.IsTrue(cooldown.TryUse(1, 0f, 4f));
+    }
 }

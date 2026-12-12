@@ -30,6 +30,15 @@ public class PlayerInventory : MonoBehaviour
     [SerializeField, Min(0), Tooltip("큰 기름통을 한 번에 들 수 있는 개수")]
     private int maxOilCans = 1;
 
+    [SerializeField, Min(0), Tooltip("신호탄을 한 번에 들 수 있는 개수")]
+    private int maxFlares = 2;
+
+    [SerializeField, Min(0), Tooltip("위조 표식을 한 번에 들 수 있는 개수")]
+    private int maxMarkers = 2;
+
+    [SerializeField, Min(0), Tooltip("진실의 가루를 한 번에 들 수 있는 개수")]
+    private int maxPowders = 1;
+
     [Header("연결 (야영지 활동 만들기 도구가 채움)")]
     [SerializeField, Tooltip("보급 상자 구매 결과를 받는 보상 서버 역할")]
     private RewardAuthority rewards;
@@ -52,7 +61,7 @@ public class PlayerInventory : MonoBehaviour
     {
         // 보물 가방 칸 수는 서버 규칙(RewardRules)이 정한다. 여기서 따로 정하면 서버와 어긋날 수 있어서 그대로 가져온다.
         int lootCapacity = rewards != null ? rewards.LootBagCapacity : 6;
-        Data = new InventoryData(new ItemRules(maxLanternOil, maxStones, maxWoodPieces, lootCapacity, maxBandages, maxOilCans));
+        Data = new InventoryData(new ItemRules(maxLanternOil, maxStones, maxWoodPieces, lootCapacity, maxBandages, maxOilCans, maxFlares, maxMarkers, maxPowders));
     }
 
     private void OnEnable()
@@ -185,6 +194,9 @@ public class PlayerInventory : MonoBehaviour
                 break;
             case WhisperKind.FakeBreakdown:
                 ShowNotice("relic.whisper.breakdown", a, b);
+                break;
+            case WhisperKind.SelfCheck: // 진실의 가루: b = 1이면 지금 환각 중
+                ShowNotice(b == 1 ? "powder.yes" : "powder.no");
                 break;
             default: // WhoIsHallucinating: a = 0이면 나 자신, 아니면 (대원 번호)
                 if (a == 0)
