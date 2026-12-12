@@ -30,7 +30,7 @@ public class MonsterNoticeView : MonoBehaviour
     private Text stoneText;
 
     [SerializeField, Tooltip("안내가 떠 있는 시간 (초)")]
-    private float showSeconds = 3f;
+    private float showSeconds = 4f;
 
     private float hideTime;
     private bool grabbed;
@@ -49,6 +49,7 @@ public class MonsterNoticeView : MonoBehaviour
         if (receiver != null)
         {
             receiver.Stolen += OnStolen;
+            receiver.Hit += OnHit;
             receiver.Recovered += OnRecovered;
             receiver.GrabbedChanged += OnGrabbedChanged;
         }
@@ -69,6 +70,7 @@ public class MonsterNoticeView : MonoBehaviour
         if (receiver != null)
         {
             receiver.Stolen -= OnStolen;
+            receiver.Hit -= OnHit;
             receiver.Recovered -= OnRecovered;
             receiver.GrabbedChanged -= OnGrabbedChanged;
         }
@@ -86,6 +88,28 @@ public class MonsterNoticeView : MonoBehaviour
     private void OnStolen(int amount)
     {
         Show(amount > 0 ? string.Format(Localization.Get("monster.stolen"), amount) : Localization.Get("monster.stolen.empty"));
+    }
+
+    // 어떤 몬스터에게 무엇을 당했는지 + 줄어든 체력. 테스트에서 "뭘 당한지 모르겠다"는 지적에 넣었다.
+    private void OnHit(MonsterKind attacker, int damage)
+    {
+        if (grabbed)
+        {
+            return; // 물려 있는 동안은 "동료가 E를 누르면 풀린다" 안내가 더 중요하다
+        }
+        Show(string.Format(Localization.Get(HitKeyOf(attacker)), damage));
+    }
+
+    private static string HitKeyOf(MonsterKind attacker)
+    {
+        switch (attacker)
+        {
+            case MonsterKind.HornGoat: return "monster.hit.goat";
+            case MonsterKind.LightEaters: return "monster.hit.swarm";
+            case MonsterKind.WatcherStatue: return "monster.hit.statue";
+            case MonsterKind.MimicChest: return "monster.hit.mimic";
+            default: return "monster.hit.other";
+        }
     }
 
     private void OnRecovered(int amount)

@@ -228,6 +228,45 @@ def make_sfx():
         t = t_axis(0.5)
         d = np.sin(2 * np.pi * f * (1 + 0.5 * np.exp(-t / 0.02)) * t) * env_exp(0.5, 0.05, 0.002)
         s["drip_%d" % i] = fade(norm(echo(d, 0.19, 0.4, 3), 0.22))
+    s.update(make_monster_sfx())
+    return s
+
+
+def make_monster_sfx():
+    """몬스터·돌 소리. 따로 seed를 써서, 여기를 고쳐도 위의 다른 소리는 바뀌지 않는다."""
+    r = np.random.default_rng(20261213)
+    s = {}
+    # 여우가 주머니를 낚아챔: 천 스치는 소리 + 동전 짤랑 + 종종걸음
+    snatch = band(noise(0.9), 900, 5000) * env_exp(0.9, 0.06) * 0.5
+    for k in range(4):
+        place(snatch, bell(r.choice([1568, 1760, 2093]), 0.35, 0.09, ((1, 1), (2.7, 0.2))), 0.05 + k * 0.05, 0.45)
+    for k in range(6):
+        place(snatch, band(noise(0.05), 300, 2500) * env_exp(0.05, 0.012), 0.35 + k * 0.08, 0.5 - k * 0.06)
+    s["monster_fox_snatch"] = fade(norm(snatch, 0.5))
+    # 산양 발 구르기 (돌진 예고): 낮은 쿵 세 번
+    stomp = np.zeros(int(SR * 1.0))
+    for k in range(3):
+        place(stomp, thud(85, 0.25, 0.05) + band(noise(0.25), 200, 1500) * env_exp(0.25, 0.03) * 0.4, k * 0.3, 0.9)
+    s["monster_goat_stomp"] = fade(norm(stomp, 0.5))
+    # 산양 들이받음 / 바위에 박힘: 둔탁한 충돌 + 낮은 울림
+    ram = thud(60, 0.6, 0.12) + band(noise(0.6), 80, 1200) * env_exp(0.6, 0.08) * 0.7
+    s["monster_goat_ram"] = fade(norm(ram, 0.6))
+    # 빛먹이 떼: 날개 붕붕 + 불이 꺼지는 "푸슉"
+    t = t_axis(1.0)
+    buzz = np.sin(2 * np.pi * (180 + 30 * np.sin(2 * np.pi * 23 * t)) * t) * env_swell(1.0, 0.3) * 0.3
+    buzz += band(noise(1.0), 2000, 6000) * env_exp(1.0, 0.25) * 0.15
+    place(buzz, band(noise(0.4), 600, 4000) * env_exp(0.4, 0.08) * 0.8, 0.45, 1.0)
+    s["monster_swarm_snuff"] = fade(norm(buzz, 0.45), 20)
+    # 석상이 움직임: 짧은 돌 갈리는 소리
+    grind = band(noise(0.7), 60, 600) * (0.6 + 0.4 * np.sin(2 * np.pi * 9 * t_axis(0.7))) * env_swell(0.7, 0.4)
+    s["monster_statue_grind"] = fade(norm(grind, 0.4), 30)
+    # 흉내 상자가 덥석: 나무 딱 + 이빨 딸깍
+    chomp = thud(140, 0.5, 0.05) + band(noise(0.5), 300, 3000) * env_exp(0.5, 0.03) * 0.6
+    place(chomp, band(noise(0.06), 1500, 6000) * env_exp(0.06, 0.01), 0.04, 0.6)
+    s["monster_mimic_chomp"] = fade(norm(chomp, 0.55))
+    # 돌 던지기 휙 / 몬스터에 맞음 딱
+    s["stone_throw"] = fade(norm(band(noise(0.3), 400, 2500) * env_swell(0.3, 0.3), 0.3), 10)
+    s["stone_hit"] = fade(norm(thud(180, 0.25, 0.03) + band(noise(0.25), 800, 4000) * env_exp(0.25, 0.02) * 0.5, 0.45))
     return s
 
 

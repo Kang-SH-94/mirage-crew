@@ -104,7 +104,7 @@ public class WatcherStatueBrain : MonsterBrain
         }
         Vector3 push = FlatDirection(position, target.Position) * Rules.knockback;
         push.y = 3f;
-        world.HurtPlayer(target, Rules.damage, BodyCenter, HitStyle.Push, push);
+        world.HurtPlayer(target, kind, Rules.damage, BodyCenter, HitStyle.Push, push);
         cooldownUntil = world.Now + Rules.cooldownSeconds;
         SetState(MonsterState.Idle);
     }

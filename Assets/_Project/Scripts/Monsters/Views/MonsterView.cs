@@ -35,6 +35,9 @@ public class MonsterView : MonoBehaviour
     [SerializeField, Tooltip("사라질 때(굴로 숨기, 신기루 흩어짐) 걸리는 시간 (초). 번쩍이지 않고 천천히 줄어든다")]
     private float vanishSeconds = 0.6f;
 
+    [SerializeField, Tooltip("자세 계산에 쓰는 빠르기 상한 (m/s). 순간이동한 프레임에 다리가 미친 듯이 도는 것을 막는다")]
+    private float maxAnimatedSpeed = 14f;
+
     private Vector3 targetPosition;
     private float targetYaw;
     private MonsterState state = MonsterState.Idle;
@@ -76,15 +79,21 @@ public class MonsterView : MonoBehaviour
         targetYaw = yaw;
         if (snap || hidden)
         {
+            // lastPosition은 여기서 바꾸지 않는다. 서버 PC는 매 프레임 snap으로 들어오는데, 여기서 같이 맞추면
+            // Update가 잰 빠르기가 늘 0이 되어 다리가 움직이지 않고 몸만 미끄러졌다 (테스트에서 나온 버그).
             transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
-            lastPosition = position;
         }
         if (newState == state)
         {
             return;
         }
+        MonsterState previous = state;
         state = newState;
         stateStartTime = Time.time;
+        if (!hidden)
+        {
+            PlayStateSound(previous, newState, position);
+        }
 
         if (newState == MonsterState.Gone)
         {
@@ -93,6 +102,38 @@ public class MonsterView : MonoBehaviour
         else if (hidden || vanishTimer > 0f)
         {
             Show(position, yaw); // 다시 나타났다 (여우가 굴에서 나옴)
+        }
+    }
+
+    // 상태가 바뀔 때 주변에 들리는 소리. 예고(산양 발 구르기)와 결과(바위에 박힘, 물기)를 귀로도 알 수 있게 한다.
+    // 모든 PC에서 같은 상태가 오므로 다 같이 듣는다. 가짜 몬스터 소리는 그 몸이 있는 사람(환각에 걸린 사람)만 듣는다.
+    private void PlayStateSound(MonsterState previous, MonsterState next, Vector3 position)
+    {
+        string sound = null;
+        if (next == MonsterState.Stunned || next == MonsterState.Flinch)
+        {
+            // 산양이 바위에 박힌 경우는 쿵, 돌에 맞은 경우는 딱
+            sound = kind == MonsterKind.HornGoat && previous == MonsterState.Act ? SfxNames.GoatRam : SfxNames.StoneHit;
+        }
+        else if (kind == MonsterKind.HornGoat && next == MonsterState.Alert)
+        {
+            sound = SfxNames.GoatStomp;
+        }
+        else if (kind == MonsterKind.WatcherStatue && next == MonsterState.Act)
+        {
+            sound = SfxNames.StatueGrind;
+        }
+        else if (kind == MonsterKind.MimicChest && next == MonsterState.Grabbing)
+        {
+            sound = SfxNames.MimicChomp;
+        }
+        else if (kind == MonsterKind.SandFox && next == MonsterState.Flee && previous == MonsterState.Act)
+        {
+            sound = SfxNames.FoxSnatch; // 훔치고 달아난다
+        }
+        if (sound != null)
+        {
+            AudioDirector.PlaySfx(sound, position, 0.9f);
         }
     }
 
@@ -160,7 +201,11 @@ public class MonsterView : MonoBehaviour
         float yaw = Mathf.LerpAngle(transform.eulerAngles.y, targetYaw, blend);
         transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
 
-        float speed = deltaTime > 0f ? (position - lastPosition).magnitude / deltaTime : 0f;
+        // 이번 프레임에 실제로 움직인 거리로 빠르기를 잰다 (높이 변화는 뺀다).
+        // 나타나기·순간이동처럼 한 번에 멀리 뛴 프레임은 걸음이 튀지 않게 상한을 둔다.
+        Vector3 moved = position - lastPosition;
+        moved.y = 0f;
+        float speed = deltaTime > 0f ? Mathf.Min(moved.magnitude / deltaTime, maxAnimatedSpeed) : 0f;
         lastPosition = position;
 
         if (pose == null)

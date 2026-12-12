@@ -42,7 +42,13 @@ public class FoxPose : MonsterPose
             pouch.SetActive(carrying);
         }
 
-        crouch = Approach(crouch, state == MonsterState.Act ? 1f : 0f, 6f);
+        // 살금살금(Act)은 낮게, 덮치기 예고(Alert)는 바짝 엎드렸다가 뛰어들 때 몸을 편다
+        float crouchGoal = state == MonsterState.Act ? 1f : 0f;
+        if (state == MonsterState.Alert)
+        {
+            crouchGoal = stateTime < 0.7f ? 1.6f : 0f;
+        }
+        crouch = Approach(crouch, crouchGoal, 8f);
         gaitPhase += moveSpeed * strideRate * Time.deltaTime * Mathf.PI;
 
         // 다리: 대각선 다리끼리 같이 움직인다 (네발짐승 걸음). 빠를수록 크게.
@@ -72,6 +78,9 @@ public class FoxPose : MonsterPose
             case MonsterState.Act:
                 headPitch = 8f; // 목을 빼고 노려본다
                 break;
+            case MonsterState.Alert:
+                headPitch = stateTime < 0.7f ? 14f : -10f; // 노려보다가 고개를 들고 뛰어든다
+                break;
             case MonsterState.Tired:
                 headPitch = 22f; // 고개를 숙이고 헐떡
                 break;
@@ -83,6 +92,8 @@ public class FoxPose : MonsterPose
 
         // 꼬리: 평소엔 천천히 살랑, 달리면 뒤로 쭉
         float tailLift = Mathf.Clamp01(moveSpeed / 5f) * -20f;
-        Turn(tail, tailRest, tailLift, Mathf.Sin(time * 2.2f) * 15f, 0f);
+        // 덮치기 예고 중에는 꼬리를 빠르게 좌우로 흔든다 (고양이가 덮치기 전처럼) — 뒤에서 봐도 읽히는 신호
+        float tailWag = state == MonsterState.Alert ? Mathf.Sin(time * 16f) * 30f : Mathf.Sin(time * 2.2f) * 15f;
+        Turn(tail, tailRest, tailLift, tailWag, 0f);
     }
 }

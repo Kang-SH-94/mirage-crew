@@ -56,4 +56,14 @@ public static class SfxNames
     // 동굴 물방울도 _1 ~ _3 변형
     public const string Drip = "drip";
     public const int DripVariants = 3;
+
+    // 몬스터·돌 (Tools/audio/generate_sounds.py의 make_monster_sfx)
+    public const string FoxSnatch = "monster_fox_snatch";
+    public const string GoatStomp = "monster_goat_stomp";
+    public const string GoatRam = "monster_goat_ram";
+    public const string SwarmSnuff = "monster_swarm_snuff";
+    public const string StatueGrind = "monster_statue_grind";
+    public const string MimicChomp = "monster_mimic_chomp";
+    public const string StoneThrow = "stone_throw";
+    public const string StoneHit = "stone_hit";
 }

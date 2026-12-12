@@ -143,14 +143,14 @@ public class MonsterNetworkChannel : NetworkBehaviour
     // 방장 → 그 사람만 (SendTo.Owner)
     // =====================================================================================
 
-    public void SendHit(int damage, Vector3 source, HitStyle style, Vector3 impulse) => HitRpc(damage, source, (byte)style, impulse);
+    public void SendHit(MonsterKind attacker, int damage, Vector3 source, HitStyle style, Vector3 impulse) => HitRpc((byte)attacker, damage, source, (byte)style, impulse);
 
     [Rpc(SendTo.Owner)]
-    private void HitRpc(int damage, Vector3 source, byte style, Vector3 impulse)
+    private void HitRpc(byte attacker, int damage, Vector3 source, byte style, Vector3 impulse)
     {
         if (director != null)
         {
-            director.ClientReceiveHit(damage, source, (HitStyle)style, impulse);
+            director.ClientReceiveHit((MonsterKind)attacker, damage, source, (HitStyle)style, impulse);
         }
     }
 

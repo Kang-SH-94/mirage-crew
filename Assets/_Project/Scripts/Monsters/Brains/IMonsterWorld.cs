@@ -18,8 +18,11 @@ public interface IMonsterWorld
     /// <summary>지금 시각 (초). 쿨타임 계산에 쓴다.</summary>
     float Now { get; }
 
-    /// <summary>(x, z) 자리의 땅 높이를 찾는다. 땅이 없거나(낭떠러지) 너무 깊으면 false.</summary>
-    bool TryGetGround(Vector3 position, out float groundY);
+    /// <summary>
+    /// 몬스터가 position에서 한 걸음 간 자리의 땅 높이를 찾는다. 걸어서 설 수 있는 땅만 true:
+    /// 지금 높이보다 0.5m 넘게 높은 곳(벽·큰 바위 위), 50도 넘는 비탈 면, 땅이 없는 곳(낭떠러지)은 false.
+    /// </summary>
+    bool TryGetWalkableGround(Vector3 position, out float groundY);
 
     /// <summary>from에서 direction으로 distance만큼 가는 길이 벽·바위에 막히는지 (몸 반지름 radius).</summary>
     bool IsBlocked(Vector3 from, Vector3 direction, float distance, float radius);
@@ -28,7 +31,7 @@ public interface IMonsterWorld
     bool HasLineOfSight(Vector3 from, Vector3 to);
 
     /// <summary>사람을 다치게 하고 밀어낸다. impulse = 밀려나는 힘 (위 성분 포함).</summary>
-    void HurtPlayer(MonsterCrewMember victim, int damage, Vector3 source, HitStyle style, Vector3 impulse);
+    void HurtPlayer(MonsterCrewMember victim, MonsterKind attacker, int damage, Vector3 source, HitStyle style, Vector3 impulse);
 
     /// <summary>
     /// 주머니를 턴다. 얼마를 가져갈지는 서버 역할이 규칙(MonsterRuleMath.StealAmount)과 그 사람 잔액으로 정한다.

@@ -165,9 +165,11 @@ public abstract class MonsterBrain
     protected bool StepInDirection(Vector3 direction, float step)
     {
         Vector3 next = position + direction * step;
-        if (!world.TryGetGround(next, out float groundY) || Mathf.Abs(groundY - position.y) > 1.2f)
+        // 플레이어와 같은 규칙: 0.5m 넘는 턱, 50도 넘는 비탈(벽)은 못 오르고, 1m 넘는 낭떠러지로는 내려가지 않는다.
+        // (예전에는 한 걸음마다 1.2m까지 허용해서, 작은 걸음을 여러 번 하면 벽을 타고 올라갔다)
+        if (!world.TryGetWalkableGround(next, out float groundY) || position.y - groundY > 1f)
         {
-            return false; // 낭떠러지나 높은 턱: 몬스터가 협곡으로 떨어지지 않게 멈춘다
+            return false;
         }
         next.y = groundY;
         position = next;

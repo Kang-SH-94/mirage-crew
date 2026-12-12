@@ -35,6 +35,14 @@ public class FoxRules
     public float sneakSpeed = 3.4f;
     [Tooltip("이 거리까지 붙으면 주머니를 턴다")]
     public float stealReach = 1.1f;
+    [Tooltip("이 거리까지 다가오면 멈춰서 덮칠 준비를 한다 (예고 동작)")]
+    public float pounceRadius = 2.6f;
+    [Tooltip("덮치기 전 몸을 낮추고 꼬리를 흔드는 시간 (초). 이때 달아나면 피할 수 있다")]
+    public float pounceWindupSeconds = 0.7f;
+    [Tooltip("덮칠 때 뛰어드는 속도")]
+    public float pounceSpeed = 7f;
+    [Tooltip("덮치는 시간 (초). 이 안에 못 닿으면 놓친 것")]
+    public float pounceSeconds = 0.45f;
     [Tooltip("주머니에서 가져가는 비율. 0.25 = 25%")]
     [Range(0f, 1f)] public float stealFraction = 0.25f;
     [Tooltip("한 번에 가져가는 최소 금액 (주머니에 그만큼 있을 때)")]
