@@ -9,6 +9,7 @@
 // 성능: 처음 부를 때 종류마다 4096픽셀을 한 번 칠하고 끝이다. 이후는 저장해 둔 그림을 돌려준다.
 // =============================================================================
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
 [AutoStaticsCleanup]

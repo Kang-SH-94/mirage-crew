@@ -272,6 +272,10 @@ public static class MonsterSystemBuilder
                 EditorAssetUtility.SetReference(interaction, "director", director);
                 EditorAssetUtility.SetReference(interaction, "view", view);
                 SetInt(interaction, "monsterId", i);
+                // 진짜 보통 상자와 같은 크기라 상호작용 거리도 같게 (RewardSystemBuilder: 1.6 + (배율-1) x 0.6)
+                SetFloat(interaction, "interactRange", 1.6f + (RewardSystemBuilder.MediumChestScale - 1f) * 0.6f);
+                // 진짜 상자 옆에 있는 작은 돌을 흉내 상자 옆 땅에도 둔다 (몬스터에 붙이지 않는 땅 장식)
+                MonsterShapeBuilder.CreateMimicGroundStones(placement.parent != null ? placement.parent : world, placement.position, placement.yaw, materials, i * 7 + 3);
             }
         }
 
@@ -538,6 +542,13 @@ public static class MonsterSystemBuilder
         {
             property.GetArrayElementAtIndex(i).intValue = values[i];
         }
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    private static void SetFloat(Object component, string fieldName, float value)
+    {
+        UnityEditor.SerializedObject serialized = new UnityEditor.SerializedObject(component);
+        serialized.FindProperty(fieldName).floatValue = value;
         serialized.ApplyModifiedPropertiesWithoutUndo();
     }
 
