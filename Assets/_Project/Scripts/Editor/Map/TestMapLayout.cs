@@ -180,6 +180,26 @@ public static class TestMapLayout
         height = Mathf.Lerp(height, PathEndFloorHeight, notch);
         height += GetBorderRise(x, z) * (1f - notch);
 
+        // 원정 맵: 길 끝 굴(다음 지역 입구)은 안쪽에서 땅속으로 내려간다. 굴 밑 땅을 같이 파서 땅이 굴 바닥을 뚫고 올라오지 않게 한다.
+        // (테스트 맵에는 굴이 없으므로 원정 맵 빌더가 켤 때만 판다)
+        if (CarveCanyonExitTunnel)
+        {
+            Vector2 end = PathPoints[PathPoints.Length - 1];
+            Vector2 direction = (end - PathPoints[PathPoints.Length - 2]).normalized;
+            Vector2 offset = new Vector2(x, z) - end;
+            float along = Vector2.Dot(offset, direction);
+            float across = Mathf.Abs(offset.x * direction.y - offset.y * direction.x);
+            // 굴 끝 뒤 0.5m(지형 칸 하나)까지만 판다. 그 뒤는 굴 뒤 바위 어깨가 덮는다.
+            if (along > 0f && along < CanyonExitTunnelDepth + 0.5f && across < PassageMouthBuilder.CutHalfWidth)
+            {
+                float drop = PassageMouthBuilder.FloorDrop(Mathf.Clamp01(along / CanyonExitTunnelDepth));
+                if (drop > 0f)
+                {
+                    height = Mathf.Min(height, PathEndFloorHeight - drop - 0.08f);
+                }
+            }
+        }
+
         // 5) 협곡: 위쪽 폭 안으로 들어오면 아래로 파낸다. 바닥 폭 안은 모두 바닥 높이.
         //    폭은 자리마다 다르고(ChasmTopHalfWidthAt), 끝선은 남·북 벽이 따로 들쭉날쭉하다(RimBite).
         float side = z >= ChasmCenterZ(x) ? 1f : -1f;
@@ -205,6 +225,10 @@ public static class TestMapLayout
 
         return height;
     }
+
+    // 원정 맵 빌더가 켠다: 길 끝 굴 밑 땅을 판다 (테스트 맵은 끈 채로 둔다)
+    public static bool CarveCanyonExitTunnel = false;
+    public const float CanyonExitTunnelDepth = 7f; // 길 끝 굴 길이 (ExpeditionMapBuilder.BuildCanyonExit와 같게)
 
     // 길 끝 골짜기 바닥 높이 = 길 마지막 점의 기본 땅 높이 (처음 한 번 계산해 둔다)
     private static readonly float PathEndFloorHeight =
