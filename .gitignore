@@ -187,4 +187,11 @@ crashlytics-build.properties
 /Assets/NetcodeConfig.asset
 /Assets/NetcodeConfig.asset.meta
 /ProjectSettings/NetCodeClientAndServerSettings.asset
+# Entities·NetCode for Entities·Burst 패키지가 Unity를 열 때 스스로 만드는 설정 (PC·열 때마다 생긴다).
+# 이름 묶음으로 막아서 같은 계열 새 파일(EntitiesClientSettings, NetCodeServerSettings, NetCodeClientSettings 등)도 다시 뜨지 않게 한다.
+/ProjectSettings/Entities*Settings.asset
+/ProjectSettings/NetCode*Settings.asset
+/ProjectSettings/BurstAotSettings_*.json
+/ProjectSettings/CommonBurstAotSettings.json
+/ProjectSettings/Packages/
 /ProjectSettings/VirtualProjectsConfig.json
