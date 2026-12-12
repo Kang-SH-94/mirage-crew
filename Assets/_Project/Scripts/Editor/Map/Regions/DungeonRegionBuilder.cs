@@ -112,20 +112,17 @@ public static class DungeonRegionBuilder
         WallAlongZ("EntryStairEast", 1f, -6f, 0f, 0f, 4.6f);
         RegionMeshKit.Block("EntryStairRoof", parentForParts, W(-1.3f, 4.6f, -6.2f), W(1.3f, 5f, 0f), m.cliffRock);
         RegionMeshKit.Block("EntryStairEnd", parentForParts, W(-1.3f, 0f, -6.4f), W(1.3f, 5f, -6.1f), m.cliffRock);
-        // 무너진 천장 돌: 계단 위쪽에 쌓여 통로를 막는다. 통로 폭(2m) 안에서 아래 큰 돌 위에 작은 돌.
-        Mesh rubble = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);
-        Vector4[] rocks =
+        // 무너진 천장: 계단 위쪽이 흙·돌 더미로 천장까지 막혔다. 큰 더미 하나(바위 질감, 계단 위에 얹혀 천장에 닿는다)
+        // + 깨진 마름돌 덩어리들이 계단을 따라 흘러내린다. 벽돌 질감을 둥근 바위에 씌우면 "기울어진 벽돌 판"처럼
+        // 보여서(테스트 지적), 더미는 돌 질감, 조각은 다듬은 돌 조각(PropMeshKit.MasonryRubble)으로 만든다.
+        BuildCollapsePile(W(0f, 2.9f, -4.9f), new Vector3(1.35f, 2.2f, 1.9f), 0f);
+        Vector3[] chunks = { new Vector3(-0.45f, 0f, -2.75f), new Vector3(0.4f, 0f, -3.25f), new Vector3(-0.2f, 0f, -3.7f) };
+        float[] chunkScale = { 0.65f, 0.8f, 0.9f };
+        for (int i = 0; i < chunks.Length; i++)
         {
-            new Vector4(-0.5f, 1.55f, -3.4f, 0.8f), new Vector4(0.45f, 1.6f, -3.6f, 0.85f), new Vector4(0f, 2.2f, -4.2f, 0.9f),
-            new Vector4(-0.4f, 2.75f, -4.6f, 0.7f), new Vector4(0.4f, 2.9f, -4.9f, 0.75f), new Vector4(0f, 3.6f, -5.3f, 0.8f),
-            new Vector4(0.6f, 1.05f, -2.6f, 0.35f), new Vector4(-0.55f, 0.85f, -2.2f, 0.3f),
-        };
-        for (int i = 0; i < rocks.Length; i++)
-        {
-            Vector4 r = rocks[i];
-            RegionMeshKit.Place("CollapsedRock", parentForParts, rubble, i % 2 == 0 ? m.boulder : m.boulderMoss,
-                W(r.x, r.y, r.z), Quaternion.Euler(i * 31f, i * 57f, i * 13f), RegionMeshKit.ColliderKind.None, false)
-                .transform.localScale = new Vector3(r.w * 1.1f, r.w * 0.8f, r.w);
+            // 계단 디딤면 높이: 칸 번호(0.5m마다 한 칸)로 계산한다
+            float stepTop = 0.25f * (Mathf.FloorToInt(-chunks[i].z / 0.5f) + 1);
+            MasonryChunk(W(chunks[i].x, stepTop, chunks[i].z), chunkScale[i], i * 67f + 10f, i + 1);
         }
         RegionMeshKit.InvisibleWall(parentForParts, W(0f, 2.4f, -3.1f), new Vector3(2f, 4.8f, 0.4f));
     }
@@ -178,17 +175,43 @@ public static class DungeonRegionBuilder
         WallAlongX("WestSouth", 31f, -13f, -7f, -3f, 0.4f);
         WallAlongX("WestNorth", 35f, -13f, -7f, -3f, 0.4f);
         WallAlongZ("WestEnd", -13f, 31f, 35f, -3f, 0.4f);
-        // 무너진 돌덩이: 천장에서 떨어진 벽돌 덩어리. 바닥에 박히게 아래를 묻는다.
+        // 무너진 돌덩이: 천장에서 떨어진 흙·돌 더미 + 깨진 마름돌. 더미는 바닥 속에 묻혀 시작한다.
+        // 더미는 남쪽 벽에 붙여 쌓고, 북쪽은 1.6m 비워 둔다 (끝의 보물까지 지나갈 수 있게. 캐릭터 폭 1m)
+        BuildCollapsePile(W(-10.6f, -3f + 0.5f, 32.2f), new Vector3(1.25f, 1.0f, 0.95f), 30f);
+        MasonryChunk(W(-9.1f, -3f, 31.95f), 0.8f, 40f, 4);
+        MasonryChunk(W(-12.1f, -3f, 31.9f), 0.6f, 160f, 5);
+        MasonryChunk(W(-8.4f, -3f, 32.7f), 0.45f, 250f, 6);
+    }
+
+    // 무너진 흙·돌 더미 하나: 울퉁불퉁한 큰 덩어리(돌 질감) 아래쪽 25%가 바닥·계단 속에 묻힌다. 충돌체는 구.
+    // halfSize = 덩어리 반지름 (x 너비, y 높이, z 깊이)
+    private static void BuildCollapsePile(Vector3 center, Vector3 halfSize, float yaw)
+    {
         Mesh rock = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_Big", 2, 0.18f, 61);
-        Vector3[] rubble = { new Vector3(-10.4f, -3f, 32.2f), new Vector3(-10.8f, -3f, 33.9f), new Vector3(-9.6f, -3f, 33.1f) };
-        float[] sizes = { 1.1f, 0.9f, 0.7f };
-        for (int i = 0; i < rubble.Length; i++)
-        {
-            GameObject chunk = RegionMeshKit.Place("Rubble", parentForParts, rock, m.boulder, W(rubble[i].x, rubble[i].y + sizes[i] * 0.5f, rubble[i].z),
-                Quaternion.Euler(0f, i * 53f, 0f), RegionMeshKit.ColliderKind.None);
-            chunk.transform.localScale = new Vector3(sizes[i], sizes[i] * 0.8f, sizes[i]);
-            chunk.AddComponent<SphereCollider>().radius = 0.85f;
-        }
+        GameObject pile = RegionMeshKit.Place("CollapsePile", parentForParts, rock, RubbleMaterial(), center,
+            Quaternion.Euler(0f, yaw, 0f), RegionMeshKit.ColliderKind.None);
+        pile.transform.localScale = halfSize;
+        pile.AddComponent<SphereCollider>().radius = 0.85f;
+    }
+
+    // 깨진 마름돌 덩어리 하나 (바닥 점 위에 얹는다. 아래 조각은 바닥에 묻힌다)
+    private static void MasonryChunk(Vector3 floorPoint, float scale, float yaw, int seed)
+    {
+        GameObject chunk = RegionMeshKit.Place("MasonryRubble", parentForParts, PropMeshKit.MasonryRubble(seed), m.path,
+            floorPoint, Quaternion.Euler(0f, yaw, 0f), RegionMeshKit.ColliderKind.None);
+        chunk.transform.localScale = Vector3.one * scale;
+        // 충돌체: 무릎 높이를 넘는 돌무더기라 막는다 (조각 전체를 감싸는 낮은 상자)
+        BoxCollider box = chunk.AddComponent<BoxCollider>();
+        Bounds bounds = chunk.GetComponent<MeshFilter>().sharedMesh.bounds;
+        box.center = bounds.center;
+        box.size = bounds.size * 0.85f;
+    }
+
+    // 무너진 더미 질감: 벽돌이 아닌 거친 돌 (던전 흙빛에 맞춘 색)
+    private static Material RubbleMaterial()
+    {
+        return EditorAssetUtility.CreateOrLoadPhotoMaterial("Assets/_Project/Art/Materials/Map/RegionProps", "M_Dungeon_Rubble",
+            "cave-rock-wall", TestMapMaterials.HexColor("#9C8C80"), 0.12f, 1f, 1.2f);
     }
 
     // 동쪽 창고 방: 큰 방 동쪽 문 → 짧은 통로에서 4칸 계단으로 1.2m 올라간다 → 방 x 9~16, z 29~38, 바닥 -1.8, 천장 1.6.
@@ -299,23 +322,23 @@ public static class DungeonRegionBuilder
     private static void BuildFurniture(Transform props)
     {
         Material iron = RegionMeshKit.IronMaterial();
-        // 입구 홀 구석: 통 세 개 모아서 (벽에 붙인다)
-        RegionMeshKit.Barrel(props, W(-4.2f, 0f, 1f), 0.38f, m.crateWood, iron);
-        RegionMeshKit.Barrel(props, W(-4.2f, 0f, 1.85f), 0.36f, m.crateWood, iron);
-        RegionMeshKit.Barrel(props, W(-3.4f, 0f, 1.35f), 0.34f, m.crateWood, iron);
+        // 입구 홀 구석: 통 세 개 모아서 (벽에 붙인다). 하나는 이웃에 살짝 기대고, 하나는 옆으로 눕혀 변화를 준다.
+        RegionMeshKit.Barrel(props, W(-4.2f, 0f, 1f), 0.38f, m.crateWood, iron, 0, 20f);
+        RegionMeshKit.Barrel(props, W(-4.2f, 0f, 1.85f), 0.36f, m.crateWood, iron, 1, 200f);
+        RegionMeshKit.Barrel(props, W(-3.3f, 0f, 2.75f), 0.34f, m.crateWood, iron, 2, 15f);
         RegionMeshKit.Crate(props, W(4.1f, 0f, 9f), 0.7f, 10f, m.crateWood);
         // 큰 방 남동쪽 구석
         RegionMeshKit.Crate(props, W(6f, -3f, 27f), 0.8f, -8f, m.crateWood);
         RegionMeshKit.Crate(props, W(5.1f, -3f, 27.1f), 0.6f, 20f, m.crateWood);
-        RegionMeshKit.Barrel(props, W(-6.2f, -3f, 27f), 0.38f, m.crateWood, iron);
+        RegionMeshKit.Barrel(props, W(-6.2f, -3f, 27f), 0.38f, m.crateWood, iron, 0, 75f);
         // 창고 방: 상자 더미가 방 안쪽 구석을 가린다 (그 뒤에 보물 = 숨을 곳)
         RegionMeshKit.Crate(props, W(13.6f, -1.8f, 35.6f), 0.9f, 5f, m.crateWood);
         RegionMeshKit.Crate(props, W(13.6f, -1.8f, 36.6f), 0.9f, -4f, m.crateWood);
-        RegionMeshKit.Crate(props, W(13.65f, -1.8f + 0.9f, 36.1f), 0.8f, 12f, m.crateWood); // 위에 얹은 상자
+        RegionMeshKit.Crate(props, W(13.65f, -1.8f + 0.9f, 36.1f), 0.8f, 12f, m.crateWood, true); // 위에 얹은 상자
         RegionMeshKit.Crate(props, W(14.7f, -1.8f, 34.8f), 0.7f, 30f, m.crateWood);
-        RegionMeshKit.Barrel(props, W(10f, -1.8f, 37.2f), 0.38f, m.crateWood, iron);
-        RegionMeshKit.Barrel(props, W(10.8f, -1.8f, 37.3f), 0.36f, m.crateWood, iron);
-        RegionMeshKit.Barrel(props, W(15.2f, -1.8f, 29.8f), 0.36f, m.crateWood, iron);
+        RegionMeshKit.Barrel(props, W(10f, -1.8f, 37.2f), 0.38f, m.crateWood, iron, 0, 140f);
+        RegionMeshKit.Barrel(props, W(10.8f, -1.8f, 37.3f), 0.36f, m.crateWood, iron, 1, 10f);
+        RegionMeshKit.Barrel(props, W(15f, -1.8f, 30.3f), 0.36f, m.crateWood, iron, 2, 95f);
     }
 
     // 길잡이: 바닥 돌에 새긴 화살 무늬 (출구 쪽). 큰 방 가운데와 보물 방 앞. 조금 어두운 홈이라 가까이 봐야 보인다.

@@ -18,18 +18,25 @@ public static class RegionContentBuilder
     public static RegionBuildResult Build(RegionStyle style, Transform parent, Vector3 origin)
     {
         TestMapMaterials materials = TestMapMaterials.CreateOrLoad(style);
+        RegionBuildResult result;
         switch (style)
         {
             case RegionStyle.Cave:
-                return CaveRegionBuilder.Build(parent, origin, materials);
+                result = CaveRegionBuilder.Build(parent, origin, materials);
+                break;
             case RegionStyle.Dungeon:
-                return DungeonRegionBuilder.Build(parent, origin, materials);
+                result = DungeonRegionBuilder.Build(parent, origin, materials);
+                break;
             case RegionStyle.Ruins:
-                return RuinsRegionBuilder.Build(parent, origin, materials);
+                result = RuinsRegionBuilder.Build(parent, origin, materials);
+                break;
             default:
                 Debug.LogError("[RegionContentBuilder] " + style + " 지역은 아직 따로 만들 수 없습니다. Build Test Map을 쓰세요.");
                 return null;
         }
+        // 다 만든 뒤 자동 점검: 허공에 뜬 물체, (동굴) 뚫린 벽·바닥. Console에 "[지역 점검] ... 0곳"이 나와야 한다.
+        RegionSanityCheck.Run(result, style.ToString());
+        return result;
     }
 
     /// <summary>지역이 바깥(협곡·고원·산악)인지. 바깥 지역은 TestMapBuilder가 만든다.</summary>
