@@ -427,8 +427,32 @@ public static class RewardSystemBuilder
     // 상자 종류. 작은 궤짝은 흔하고 큰 보물상자는 드물다 (지금은 상자 번호 순서로 돌려 쓴다)
     private enum ChestSize { SmallCrate, Chest, GreatChest }
 
-    /// <summary>보통 상자 배율. 흉내 상자도 이 크기로 만든다 (가장 흔한 보통 상자로 변장).</summary>
+    /// <summary>보통 상자 배율 (흉내 상자 근처에 진짜 상자가 없을 때 쓰는 기본 크기).</summary>
     public const float MediumChestScale = 1.6f;
+
+    /// <summary>
+    /// 흉내 상자가 변장할 크기: 가장 가까운 진짜 상자의 크기를 그대로 따른다 (테스트 지적: 속이려면 상자 모양이 같아야 한다).
+    /// 진짜 상자가 작은 궤짝·보통·큰 보물상자 세 크기라, 흉내 상자만 늘 보통 크기면 "크기가 다른 게 가짜"로 외울 수 있다.
+    /// 진짜 상자를 먼저 만든 뒤(RewardSystemBuilder.Build) 불러야 한다. 상자가 없으면 보통 크기.
+    /// </summary>
+    public static float NearestChestScale(Vector3 position)
+    {
+        RewardChest[] chests = Object.FindObjectsByType<RewardChest>(FindObjectsSortMode.None);
+        float best = float.MaxValue;
+        float scale = MediumChestScale;
+        for (int i = 0; i < chests.Length; i++)
+        {
+            Transform body = chests[i].transform.Find("Body");
+            if (body == null) continue;
+            float distance = (chests[i].transform.position - position).sqrMagnitude;
+            if (distance < best)
+            {
+                best = distance;
+                scale = body.localScale.x;
+            }
+        }
+        return scale;
+    }
 
     private static ChestSize ChestSizeForIndex(int chestId)
     {

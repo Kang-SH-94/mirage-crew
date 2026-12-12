@@ -309,7 +309,11 @@ public static class MonsterSystemBuilder
         {
             MonsterPlacement placement = monsters[i];
             Transform parent = placement.parent != null ? placement.parent : realRoot;
-            MonsterView view = MonsterShapeBuilder.Create(placement.kind, placement.kind + "_" + (i + 1), parent, materials);
+            // 흉내 상자는 곁의 진짜 상자와 같은 크기로 변장한다 (진짜 상자는 이미 만들어져 있다)
+            float chestScale = placement.kind == MonsterKind.MimicChest
+                ? RewardSystemBuilder.NearestChestScale(placement.position)
+                : RewardSystemBuilder.MediumChestScale;
+            MonsterView view = MonsterShapeBuilder.Create(placement.kind, placement.kind + "_" + (i + 1), parent, materials, chestScale);
             view.transform.SetPositionAndRotation(placement.position, Quaternion.Euler(0f, placement.yaw, 0f));
             realViews[i] = view;
             if (placement.kind == MonsterKind.WatcherStatue)
@@ -324,10 +328,10 @@ public static class MonsterSystemBuilder
                 EditorAssetUtility.SetReference(interaction, "director", director);
                 EditorAssetUtility.SetReference(interaction, "view", view);
                 SetInt(interaction, "monsterId", i);
-                // 진짜 보통 상자와 같은 크기라 상호작용 거리도 같게 (RewardSystemBuilder: 1.6 + (배율-1) x 0.6)
-                SetFloat(interaction, "interactRange", 1.6f + (RewardSystemBuilder.MediumChestScale - 1f) * 0.6f);
+                // 진짜 상자와 같은 크기라 상호작용 거리도 같게 (RewardSystemBuilder: 1.6 + (배율-1) x 0.6)
+                SetFloat(interaction, "interactRange", 1.6f + (chestScale - 1f) * 0.6f);
                 // 진짜 상자 옆에 있는 작은 돌을 흉내 상자 옆 땅에도 둔다 (몬스터에 붙이지 않는 땅 장식)
-                MonsterShapeBuilder.CreateMimicGroundStones(placement.parent != null ? placement.parent : world, placement.position, placement.yaw, materials, i * 7 + 3);
+                MonsterShapeBuilder.CreateMimicGroundStones(placement.parent != null ? placement.parent : world, placement.position, placement.yaw, materials, i * 7 + 3, chestScale);
             }
         }
 
