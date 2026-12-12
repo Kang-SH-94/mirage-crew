@@ -298,7 +298,9 @@ public static class CrewBodyMeshLibrary
                 for (int i = 0; i <= columns; i++)
                 {
                     float u = Mathf.Lerp(u0, u1, (float)i / columns);
-                    vertices.Add(FacePoint(u * FaceHalfAngle(y), y, lift));
+                    // 눈구멍(과 눈 고리 바깥) 테두리 근처 점은 타원 위로 옮겨 격자 계단을 없앤다
+                    Vector2 snapped = SnapToEye(u * FaceHalfAngle(y), y, maxEyeDistance);
+                    vertices.Add(FacePoint(snapped.x, snapped.y, lift));
                     uvs.Add(new Vector2(u * 0.5f + 0.5f, (y - MaskBottom) / (MaskTop - MaskBottom)));
                 }
             }
@@ -377,19 +379,65 @@ public static class CrewBodyMeshLibrary
     private static float FaceHalfAngle(float y)
     {
         float t = (y - MaskBottom) / (MaskTop - MaskBottom); // 0 턱 ~ 1 이마
-        return 0.55f + 0.75f * Mathf.Sin(Mathf.Min(1f, t * 1.35f) * Mathf.PI * 0.5f) - 0.12f * Mathf.Max(0f, t - 0.8f) / 0.2f;
+        float width = 0.55f + 0.75f * Mathf.Sin(Mathf.Min(1f, t * 1.35f) * Mathf.PI * 0.5f) - 0.12f * Mathf.Max(0f, t - 0.8f) / 0.2f;
+        if (t < 0.3f)
+        {
+            // 턱선 아래는 곧게 좁아져 각진 턱 끝이 된다 (둥근 달걀형 대신)
+            width = 0.42f + (width - 0.42f) * Mathf.Pow(t / 0.3f, 0.6f);
+        }
+        return width;
     }
 
     /// <summary>머리 표면의 한 점을 바깥(노멀) 방향으로 lift만큼 띄운 위치. 콧날과 눈썹뼈를 깎은 느낌으로 더한다.</summary>
     private static Vector3 FacePoint(float angle, float y, float lift)
     {
         float ring = FaceRing(y);
-        Vector3 p = new Vector3(HeadRadius.x * ring * Mathf.Sin(angle), y, HeadRadius.z * ring * Mathf.Cos(angle));
+        // cos^0.55: 정면은 평평하고 옆으로 꺾이는 각진 얼굴 (그냥 cos면 공처럼 동그랗다)
+        float cosine = Mathf.Cos(angle);
+        float front = Mathf.Sign(cosine) * Mathf.Pow(Mathf.Abs(cosine), 0.55f);
+        Vector3 p = new Vector3(HeadRadius.x * ring * Mathf.Sin(angle), y, HeadRadius.z * ring * front);
         Vector3 normal = new Vector3(p.x / (HeadRadius.x * HeadRadius.x), 0.4f * y / (HeadRadius.y * HeadRadius.y), p.z / (HeadRadius.z * HeadRadius.z)).normalized;
-        float nose = 0.018f * Mathf.Exp(-(angle / 0.16f) * (angle / 0.16f)) * ((y > -0.1f && y < 0.03f) ? 1f : 0.35f);
-        float browOffset = (y - EyeHeight - 0.024f) / 0.012f;
-        float brow = 0.008f * Mathf.Exp(-browOffset * browOffset) * (1f - 0.5f * Mathf.Abs(angle));
-        return p + normal * (lift + nose + brow);
+        float a = Mathf.Abs(angle);
+        // 깎은 굴곡: 콧날, 눈썹뼈, 광대, 광대 아래 볼 패임, 턱선. Bump(중심, 폭)은 종 모양 볼록 하나.
+        float nose = 0.02f * Bump(angle, 0f, 0.12f) * ((y > -0.1f && y < 0.035f) ? 1f : 0.3f);
+        float brow = 0.012f * Bump(y, EyeHeight + 0.026f, 0.011f) * (1f - 0.6f * a);
+        float cheekbone = 0.014f * Bump(a, 0.62f, 0.15f) * Bump(y, -0.02f, 0.028f);
+        float hollow = -0.006f * Bump(a, 0.5f, 0.16f) * Bump(y, -0.08f, 0.028f);
+        float jaw = 0.005f * Bump(a, 0.55f, 0.12f) * Bump(y, -0.125f, 0.02f);
+        return p + normal * (lift + nose + brow + cheekbone + hollow + jaw);
+    }
+
+    // 종 모양 볼록: value가 center일 때 1, width만큼 멀어지면 약 0.37
+    private static float Bump(float value, float center, float width)
+    {
+        float d = (value - center) / width;
+        return Mathf.Exp(-d * d);
+    }
+
+    /// <summary>
+    /// 눈구멍 테두리 근처 점(거리 0.6~1.3)을 눈 타원(거리 1) 위로 옮긴다. 격자를 그대로 쓰면 구멍 가장자리가 계단처럼 보인다.
+    /// outer가 0보다 크면 눈 고리 무늬의 바깥 테두리(거리 outer)도 같은 방법으로 매끈하게 한다.
+    /// 반환값: x = 각도, y = 높이
+    /// </summary>
+    private static Vector2 SnapToEye(float angle, float y, float outer)
+    {
+        float distance = EyeDistance(angle, y);
+        float target = 1f;
+        if (outer > 0f && Mathf.Abs(distance - outer) < 0.3f)
+        {
+            target = outer;
+        }
+        else if (distance < 0.6f || distance > 1.3f)
+        {
+            return new Vector2(angle, y);
+        }
+        // EyeDistance 계산을 거꾸로 풀어서, 같은 방향으로 거리만 target이 되게 한다
+        float du = (Mathf.Abs(angle) - EyeAngle) / 0.2f;
+        float dv = (y - EyeHeight - 0.008f * du) / 0.02f;
+        du *= target / distance;
+        dv *= target / distance;
+        float side = angle < 0f ? -1f : 1f;
+        return new Vector2(side * (EyeAngle + 0.2f * du), EyeHeight + 0.008f * du + 0.02f * dv);
     }
 
     /// <summary>눈구멍 타원 안이면 1보다 작다. 바깥 눈꼬리를 아주 조금 올린다.</summary>
