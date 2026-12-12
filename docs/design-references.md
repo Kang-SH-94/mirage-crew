@@ -20,3 +20,8 @@
 - 넓은 유적: Breath of the Wild 레벨 디자인 해설(GDC 2017 "Breaking Conventions", 멀리서 보이는 높은 표지 + 언덕이 시야를 가려 다음 표지를 감추는 "삼각형 규칙"), Valheim 숲속 돌 고리·무너진 탑(보상 있는 작은 유적 터가 흩어진 숲). 따른 것: 숲 위로 보이는 오벨리스크·망루·수로 기둥 줄을 길잡이로, 둥근 언덕으로 다음 장소를 가리고, 막다른 유적 터(돌 고리·숨은 공터·언덕 사당)에 보상. 심리전: 숲과 기둥이 시야를 끊어서 누가 어느 갈림길에서 무엇을 챙겼는지 모른다.
 - 1인칭 손·조준점 (2026-12-12): PEAK는 E로 상호작용하고 조준점이 화면 UI라 상황에 따라 바뀐다(조준점 모드 사례: thunderstore.io/c/peak/p/Nixi/RescueClawCrosshairMod). 사용자 설명대로 손은 평소 화면 밖, 손이 닿는 물건을 보면 조준점이 손 모양으로 바뀐다(AimHandIcon). 랜턴은 장비라 기본 맨손.
 - 랜턴·어둠 (2026-12-12): Phasmophobia는 어둠 속에서 정신력이 빨리 닳고 밝은 곳에서는 느리게 닳는다 ([ScreenRant](https://screenrant.com/phasmophobia-sanity-effect-guide/)). 따라서 어둠 불안(DarkUnease): 불 없이 어두운 곳에 오래 있으면 시야 가장자리가 어두워지고, 불을 들면 빨리 가라앉는다. Colina: Legacy는 손전등으로 숨은 글자·단서를 드러낸다 → 랜턴 불빛으로 가짜 확인(LATER).
+
+## 수호 석상 모양·흉내 상자 (2026-12-12)
+- 출처: [Remnant 2 Stalking Statue](https://remnant2.wiki.fextralife.com/Stalking+Statue)(안 볼 때만 다가오고 공격 예고 동작이 약점), [TV Tropes: Living Motion Detector](https://tvtropes.org/pmwiki/pmwiki.php/Main/LivingMotionDetector), 수·당 무덤 문지기상([대만 중앙연구원 박물관](https://museum.sinica.edu.tw/en/collection/34/item/414/): 넓은 소매 옷에 갑옷, 칼을 몸 앞에 세워 두 손으로 잡음), 왕릉 무인석([Google Arts & Culture 장군석](https://artsandculture.google.com/asset/장군석/DwEn639ALZdnPA)).
+- 핵심: 움직이는 석상이 무섭게 읽히려면 먼저 "진짜 조각상"으로 보여야 한다. 실제 문지기상은 사람 비율에 곧게 서서 칼자루에 두 손을 얹는다. 팔을 앞으로 뻗은 자세는 조각상이 아니라 좀비로 읽힌다.
+- 우리가 따른 것: 투구·넓은 소매 옷·칼을 세운 문지기 자세, 한 덩어리로 깎은 돌(작은 이음 폭으로 또렷한 주름). 심리전: 똑같은 장식 석상 사이에 섞여서 "어느 것이 움직였나"를 모른다. 흉내 상자는 곁의 진짜 상자와 크기까지 같다.
