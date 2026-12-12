@@ -305,6 +305,16 @@ public class RewardAuthority : MonoBehaviour
         return ServerDeliverRelic(playerId, relicId, position, yaw, IsInsideCamp(position));
     }
 
+    /// <summary>
+    /// 유물을 배달할 캠프를 바꾼다. 15분 원정 맵에서는 지역마다 다음 캠프(마지막은 탈출구)가 배달 장소다.
+    /// 캠프 위치는 모두가 아는 정보라, 방장·참가자 PC 모두 판 진행(RunDirector)이 똑같이 바꾼다.
+    /// </summary>
+    public void SetCamp(Transform center, float radius)
+    {
+        campCenter = center;
+        campRadius = radius;
+    }
+
     /// <summary>이 위치가 캠프 안인지. 캠프 위치는 모두가 아는 정보라 화면 안내에도 쓴다.</summary>
     public bool IsInsideCamp(Vector3 position)
     {

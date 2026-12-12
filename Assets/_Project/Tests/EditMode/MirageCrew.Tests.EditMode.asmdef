@@ -7,6 +7,7 @@
         "MirageCrew.HallucinationLogic",
         "MirageCrew.RewardLogic",
         "MirageCrew.SettingsLogic",
+        "MirageCrew.RunLogic",
         "MirageCrew.PuzzleLogic"
     ],
     "includePlatforms": [

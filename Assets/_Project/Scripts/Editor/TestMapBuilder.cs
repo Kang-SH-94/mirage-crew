@@ -140,68 +140,15 @@ public static class TestMapBuilder
         TestMapMaterials materials = TestMapMaterials.CreateOrLoad(startRegion);
         Transform world = new GameObject("World").transform;
 
-        // 1) 땅과 경계
-        TerrainMeshBuilder.Build(world, materials.grass, materials.path, materials.cliffRock);
-        BuildBoundaryWalls(world);
-
-        // 2) 사람이 만든 것: 다리와 캠프
-        RopeBridgeBuilder bridge = new RopeBridgeBuilder(materials, 0f);
-        bridge.Build(world);
-        new CampBuilder(materials).Build(world);
-
-        // 3) 놀이 요소 자리를 먼저 정하고, 그 자리는 나무·풀을 비워 둔다
-        List<NatureDecorator.ClearSpot> clearSpots = new List<NatureDecorator.ClearSpot>
-        {
-            new NatureDecorator.ClearSpot(bridge.SouthEnd, 2.5f),
-            new NatureDecorator.ClearSpot(bridge.NorthEnd, 2.5f),
-        };
-        TrapPlacement[] trapPlacements = GetTrapPlacements();
-        for (int i = 0; i < trapPlacements.Length; i++)
-        {
-            clearSpots.Add(GetTrapClearSpot(trapPlacements[i]));
-        }
-        for (int i = 0; i < StepBoulderPositions.Length; i++)
-        {
-            clearSpots.Add(new NatureDecorator.ClearSpot(StepBoulderPositions[i], 2.2f));
-        }
-        for (int i = 0; i < FakeTrapSpotPositions.Length; i++)
-        {
-            clearSpots.Add(new NatureDecorator.ClearSpot(FakeTrapSpotPositions[i], 1.3f));
-        }
-        for (int i = 0; i < FakeTreasureSpotPositions.Length; i++)
-        {
-            clearSpots.Add(new NatureDecorator.ClearSpot(FakeTreasureSpotPositions[i], 1f));
-        }
-        List<Vector3> treasurePositions = GetTreasurePositions();
-        for (int i = 0; i < treasurePositions.Count; i++)
-        {
-            clearSpots.Add(new NatureDecorator.ClearSpot(new Vector2(treasurePositions[i].x, treasurePositions[i].z), 1f));
-        }
-
-        clearSpots.AddRange(RewardSystemBuilder.GetClearSpots()); // 상자·유물 자리
-
-        // 4) 자연물. 바위 계단을 먼저 놓아야 그 주변에 풀이 자란다.
-        NatureDecorator nature = new NatureDecorator(materials, clearSpots);
-        Transform jumpRocks = new GameObject("JumpRocks").transform;
-        jumpRocks.SetParent(world, false);
-        for (int i = 0; i < StepBoulderPositions.Length; i++)
-        {
-            Vector3 top = nature.CreateStepBoulder(jumpRocks, "StepBoulder_" + (i + 1), StepBoulderPositions[i], StepBoulderHeights[i]);
-            if (i > 0)
-            {
-                treasurePositions.Add(top); // 2, 3번째 바위 위 보물 (점프 연습 보상). 바위 꼭대기에 놓인다
-            }
-        }
-        nature.Build(world);
-
-        // 5) 함정과 보물
-        Trap[] traps = BuildTraps(materials, trapPlacements, world);
+        // 1~5) 땅, 다리, 캠프, 자연물, 함정, 보물, 환각 후보 자리 (원정 맵도 첫 지역으로 같은 함수를 쓴다)
+        OutdoorRegionParts parts = BuildOutdoorRegion(world, materials, null);
         TrapEffectsSetup.Build(); // 함정이 터질 때의 흙먼지·파편·소리 (씬에 하나)
         new GameObject("TrapDebugLabels").AddComponent<TrapDebugLabels>(); // F10: 함정 이름표 (개발용)
-        TreasurePickup[] realTreasures = BuildTreasures(materials, treasurePositions);
+        Trap[] traps = parts.traps;
+        TreasurePickup[] realTreasures = parts.treasures;
 
         // 5-1) 환각 시스템 (서버 역할 + 이 컴퓨터 화면 쪽 + 가짜 물체 풀)
-        BuildHallucinationSystem(materials, traps);
+        BuildHallucinationSystem(materials, traps, parts.fakeTrapSpots, parts.fakeTreasureSpots);
 
         // 6) 플레이어, 카메라, 하늘·조명, HUD
         Vector2 spawn = TestMapLayout.CampCenter + new Vector2(1.5f, -1f);
@@ -245,6 +192,91 @@ public static class TestMapBuilder
         Debug.Log("[TestMapBuilder] 테스트 맵을 만들었습니다: " + scenePath + "  Play 버튼을 눌러 보세요.");
     }
 
+    /// <summary>테스트 맵 바깥 지역(협곡)을 만든 결과: 함정, 보물, 환각 후보 자리.</summary>
+    internal class OutdoorRegionParts
+    {
+        public Trap[] traps;
+        public TreasurePickup[] treasures;
+        public LootKind[] treasureKinds;
+        public Transform[] fakeTrapSpots;
+        public Transform[] fakeTreasureSpots;
+    }
+
+    /// <summary>
+    /// 테스트 맵의 땅과 그 위의 모든 것(다리, 시작 캠프, 자연물, 함정, 보물, 환각 후보 자리)을 parent 아래에 만든다.
+    /// 테스트 맵과 15분 원정 맵(첫 지역)이 같이 쓴다. extraClearSpots: 나무·풀을 비워 둘 자리를 더 줄 때 (없으면 null)
+    /// </summary>
+    internal static OutdoorRegionParts BuildOutdoorRegion(Transform world, TestMapMaterials materials, List<NatureDecorator.ClearSpot> extraClearSpots)
+    {
+
+        // 1) 땅과 경계
+        TerrainMeshBuilder.Build(world, materials.grass, materials.path, materials.cliffRock);
+        BuildBoundaryWalls(world);
+
+        // 2) 사람이 만든 것: 다리와 캠프
+        RopeBridgeBuilder bridge = new RopeBridgeBuilder(materials, 0f);
+        bridge.Build(world);
+        new CampBuilder(materials).Build(world);
+
+        // 3) 놀이 요소 자리를 먼저 정하고, 그 자리는 나무·풀을 비워 둔다
+        List<NatureDecorator.ClearSpot> clearSpots = new List<NatureDecorator.ClearSpot>
+        {
+            new NatureDecorator.ClearSpot(bridge.SouthEnd, 2.5f),
+            new NatureDecorator.ClearSpot(bridge.NorthEnd, 2.5f),
+        };
+        TrapPlacement[] trapPlacements = GetTrapPlacements();
+        for (int i = 0; i < trapPlacements.Length; i++)
+        {
+            clearSpots.Add(GetTrapClearSpot(trapPlacements[i]));
+        }
+        for (int i = 0; i < StepBoulderPositions.Length; i++)
+        {
+            clearSpots.Add(new NatureDecorator.ClearSpot(StepBoulderPositions[i], 2.2f));
+        }
+        for (int i = 0; i < FakeTrapSpotPositions.Length; i++)
+        {
+            clearSpots.Add(new NatureDecorator.ClearSpot(FakeTrapSpotPositions[i], 1.3f));
+        }
+        for (int i = 0; i < FakeTreasureSpotPositions.Length; i++)
+        {
+            clearSpots.Add(new NatureDecorator.ClearSpot(FakeTreasureSpotPositions[i], 1f));
+        }
+        List<Vector3> treasurePositions = GetTreasurePositions();
+        for (int i = 0; i < treasurePositions.Count; i++)
+        {
+            clearSpots.Add(new NatureDecorator.ClearSpot(new Vector2(treasurePositions[i].x, treasurePositions[i].z), 1f));
+        }
+
+        clearSpots.AddRange(RewardSystemBuilder.GetClearSpots()); // 상자·유물 자리
+        if (extraClearSpots != null)
+        {
+            clearSpots.AddRange(extraClearSpots); // 부르는 쪽이 더 놓을 것 (원정 맵의 망루 등)
+        }
+
+        // 4) 자연물. 바위 계단을 먼저 놓아야 그 주변에 풀이 자란다.
+        NatureDecorator nature = new NatureDecorator(materials, clearSpots);
+        Transform jumpRocks = new GameObject("JumpRocks").transform;
+        jumpRocks.SetParent(world, false);
+        for (int i = 0; i < StepBoulderPositions.Length; i++)
+        {
+            Vector3 top = nature.CreateStepBoulder(jumpRocks, "StepBoulder_" + (i + 1), StepBoulderPositions[i], StepBoulderHeights[i]);
+            if (i > 0)
+            {
+                treasurePositions.Add(top); // 2, 3번째 바위 위 보물 (점프 연습 보상). 바위 꼭대기에 놓인다
+            }
+        }
+        nature.Build(world);
+
+        // 5) 함정, 보물, 환각 후보 자리
+        OutdoorRegionParts parts = new OutdoorRegionParts();
+        parts.traps = BuildTraps(materials, trapPlacements, world);
+        parts.treasures = BuildTreasures(materials, treasurePositions, world);
+        parts.treasureKinds = TreasureKinds;
+        CreateFakeSpots(world, out parts.fakeTrapSpots, out parts.fakeTreasureSpots);
+        return parts;
+
+    }
+
     // ---------------------------------------------------------------- 경계
 
     // 가장자리 언덕이 가팔라서 보통은 못 넘어가지만, 혹시 몰라 맵 끝에 보이지 않는 벽을 세운다.
@@ -275,6 +307,7 @@ public static class TestMapBuilder
     private static Trap[] BuildTraps(TestMapMaterials materials, TrapPlacement[] placements, Transform world)
     {
         Transform parent = new GameObject("Traps").transform;
+        parent.SetParent(world, false); // 지역을 끌 때 같이 꺼지게
         Transform supports = new GameObject("TrapSupports").transform; // 함정 주변 나무·바위 (환각과 상관없이 늘 보임)
         supports.SetParent(world, false);
         Trap[] traps = new Trap[placements.Length];
@@ -342,9 +375,10 @@ public static class TestMapBuilder
         return positions;
     }
 
-    private static TreasurePickup[] BuildTreasures(TestMapMaterials materials, List<Vector3> positions)
+    private static TreasurePickup[] BuildTreasures(TestMapMaterials materials, List<Vector3> positions, Transform world)
     {
         Transform parent = new GameObject("Treasures").transform;
+        parent.SetParent(world, false); // 지역을 끌 때 같이 꺼지게 지역 아래에 둔다
         TreasurePickup[] pickups = new TreasurePickup[positions.Count];
         for (int i = 0; i < positions.Count; i++)
         {
@@ -369,19 +403,12 @@ public static class TestMapBuilder
 
     // ---------------------------------------------------------------- 환각 시스템
 
-    private static void BuildHallucinationSystem(TestMapMaterials materials, Trap[] traps)
-    {
-        Transform[] fakeTrapSpots;
-        Transform[] fakeTreasureSpots;
-        CreateFakeSpots(out fakeTrapSpots, out fakeTreasureSpots);
-        BuildHallucinationSystem(materials, traps, fakeTrapSpots, fakeTreasureSpots);
-    }
-
     // 테스트 맵의 환각 후보 자리(빈 오브젝트)를 만든다.
-    private static void CreateFakeSpots(out Transform[] fakeTrapSpots, out Transform[] fakeTreasureSpots)
+    private static void CreateFakeSpots(Transform parent, out Transform[] fakeTrapSpots, out Transform[] fakeTreasureSpots)
     {
         // 후보 자리: 위치와 회전만 있는 빈 오브젝트
         Transform spots = new GameObject("HallucinationSpots").transform;
+        spots.SetParent(parent, false);
         fakeTrapSpots = new Transform[FakeTrapSpotPositions.Length];
         for (int i = 0; i < FakeTrapSpotPositions.Length; i++)
         {
@@ -564,7 +591,7 @@ public static class TestMapBuilder
         return canvasObject.transform;
     }
 
-    private static Text CreateHudText(string name, Transform parent, Vector2 topLeftOffset)
+    internal static Text CreateHudText(string name, Transform parent, Vector2 topLeftOffset)
     {
         GameObject textObject = new GameObject(name, typeof(RectTransform));
         textObject.transform.SetParent(parent, false);

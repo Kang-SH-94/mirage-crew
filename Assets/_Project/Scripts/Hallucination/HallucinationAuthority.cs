@@ -46,6 +46,24 @@ public class HallucinationAuthority : MonoBehaviour
     [SerializeField, Tooltip("가짜 보물이 나타날 수 있는 후보 자리")]
     private Transform[] fakeTreasureSpots;
 
+    [Header("여러 지역 맵 (15분 원정 맵). 비워 두면 위 목록을 한 지역으로 쓴다")]
+    [SerializeField, Tooltip("진짜 함정마다 몇 번 지역에 있는지. realTraps와 같은 순서·같은 개수. " +
+                             "지금 지역의 함정만 숨길 수 있다 (지나간 지역·앞 지역의 함정은 건드리지 않는다)")]
+    private int[] trapRegionIndices;
+
+    [SerializeField, Tooltip("지역마다의 가짜 함정·가짜 보물 후보 자리. 0번 = 첫 지역")]
+    private RegionSpots[] regionSpots;
+
+    // 한 지역 몫의 후보 자리 묶음. [System.Serializable]이 있어야 Inspector에 보이고 씬에 저장된다.
+    [System.Serializable]
+    public class RegionSpots
+    {
+        [Tooltip("가짜 함정 후보 자리")]
+        public Transform[] fakeTrapSpots;
+        [Tooltip("가짜 보물 후보 자리")]
+        public Transform[] fakeTreasureSpots;
+    }
+
     [Header("가짜 보물 = 신기루 함정")]
     [SerializeField, Tooltip("가짜 보물을 만졌을 때 받는 피해 (체력 100 기준). 진짜 함정(25)보다 약하게")]
     private int fakeTreasureDamage = 10;
@@ -98,6 +116,16 @@ public class HallucinationAuthority : MonoBehaviour
 
     // 네트워크 상태를 알려 주는 연결 관리자 (씬에 없으면 혼자 하기만)
     private NetworkSessionLauncher launcher;
+
+    // 지금 환각을 정하는 지역 번호 (여러 지역 맵에서만 뜻이 있다). 판 진행(RunDirector)이 바꾼다.
+    private int currentRegionIndex;
+
+    // 여러 지역 맵인지. 아니면 예전처럼 맵 전체가 한 지역이다.
+    private bool HasRegions => regionSpots != null && regionSpots.Length > 0;
+
+    // 지금 지역의 후보 자리. 여러 지역 맵이 아니면 위의 한 지역 목록.
+    private Transform[] CurrentFakeTrapSpots => HasRegions ? regionSpots[currentRegionIndex].fakeTrapSpots : fakeTrapSpots;
+    private Transform[] CurrentFakeTreasureSpots => HasRegions ? regionSpots[currentRegionIndex].fakeTreasureSpots : fakeTreasureSpots;
 
     /// <summary>참가자 PC면 true. 이때는 이 스크립트가 정답을 만들지 않는다 (방장 PC가 만든다).</summary>
     public bool IsClientOnly => launcher != null
@@ -178,6 +206,24 @@ public class HallucinationAuthority : MonoBehaviour
         }
         RegionStarted?.Invoke();
     }
+
+    /// <summary>
+    /// 여러 지역 맵: 새 지역에 들어갈 때 판 진행(RunDirector)이 부른다. 그 지역의 함정과 후보 자리로
+    /// 모두의 환각을 새로 정한다. 지난 지역의 가짜는 각자 화면에서 지워진다 (ApplyView가 먼저 지운다).
+    /// 참가자 PC에서는 번호만 기억하고 정답은 만들지 않는다.
+    /// </summary>
+    public void BeginRegion(int regionIndex, int seed)
+    {
+        if (HasRegions)
+        {
+            // 범위를 넘는 번호가 와도 멈추지 않게 맞춘다 (빌더 실수 대비)
+            currentRegionIndex = Mathf.Clamp(regionIndex, 0, regionSpots.Length - 1);
+        }
+        StartRegion(seed);
+    }
+
+    /// <summary>여러 지역 맵에서 지금 환각을 정한 지역 번호. 한 지역 맵이면 0.</summary>
+    public int CurrentRegionIndex => currentRegionIndex;
 
     // ---------------------------------------------------------------- 방장: 참가자 등록
 
@@ -269,7 +315,7 @@ public class HallucinationAuthority : MonoBehaviour
     {
         // 배정 계산에는 "숨길 수 있는 함정" 수만 넘긴다. 결과 번호는 hideableTrapIds의 몇 번째인지를 뜻한다.
         HallucinationPlan plan = HallucinationPlanner.CreatePlan(HallucinationSeeds.ForPlayer(currentSeed, playerKey),
-            rules, forceMode, hideableTrapIds.Count, Count(fakeTrapSpots), Count(fakeTreasureSpots));
+            rules, forceMode, hideableTrapIds.Count, Count(CurrentFakeTrapSpots), Count(CurrentFakeTreasureSpots));
 
         player.phantoms.Clear();
         viewData.Clear();
@@ -278,8 +324,8 @@ public class HallucinationAuthority : MonoBehaviour
             // 몇 번째 "숨길 수 있는 함정"인지 → 진짜 함정 id로 바꿔서 보낸다
             viewData.hiddenTrapIds.Add(hideableTrapIds[plan.HiddenRealTrapIndices[i]]);
         }
-        AddSightings(player, plan.FakeTrapSpotIndices, fakeTrapSpots, SightingKind.Trap);
-        AddSightings(player, plan.FakeTreasureSpotIndices, fakeTreasureSpots, SightingKind.Treasure);
+        AddSightings(player, plan.FakeTrapSpotIndices, CurrentFakeTrapSpots, SightingKind.Trap);
+        AddSightings(player, plan.FakeTreasureSpotIndices, CurrentFakeTreasureSpots, SightingKind.Treasure);
 
         bool isLocal = player.sender == null;
         // 남의 정답표는 보내고 나면 들고 있지 않는다. 내 몫만 디버그용으로 남긴다.
@@ -325,11 +371,22 @@ public class HallucinationAuthority : MonoBehaviour
         }
         for (int i = 0; i < realTraps.Length; i++)
         {
-            if (realTraps[i] != null && System.Array.IndexOf(unhideableKinds, realTraps[i].Kind) < 0)
+            if (realTraps[i] != null && System.Array.IndexOf(unhideableKinds, realTraps[i].Kind) < 0
+                && IsTrapInCurrentRegion(i))
             {
                 hideableTrapIds.Add(i);
             }
         }
+    }
+
+    // 여러 지역 맵이면 이 함정이 지금 지역에 있는지. 한 지역 맵이면 언제나 true.
+    private bool IsTrapInCurrentRegion(int trapId)
+    {
+        if (!HasRegions || trapRegionIndices == null || trapId >= trapRegionIndices.Length)
+        {
+            return true;
+        }
+        return trapRegionIndices[trapId] == currentRegionIndex;
     }
 
     private static int Count<T>(T[] array)

@@ -168,3 +168,7 @@ crashlytics-build.properties
 # 폴더는 .gitkeep으로 남기고 씬 파일만 뺀다 (씬 GUID는 만드는 코드가 고정 값으로 쓴다).
 /Assets/_Project/Scenes/Regions/*.unity
 /Assets/_Project/Scenes/Regions/*.unity.meta
+
+# 15분 원정 맵 메뉴(Mirage Crew → Build Expedition Map)가 만드는 씬. 원본은 ExpeditionMapBuilder.cs.
+/Assets/_Project/Scenes/Expedition.unity
+/Assets/_Project/Scenes/Expedition.unity.meta
