@@ -148,7 +148,13 @@ public static class WideCanyonLayout
         float edge = Mathf.Max(Mathf.Abs(x), Mathf.Abs(z)) + 5f * (Mathf.PerlinNoise(x * 0.03f + 5f, z * 0.03f + 1f) - 0.5f);
         float border = BorderHeight * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(BorderStart, HalfSize - 3f, edge));
 
-        return hills + mesa + wash + border;
+        // 출구 굴 뒤 언덕: 굴이 빈 땅에 따로 선 바위가 아니라 언덕 속으로 뚫려 들어가게 (CLAUDE.md 11번: 구조물은 지형과 이어진다).
+        // 굴 입구(z = ExitMouth.y)부터 북쪽으로 솟는다. 입구 앞 길 높이는 그대로다.
+        float behindMouth = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(ExitMouth.y - 0.5f, ExitMouth.y + 9f, z));
+        float acrossMouth = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(9f, 22f, Mathf.Abs(x - ExitMouth.x)));
+        float exitHill = 9f * behindMouth * acrossMouth;
+
+        return hills + mesa + wash + border + exitHill;
     }
 
     // 출구 굴 밑: 굴 바닥보다 낮게 판다 (땅이 굴 바닥을 뚫고 올라오지 않게)

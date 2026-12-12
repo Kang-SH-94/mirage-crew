@@ -30,6 +30,8 @@ public class NatureDecorator
         // (자리, 여유) → 그 자리에 놓으면 안 되는가 (협곡 가장자리, 캠프 등 맵마다 다른 금지 구역)
         public System.Func<Vector2, float, bool> blocked;
         public float lowestGrassHeight = -2.5f;                  // 이보다 낮은 땅(협곡 바닥 등)에는 풀이 없다
+        // 바위·통나무를 놓을 수 있는 가장 가파른 기울기 (1 = 45도). 비탈 한가운데 바위는 떠 보인다 (CLAUDE.md 11번)
+        public float maxRockSlope = 99f;
 
         /// <summary>기본 테스트 맵(80m, 협곡 하나, 캠프 하나)의 규칙</summary>
         public static Site TestMap()
@@ -543,6 +545,7 @@ public class NatureDecorator
     {
         if (site.distanceFromPath(position.x, position.y) < site.pathHalfWidth + radius) return false;
         if (site.blocked(position, radius * 0.5f)) return false;
+        if (GetSlope(position) > site.maxRockSlope) return false;
         if (IsInClearSpot(position, radius)) return false;
         return true;
     }

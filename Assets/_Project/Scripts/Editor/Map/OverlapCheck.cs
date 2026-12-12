@@ -215,7 +215,9 @@ public static class OverlapCheck
     {
         string name = collider.name;
         return name.Contains("Cairn") || name.Contains("PostStone") || name.Contains("PoleStone") || name.Contains("Collapsed")
-            || name.Contains("Shoulder"); // 굴 언덕 양옆 바위 어깨: 일부러 서로 기대 한 덩어리로 보이게 쌓았다
+            || name.Contains("Shoulder") // 굴 언덕 양옆 바위 어깨: 일부러 서로 기대 한 덩어리로 보이게 쌓았다
+            || name.Contains("ArchPillar") || name.Contains("ArchBeam") // 바위 아치: 층층이 쌓은 기둥과 그 위 들보 (넓은 협곡)
+            || name.Contains("SpireLayer") || name.Contains("SpireRubble"); // 바위 첨탑의 지층과 발치에 무너진 돌
     }
 
     // 장식이면 뺄 오브젝트(나무는 나무 전체, 바위는 바위 하나)를, 아니면 null
