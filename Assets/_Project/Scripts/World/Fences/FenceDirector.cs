@@ -2,7 +2,8 @@
 // FenceDirector.cs
 // 역할: 맵의 모든 울타리 기믹(매듭, 무거운, 썩은 울타리)을 관리한다.
 //       - 혼자 하기·방장 PC: "열어도 되는지", "두 사람이 같이 들고 있는지"를 판정한다.
-//         썩은 울타리를 부수면 부순 사람에게 나무 조각을 준다 (그 사람 PC의 LocalWoodGranted 이벤트 → 가방).
+//         썩은 울타리를 부수면 부서진 자리 땅에 나무 조각(WoodPiecePickup)이 떨어지고 E로 줍는다.
+//         (바로 가방에 넣는 LocalWoodGranted는 woodPerBrokenFence가 0보다 클 때만 쓴다. 지금은 받는 쪽이 없어 0)
 //       - 참가자 PC: 판정하지 않는다. 부탁만 보내고, 방장이 보낸 "열렸다 / 나무 조각 n개"를 화면에 맞춘다.
 //       - 모든 PC: 방 인원이 2명 이상인지 보고 협동 울타리(HeavyFence)를 생기게 하거나 없앤다.
 // 붙이는 곳: 원정 맵 씬의 FenceDirector 오브젝트 (원정 맵 빌더가 만든다). 씬에 하나.
@@ -26,8 +27,9 @@ public class FenceDirector : MonoBehaviour
     private RunDirector run;
 
     [Header("나무 조각")]
-    [SerializeField, Tooltip("썩은 울타리 하나를 부수면 얻는 나무 조각 수")]
-    private int woodPerBrokenFence = 2;
+    [SerializeField, Tooltip("썩은 울타리를 부순 사람 가방에 바로 넣는 나무 조각 수. 기본 0: 조각은 부서진 자리 땅에 떨어지고(WoodPiecePickup) E로 줍는다. " +
+        "(예전 2는 받는 쪽 연결이 없어 아무것도 안 들어왔다 — 테스트 지적)")]
+    private int woodPerBrokenFence = 0;
 
     [SerializeField, Tooltip("방 인원을 다시 확인하는 간격 (초)")]
     private float coopCheckInterval = 0.5f;
