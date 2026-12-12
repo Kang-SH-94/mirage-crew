@@ -120,6 +120,7 @@ public class TreasurePickup : Interactable
         }
         phase = Phase.Done;
         visual.gameObject.SetActive(false);
+        AudioDirector.PlaySfx(SfxNames.Pickup, transform.position, 0.6f);
     }
 
     /// <summary>방에 들어가거나 나와서 판이 새로 시작될 때: 처음 상태로 되돌린다.</summary>
@@ -204,6 +205,7 @@ public class TreasurePickup : Interactable
         if (authority != null && authority.TryClaimPickup(picker.PlayerId, pickupId))
         {
             phase = Phase.Pulling;
+            AudioDirector.PlaySfx(SfxNames.Pickup, transform.position);
             phaseTime = 0f;
             pullStartPosition = visual.position;
             return;

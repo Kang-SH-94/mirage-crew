@@ -93,6 +93,7 @@ public class MaskDialPuzzle : MonoBehaviour
             return;
         }
         solved = true;
+        AudioDirector.PlaySfx(SfxNames.PuzzleSolved, transform.position, 0.8f);
         if (door != null)
         {
             door.Open();

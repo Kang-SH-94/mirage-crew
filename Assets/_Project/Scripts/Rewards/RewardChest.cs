@@ -101,6 +101,7 @@ public class RewardChest : Interactable
         ReleaseOpener();
         openedByMe = false;
         phase = Phase.Emptied;
+        AudioDirector.PlaySfx(SfxNames.ChestOpen, transform.position); // 남이 연 상자도 열리는 소리가 들린다
         SetContentsVisible(false); // 남이 이미 꺼내 갔다: 빈 깔개만 보인다
         enabled = true; // Update가 뚜껑을 끝까지 젖힌다
     }
@@ -172,6 +173,7 @@ public class RewardChest : Interactable
             return;
         }
         opener = who;
+        AudioDirector.PlaySfx(SfxNames.ChestCreak, transform.position, 0.8f); // 뚜껑을 비틀어 여는 삐걱임
         phase = Phase.Opening;
         holdTime = 0f;
         enabled = true;
@@ -276,6 +278,8 @@ public class RewardChest : Interactable
         }
         phase = Phase.Looting;
         openedByMe = true;
+        AudioDirector.PlaySfx(SfxNames.ChestOpen, transform.position);
+        AudioDirector.PlaySfx2D(SfxNames.Coin, 0.8f); // 내 주머니에 들어오는 소리 (남에게는 들리지 않는다)
         holdTime = 0f;
         // 뚜껑은 뒤로 젖혀지고, 손은 상자 안으로 넣는다 (꺼내는 자세)
         if (opener.Pose != null)

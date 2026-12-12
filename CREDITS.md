@@ -36,3 +36,4 @@
 | ruin-mossy-wall (Poly Haven `mossy_stone_wall`) `Assets/_Project/Art/Textures/Regions/ruin-mossy-wall/` | 사진 질감 (색, 노멀, 그늘) | https://polyhaven.com/a/mossy_stone_wall | CC0 1.0 (퍼블릭 도메인) | 아니오 | 2026-12-12 |
 | ruin-sandstone-block (Poly Haven `sandstone_blocks_08`) `Assets/_Project/Art/Textures/Regions/ruin-sandstone-block/` | 사진 질감 (색, 노멀, 그늘) | https://polyhaven.com/a/sandstone_blocks_08 | CC0 1.0 (퍼블릭 도메인) | 아니오 | 2026-12-12 |
 | ruin-mossy-floor (Poly Haven `mossy_cobblestone`) `Assets/_Project/Art/Textures/Regions/ruin-mossy-floor/` | 사진 질감 (색, 노멀, 그늘) | https://polyhaven.com/a/mossy_cobblestone | CC0 1.0 (퍼블릭 도메인) | 아니오 | 2026-12-12 |
+| Mirage Crew 자체 합성 소리 53개 (효과음·환경음·배경음악) `Assets/_Project/Resources/Audio/` | 소리 | 이 저장소의 `Tools/audio/generate_sounds.py`로 코드가 직접 만든 소리 (외부 파일·샘플 없음) | 이 프로젝트 자체 제작물. 외부 라이선스 없음 | 아니오 | 2026-12-12 |
