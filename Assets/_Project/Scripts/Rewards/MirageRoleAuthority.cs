@@ -27,6 +27,9 @@ public class MirageRoleAuthority : MonoBehaviour
     [SerializeField, Tooltip("0이면 판마다 무작위. 0이 아니면 이 숫자로 신기루 배정을 고정 (버그를 똑같이 다시 볼 때)")]
     private int fixedSeed = 0;
 
+    [SerializeField, Tooltip("개발용: 켜면 2명 방에서도 신기루를 뽑는다 (PC 두 대로 시험할 때). 확률은 그대로라 확인하려면 fixedSeed도 같이 바꿔 본다")]
+    private bool debugAllowSmallRoom = false;
+
     [Header("연결 (보상 시스템 만들기 도구가 채운다)")]
     [SerializeField, Tooltip("보상 서버 역할. 사람이 들고 나는 소식, 판 끝, 골드를 여기서 얻는다")]
     private RewardAuthority rewards;
@@ -43,6 +46,18 @@ public class MirageRoleAuthority : MonoBehaviour
     private bool rolled;
     private int mirageSlot = MirageRoleRules.NoMirage;
     private MirageWinCondition condition = MirageWinCondition.None;
+
+    /// <summary>방장·혼자 PC: 이번 판 신기루의 장부 칸 (없으면 MirageRoleRules.NoMirage). 방해 행동 판정(MirageSabotageAuthority)만 읽는다.</summary>
+    public int ServerMirageSlot => IsClientMode ? MirageRoleRules.NoMirage : mirageSlot;
+
+    /// <summary>방장·혼자 PC: 신기루가 정해졌거나(칸 번호) 없어졌을 때(NoMirage). 방해 행동 횟수를 채운다.</summary>
+    public event System.Action<int> ServerMirageChanged;
+
+    /// <summary>이 PC의 내가 신기루인지 (나에게 역할이 왔을 때만 true). 방해 행동 키(MiragePlanter)가 읽는다.</summary>
+    public bool IsLocalMirage { get; private set; }
+
+    /// <summary>이 PC 주인의 통로 (참가자가 방장에게 방해 행동을 요청할 때 쓴다)</summary>
+    public MirageRoleNetworkChannel LocalChannel => localChannel;
 
     // 판 끝에 한 번 쓰는 배열. 미리 만들어 재사용한다.
     private bool[] escaped;
@@ -120,7 +135,7 @@ public class MirageRoleAuthority : MonoBehaviour
     // 진행 관리자가 없는 시험 맵: 4명이 처음 모이는 순간 정한다.
     private void HandleSlotJoined(int slot)
     {
-        if (director == null && !rolled && !IsClientMode && CountActive() >= CrewModeRules.MirageMinPlayers)
+        if (director == null && !rolled && !IsClientMode && IsMirageModeNow())
         {
             Roll();
         }
@@ -133,6 +148,7 @@ public class MirageRoleAuthority : MonoBehaviour
         {
             mirageSlot = MirageRoleRules.NoMirage;
             condition = MirageWinCondition.None;
+            ServerMirageChanged?.Invoke(MirageRoleRules.NoMirage);
         }
     }
 
@@ -147,10 +163,15 @@ public class MirageRoleAuthority : MonoBehaviour
         condition = MirageWinCondition.None;
         NewRunSeed();
         ClearResults();
-        if (card != null)
-        {
-            card.Clear();
-        }
+        ClearLocalRole();
+        ServerMirageChanged?.Invoke(MirageRoleRules.NoMirage);
+    }
+
+    // 지금 인원이 신기루 모드인지 (개발용 작은 방 허용 포함)
+    private bool IsMirageModeNow()
+    {
+        int count = CountActive();
+        return CrewModeRules.HasMirageRole(CrewModeRules.ForPlayerCount(count)) || (debugAllowSmallRoom && count >= 2);
     }
 
     private int CountActive()
@@ -170,7 +191,7 @@ public class MirageRoleAuthority : MonoBehaviour
     private void Roll()
     {
         rolled = true; // 4명이 안 돼도 이번 판은 정한 것으로 친다 (출발 뒤에 갑자기 생기지 않게)
-        if (rewards == null || !CrewModeRules.HasMirageRole(CrewModeRules.ForPlayerCount(CountActive())))
+        if (rewards == null || !IsMirageModeNow())
         {
             return;
         }
@@ -178,6 +199,7 @@ public class MirageRoleAuthority : MonoBehaviour
         if (mirageSlot != MirageRoleRules.NoMirage)
         {
             SendRole();
+            ServerMirageChanged?.Invoke(mirageSlot);
         }
     }
 
@@ -187,10 +209,7 @@ public class MirageRoleAuthority : MonoBehaviour
         int target = rules.TargetFor(condition);
         if (mirageSlot == RewardPlayerSlots.LocalSlot)
         {
-            if (card != null)
-            {
-                card.ShowRole(condition, target);
-            }
+            ShowLocalRole(condition, target);
             return;
         }
         if (channels.TryGetValue(rewards.ServerClientIdOfSlot(mirageSlot), out MirageRoleNetworkChannel channel) && channel != null)
@@ -261,6 +280,12 @@ public class MirageRoleAuthority : MonoBehaviour
         }
     }
 
+    /// <summary>방장 PC: 그 사람(접속 번호)의 통로. 없으면 null.</summary>
+    public MirageRoleNetworkChannel ServerChannelOf(ulong clientId)
+    {
+        return channels.TryGetValue(clientId, out MirageRoleNetworkChannel channel) ? channel : null;
+    }
+
     public void UnregisterChannel(MirageRoleNetworkChannel channel)
     {
         if (channels.TryGetValue(channel.OwnerId, out MirageRoleNetworkChannel known) && known == channel)
@@ -280,18 +305,30 @@ public class MirageRoleAuthority : MonoBehaviour
         if (state == NetworkSessionLauncher.SessionState.Connecting || state == NetworkSessionLauncher.SessionState.Client)
         {
             ClearResults();
-            if (card != null)
-            {
-                card.Clear();
-            }
+            ClearLocalRole();
         }
     }
 
     public void ClientReceiveRole(byte receivedCondition, int target)
     {
+        ShowLocalRole((MirageWinCondition)receivedCondition, target);
+    }
+
+    private void ShowLocalRole(MirageWinCondition shownCondition, int target)
+    {
+        IsLocalMirage = shownCondition != MirageWinCondition.None;
         if (card != null)
         {
-            card.ShowRole((MirageWinCondition)receivedCondition, target);
+            card.ShowRole(shownCondition, target);
+        }
+    }
+
+    private void ClearLocalRole()
+    {
+        IsLocalMirage = false;
+        if (card != null)
+        {
+            card.Clear();
         }
     }
 
