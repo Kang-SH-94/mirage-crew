@@ -195,6 +195,8 @@ public static class ExpeditionMapBuilder
 
         // 8-4) 이야기: 앞서 온 탐험가의 기록·떨어진 가면·얼굴 없는 탐험가 (StoryPropBuilder). 겹침 검사 전에 놓아야 함께 검사된다
         StoryPropBuilder.Build(world, hud, player, BuildStorySpots(camp1, cave, dungeon, ruins));
+        // 첫 판에만 나오는 글 없는 첫 장면: 금 간 가면을 들여다보다 얼굴에 쓴다 (OpeningMaskSequence)
+        StoryPropBuilder.BuildOpening(hud, player);
 
         // 모든 배치가 끝났으니 단단한 물체끼리 겹친 곳을 찾아 장식(바위·나무·통나무)을 치운다 (OverlapCheck).
         // 보물 자리 검사(PlacementCheck)보다 먼저 해야, 치운 바위 자리를 보물이 다시 쓸 수 있다.
@@ -336,7 +338,9 @@ public static class ExpeditionMapBuilder
         // 중간 캠프 1: 모닥불 곁 바위 밑
         spots.Add(IndoorSpot("oyun1", camp1.GatherCenter + new Vector3(6f, 0f, 4f), 8f, false, 1));
         // 동굴 중간, 던전 가운데, 유적 출구 앞 (실제 바닥 위 보물 자리를 기준점으로 삼아 위층·벽 속을 피한다)
-        spots.Add(IndoorSpot("oyun2", NearestTreasure(cave, 0.4f), 8f, false, 2));
+        StoryPropBuilder.StorySpot mural = IndoorSpot("oyun2", NearestTreasure(cave, 0.4f), 8f, false, 2);
+        mural.withMural = true; // 기록에 "벽화 앞에서"라고 쓰여 있다: 등 뒤에 태양의 가면 벽화
+        spots.Add(mural);
         spots.Add(IndoorSpot("looter1", NearestTreasure(dungeon, 0.5f), 8f, false, 2));
         spots.Add(IndoorSpot("last1", NearestTreasure(ruins, 0.85f), 9f, true, 3));
         return spots;
