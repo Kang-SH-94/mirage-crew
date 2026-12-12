@@ -11,6 +11,13 @@
 //   아직 우리 게임의 Steam 번호가 없어서, Valve가 개발 시험용으로 열어 둔 480(Spacewar)을 쓴다.
 //   Steam에 게임을 등록하면 Inspector의 App Id만 우리 번호로 바꾸면 된다.
 //   (480으로 시험하면 Steam 친구 목록에 "Spacewar 하는 중"으로 보인다. 정상이다)
+//
+// 에디터에서는 바로 연결하지 않는다 (테스트 지적 2026-12-12: "테스트를 종료해도 스팀 창에 Spacewar가 남아 있다"):
+//   Steam은 Steam을 켠 "프로그램(프로세스)"이 꺼져야 게임이 끝났다고 본다. 에디터에서 Play를 멈춰도
+//   Unity 에디터 프로그램은 계속 켜져 있으므로, Shutdown을 불러도 Unity를 닫을 때까지 "Spacewar 하는 중"이 남는다.
+//   (Facepunch.Steamworks 안내서에 적힌 Steam의 원래 동작이라 코드로 지울 수 없다)
+//   그래서 에디터에서는 Steam이 꼭 필요할 때(친구와 하기 방 만들기·참가)만 EnsureReady()로 연결한다.
+//   혼자 하는 테스트에서는 Steam에 아예 연결하지 않아서 Spacewar가 뜨지 않는다. 만든 게임(빌드)은 예전처럼 켜질 때 연결한다.
 // =============================================================================
 using System;
 using Steamworks;
@@ -21,12 +28,42 @@ public class SteamBootstrap : MonoBehaviour
     [SerializeField, Tooltip("Steam 앱 번호. 480 = Valve의 개발 시험용 번호. 우리 게임 번호가 나오면 바꾼다")]
     private uint appId = 480;
 
+    [SerializeField, Tooltip("에디터에서 Play할 때도 바로 Steam에 연결할지. 끄면(기본) 친구와 하기를 누를 때만 연결한다. 켜면 Unity를 닫을 때까지 Steam에 Spacewar가 남는다")]
+    private bool connectOnStartInEditor = false;
+
     /// <summary>Steam에 연결되어 Steam 방·초대·중계를 쓸 수 있으면 true</summary>
     public bool IsReady { get; private set; }
 
     private void Awake()
     {
         // Unity 6.7은 Play를 다시 눌러도 코드를 새로 불러오지 않을 수 있어서, 이전 Play의 Steam 연결이 남아 있을 수 있다.
+        // 그때는 이미 연결된 것을 그대로 쓴다 (에디터에서도).
+        if (SteamClient.IsValid)
+        {
+            IsReady = true;
+            return;
+        }
+        if (Application.isEditor && !connectOnStartInEditor)
+        {
+            return; // 에디터: 친구와 하기를 누를 때 EnsureReady()가 연결한다
+        }
+        Connect();
+    }
+
+    /// <summary>
+    /// Steam이 필요한 순간(방 만들기·참가) 부른다. 아직 연결 전이면 지금 연결해 보고, 연결됐으면 true.
+    /// </summary>
+    public bool EnsureReady()
+    {
+        if (!IsReady)
+        {
+            Connect();
+        }
+        return IsReady;
+    }
+
+    private void Connect()
+    {
         if (SteamClient.IsValid)
         {
             IsReady = true;

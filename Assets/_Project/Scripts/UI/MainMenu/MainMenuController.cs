@@ -95,7 +95,7 @@ public class MainMenuController : MonoBehaviour
 
     private void StartWithFriends()
     {
-        if (steam == null || !steam.IsReady)
+        if (steam == null || !steam.EnsureReady()) // 에디터에서는 여기서 처음 Steam에 연결한다
         {
             ShowMessage(SteamOffKey);
             return;

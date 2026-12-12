@@ -5,10 +5,19 @@
 //       빛먹이에게 닿으면 불이 잠깐 꺼진다 (몇 초 뒤 저절로 다시 켜진다).
 // 붙이는 곳: 플레이어 오브젝트 (몬스터 시스템 만들기 도구가 붙인다). 랜턴 모양은 카메라 자식 "HeldLantern".
 //
+// 1인칭 랜턴 모양 (테스트 지적 2026-12-12 "1인칭 랜턴이 이상하다"를 고친 방식):
+//   - 랜턴은 늘 왼손에 하나만 든다. 밝은 곳·어두운 곳 모두 같은 모양 (예전에는 지역에 따라 오른쪽/왼쪽, 모양도 두 가지였다).
+//   - 랜턴 몸통이 화면 안에 다 보이는 높이에 든다 (예전에는 화면 아래에 잘려 고리와 주먹만 보였다).
+//   - 쥔 손은 어깨 → 손 방향으로 매 프레임 돌린다. 소매가 늘 어깨 쪽(화면 밖)으로 이어진다.
+//   - 랜턴 몸통은 손잡이에 매달려 늘 땅 쪽으로 늘어지고 살짝 흔들린다 (HeldLanternSwing).
+//   - 두 손을 쓰는 동작(상자 열기, 사다리 등) 동안은 화면 아래로 내린다. 왼손이 둘로 보이지 않게.
+//
 // 멀티: "들어 올렸는지"는 숨길 정보가 아니라서 내 통로(MonsterNetworkChannel)가 모두에게 알린다.
 //       방장 PC의 빛먹이 두뇌가 그 값을 보고 물러날지 정한다. 이 스크립트는 판단하지 않는다.
 // 성능: 키 입력은 미리 만든 InputAction 하나를 읽는다. 매 프레임 할당 없음. 그림자 없는 점 조명 하나.
 // 눈 보호 (CLAUDE.md 11번): 불빛 세기는 천천히 바뀌고, 깜빡임·일렁임은 넣지 않는다.
+// 쓰러지면: 랜턴은 몸과 함께 땅에 남는다. 그래서 화면 앞 랜턴(쥔 손 포함)과 불빛을 끈다.
+//   테스트 지적 (2026-12-12): "유령도 왜 랜턴을 들고 있어?" 유령은 지역 불빛 대신 옅은 푸른 빛을 두른다 (CrewLantern.SetGhostGlow).
 // =============================================================================
 using System;
 using UnityEngine;
@@ -38,12 +47,36 @@ public class LanternRaise : MonoBehaviour
     [SerializeField, Tooltip("쓰러졌을 때 들기를 막으려고 읽는 체력")]
     private PlayerHealth health;
 
-    [Header("자세")]
-    [SerializeField, Tooltip("평소 랜턴 자리 (카메라 기준: 오른쪽 아래)")]
-    private Vector3 loweredOffset = new Vector3(0.25f, -0.33f, 0.6f);
+    [SerializeField, Tooltip("랜턴 손잡이를 쥔 손 (HeldLantern의 자식). 어깨 쪽을 보게 매 프레임 돌린다")]
+    private Transform gripHand;
 
-    [SerializeField, Tooltip("들어 올린 랜턴 자리 (카메라 기준: 머리 위 앞)")]
-    private Vector3 raisedOffset = new Vector3(0.12f, 0.16f, 0.62f);
+    [SerializeField, Tooltip("유리 (불이 켜지면 따뜻하게 비치는 머티리얼, 꺼지면 어두운 머티리얼로 바꾼다)")]
+    private Renderer glassRenderer;
+
+    [SerializeField, Tooltip("불 켜진 유리 머티리얼")]
+    private Material litGlass;
+
+    [SerializeField, Tooltip("불 꺼진 유리 머티리얼")]
+    private Material unlitGlass;
+
+    [Header("자세 (카메라 기준, 미터. x 오른쪽, y 위, z 앞)")]
+    [SerializeField, Tooltip("평소 랜턴 손잡이 자리: 화면 왼쪽 아래. 랜턴 몸통까지 화면 안에 보이는 높이")]
+    private Vector3 loweredOffset = new Vector3(-0.2f, -0.26f, 0.62f);
+
+    [SerializeField, Tooltip("들어 올린 랜턴 손잡이 자리 (머리 위 앞)")]
+    private Vector3 raisedOffset = new Vector3(-0.1f, 0.13f, 0.6f);
+
+    [SerializeField, Tooltip("왼손이 다른 일을 할 때 랜턴을 내려 두는 자리 (화면 아래 밖)")]
+    private Vector3 stowedOffset = new Vector3(-0.26f, -0.75f, 0.3f);
+
+    [SerializeField, Tooltip("팔이 시작하는 곳(왼쪽 어깨 바깥). 쥔 손이 여기 → 손 방향을 보게 해서 소매가 화면 왼쪽 아래 밖으로 빠진다. FirstPersonHands보다 바깥이라 팔이 랜턴을 가리지 않는다")]
+    private Vector3 shoulderPosition = new Vector3(-0.45f, -0.45f, -0.05f);
+
+    [SerializeField, Tooltip("HeldLantern 기준 손잡이 꼭대기 (손이 쥐는 곳)")]
+    private Vector3 handleTop = new Vector3(0f, 0.155f, 0f);
+
+    [SerializeField, Tooltip("쥔 손 기준점(손바닥 가운데)이 손잡이에서 떨어진 거리 (손 기준: y 위, z 손끝). 손가락이 손잡이를 감싸게")]
+    private Vector3 palmFromHandle = new Vector3(0f, 0.012f, -0.02f);
 
     [SerializeField, Tooltip("올리고 내리는 빠르기")]
     private float raiseSharpness = 10f;
@@ -75,8 +108,12 @@ public class LanternRaise : MonoBehaviour
 
     private InputAction raiseAction;
     private Renderer[] viewModelRenderers;   // 랜턴 모양 + 쥔 손 (개발용 3인칭 보기에서 숨긴다)
-    private bool viewModelHidden;
+    private bool viewModelHidden;       // 지금 실제로 숨겼는지
+    private bool hiddenByDebugView;     // 개발용 3인칭 보기(F1)가 숨기라고 했는지
+    private bool hiddenByDeath;         // 쓰러져서(유령) 숨겼는지
     private float raise01;          // 0 = 내림, 1 = 다 올림 (모양이 부드럽게 따라간다)
+    private float stow01;           // 0 = 들고 있음, 1 = 화면 아래로 내려 둠 (왼손이 바쁠 때)
+    private bool hiddenByStow;      // 다 내려 두어서 그리지 않는지
     private float snuffedUntil;
     private bool wasLit = true;
 
@@ -105,6 +142,14 @@ public class LanternRaise : MonoBehaviour
     /// </summary>
     public void SetViewModelHidden(bool hidden)
     {
+        hiddenByDebugView = hidden;
+        ApplyViewModelVisibility();
+    }
+
+    // F1 보기 또는 쓰러짐 중 하나라도 숨기라고 하면 숨긴다.
+    private void ApplyViewModelVisibility()
+    {
+        bool hidden = hiddenByDebugView || hiddenByDeath || hiddenByStow;
         if (heldLantern == null || hidden == viewModelHidden)
         {
             return;
@@ -122,6 +167,19 @@ public class LanternRaise : MonoBehaviour
         }
     }
 
+    private void Start()
+    {
+        // 랜턴은 이 스크립트가 왼손과 함께 보여 준다. 1인칭 손은 랜턴을 따로 들지 않는다 (랜턴이 두 개로 보이지 않게).
+        if (hands != null)
+        {
+            hands.SetLanternShownElsewhere(true);
+        }
+        if (glassRenderer != null && litGlass != null)
+        {
+            glassRenderer.sharedMaterial = litGlass;
+        }
+    }
+
     private void OnDestroy()
     {
         raiseAction.Dispose(); // 코드로 만든 입력은 직접 정리해야 한다
@@ -129,8 +187,22 @@ public class LanternRaise : MonoBehaviour
 
     private void Update()
     {
+        // 쓰러졌는지 바뀌면 화면 앞 랜턴과 지역 불빛을 바꾼다 (바뀐 프레임에만 일한다)
+        bool dead = health != null && health.IsDead;
+        if (dead != hiddenByDeath)
+        {
+            hiddenByDeath = dead;
+            ApplyViewModelVisibility();
+            if (regionLantern != null)
+            {
+                regionLantern.SetGhostGlow(dead);
+            }
+        }
+
         // 메뉴가 열려 있거나, 쓰러졌거나, 마우스가 잠기지 않았거나(창 밖 클릭), 불이 꺼졌으면 들 수 없다.
+        bool leftBusy = hands != null && hands.LeftHandBusy;
         bool canRaise = !GameplayInputGate.IsMenuOpen
+                        && !leftBusy
                         && (health == null || !health.IsDead)
                         && Cursor.lockState == CursorLockMode.Locked
                         && IsLit;
@@ -138,19 +210,19 @@ public class LanternRaise : MonoBehaviour
 
         float blend = 1f - Mathf.Exp(-raiseSharpness * Time.deltaTime);
         raise01 = Mathf.Lerp(raise01, IsRaised ? 1f : 0f, blend);
-        // 어두운 지역에서는 1인칭 왼손이 랜턴을 든다. 랜턴이 두 개로 보이지 않게 이 모양은 숨기고 왼손을 올린다.
-        bool handsHoldLantern = hands != null && RegionLookSwitcher.LanternNeeded;
-        if (hands != null)
+        // 왼손이 바쁘면(두 손 동작·사다리) 화면 아래로 내려 둔다. 다 내려가면 그리지 않는다.
+        stow01 = Mathf.Lerp(stow01, leftBusy ? 1f : 0f, blend);
+        bool stowed = stow01 > 0.97f;
+        if (stowed != hiddenByStow)
         {
-            hands.SetLanternRaise(raise01);
+            hiddenByStow = stowed;
+            ApplyViewModelVisibility();
         }
         if (heldLantern != null)
         {
-            if (heldLantern.gameObject.activeSelf == handsHoldLantern)
-            {
-                heldLantern.gameObject.SetActive(!handsHoldLantern);
-            }
-            heldLantern.localPosition = Vector3.Lerp(loweredOffset, raisedOffset, raise01);
+            Vector3 held = Vector3.Lerp(loweredOffset, raisedOffset, raise01);
+            heldLantern.localPosition = Vector3.Lerp(held, stowedOffset, Mathf.SmoothStep(0f, 1f, stow01));
+            PlaceGripHand();
         }
 
         bool lit = IsLit;
@@ -161,6 +233,11 @@ public class LanternRaise : MonoBehaviour
             {
                 flameRenderer.enabled = lit && !viewModelHidden;
             }
+            if (glassRenderer != null && litGlass != null && unlitGlass != null)
+            {
+                // 불이 꺼지면 유리도 어둡게 (sharedMaterial 바꾸기라 새 메모리를 만들지 않는다)
+                glassRenderer.sharedMaterial = lit ? litGlass : unlitGlass;
+            }
             if (regionLantern != null)
             {
                 regionLantern.SetSnuffed(!lit);
@@ -169,12 +246,32 @@ public class LanternRaise : MonoBehaviour
         }
         if (lanternLight != null)
         {
-            float targetIntensity = lit ? Mathf.Lerp(baseIntensity, raisedIntensity, raise01) : 0f;
+            float targetIntensity = lit && !hiddenByDeath ? Mathf.Lerp(baseIntensity, raisedIntensity, raise01) : 0f;
             // 세기는 천천히 바뀐다 (번쩍 켜지거나 꺼지지 않게)
             lanternLight.intensity = Mathf.MoveTowards(lanternLight.intensity, targetIntensity, 6f * Time.deltaTime);
             lanternLight.range = Mathf.Lerp(baseRange, raisedRange, raise01);
             lanternLight.enabled = lanternLight.intensity > 0.01f;
         }
+    }
+
+    // 쥔 손을 손잡이 꼭대기에 두고, 어깨 → 손 방향을 보게 돌린다 (FirstPersonHands.PlaceHand와 같은 방식).
+    // HeldLantern은 카메라 기준으로 돌지 않으므로 HeldLantern 안의 방향 = 카메라 기준 방향이다.
+    private void PlaceGripHand()
+    {
+        if (gripHand == null)
+        {
+            return;
+        }
+        Vector3 handleInCamera = heldLantern.localPosition + handleTop;
+        Vector3 forward = handleInCamera - shoulderPosition;
+        if (forward.sqrMagnitude < 0.0001f)
+        {
+            return;
+        }
+        // 왼손이라 손등을 바깥(왼쪽)·위로 살짝 비튼다 (+12도)
+        Quaternion rotation = Quaternion.LookRotation(forward, Vector3.up) * Quaternion.Euler(0f, 0f, 12f);
+        gripHand.localRotation = rotation;
+        gripHand.localPosition = handleTop + rotation * palmFromHandle;
     }
 
     private void SetRaised(bool raised)

@@ -42,6 +42,9 @@ public class PlayerCameraController : MonoBehaviour
     [SerializeField, Tooltip("쓰러짐·매달림 때 머리 위치로 옮겨 가는 빠르기. 클수록 빨리 따라간다")]
     private float headFollowSpeed = 4f;
 
+    [SerializeField, Tooltip("올가미에 거꾸로 매달릴 때 화면이 뒤집히는 빠르기. 작을수록 천천히 돈다 (멀미 방지)")]
+    private float hangRollSpeed = 2.5f;
+
     [Header("마우스")]
     [SerializeField, Tooltip("기본 마우스 감도. 클수록 시점이 빨리 돈다. 옵션 메뉴의 감도(배율)가 여기에 곱해진다")]
     private float mouseSensitivity = 0.12f;
@@ -86,6 +89,9 @@ public class PlayerCameraController : MonoBehaviour
 
     // 0 = 평소 눈 위치, 1 = 실제 머리 위치. 쓰러짐·매달림 때 0 → 1로 천천히 바뀐다.
     private float headFollowWeight;
+
+    // 0 = 똑바로, 1 = 화면이 거꾸로. 올가미에 매달린 정도(HeldUpsideDown)를 천천히 따라간다.
+    private float hangRoll01;
 
     private void Awake()
     {
@@ -201,7 +207,7 @@ public class PlayerCameraController : MonoBehaviour
             yaw = Mathf.Repeat(yaw + 180f, 360f) - 180f;
         }
 
-        Quaternion rotation = Quaternion.Euler(pitch, yaw, 0f);
+        Quaternion rotation = GetViewRotation(Time.deltaTime);
         Vector3 position = GetEyePosition(Time.deltaTime);
         if (isDebugThirdPerson)
         {
@@ -229,6 +235,28 @@ public class PlayerCameraController : MonoBehaviour
 
         // 위치와 회전을 한 번에 바꾸는 게 따로 바꾸는 것보다 빠르다.
         transform.SetPositionAndRotation(position, rotation);
+    }
+
+    // 카메라가 보는 방향.
+    // 평소: 좌우(yaw) → 위아래(pitch).
+    // 올가미에 거꾸로 매달리면: 좌우로 돈 다음, 보는 방향(앞)을 축으로 화면을 최대 180도 굴린다(roll).
+    //   테스트 지적: 몸은 거꾸로 매달렸는데 화면은 똑바로 보였다. 실제로 거꾸로 매달리면 땅이 화면 위쪽에 보인다.
+    //   굴린 뒤에 위아래(pitch)를 적용하므로 마우스를 올리면 "내 머리 쪽"(= 땅)을 보게 되어 자연스럽다.
+    //   한 번에 휙 돌지 않고 hangRollSpeed로 천천히 돈다 (CLAUDE.md 11번: 눈 피로 금지).
+    private Quaternion GetViewRotation(float deltaTime)
+    {
+        float targetRoll = 0f;
+        if (playerMovement != null && playerMovement.IsHeld && !isDebugThirdPerson)
+        {
+            targetRoll = playerMovement.HeldUpsideDown;
+        }
+        hangRoll01 = Mathf.MoveTowards(hangRoll01, targetRoll, hangRollSpeed * deltaTime);
+        if (hangRoll01 <= 0f)
+        {
+            return Quaternion.Euler(pitch, yaw, 0f); // 평소 (예전과 똑같은 계산)
+        }
+        float roll = 180f * Mathf.SmoothStep(0f, 1f, hangRoll01);
+        return Quaternion.Euler(0f, yaw, 0f) * Quaternion.Euler(0f, 0f, roll) * Quaternion.Euler(pitch, 0f, 0f);
     }
 
     // 카메라(눈)가 있어야 할 위치.
