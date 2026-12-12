@@ -13,8 +13,12 @@ public static class MirageHeatBuilder
     /// <summary>
     /// route: 위에서 본 길 점 (x, z). 지역 입구 → 출구 순서.
     /// director: 판 진행 (없으면 null. 테스트 맵처럼 지역이 하나면 씬 시작부터 시계를 센다)
+    /// groundHeight: 실내(동굴·던전)처럼 천장이 있는 지역은 길 바닥 높이 공식을 넘긴다.
+    ///   위에서 광선을 쏘면 천장·지붕 위에 벽이 서서 안에서는 안 보이기 때문이다. 없으면(야외) 광선으로 잰다.
+    /// wallWidth: 아지랑이 벽 폭(m). 야외는 넓게(60), 실내는 굴 폭에 맞춰 좁게 (옆 굴까지 번지지 않게).
     /// </summary>
-    public static MirageHeatFront Build(Vector2[] route, GameObject player, Transform hud, RunDirector director)
+    public static MirageHeatFront Build(Vector2[] route, GameObject player, Transform hud, RunDirector director,
+        System.Func<float, float, float> groundHeight = null, float wallWidth = 60f)
     {
         GameObject root = new GameObject("MirageHeat");
         MirageHeatFront heat = root.AddComponent<MirageHeatFront>();
@@ -22,15 +26,17 @@ public static class MirageHeatBuilder
         Vector3[] points = new Vector3[route.Length];
         for (int i = 0; i < route.Length; i++)
         {
-            points[i] = new Vector3(route[i].x, 0f, route[i].y);
+            float y = groundHeight != null ? groundHeight(route[i].x, route[i].y) : 0f;
+            points[i] = new Vector3(route[i].x, y, route[i].y);
         }
 
-        ParticleSystem wall = CreateWall(root.transform);
+        ParticleSystem wall = CreateWall(root.transform, wallWidth);
         Image overlay = CreateOverlay(hud);
         Text notice = CreateNotice(hud);
 
         SerializedSetter set = new SerializedSetter(heat);
         set.Vectors("routePoints", points);
+        set.Bool("useRouteHeights", groundHeight != null);
         EditorAssetUtility.SetReference(heat, "localPlayer", player.transform);
         EditorAssetUtility.SetReference(heat, "localHealth", player.GetComponent<PlayerHealth>());
         if (director != null)
@@ -45,7 +51,7 @@ public static class MirageHeatBuilder
 
     // 아지랑이 벽: 크고 흐릿한 분홍·살구빛 덩어리가 길을 가로질러 넓게 천천히 피어오른다.
     // 번쩍임 없이 은은하게 (CLAUDE.md 11번). 반투명 큰 입자는 겹칠수록 그래픽 카드 일이 늘어서 개수를 160개로 묶었다.
-    private static ParticleSystem CreateWall(Transform parent)
+    private static ParticleSystem CreateWall(Transform parent, float wallWidth)
     {
         GameObject wallObject = new GameObject("HeatFrontWall");
         wallObject.transform.SetParent(parent, false);
@@ -72,7 +78,7 @@ public static class MirageHeatBuilder
 
         ParticleSystem.ShapeModule shape = particles.shape;
         shape.shapeType = ParticleSystemShapeType.Box;
-        shape.scale = new Vector3(60f, 1f, 6f); // 길 폭보다 훨씬 넓게 (협곡 옆으로 돌아가도 피할 수 없게)
+        shape.scale = new Vector3(wallWidth, 1f, 6f); // 야외는 길 폭보다 훨씬 넓게 (옆으로 돌아가도 피할 수 없게), 실내는 굴 폭만큼
         shape.position = new Vector3(0f, 1.5f, 0f);
 
         ParticleSystem.SizeOverLifetimeModule size = particles.sizeOverLifetime;
@@ -162,6 +168,12 @@ public static class MirageHeatBuilder
             {
                 property.GetArrayElementAtIndex(i).vector3Value = values[i];
             }
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        public void Bool(string field, bool value)
+        {
+            serialized.FindProperty(field).boolValue = value;
             serialized.ApplyModifiedPropertiesWithoutUndo();
         }
     }

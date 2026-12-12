@@ -58,8 +58,11 @@ public class MirageHeatFront : MonoBehaviour
     private float noticeSeconds = 5f;
 
     [Header("길 (맵 빌더가 채운다)")]
-    [SerializeField, Tooltip("지역 입구에서 출구까지 길의 점들. y는 쓰지 않는다. 열기는 이 길을 따라 밀려온다")]
+    [SerializeField, Tooltip("지역 입구에서 출구까지 길의 점들. 열기는 이 길을 따라 밀려온다. y는 '길 높이 쓰기'를 켰을 때만 쓴다")]
     private Vector3[] routePoints;
+
+    [SerializeField, Tooltip("켜면 아지랑이 벽 높이를 길 점의 y로 정한다 (동굴·던전처럼 천장이 있는 곳). 끄면 위에서 광선으로 땅을 잰다 (야외)")]
+    private bool useRouteHeights;
 
     [Header("연결 (맵 빌더가 채운다)")]
     [SerializeField, Tooltip("이 PC의 플레이어 위치")]
@@ -86,6 +89,7 @@ public class MirageHeatFront : MonoBehaviour
     // 길 점을 x, z 배열로 한 번만 바꿔 둔다 (HazeFrontMath는 Unity 없이 돌도록 float 배열을 받는다)
     private float[] routeXs;
     private float[] routeZs;
+    private float[] routeYs;
     private float routeLength;
 
     private float regionStartTime;
@@ -108,10 +112,12 @@ public class MirageHeatFront : MonoBehaviour
         int count = routePoints != null ? routePoints.Length : 0;
         routeXs = new float[count];
         routeZs = new float[count];
+        routeYs = new float[count];
         for (int i = 0; i < count; i++)
         {
             routeXs[i] = routePoints[i].x;
             routeZs[i] = routePoints[i].z;
+            routeYs[i] = routePoints[i].y;
         }
         routeLength = HazeFrontMath.RouteLength(routeXs, routeZs);
 
@@ -247,10 +253,35 @@ public class MirageHeatFront : MonoBehaviour
         lastFrontDistance = front;
         HazeFrontMath.PointAt(routeXs, routeZs, front, out float x, out float z, out float dirX, out float dirZ);
         Transform wall = frontWall.transform;
-        float y = SampleGroundHeight(x, z, wall.position.y);
+        // 실내는 위에서 광선을 쏘면 굴 천장 위(바깥 지붕)에 맞는다 → 길 점 높이를 쓴다
+        float y = useRouteHeights ? RouteHeightAt(front) : SampleGroundHeight(x, z, wall.position.y);
         wall.position = new Vector3(x, y, z);
         // 벽의 앞(forward)이 길이 가는 방향을 보게 하면, 넓은 면이 길을 가로지른다
         wall.rotation = Quaternion.LookRotation(new Vector3(dirX, 0f, dirZ), Vector3.up);
+    }
+
+    // 길 시작에서 distance(m) 간 자리의 길 높이. 이웃한 두 길 점 사이를 곧게 잇는다.
+    // 벽이 1m 넘게 움직일 때만 불리고 새 메모리를 쓰지 않는다.
+    private float RouteHeightAt(float distance)
+    {
+        int count = routeYs.Length;
+        if (count == 0)
+        {
+            return 0f;
+        }
+        float walked = 0f;
+        for (int i = 1; i < count; i++)
+        {
+            float dx = routeXs[i] - routeXs[i - 1];
+            float dz = routeZs[i] - routeZs[i - 1];
+            float segment = Mathf.Sqrt(dx * dx + dz * dz);
+            if (walked + segment >= distance && segment > 0f)
+            {
+                return Mathf.Lerp(routeYs[i - 1], routeYs[i], (distance - walked) / segment);
+            }
+            walked += segment;
+        }
+        return distance <= 0f ? routeYs[0] : routeYs[count - 1];
     }
 
     // 땅 높이를 위에서 광선으로 잰다. 못 찾으면 예전 높이를 그대로 쓴다. (앞머리가 1m 움직일 때만 불린다)
