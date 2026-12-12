@@ -32,7 +32,9 @@ public static class RegionSanityCheck
         }
         Physics.SyncTransforms(); // 방금 만든 물체 위치를 물리 엔진에 반영 (에디터에서는 자동으로 안 된다)
         List<string> floating = FindFloating(result.root);
-        int openings = result.style == RegionStyle.Cave ? CaveRegionBuilder.CountOpenings() : 0;
+        // 넓은 동굴(CaveTunnelKit으로 만든 굴)이면 그 굴을, 아니면 지금 동굴(CaveRegionBuilder)을 센다
+        int openings = result.style != RegionStyle.Cave ? 0
+            : CaveTunnelKit.Current != null ? CaveTunnelKit.Current.CountOpenings() : CaveRegionBuilder.CountOpenings();
 
         string summary = "[지역 점검] " + label + ": 떠 있는 물체 " + floating.Count + "곳"
             + (result.style == RegionStyle.Cave ? ", 뚫린 곳 " + openings + "곳" : "");
