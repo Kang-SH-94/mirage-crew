@@ -147,6 +147,10 @@ public static class ExpeditionMapBuilder
         sites.buildRelicMat = false; // 유물은 시작 캠프가 아니라 다음 캠프로 나른다 (RunDirector가 캠프를 바꾼다)
         RewardSystemBuilder.Build(canyonMaterials, world, player, hud, treasures.ToArray(), kinds.ToArray(), sites);
 
+        // ------------------------------------------------ 8-2) 가방과 야영지 활동 (모닥불 쉬기, 지도 탁자, 보급 상자, 기록 돌)
+        CampActivityBuilder.Build(world, new[] { camp1, camp2 }, new[] { "Camp1", "Camp2" }, new[] { canyonMaterials, ruinsMaterials },
+            player, hud, Object.FindFirstObjectByType<RewardAuthority>());
+
         // ------------------------------------------------ 9) 통로 (암전 + 순간이동 + 분위기 바꾸기)
         Transform caveArrival = CreateArrival(world, "CaveArrival", cave.entrance, cave.exit);
         Transform dungeonArrival = CreateArrival(world, "DungeonArrival", dungeon.entrance, dungeon.exit);

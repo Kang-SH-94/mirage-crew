@@ -176,6 +176,127 @@ public class RewardAuthority : MonoBehaviour
         localChannel = channel;
     }
 
+    // =====================================================================================
+    // 야영지 보급 상자: 돈을 내고 아이템 사기
+    // 값 계산과 잔액 빼기는 서버 역할만 한다. 아이템 가방은 각자 PC에 있고 숨길 정보가 아니라서,
+    // 서버는 "샀다"는 결과만 그 사람에게 보내고 가방에 넣는 것은 그 사람 PC가 한다.
+    // =====================================================================================
+
+    /// <summary>이 PC의 내가 산 것이 인정됐을 때 (종류, 개수). 가방(PlayerInventory)이 듣고 넣는다.</summary>
+    public event Action<ItemKind, int> SupplyPurchased;
+
+    /// <summary>이 PC의 내 구매가 거절됐을 때 (돈이 모자람 등). 종류만 알려 준다.</summary>
+    public event Action<ItemKind> SupplyDenied;
+
+    // 한 번에 살 수 있는 최대 개수. 이상한 큰 숫자가 와도 한 번에 크게 못 사게 한다.
+    private const int MaxSupplyQuantity = 5;
+
+    /// <summary>보급 상자 값 (한 개). 0이면 팔지 않는 물건. 값은 모두가 아는 정보라 화면에 보여 준다.</summary>
+    public int GetSupplyPrice(ItemKind kind)
+    {
+        return rules.GetSupplyPrice(kind);
+    }
+
+    /// <summary>
+    /// 이 PC의 내가 보급 상자에서 사려고 한다. 참가자 PC는 요청만 보내고, 혼자 하기·방장은 바로 판정한다.
+    /// 반환값은 "요청을 보냈다/처리했다"일 뿐이다. 실제로 샀는지는 SupplyPurchased/SupplyDenied로 알려 준다.
+    /// </summary>
+    public bool TryBuySupply(int playerId, ItemKind kind, int quantity)
+    {
+        if (quantity < 1 || quantity > MaxSupplyQuantity || rules.GetSupplyPrice(kind) <= 0)
+        {
+            return false;
+        }
+        if (clientMode)
+        {
+            if (localChannel == null)
+            {
+                return false;
+            }
+            localChannel.RequestBuySupply((byte)kind, quantity);
+            return true;
+        }
+        ServerBuySupply(playerId, kind, quantity);
+        return true;
+    }
+
+    private void ServerBuySupply(int slot, ItemKind kind, int quantity)
+    {
+        int price = rules.GetSupplyPrice(kind);
+        if (price <= 0 || quantity < 1 || quantity > MaxSupplyQuantity || !ledger.TrySpend(slot, price * quantity))
+        {
+            RespondSupply(slot, kind, 0);
+            return;
+        }
+        SendPocket(slot);
+        RespondSupply(slot, kind, quantity);
+    }
+
+    // 결과를 그 사람에게만 알린다. quantity 0 = 거절
+    private void RespondSupply(int slot, ItemKind kind, int quantity)
+    {
+        if (slot == RewardPlayerSlots.LocalSlot)
+        {
+            RaiseSupplyResult(kind, quantity);
+        }
+        else if (TryGetChannel(slot, out RewardNetworkChannel channel))
+        {
+            channel.SendSupplyResult((byte)kind, quantity);
+        }
+    }
+
+    private void RaiseSupplyResult(ItemKind kind, int quantity)
+    {
+        if (quantity > 0)
+        {
+            SupplyPurchased?.Invoke(kind, quantity);
+        }
+        else
+        {
+            SupplyDenied?.Invoke(kind);
+        }
+    }
+
+    /// <summary>방장 PC: 참가자의 구매 요청. 보내는 사람이 캠프 근처에 있을 때만 받는다.</summary>
+    public void ServerHandleBuySupply(ulong clientId, byte kindValue, int quantity, Vector3 senderPosition)
+    {
+        int slot = RemoteSlotOf(clientId);
+        if (slot == RewardPlayerSlots.NoSlot || !ItemKindInfo.IsValid(kindValue))
+        {
+            return;
+        }
+        ItemKind kind = (ItemKind)kindValue;
+        // 캠프에서 멀리 떨어진 곳에서 사려는 요청은 거절한다 (캠프 반지름 + 조금 여유)
+        if (!IsNearCamp(senderPosition, deliverPositionTolerance))
+        {
+            RespondSupply(slot, kind, 0);
+            return;
+        }
+        ServerBuySupply(slot, kind, quantity);
+    }
+
+    /// <summary>참가자 PC: 방장 PC가 보낸 구매 결과 (개수 0 = 거절).</summary>
+    public void ClientReceiveSupplyResult(byte kindValue, int quantity)
+    {
+        if (ItemKindInfo.IsValid(kindValue))
+        {
+            RaiseSupplyResult((ItemKind)kindValue, quantity);
+        }
+    }
+
+    // 캠프 가운데에서 (반지름 + 여유) 안인지. 높이는 보지 않는다.
+    private bool IsNearCamp(Vector3 position, float extra)
+    {
+        if (campCenter == null)
+        {
+            return false;
+        }
+        float dx = position.x - campCenter.position.x;
+        float dz = position.z - campCenter.position.z;
+        float limit = campRadius + extra;
+        return dx * dx + dz * dz <= limit * limit;
+    }
+
     // ---------------------------------------------------------------- 물체 등록
 
     public void RegisterPickup(int id, TreasurePickup pickup)

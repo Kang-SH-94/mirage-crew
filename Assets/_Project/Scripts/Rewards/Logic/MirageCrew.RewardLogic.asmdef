@@ -1,7 +1,9 @@
 {
     "name": "MirageCrew.RewardLogic",
     "rootNamespace": "",
-    "references": [],
+    "references": [
+        "MirageCrew.InventoryLogic"
+    ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

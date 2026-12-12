@@ -371,6 +371,22 @@ public class RewardLedger
         return a < b;
     }
 
+    // ---------------------------------------------------------------- 쓰기 (야영지 보급 상자)
+
+    /// <summary>
+    /// 주머니에서 돈을 쓴다. 잔액이 모자라면 아무것도 빼지 않고 false (잔액이 음수가 되는 일은 없다).
+    /// 기여도는 오르지 않는다: 돈을 쓰는 것은 행동 점수가 아니다.
+    /// </summary>
+    public bool TrySpend(int playerId, int amount)
+    {
+        if (!IsValid(playerId, pocketByPlayer.Length) || amount <= 0 || pocketByPlayer[playerId] < amount)
+        {
+            return false;
+        }
+        pocketByPlayer[playerId] -= amount;
+        return true;
+    }
+
     // ---------------------------------------------------------------- 도움 함수
 
     // 번호가 목록 범위 안인지. 이상한 번호가 와도 오류로 멈추지 않고 거절하려고.

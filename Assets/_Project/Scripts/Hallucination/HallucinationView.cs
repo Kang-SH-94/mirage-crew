@@ -178,6 +178,38 @@ public class HallucinationView : MonoBehaviour
         PlayTouchResult(phantom, result);
     }
 
+    // ---------------------------------------------------------------- 야영지 지도 탁자
+
+    /// <summary>지도 탁자 결과가 도착했을 때 (결과, 알게 된 가짜의 종류). 화면 안내(토스트)가 듣는다.</summary>
+    public event System.Action<CampRevealOutcome, SightingKind> CampRevealResult;
+
+    /// <summary>
+    /// 지도 탁자를 쓴다. 참가자는 방장에게 묻고(결과는 ApplyCampRevealResult로 도착), 혼자 하기·방장은 바로 판정한다.
+    /// 어떤 물체가 가짜인지는 서버 역할만 알아서, 여기서는 결과만 받아 보여 준다.
+    /// </summary>
+    public void RequestCampReveal()
+    {
+        if (networkChannel != null && networkChannel.IsRemoteClient)
+        {
+            networkChannel.RequestCampReveal();
+            return;
+        }
+        CampRevealOutcome outcome = authority.ResolveCampReveal(HallucinationAuthority.LocalPlayerKey, out int sightingId, out SightingKind kind);
+        ApplyCampRevealResult((byte)outcome, sightingId, (byte)kind);
+    }
+
+    /// <summary>판정 결과를 화면에 적용한다: 알게 된 가짜는 사라지게 하고, 안내에 알린다.</summary>
+    public void ApplyCampRevealResult(byte outcomeValue, int sightingId, byte kindValue)
+    {
+        CampRevealOutcome outcome = (CampRevealOutcome)outcomeValue;
+        if (outcome == CampRevealOutcome.Revealed)
+        {
+            // 이미 있는 "신기루가 걷히는" 연출을 그대로 쓴다. 멀리 있는 물체라 눈에 안 띄어도 서버 쪽 정리는 끝났다.
+            ApplyNetworkTouchResult(sightingId, SightingTouchResult.Dispel);
+        }
+        CampRevealResult?.Invoke(outcome, (SightingKind)kindValue);
+    }
+
     /// <summary>이 PC 플레이어의 네트워크 통로를 연결한다 (대원이 생길 때 연결, 사라질 때 null).</summary>
     public void SetNetworkChannel(HallucinationNetworkChannel channel)
     {
