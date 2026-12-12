@@ -31,6 +31,9 @@ public class PlayerInventory : MonoBehaviour
     /// <summary>화면에 잠깐 띄울 안내 글자(이미 번역된 글자)가 생겼을 때. ItemNoticeView가 듣는다.</summary>
     public event Action<string> NoticeRaised;
 
+    /// <summary>획득 카드(이름, 한 줄 설명, 종류 색)를 띄울 때. PickupCardView가 듣는다.</summary>
+    public event Action<string, string, Color> PickupCardRaised;
+
     public InventoryData Data { get; private set; }
 
     /// <summary>
@@ -92,6 +95,30 @@ public class PlayerInventory : MonoBehaviour
         NoticeRaised?.Invoke(text);
     }
 
+    /// <summary>
+    /// 획득 카드를 띄우고 짧은 소리를 낸다. 이미 번역된 이름·설명을 받는다.
+    /// 줍는 물건마다 따로 소리를 내지 않고 여기서 한 번에 내서, 알림과 소리가 늘 같이 나오게 한다.
+    /// </summary>
+    public void ShowPickupCard(string title, string description, Color iconColor)
+    {
+        PickupCardRaised?.Invoke(title, description, iconColor);
+        AudioDirector.PlaySfx2D(SfxNames.Pickup, 0.8f);
+    }
+
+    /// <summary>물건 종류별 카드 색: 돈은 금빛, 보물은 청록, 소모품은 흙빛 (채도 낮게).</summary>
+    public static Color GetItemColor(ItemKind kind)
+    {
+        switch (kind)
+        {
+            case ItemKind.OldCoins:
+            case ItemKind.ExplorerPouch: return new Color(0.80f, 0.66f, 0.30f);
+            case ItemKind.RoughGem: return new Color(0.35f, 0.62f, 0.62f);
+            case ItemKind.IdolFragment: return new Color(0.78f, 0.58f, 0.30f);
+            case ItemKind.LanternOil: return new Color(0.80f, 0.52f, 0.26f);
+            default: return new Color(0.55f, 0.50f, 0.44f);
+        }
+    }
+
     /// <summary>종류의 이름 글자 (번역표 키 item.{번호}.name).</summary>
     public static string GetItemName(ItemKind kind)
     {
@@ -121,7 +148,8 @@ public class PlayerInventory : MonoBehaviour
     {
         if (Data.TryAdd(kind, 1, out int added))
         {
-            ShowNotice("item.picked", GetItemName(kind), added);
+            // 이름 + 한 줄 설명 카드 ("원석 +1 / 야영지에서 팔면 골드가 돼요")
+            ShowPickupCard(GetItemName(kind) + " +" + added, Localization.Get("item." + (int)kind + ".desc"), GetItemColor(kind));
         }
         else
         {

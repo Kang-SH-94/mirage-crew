@@ -298,6 +298,7 @@ public class HeavyRelic : Interactable
         transform.localRotation = Quaternion.identity;
 
         carrier.Movement.SetCarryLimits(carrySpeedMultiplier, true);
+        ShowRelicCard();
         RelicCarryState.SetLocalCarrying(true); // 진실의 유물: 환각의 가짜가 더 또렷이 흔들려 보인다
         if (carrier.Pose != null)
         {
@@ -305,6 +306,19 @@ public class HeavyRelic : Interactable
         }
         // 행동은 끝나서 다시 걸을 수 있다 (안고 걷기 자세는 유지).
         carrier.FinishInteraction(this);
+    }
+
+    // 들어 올리면 "무슨 유물인지, 무슨 효과인지"를 카드로 알린다 (예전엔 이름 없이 들기만 해서 정체를 몰랐다)
+    private void ShowRelicCard()
+    {
+        PlayerInventory inventory = PlayerInventory.Local;
+        if (inventory == null)
+        {
+            return;
+        }
+        int kindNumber = (int)RelicRules.KindForIndex(relicId);
+        inventory.ShowPickupCard(Localization.Get("relic." + kindNumber + ".name"), Localization.Get("relic." + kindNumber + ".desc"),
+            new Color(0.82f, 0.62f, 0.30f));
     }
 
     private void BeginLowering()
