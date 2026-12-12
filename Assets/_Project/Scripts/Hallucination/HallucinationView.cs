@@ -54,6 +54,19 @@ public class HallucinationView : MonoBehaviour
     [SerializeField, Tooltip("화면 흔들림 세기 0~1 (설정에서 끄면 무시)")]
     private float crumbleShake = 0.15f;
 
+    [Header("가짜 함정이 사라질 때 (밟은 사람 화면에서만)")]
+    [SerializeField, Tooltip("흩어지는 모래 아지랑이 크기. 작고 옅게")]
+    private float meltDustSize = 0.45f;
+
+    [SerializeField, Tooltip("흩어지는 모래 알갱이 수")]
+    private int meltGrainCount = 6;
+
+    [SerializeField, Tooltip("사르르 소리 크기 0~1. 0이면 소리 없음")]
+    private float meltSoundVolume = 0.35f;
+
+    // 사르르 소리: 소리 파일이 아직 없어서 시작할 때 한 번 코드로 만든다 (모래가 흩어지는 낮은 쉬익 소리)
+    private AudioClip meltSound;
+
     // 참가자일 때 방장에게 "만졌어요"를 보내는 통로. 혼자 하기에서는 null.
     private HallucinationNetworkChannel networkChannel;
     // 마지막으로 만진 이 PC 플레이어의 체력·이동 (참가자는 판정 결과가 나중에 와서 기억해 둔다)
@@ -72,6 +85,30 @@ public class HallucinationView : MonoBehaviour
         InitPool(trapPool);
         InitPool(treasurePool);
         InitPool(fencePool);
+        meltSound = CreateSandHissClip();
+    }
+
+    // 0.6초짜리 부드러운 모래 쉬익 소리를 만든다. 무작위 잡음을 아주 낮은 쪽만 남기고(고음 깎기)
+    // 앞뒤를 부드럽게 키우고 줄여서 귀에 거슬리지 않게 한다. Awake에서 한 번만 만든다 (게임 중 할당 없음).
+    private static AudioClip CreateSandHissClip()
+    {
+        const int sampleRate = 22050;
+        const float length = 0.6f;
+        int count = Mathf.RoundToInt(sampleRate * length);
+        float[] samples = new float[count];
+        System.Random random = new System.Random(7);
+        float smooth = 0f;
+        for (int i = 0; i < count; i++)
+        {
+            float noise = (float)random.NextDouble() * 2f - 1f;
+            smooth += (noise - smooth) * 0.18f; // 고음을 깎는 아주 단순한 필터
+            float t = (float)i / count;
+            float envelope = Mathf.Sin(t * Mathf.PI) * (1f - t * 0.5f); // 천천히 커졌다가 작아진다
+            samples[i] = smooth * envelope * 0.6f;
+        }
+        AudioClip clip = AudioClip.Create("PhantomSandHiss", count, 1, sampleRate, false);
+        clip.SetData(samples, 0);
+        return clip;
     }
 
     // 진짜 함정이 발동하는 순간을 듣는다. 숨겨 둔 함정이 발동하면 그 자리에서 드러낸다.
@@ -136,7 +173,12 @@ public class HallucinationView : MonoBehaviour
                 continue;
             }
             phantom.Show(sighting.id, sighting.position, sighting.yawDegrees);
-            wobble.Add(phantom.Visual);
+            // 가짜 함정은 흔들지 않는다: 흔들리면 진짜와 바로 구분돼 함정 환각이 의미가 없다 (테스트 지적).
+            // 옵션의 "환각 흔들림"·F7과 상관없이 함정만 뺀다. 보물·울타리는 그대로 은은하게 흔들린다.
+            if (sighting.kind != SightingKind.Trap)
+            {
+                wobble.Add(phantom.Visual);
+            }
         }
     }
 
@@ -246,9 +288,44 @@ public class HallucinationView : MonoBehaviour
             PlayCrumbleEffects(phantom.Visual.position);
             phantom.BeginCrumble();
         }
+        else if (IsInPool(trapPool, phantom))
+        {
+            // 가짜 함정: 밟은 사람이 "가짜였구나"를 확실히 알 수 있게 모래 아지랑이로 흩어지며 땅에 녹아든다.
+            // 번쩍임·화면 흔들림 없이 은은하게. 이 PC에서만 일어난다 (다른 사람에게는 이 함정이 없다)
+            PlayMeltEffects(phantom.transform.position);
+            phantom.BeginMelt();
+        }
         else
         {
             phantom.BeginDispel();
+        }
+    }
+
+    private static bool IsInPool(PhantomObject[] pool, PhantomObject phantom)
+    {
+        for (int i = 0; i < pool.Length; i++)
+        {
+            if (pool[i] == phantom)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void PlayMeltEffects(Vector3 position)
+    {
+        TrapImpactEffects effects = TrapImpactEffects.Instance;
+        if (effects == null)
+        {
+            return;
+        }
+        Vector3 ground = position + Vector3.up * 0.05f;
+        effects.PlayDust(ground, meltDustSize, 4);
+        effects.PlayDebris(ground, sandColor, meltGrainCount);
+        if (meltSound != null && meltSoundVolume > 0f)
+        {
+            effects.PlaySound(meltSound, ground, meltSoundVolume);
         }
     }
 
@@ -267,6 +344,14 @@ public class HallucinationView : MonoBehaviour
             if (treasurePool[i].IsInUse && treasurePool[i].SightingId == sightingId)
             {
                 return treasurePool[i];
+            }
+        }
+        // 울타리 풀도 찾는다 (참가자가 환각 울타리에 닿았을 때 결과를 받아 사라지게)
+        for (int i = 0; fencePool != null && i < fencePool.Length; i++)
+        {
+            if (fencePool[i].IsInUse && fencePool[i].SightingId == sightingId)
+            {
+                return fencePool[i];
             }
         }
         return null;
