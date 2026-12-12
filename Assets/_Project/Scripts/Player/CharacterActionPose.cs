@@ -159,6 +159,9 @@ public class CharacterActionPose : MonoBehaviour
     public Vector3 TargetPoint => target != null ? target.position : lastTargetPoint;
     /// <summary>두 손으로 잡을 때 손 사이 거리의 절반</summary>
     public float GripHalfWidth => gripHalfWidth;
+
+    /// <summary>두 손이 물건 양옆 면을 감싸 쥐는 중인지 (유물 들기·안고 걷기). 1인칭 손이 손바닥을 안쪽으로 돌린다.</summary>
+    public bool IsSideGrip { get; private set; }
     /// <summary>목표의 옆 방향 (두 손을 이 방향으로 벌린다)</summary>
     public Vector3 TargetSide => target != null ? target.right : transform.right;
     /// <summary>이번 프레임 왼손이 가야 할 곳 (월드 좌표). 비틀기·당기기 같은 반복 동작이 들어 있다</summary>
@@ -184,9 +187,11 @@ public class CharacterActionPose : MonoBehaviour
     /// <summary>
     /// 행동 자세를 시작한다. target: 손이 닿을 곳 (움직여도 매 프레임 따라간다).
     /// gripHalfWidth: 두 손 사이 절반 거리. 0 이하면 기본값.
+    /// sideGrip: 물건 양옆 면을 손바닥으로 잡는다 (유물처럼 통째로 드는 물건). false면 위에서 모서리를 잡는다 (상자 뚜껑).
     /// </summary>
-    public void SetPose(ActionPoseKind poseKind, Transform poseTarget, float gripHalfWidth = 0f)
+    public void SetPose(ActionPoseKind poseKind, Transform poseTarget, float gripHalfWidth = 0f, bool sideGrip = false)
     {
+        IsSideGrip = sideGrip;
         if (poseKind != kind)
         {
             actionTime = 0f;

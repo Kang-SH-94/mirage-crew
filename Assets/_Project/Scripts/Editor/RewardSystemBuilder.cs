@@ -310,6 +310,9 @@ public static class RewardSystemBuilder
         EditorAssetUtility.SetReference(component, "authority", authority);
         EditorAssetUtility.SetReference(component, "grip", grip);
         EditorAssetUtility.SetReference(component, "solidCollider", solid);
+        // 두 손 사이 절반 = 유물 반 폭 + 장갑 두께 절반. 손바닥이 유물 옆면에 딱 닿는다
+        // (예전 고정값 0.27은 유물보다 넓어서 손이 허공을 쥐었다).
+        SetFloat(component, "gripHalfWidth", shape.colliderSize.x * 0.5f + 0.03f);
     }
 
     // 캠프 안 깔개: 유물을 여기 두면 된다는 표시. 네 귀퉁이를 돌로 눌러 둔다.
