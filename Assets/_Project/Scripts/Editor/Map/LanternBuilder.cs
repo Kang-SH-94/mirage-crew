@@ -31,6 +31,7 @@ public static class LanternBuilder
 
     /// <summary>
     /// hangPoint(막대·용마루 아래 점)에서 사슬로 랜턴을 매단다. 걸이 막대 없이 천막 용마루 등에 걸 때 쓴다.
+    /// lightIntensity를 0으로 주면 불이 꺼진 랜턴(어두운 유리, 빛 없음)이 된다.
     /// </summary>
     public static void BuildLanternAt(Transform parent, TestMapMaterials materials, Vector3 hookEnd, float chainLength,
         float lightIntensity, float lightRange)
@@ -82,10 +83,18 @@ public static class LanternBuilder
 
         // 유리(따뜻하게 빛나는 판): 쇠 기둥 안쪽에 들어가 있다. 모서리 기둥이 유리 바깥을 감싸 "쇠 틀 속 불빛"으로 보인다.
         Mesh glass = ProceduralMeshLibrary.GetRoundedBox("RBox_LanternGlass", new Vector3(0.14f, 0.2f, 0.14f), 0.01f, 1);
-        NatureDecorator.CreateMeshObject("Glass", parent, glass, materials.ember, middle, Quaternion.identity, Vector3.one, local: true);
+        // lightIntensity가 0 이하이면 꺼진 랜턴: 유리를 어둡게 두고 빛도 만들지 않는다 (빛 하나하나가 비용이다)
+        bool isLit = lightIntensity > 0f;
+        Material glassMaterial = isLit ? materials.ember : materials.tentShadow;
+        NatureDecorator.CreateMeshObject("Glass", parent, glass, glassMaterial, middle, Quaternion.identity, Vector3.one, local: true);
         // 가운데 쇠 띠 (유리를 위아래로 나누는 창살) — 유리가 그냥 빛나는 상자로 보이지 않게
         Mesh bar2 = ProceduralMeshLibrary.GetRoundedBox("RBox_LanternBand", new Vector3(0.155f, 0.012f, 0.155f), 0.003f, 1);
         NatureDecorator.CreateMeshObject("Band", parent, bar2, iron, middle + Vector3.up * 0.02f, Quaternion.identity, Vector3.one, local: true);
+
+        if (!isLit)
+        {
+            return;
+        }
 
         // 빛: 유리 가운데(불꽃 자리)에서 나온다
         GameObject lightObject = new GameObject("LanternLight");

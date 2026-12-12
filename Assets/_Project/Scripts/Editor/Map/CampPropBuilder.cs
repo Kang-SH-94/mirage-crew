@@ -169,6 +169,107 @@ public static class CampPropBuilder
         return RegionMeshKit.SaveMesh(mesh);
     }
 
+    /// <summary>
+    /// 눕혀 펼친 천 한 장(차양, 깔개). 가운데(localPosition) 기준으로 X = 폭, Z = 깊이.
+    /// sag = 양옆 끝(X 방향)을 잡아 둘 때 가운데가 처지는 깊이(m). 깔개는 0.
+    /// 앞 끝(-Z)은 해져 들쭉날쭉하고, 천 결이 살짝 물결친다. 양면이라 아래에서 봐도 비지 않는다.
+    /// </summary>
+    public static GameObject BuildClothSheet(Transform parent, string name, Vector3 localPosition, Quaternion localRotation,
+        float width, float depth, float sag, Material cloth, int seed)
+    {
+        string meshName = "Sheet_" + Mathf.RoundToInt(width * 100f) + "x" + Mathf.RoundToInt(depth * 100f)
+            + "_s" + Mathf.RoundToInt(sag * 100f) + "_" + seed;
+        Mesh mesh = GetClothSheetMesh(meshName, width, depth, sag, seed);
+        GameObject sheet = new GameObject(name);
+        sheet.transform.SetParent(parent, false);
+        sheet.transform.localPosition = localPosition;
+        sheet.transform.localRotation = localRotation;
+        sheet.AddComponent<MeshFilter>().sharedMesh = mesh;
+        sheet.AddComponent<MeshRenderer>().sharedMaterial = cloth;
+        return sheet; // 천은 뚫림 (충돌체 없음)
+    }
+
+    private static Mesh GetClothSheetMesh(string name, float width, float depth, float sag, int seed)
+    {
+        const int columns = 10; // X 방향 칸
+        const int rows = 6;     // Z 방향 칸
+        System.Random random = new System.Random(seed);
+        // 앞 끝(-Z) 해짐: 칸마다 조금씩 짧게 뜯겨 나간 길이
+        float[] fray = new float[columns + 1];
+        for (int x = 0; x <= columns; x++)
+        {
+            fray[x] = (float)random.NextDouble() * 0.08f * depth;
+        }
+
+        Vector3[,] grid = new Vector3[columns + 1, rows + 1];
+        for (int x = 0; x <= columns; x++)
+        {
+            float u = x / (float)columns;          // 0 = 왼쪽 끝, 1 = 오른쪽 끝
+            float across = 2f * u - 1f;            // -1 ~ 1
+            for (int z = 0; z <= rows; z++)
+            {
+                float v = z / (float)rows;         // 0 = 앞 끝(-Z), 1 = 뒤 끝(+Z)
+                float pz = (v - 0.5f) * depth;
+                if (z == 0)
+                {
+                    pz += fray[x];                 // 해진 앞 끝
+                }
+                // 양옆에서 잡힌 천은 가운데가 처진다 (끝 0, 가운데 sag). 앞 끝은 받침이 없어 조금 더 처진다.
+                float py = -sag * (1f - across * across) * (1f + 0.4f * (1f - v));
+                // 잔물결: 천이 판처럼 딱 펴져 보이지 않게 아주 얕게
+                py += Mathf.Sin(u * 9.1f + v * 5.3f + seed) * 0.008f;
+                grid[x, z] = new Vector3(across * width * 0.5f, py, pz);
+            }
+        }
+
+        List<Vector3> vertices = new List<Vector3>();
+        List<Vector2> uvs = new List<Vector2>();
+        List<int> triangles = new List<int>();
+        // 윗면과 아랫면은 점을 따로 둔다 (같은 점을 쓰면 법선이 0이 되어 이상하게 빛난다 — CLAUDE.md 11번)
+        for (int side = 0; side < 2; side++)
+        {
+            int start = vertices.Count;
+            for (int x = 0; x <= columns; x++)
+            {
+                for (int z = 0; z <= rows; z++)
+                {
+                    vertices.Add(grid[x, z]);
+                    uvs.Add(new Vector2(x / (float)columns * width, z / (float)rows * depth));
+                }
+            }
+            for (int x = 0; x < columns; x++)
+            {
+                for (int z = 0; z < rows; z++)
+                {
+                    int a = start + x * (rows + 1) + z;
+                    int b = a + rows + 1;
+                    if (side == 0)
+                    {
+                        // 윗면 (+Y를 본다)
+                        triangles.Add(a); triangles.Add(a + 1); triangles.Add(b);
+                        triangles.Add(b); triangles.Add(a + 1); triangles.Add(b + 1);
+                    }
+                    else
+                    {
+                        // 아랫면 (-Y를 본다)
+                        triangles.Add(a); triangles.Add(b); triangles.Add(a + 1);
+                        triangles.Add(b); triangles.Add(b + 1); triangles.Add(a + 1);
+                    }
+                }
+            }
+        }
+
+        Mesh mesh = new Mesh();
+        mesh.name = name;
+        mesh.SetVertices(vertices);
+        mesh.SetUVs(0, uvs);
+        mesh.SetTriangles(triangles, 0);
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        mesh.RecalculateTangents();
+        return RegionMeshKit.SaveMesh(mesh);
+    }
+
     private static void Part(Transform parent, string name, Mesh mesh, Material material, Vector3 localPosition, Quaternion localRotation)
     {
         GameObject part = new GameObject(name);

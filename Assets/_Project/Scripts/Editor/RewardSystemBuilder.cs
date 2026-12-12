@@ -296,13 +296,9 @@ public static class RewardSystemBuilder
         mat.transform.SetParent(parent, false);
         mat.transform.SetPositionAndRotation(GroundedPosition(position, 0.9f), Quaternion.Euler(0f, 12f, 0f));
 
-        GameObject cloth = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        cloth.name = "Cloth";
-        cloth.transform.SetParent(mat.transform, false);
-        cloth.transform.localPosition = new Vector3(0f, 0.01f, 0f);
-        cloth.transform.localScale = new Vector3(1.8f, 0.02f, 1.3f);
-        cloth.GetComponent<MeshRenderer>().sharedMaterial = materials.flagCloth;
-        Object.DestroyImmediate(cloth.GetComponent<Collider>());
+        // 상자 판이 아니라 얇은 천 한 장 (양면, 한쪽 끝 해짐, 잔물결). 땅에서 1.5cm 띄워 땅과 깜빡이며 겹치지 않게 한다
+        CampPropBuilder.BuildClothSheet(mat.transform, "Cloth", new Vector3(0f, 0.015f, 0f), Quaternion.identity,
+            1.8f, 1.3f, 0f, materials.flagCloth, 41);
 
         Mesh stone = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);
         for (int x = -1; x <= 1; x += 2)
