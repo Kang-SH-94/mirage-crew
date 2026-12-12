@@ -79,6 +79,16 @@ public class ExpeditionCampSiteBuilder
             float lengthwise = 1f - Mathf.InverseLerp(trailEnd, trailEnd + 1f, along);
             rim *= 1f - across * lengthwise;
         }
+        // 북쪽(떠나는) 굴은 안쪽에서 땅속으로 내려간다: 굴 밑 땅을 같이 판다 (PassageMouthBuilder.FloorDrop)
+        // 굴 끝 뒤 0.5m(지형 칸 하나)까지 판다: 덜 파면 칸 사이 비스듬한 땅이 굴 끝 바닥을 뚫고 올라온다. 그 뒤는 바위 어깨가 덮는다.
+        if (localZ > MouthZ && localZ < MouthZ + MouthDepth + 0.5f && Mathf.Abs(localX) < PassageMouthBuilder.CutHalfWidth)
+        {
+            float drop = PassageMouthBuilder.FloorDrop(Mathf.Clamp01((localZ - MouthZ) / MouthDepth));
+            if (drop > 0f)
+            {
+                return origin.y + Mathf.Min(rim, -drop - 0.08f);
+            }
+        }
         return origin.y + rim;
     }
 
