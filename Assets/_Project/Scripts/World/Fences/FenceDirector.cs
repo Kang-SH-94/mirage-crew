@@ -1,0 +1,302 @@
+// =============================================================================
+// FenceDirector.cs
+// 역할: 맵의 모든 울타리 기믹(매듭, 무거운, 썩은 울타리)을 관리한다.
+//       - 혼자 하기·방장 PC: "열어도 되는지", "두 사람이 같이 들고 있는지"를 판정한다.
+//         썩은 울타리를 부수면 부순 사람에게 나무 조각을 준다 (그 사람 PC의 LocalWoodGranted 이벤트 → 가방).
+//       - 참가자 PC: 판정하지 않는다. 부탁만 보내고, 방장이 보낸 "열렸다 / 나무 조각 n개"를 화면에 맞춘다.
+//       - 모든 PC: 방 인원이 2명 이상인지 보고 협동 울타리(HeavyFence)를 생기게 하거나 없앤다.
+// 붙이는 곳: 원정 맵 씬의 FenceDirector 오브젝트 (원정 맵 빌더가 만든다). 씬에 하나.
+//
+// 네트워크로 주고받는 일은 FenceNetworkChannel(각 대원 프리팹에 붙음)이 맡는다.
+// 숨은 정보는 없다: 울타리가 열렸는지는 모두가 보는 정보다.
+// 나무 조각은 가방(PlayerInventory, 아이템 창 작업)에 들어가고, 캠프 모닥불이 자동으로 태운다 (그쪽 작업이 맡는다).
+// 비용: 인원 확인은 0.5초마다 한 번. 울타리 수는 열 개 안팎이라 배열을 그대로 돈다.
+// =============================================================================
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+public class FenceDirector : MonoBehaviour
+{
+    [Header("연결 (원정 맵 빌더가 채운다)")]
+    [SerializeField, Tooltip("맵의 모든 울타리 기믹. 순서 번호가 네트워크에서 쓰는 울타리 번호다 (모든 PC가 같은 씬이라 순서가 같다)")]
+    private FenceGimmick[] fences;
+
+    [SerializeField, Tooltip("판 진행. 방 인원(협동 울타리를 켤지)과 지금 목표 캠프를 읽는다")]
+    private RunDirector run;
+
+    [Header("나무 조각")]
+    [SerializeField, Tooltip("썩은 울타리 하나를 부수면 얻는 나무 조각 수")]
+    private int woodPerBrokenFence = 2;
+
+    [SerializeField, Tooltip("방 인원을 다시 확인하는 간격 (초)")]
+    private float coopCheckInterval = 0.5f;
+
+    /// <summary>
+    /// 이 PC 주인이 울타리를 부숴 나무 조각을 얻었을 때 (개수). 가방(PlayerInventory)이 듣고 넣는다.
+    /// event: 듣는 쪽이 +=로 등록하면, 일이 생길 때 등록한 함수가 모두 불린다.
+    /// </summary>
+    public event Action<int> LocalWoodGranted;
+
+    private NetworkSessionLauncher launcher;
+    private float nextCoopCheck;
+    private bool coopActive;
+    private bool coopInitialized;
+
+    // ---- 혼자 하기·방장 PC만 쓰는 값 ----
+    private List<ulong>[] heavyHolders; // 울타리마다 지금 들고 있는 사람들
+    // 방 안 대원들의 통로 (참가자 위치 확인, 한 사람에게 보내기)
+    private readonly List<FenceNetworkChannel> channels = new List<FenceNetworkChannel>(8);
+    private FenceNetworkChannel localChannel;
+
+    private bool IsClientMode => launcher != null
+        && (launcher.State == NetworkSessionLauncher.SessionState.Client
+            || launcher.State == NetworkSessionLauncher.SessionState.Connecting);
+
+    private static ulong LocalClientId =>
+        Unity.Netcode.NetworkManager.Singleton != null ? Unity.Netcode.NetworkManager.Singleton.LocalClientId : 0;
+
+    private void Awake()
+    {
+        launcher = FindAnyObjectByType<NetworkSessionLauncher>();
+        heavyHolders = new List<ulong>[fences.Length];
+        for (int i = 0; i < fences.Length; i++)
+        {
+            fences[i].Setup(this, i);
+            heavyHolders[i] = new List<ulong>(2);
+        }
+    }
+
+    private void OnEnable()
+    {
+        if (launcher != null)
+        {
+            launcher.StateChanged += HandleSessionStateChanged;
+        }
+    }
+
+    private void OnDisable()
+    {
+        if (launcher != null)
+        {
+            launcher.StateChanged -= HandleSessionStateChanged;
+        }
+    }
+
+    // 남의 방에 들어가면 울타리를 모두 닫고 방장이 보내 줄 상태를 기다린다 (판 진행과 같은 규칙: RunDirector).
+    private void HandleSessionStateChanged(NetworkSessionLauncher.SessionState state)
+    {
+        if (state == NetworkSessionLauncher.SessionState.Client)
+        {
+            ResetAll();
+        }
+    }
+
+    private void ResetAll()
+    {
+        for (int i = 0; i < fences.Length; i++)
+        {
+            fences[i].ApplyReset();
+            heavyHolders[i].Clear();
+        }
+        coopInitialized = false; // 다음 확인 때 협동 울타리 모양을 다시 맞춘다
+    }
+
+    private void Update()
+    {
+        if (Time.time < nextCoopCheck)
+        {
+            return;
+        }
+        nextCoopCheck = Time.time + coopCheckInterval;
+        // 방 인원은 판 진행이 센다 (참가자 PC는 방장이 보낸 값). 2명 이상이면 협동 울타리가 생긴다.
+        bool active = run != null && run.PlayersTotal >= 2;
+        if (active == coopActive && coopInitialized)
+        {
+            return;
+        }
+        coopActive = active;
+        coopInitialized = true;
+        for (int i = 0; i < fences.Length; i++)
+        {
+            fences[i].RefreshCoopAvailability(active);
+        }
+    }
+
+    // =====================================================================================
+    // 이 PC의 울타리가 부르는 함수 (부탁)
+    // =====================================================================================
+
+    /// <summary>매듭을 다 풀었다 / 다 부쉈다: 열어 달라고 부탁한다.</summary>
+    public void RequestOpen(int fenceId)
+    {
+        if (IsClientMode)
+        {
+            if (localChannel != null)
+            {
+                localChannel.RequestOpen(fenceId);
+            }
+            return;
+        }
+        ServerOpen(fenceId, LocalClientId);
+    }
+
+    /// <summary>무거운 울타리를 들기 시작했다(true) / 놓았다(false).</summary>
+    public void RequestHeavyHold(int fenceId, bool holding)
+    {
+        if (IsClientMode)
+        {
+            if (localChannel != null)
+            {
+                localChannel.RequestHeavyHold(fenceId, holding);
+            }
+            return;
+        }
+        ServerHeavyHold(fenceId, LocalClientId, holding);
+    }
+
+    // =====================================================================================
+    // 혼자 하기·방장 PC: 판정
+    // =====================================================================================
+
+    public void ServerOpen(int fenceId, ulong byClient)
+    {
+        if (IsClientMode || fenceId < 0 || fenceId >= fences.Length || !fences[fenceId].ServerAllowsOpen)
+        {
+            return;
+        }
+        FenceGimmick fence = fences[fenceId];
+        ApplyOpened(fenceId);
+        if (localChannel != null)
+        {
+            localChannel.BroadcastOpened(fenceId);
+        }
+        if (fence.GivesWood && woodPerBrokenFence > 0)
+        {
+            SendWood(byClient, woodPerBrokenFence);
+        }
+    }
+
+    public void ServerHeavyHold(int fenceId, ulong byClient, bool holding)
+    {
+        if (IsClientMode || fenceId < 0 || fenceId >= fences.Length || fences[fenceId].IsOpen || !coopActive)
+        {
+            return;
+        }
+        List<ulong> holders = heavyHolders[fenceId];
+        if (holding)
+        {
+            if (!holders.Contains(byClient))
+            {
+                holders.Add(byClient);
+            }
+        }
+        else
+        {
+            holders.Remove(byClient);
+        }
+        // 두 사람이 동시에 들고 있으면 들어 올려 연다
+        if (holders.Count >= 2)
+        {
+            holders.Clear();
+            ServerOpen(fenceId, byClient);
+        }
+    }
+
+    // 부순 사람에게 나무 조각을 준다. 나면 바로, 참가자면 그 사람 통로로.
+    private void SendWood(ulong clientId, int count)
+    {
+        if (clientId == LocalClientId)
+        {
+            LocalWoodGranted?.Invoke(count);
+            return;
+        }
+        for (int i = 0; i < channels.Count; i++)
+        {
+            if (channels[i] != null && channels[i].OwnerClientId == clientId)
+            {
+                channels[i].SendWoodToOwner(count);
+                return;
+            }
+        }
+    }
+
+    /// <summary>방장 PC: 늦게 들어온 사람에게 지금 열린 울타리 목록을 보낸다 (사람이 들어올 때 한 번).</summary>
+    public void ServerSendSnapshotTo(FenceNetworkChannel channel)
+    {
+        if (IsClientMode)
+        {
+            return;
+        }
+        List<int> opened = new List<int>();
+        for (int i = 0; i < fences.Length; i++)
+        {
+            if (fences[i].IsOpen)
+            {
+                opened.Add(i);
+            }
+        }
+        channel.SendSnapshotToOwner(opened.ToArray());
+    }
+
+    /// <summary>방장 PC: 참가자가 나갔다. 그 사람이 들고 있던 무거운 울타리를 놓은 것으로 친다.</summary>
+    public void ServerHandlePlayerLeft(ulong clientId)
+    {
+        for (int i = 0; i < heavyHolders.Length; i++)
+        {
+            heavyHolders[i].Remove(clientId);
+        }
+    }
+
+    // =====================================================================================
+    // 모든 PC: 결과 적용
+    // =====================================================================================
+
+    public void ApplyOpened(int fenceId)
+    {
+        if (fenceId >= 0 && fenceId < fences.Length)
+        {
+            fences[fenceId].ApplyOpened();
+        }
+    }
+
+    public void ClientReceiveWood(int count)
+    {
+        LocalWoodGranted?.Invoke(count);
+    }
+
+    public void ClientApplySnapshot(int[] openedIds)
+    {
+        for (int i = 0; i < openedIds.Length; i++)
+        {
+            ApplyOpened(openedIds[i]);
+        }
+    }
+
+    // ---------------------------------------------------------------- 통로 등록
+
+    public void RegisterChannel(FenceNetworkChannel channel)
+    {
+        if (!channels.Contains(channel))
+        {
+            channels.Add(channel);
+        }
+        if (channel.IsLocalOwner)
+        {
+            localChannel = channel;
+        }
+    }
+
+    public void UnregisterChannel(FenceNetworkChannel channel)
+    {
+        channels.Remove(channel);
+        if (localChannel == channel)
+        {
+            localChannel = null;
+        }
+        if (!IsClientMode && channel != null && !channel.IsLocalOwner)
+        {
+            ServerHandlePlayerLeft(channel.OwnerClientId);
+        }
+    }
+}

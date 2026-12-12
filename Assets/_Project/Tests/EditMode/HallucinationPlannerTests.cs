@@ -130,4 +130,28 @@ public class HallucinationPlannerTests
             Assert.IsTrue(seen.Add(indices[i]), "같은 번호가 두 번 뽑혔다: " + indices[i]);
         }
     }
+
+    [Test]
+    public void FakeFence_SameSeed_SameResult_AndInRange()
+    {
+        for (int seed = 0; seed < 50; seed++)
+        {
+            int[] a = HallucinationPlanner.PickFakeFenceSpots(seed, 3, 0.6f);
+            int[] b = HallucinationPlanner.PickFakeFenceSpots(seed, 3, 0.6f);
+            CollectionAssert.AreEqual(a, b);
+            Assert.LessOrEqual(a.Length, 1);
+            if (a.Length == 1)
+            {
+                Assert.That(a[0], Is.InRange(0, 2));
+            }
+        }
+    }
+
+    [Test]
+    public void FakeFence_NoSpotsOrZeroChance_GivesNothing()
+    {
+        Assert.AreEqual(0, HallucinationPlanner.PickFakeFenceSpots(5, 0, 1f).Length);
+        Assert.AreEqual(0, HallucinationPlanner.PickFakeFenceSpots(5, 4, 0f).Length);
+        Assert.AreEqual(1, HallucinationPlanner.PickFakeFenceSpots(5, 4, 1f).Length);
+    }
 }

@@ -62,7 +62,12 @@ public class HallucinationAuthority : MonoBehaviour
         public Transform[] fakeTrapSpots;
         [Tooltip("가짜 보물 후보 자리")]
         public Transform[] fakeTreasureSpots;
+        [Tooltip("가짜 울타리 후보 자리 (길을 가로질러 서는 방향으로 회전). 비워 두면 이 지역엔 가짜 울타리가 없다")]
+        public Transform[] fakeFenceSpots;
     }
+
+    [SerializeField, Range(0f, 1f), Tooltip("환각에 걸렸을 때 가짜 울타리가 하나 보일 확률")]
+    private float fakeFenceChance = 0.6f;
 
     [Header("가짜 보물 = 신기루 함정")]
     [SerializeField, Tooltip("가짜 보물을 만졌을 때 받는 피해 (체력 100 기준). 진짜 함정(25)보다 약하게")]
@@ -126,6 +131,7 @@ public class HallucinationAuthority : MonoBehaviour
     // 지금 지역의 후보 자리. 여러 지역 맵이 아니면 위의 한 지역 목록.
     private Transform[] CurrentFakeTrapSpots => HasRegions ? regionSpots[currentRegionIndex].fakeTrapSpots : fakeTrapSpots;
     private Transform[] CurrentFakeTreasureSpots => HasRegions ? regionSpots[currentRegionIndex].fakeTreasureSpots : fakeTreasureSpots;
+    private Transform[] CurrentFakeFenceSpots => HasRegions ? regionSpots[currentRegionIndex].fakeFenceSpots : null;
 
     /// <summary>참가자 PC면 true. 이때는 이 스크립트가 정답을 만들지 않는다 (방장 PC가 만든다).</summary>
     public bool IsClientOnly => launcher != null
@@ -326,6 +332,13 @@ public class HallucinationAuthority : MonoBehaviour
         }
         AddSightings(player, plan.FakeTrapSpotIndices, CurrentFakeTrapSpots, SightingKind.Trap);
         AddSightings(player, plan.FakeTreasureSpotIndices, CurrentFakeTreasureSpots, SightingKind.Treasure);
+        if (plan.IsHallucinating)
+        {
+            // 가짜 울타리: 환각자 눈에만 길을 막는다. 다른 사람은 그냥 지나간다 (그걸 보고 눈치챌 수 있다).
+            int[] fences = HallucinationPlanner.PickFakeFenceSpots(HallucinationSeeds.ForPlayer(currentSeed, playerKey),
+                Count(CurrentFakeFenceSpots), fakeFenceChance);
+            AddSightings(player, fences, CurrentFakeFenceSpots, SightingKind.Fence);
+        }
 
         bool isLocal = player.sender == null;
         // 남의 정답표는 보내고 나면 들고 있지 않는다. 내 몫만 디버그용으로 남긴다.

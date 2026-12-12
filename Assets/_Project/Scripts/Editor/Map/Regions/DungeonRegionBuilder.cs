@@ -85,18 +85,49 @@ public static class DungeonRegionBuilder
 
     // ------------------------------------------------------------------ 방들 (설계도)
 
-    // 입구 홀: x -5~5, z 0~10, 바닥 0, 천장 4. 남쪽 벽에 들어온 나무 문(닫힘).
+    // 입구 홀: x -5~5, z 0~10, 바닥 0, 천장 4. 남쪽 벽에 들어온 문(열린 채로 벽에 붙어 있다).
+    // 문 너머는 위로 올라가는 짧은 계단 통로인데, 중간이 무너져 돌로 막혔다.
+    // 도착한 뒤 돌아보면 "저 계단으로 내려왔고 뒤가 무너졌다"가 보인다 (CLAUDE.md 11번: 지나온 길이 보여야 한다).
     private static void BuildEntryHall()
     {
         Room(-5f, 5f, 0f, 10f, 0f, 4f);
-        WallAlongX("HallSouth", 0f, -5f, 5f, 0f, 4f);
+        WallAlongX("HallSouth", 0f, -5f, 5f, 0f, 4f, new Gap(-1f, 1f, 2.6f));
         WallAlongZ("HallWest", -5f, 0f, 10f, 0f, 4f);
         WallAlongZ("HallEast", 5f, 0f, 10f, 0f, 4f);
         WallAlongX("HallNorth", 10f, -5f, 5f, 0f, 4f, new Gap(-2f, 2f, 4f));
-        // 들어온 문: 벽에 붙은 두꺼운 나무 문짝 + 쇠 띠. 바닥에 닿는다.
-        RegionMeshKit.Block("EntryDoor", parentForParts, W(-1f, 0f, 0.3f), W(1f, 2.4f, 0.42f), m.plankDark);
-        RegionMeshKit.Block("DoorBand", parentForParts, W(-1f, 0.5f, 0.42f), W(1f, 0.62f, 0.45f), RegionMeshKit.IronMaterial(), RegionMeshKit.ColliderKind.None, false);
-        RegionMeshKit.Block("DoorBand", parentForParts, W(-1f, 1.8f, 0.42f), W(1f, 1.92f, 0.45f), RegionMeshKit.IronMaterial(), RegionMeshKit.ColliderKind.None, false);
+        // 들어온 문: 안쪽으로 활짝 열려 동쪽 벽 쪽에 붙어 있다. 두꺼운 나무 문짝 + 쇠 띠.
+        RegionMeshKit.Block("EntryDoorOpen", parentForParts, W(1.05f, 0f, 0.3f), W(1.17f, 2.4f, 2.3f), m.plankDark);
+        RegionMeshKit.Block("DoorBand", parentForParts, W(1.17f, 0.5f, 0.3f), W(1.2f, 0.62f, 2.3f), RegionMeshKit.IronMaterial(), RegionMeshKit.ColliderKind.None, false);
+        RegionMeshKit.Block("DoorBand", parentForParts, W(1.17f, 1.8f, 0.3f), W(1.2f, 1.92f, 2.3f), RegionMeshKit.IronMaterial(), RegionMeshKit.ColliderKind.None, false);
+
+        // 문 너머 계단 통로: x -1~1, z -6~0. 남쪽으로 8칸(한 칸 0.25m) 올라간다.
+        // (Steps는 북쪽으로 가는 계단만 그려서, 남쪽으로 오르는 계단은 여기서 직접 칸마다 쌓는다)
+        for (int k = 0; k < 8; k++)
+        {
+            float stepTop = 0.25f * (k + 1);
+            RegionMeshKit.Block("EntryStep", parentForParts, W(-1f, -SlabThickness, -0.5f * (k + 1)), W(1f, stepTop, -0.5f * k), m.path);
+        }
+        RegionMeshKit.Block("EntryLanding", parentForParts, W(-1f, 2f - SlabThickness, -6f), W(1f, 2f, -4f), m.path);
+        WallAlongZ("EntryStairWest", -1f, -6f, 0f, 0f, 4.6f);
+        WallAlongZ("EntryStairEast", 1f, -6f, 0f, 0f, 4.6f);
+        RegionMeshKit.Block("EntryStairRoof", parentForParts, W(-1.3f, 4.6f, -6.2f), W(1.3f, 5f, 0f), m.cliffRock);
+        RegionMeshKit.Block("EntryStairEnd", parentForParts, W(-1.3f, 0f, -6.4f), W(1.3f, 5f, -6.1f), m.cliffRock);
+        // 무너진 천장 돌: 계단 위쪽에 쌓여 통로를 막는다. 통로 폭(2m) 안에서 아래 큰 돌 위에 작은 돌.
+        Mesh rubble = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);
+        Vector4[] rocks =
+        {
+            new Vector4(-0.5f, 1.55f, -3.4f, 0.8f), new Vector4(0.45f, 1.6f, -3.6f, 0.85f), new Vector4(0f, 2.2f, -4.2f, 0.9f),
+            new Vector4(-0.4f, 2.75f, -4.6f, 0.7f), new Vector4(0.4f, 2.9f, -4.9f, 0.75f), new Vector4(0f, 3.6f, -5.3f, 0.8f),
+            new Vector4(0.6f, 1.05f, -2.6f, 0.35f), new Vector4(-0.55f, 0.85f, -2.2f, 0.3f),
+        };
+        for (int i = 0; i < rocks.Length; i++)
+        {
+            Vector4 r = rocks[i];
+            RegionMeshKit.Place("CollapsedRock", parentForParts, rubble, i % 2 == 0 ? m.boulder : m.boulderMoss,
+                W(r.x, r.y, r.z), Quaternion.Euler(i * 31f, i * 57f, i * 13f), RegionMeshKit.ColliderKind.None, false)
+                .transform.localScale = new Vector3(r.w * 1.1f, r.w * 0.8f, r.w);
+        }
+        RegionMeshKit.InvisibleWall(parentForParts, W(0f, 2.4f, -3.1f), new Vector3(2f, 4.8f, 0.4f));
     }
 
     // 계단 복도: x -2~2, z 10~26. z 11~17에서 12칸 계단으로 3m 내려간다 (한 칸 높이 0.25m, 깊이 0.5m).

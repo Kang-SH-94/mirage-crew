@@ -168,28 +168,74 @@ public static class RewardSystemBuilder
     {
         GameObject chest = new GameObject("Chest_" + (chestId + 1));
         chest.transform.SetParent(parent, false);
-        chest.transform.SetPositionAndRotation(GroundedPosition(position, 0.45f), Quaternion.Euler(0f, yaw, 0f));
+        // 상자 바닥 안쪽으로 땅이 솟아 보이지 않게, 상자 발자국 안의 "가장 높은" 땅에 맞춘다 (테스트 지적: 열면 속에 땅이 보였다).
+        // 낮은 쪽은 아래로 두껍게 내린 받침(Base)이 땅 속까지 이어져 떠 보이지 않는다.
+        chest.transform.SetPositionAndRotation(HighestGroundPosition(position, 0.4f), Quaternion.Euler(0f, yaw, 0f));
 
-        // 몸통과 철띠 (조금 어두운 나무)
-        Mesh body = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestBody", new Vector3(0.8f, 0.42f, 0.5f), 0.03f, 3);
-        Mesh band = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestBand", new Vector3(0.06f, 0.44f, 0.52f), 0.015f, 2);
-        AddPart("Body", chest.transform, body, materials.crateWood, new Vector3(0f, 0.2f, 0f));
-        AddPart("BandLeft", chest.transform, band, materials.plankDark, new Vector3(-0.28f, 0.2f, 0f));
-        AddPart("BandRight", chest.transform, band, materials.plankDark, new Vector3(0.28f, 0.2f, 0f));
+        // 몸통: 속이 빈 나무 상자 (바닥 + 벽 네 장). 예전엔 꽉 찬 덩어리라 뚜껑을 열면 의자처럼 보였다.
+        // 크기: 폭 0.8 x 높이 0.42 x 깊이 0.5, 벽 두께 0.045. 안쪽은 어두운 색이라 열었을 때 "속"이 보인다.
+        const float wall = 0.045f;
+        // 바닥: 두께 5cm 판 + 그 아래로 땅속까지 내려가는 받침 (비탈에서도 밑이 뜨지 않게)
+        Mesh floor = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestFloor", new Vector3(0.8f, 0.05f, 0.5f), 0.015f, 2);
+        Mesh baseBlock = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestBase", new Vector3(0.78f, 0.25f, 0.48f), 0.01f, 1);
+        Mesh frontBack = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestWallLong", new Vector3(0.8f, 0.4f, wall), 0.012f, 2);
+        Mesh side = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestWallShort", new Vector3(wall, 0.4f, 0.5f - wall * 2f), 0.012f, 2);
+        Mesh innerShade = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestInside", new Vector3(0.8f - wall * 2.2f, 0.02f, 0.5f - wall * 2.2f), 0.005f, 1);
+        AddPart("Floor", chest.transform, floor, materials.crateWood, new Vector3(0f, 0.025f, 0f));
+        AddPart("Base", chest.transform, baseBlock, materials.plankDark, new Vector3(0f, -0.125f, 0f));
+        AddPart("WallFront", chest.transform, frontBack, materials.crateWood, new Vector3(0f, 0.21f, 0.25f - wall * 0.5f));
+        AddPart("WallBack", chest.transform, frontBack, materials.crateWood, new Vector3(0f, 0.21f, -0.25f + wall * 0.5f));
+        AddPart("WallLeft", chest.transform, side, materials.crateWood, new Vector3(-0.4f + wall * 0.5f, 0.21f, 0f));
+        AddPart("WallRight", chest.transform, side, materials.crateWood, new Vector3(0.4f - wall * 0.5f, 0.21f, 0f));
+        // 바닥 안쪽 어둠 (그림자 지는 속)
+        AddPart("InsideShade", chest.transform, innerShade, materials.trapHole, new Vector3(0f, 0.06f, 0f));
+        // 깔개: 바닥에 구겨 깐 천 (물건이 상하지 않게 깐 것). 열었을 때 "속이 찬 상자"로 보인다
+        Mesh bedding = NatureMeshLibrary.GetLumpySphere("Lumpy_Pouch", 1, 0.05f, 9);
+        AddPart("Bedding", chest.transform, bedding, materials.tentCanvas, new Vector3(0f, 0.075f, 0f), new Vector3(0.33f, 0.03f, 0.19f));
+        // 내용물: 깔개 위 동전 더미. 모든 상자가 똑같은 모양이라 금액(숨은 정보)은 드러나지 않는다.
+        // 다 연 사람이 손을 넣어 꺼내는 순간 사라지고(RewardChest), 남이 연 상자도 빈 깔개만 남는다 → "빈 상자"가 한눈에 보인다.
+        Transform contents = new GameObject("Contents").transform;
+        contents.SetParent(chest.transform, false);
+        contents.localPosition = new Vector3(0f, 0.09f, 0.02f);
+        Mesh pile = NatureMeshLibrary.GetLumpySphere("Lumpy_DirtMound", 1, 0.12f, 31);
+        AddPart("CoinPile", contents, pile, materials.treasure, Vector3.zero, new Vector3(0.17f, 0.05f, 0.11f));
+        Mesh coin = NatureMeshLibrary.GetTaperedCylinder("Taper_Coin", 0.045f, 0.045f, 0.012f, 12);
+        for (int i = 0; i < 7; i++)
+        {
+            float angle = i * 0.9f + 0.3f;
+            float distance = 0.06f + (i % 3) * 0.05f;
+            NatureDecorator.CreateMeshObject("Coin", contents, coin, materials.treasure,
+                new Vector3(Mathf.Cos(angle) * distance * 1.4f, 0.03f - distance * 0.25f, Mathf.Sin(angle) * distance * 0.7f),
+                Quaternion.Euler(10f - i * 4f, i * 50f, i * 7f - 20f), Vector3.one, local: true);
+        }
+        // 철띠: 양옆에 세로로 두른 띠 (앞·뒤·아래 세 조각)
+        Mesh bandCore = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestBandRim", new Vector3(0.05f, 0.03f, 0.52f), 0.008f, 1);
+        // 띠는 벽 바깥에만 붙는 얇은 판 두 장(앞·뒤)과 아래 한 장으로 만든다 → 속을 가리지 않는다
+        Mesh bandFace = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestBandFace", new Vector3(0.05f, 0.43f, 0.012f), 0.004f, 1);
+        for (int sideIndex = -1; sideIndex <= 1; sideIndex += 2)
+        {
+            float x = sideIndex * 0.28f;
+            AddPart("BandFront", chest.transform, bandFace, materials.plankDark, new Vector3(x, 0.21f, 0.256f));
+            AddPart("BandBack", chest.transform, bandFace, materials.plankDark, new Vector3(x, 0.21f, -0.256f));
+            AddPart("BandBottom", chest.transform, bandCore, materials.plankDark, new Vector3(x, 0.012f, 0f));
+        }
 
-        // 뚜껑: 경첩(Lid)이 뒤쪽 위 모서리에 있고, 뚜껑 모양은 그 앞으로 뻗는다
+        // 뚜껑: 경첩(Lid)이 뒤쪽 위 모서리에 있고, 뚜껑 모양은 그 앞으로 뻗는다.
+        // 얇은 판(0.05) + 가운데가 조금 솟은 덧판(둥근 뚜껑 느낌) → 열면 "젖혀진 뚜껑"으로 읽힌다 (예전 0.13 두께는 등받이처럼 보였다)
         Transform lid = new GameObject("Lid").transform;
         lid.SetParent(chest.transform, false);
-        lid.localPosition = new Vector3(0f, 0.41f, -0.25f);
-        Mesh lidMesh = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestLid", new Vector3(0.82f, 0.13f, 0.52f), 0.04f, 3);
-        Mesh lidBand = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestLidBand", new Vector3(0.06f, 0.14f, 0.54f), 0.02f, 2);
+        lid.localPosition = new Vector3(0f, 0.42f, -0.25f);
+        Mesh lidMesh = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestLidThin", new Vector3(0.82f, 0.05f, 0.52f), 0.015f, 2);
+        Mesh lidCrown = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestLidCrown", new Vector3(0.78f, 0.04f, 0.36f), 0.018f, 2);
+        Mesh lidBand = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestLidBandThin", new Vector3(0.05f, 0.1f, 0.53f), 0.012f, 2);
         Mesh latch = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestLatch", new Vector3(0.1f, 0.12f, 0.03f), 0.01f, 2);
-        AddPart("LidBoard", lid, lidMesh, materials.crateWood, new Vector3(0f, 0.065f, 0.25f));
-        AddPart("LidBandLeft", lid, lidBand, materials.plankDark, new Vector3(-0.28f, 0.065f, 0.25f));
-        AddPart("LidBandRight", lid, lidBand, materials.plankDark, new Vector3(0.28f, 0.065f, 0.25f));
-        AddPart("Latch", lid, latch, materials.treasure, new Vector3(0f, 0.0f, 0.515f));
+        AddPart("LidBoard", lid, lidMesh, materials.crateWood, new Vector3(0f, 0.025f, 0.26f));
+        AddPart("LidCrown", lid, lidCrown, materials.crateWood, new Vector3(0f, 0.06f, 0.26f));
+        AddPart("LidBandLeft", lid, lidBand, materials.plankDark, new Vector3(-0.28f, 0.045f, 0.26f));
+        AddPart("LidBandRight", lid, lidBand, materials.plankDark, new Vector3(0.28f, 0.045f, 0.26f));
+        AddPart("Latch", lid, latch, materials.treasure, new Vector3(0f, -0.02f, 0.53f));
 
-        Transform grip = CreatePoint("Grip", lid, new Vector3(0f, 0.08f, 0.5f));
+        Transform grip = CreatePoint("Grip", lid, new Vector3(0f, 0.05f, 0.5f));
         Transform inside = CreatePoint("Inside", chest.transform, new Vector3(0f, 0.25f, 0.05f));
         Transform standPoint = CreatePoint("StandPoint", chest.transform, new Vector3(0f, 0f, 0.95f));
 
@@ -198,8 +244,8 @@ public static class RewardSystemBuilder
 
         // 사람이 부딪히는 충돌체 (뚜껑 포함 높이)
         BoxCollider solid = chest.AddComponent<BoxCollider>();
-        solid.center = new Vector3(0f, 0.27f, 0f);
-        solid.size = new Vector3(0.82f, 0.54f, 0.52f);
+        solid.center = new Vector3(0f, 0.25f, 0f);
+        solid.size = new Vector3(0.82f, 0.5f, 0.52f);
 
         RewardChest component = chest.AddComponent<RewardChest>();
         SetInt(component, "chestId", chestId);
@@ -208,6 +254,7 @@ public static class RewardSystemBuilder
         EditorAssetUtility.SetReference(component, "grip", grip);
         EditorAssetUtility.SetReference(component, "inside", inside);
         EditorAssetUtility.SetReference(component, "standPoint", standPoint);
+        EditorAssetUtility.SetReference(component, "contents", contents.gameObject);
     }
 
     // ---------------------------------------------------------------- 유물
@@ -310,7 +357,13 @@ public static class RewardSystemBuilder
     private static RunResultsView BuildHudParts(Transform hud, PlayerInteractor interactor, RewardAuthority authority)
     {
         // E 안내와 진행 막대: 화면 아래 가운데
-        Text promptText = CreateText("InteractPrompt", hud, new Vector2(0.5f, 0f), new Vector2(0f, 190f), new Vector2(600f, 50f), 34, TextAnchor.MiddleCenter);
+        // 폭 1100 + 글자가 길면 칸에 맞게 줄어든다(최소 22). 예전엔 폭 600이라 긴 안내가 중간에 잘렸다 (테스트 지적).
+        Text promptText = CreateText("InteractPrompt", hud, new Vector2(0.5f, 0f), new Vector2(0f, 190f), new Vector2(1100f, 50f), 34, TextAnchor.MiddleCenter);
+        promptText.horizontalOverflow = HorizontalWrapMode.Wrap;
+        promptText.verticalOverflow = VerticalWrapMode.Truncate;
+        promptText.resizeTextForBestFit = true;
+        promptText.resizeTextMinSize = 22;
+        promptText.resizeTextMaxSize = 34;
         promptText.enabled = false;
 
         RectTransform barRoot = CreatePanel("InteractProgress", hud, new Vector2(0.5f, 0f), new Vector2(0f, 150f), new Vector2(320f, 14f),
@@ -331,6 +384,20 @@ public static class RewardSystemBuilder
         // 상자 금액 알림: E 안내 자리 조금 위. 연 사람에게만 잠깐 뜬다
         Text lootText = CreateText("ChestLootText", hud, new Vector2(0.5f, 0f), new Vector2(0f, 250f), new Vector2(700f, 50f), 36, TextAnchor.MiddleCenter);
         lootText.color = TestMapMaterials.HexColor("#F1DDA8");
+        // 골드가 늘 때마다: 골드 숫자 강조 + 아래에 "+N 골드" + 짤랑 소리 (모든 획득 공통, MoneyGainFeedback)
+        // 자리: 골드 숫자와 같은 줄, 그 왼쪽 (오른쪽 끝에서 280px 왼쪽까지 비운다: 다섯 자리 골드가 1.3배로 커져도 안 닿는다).
+        // 골드 아래 줄(약 90~130px)은 개발용 분위기 글자가 쓰고, 위 가운데 목표 글자는 오른쪽 끝에서 약 740px까지라 겹치지 않는다.
+        Transform moneyTransform = hud.Find("MoneyText");
+        if (moneyTransform != null)
+        {
+            Text gainText = CreateText("MoneyGainText", hud, new Vector2(1f, 1f), new Vector2(-280f, -34f), new Vector2(320f, 44f), 30, TextAnchor.MiddleRight);
+            gainText.color = TestMapMaterials.HexColor("#F1DDA8");
+            MoneyGainFeedback gainFeedback = hud.gameObject.AddComponent<MoneyGainFeedback>();
+            EditorAssetUtility.SetReference(gainFeedback, "wallet", interactor.GetComponent<PlayerWallet>());
+            EditorAssetUtility.SetReference(gainFeedback, "moneyText", moneyTransform.GetComponent<Text>());
+            EditorAssetUtility.SetReference(gainFeedback, "gainText", gainText);
+        }
+
         ChestLootPopup lootPopup = hud.gameObject.AddComponent<ChestLootPopup>();
         EditorAssetUtility.SetReference(lootPopup, "authority", authority);
         EditorAssetUtility.SetReference(lootPopup, "lootText", lootText);
@@ -403,6 +470,20 @@ public static class RewardSystemBuilder
         return new Vector3(position.x, lowest - 0.02f, position.y);
     }
 
+    // 발자국(반 크기 halfSize) 안 다섯 점 중 가장 높은 땅 - 2cm. 바닥판이 땅 위에 오고, 낮은 쪽 틈은 받침이 메운다.
+    private static Vector3 HighestGroundPosition(Vector2 position, float halfSize)
+    {
+        float highest = currentGroundHeight(position.x, position.y);
+        for (int x = -1; x <= 1; x += 2)
+        {
+            for (int z = -1; z <= 1; z += 2)
+            {
+                highest = Mathf.Max(highest, currentGroundHeight(position.x + x * halfSize, position.y + z * halfSize));
+            }
+        }
+        return new Vector3(position.x, highest - 0.02f, position.y);
+    }
+
     private static void AddGroundStones(Transform parent, TestMapMaterials materials, float halfWidth, float halfDepth, int seed)
     {
         Mesh stone = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);
@@ -420,6 +501,12 @@ public static class RewardSystemBuilder
     private static void AddPart(string name, Transform parent, Mesh mesh, Material material, Vector3 localPosition)
     {
         NatureDecorator.CreateMeshObject(name, parent, mesh, material, localPosition, Quaternion.identity, Vector3.one, local: true);
+    }
+
+    // 크기(배율)를 주는 판. 공 모양 메시를 납작하게 눌러 깔개·동전 더미로 쓸 때
+    private static void AddPart(string name, Transform parent, Mesh mesh, Material material, Vector3 localPosition, Vector3 scale)
+    {
+        NatureDecorator.CreateMeshObject(name, parent, mesh, material, localPosition, Quaternion.identity, scale, local: true);
     }
 
     private static Transform CreatePoint(string name, Transform parent, Vector3 localPosition)
