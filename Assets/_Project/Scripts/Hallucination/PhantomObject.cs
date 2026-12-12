@@ -30,6 +30,12 @@ public class PhantomObject : MonoBehaviour
     [SerializeField, Tooltip("부서지면서 아래로 내려앉는 높이 (미터). 모래가 흘러내리는 느낌")]
     private float crumbleSink = 0.25f;
 
+    [SerializeField, Tooltip("가짜 함정이 땅으로 녹아드는 시간 (초). 밟는 순간 '어? 없네'가 느껴질 만큼 짧고, 번쩍임 없이")]
+    private float meltDuration = 0.7f;
+
+    [SerializeField, Tooltip("녹아들며 가라앉는 깊이 (미터)")]
+    private float meltSink = 0.08f;
+
     public int SightingId { get; private set; }
     public Transform Visual => visual;
     public bool IsInUse => gameObject.activeSelf;
@@ -43,6 +49,8 @@ public class PhantomObject : MonoBehaviour
     // 이번 사라짐의 시간과 위아래 이동. 신기루면 천천히 떠오르고, 신기루 함정이면 빠르게 내려앉는다.
     private float currentDuration;
     private float currentRise;
+    // 납작해지며 녹는지 (가짜 함정). 아니면 고르게 줄어든다.
+    private bool flattenWhileVanishing;
 
     public void Init(HallucinationView view)
     {
@@ -80,6 +88,16 @@ public class PhantomObject : MonoBehaviour
         StartVanish(dispelDuration, dispelRise);
     }
 
+    /// <summary>
+    /// 땅으로 녹아들며 사라진다 (가짜 함정을 밟았을 때). 높이가 먼저 납작해지고 폭은 조금만 줄어,
+    /// 아지랑이가 땅에 스며들듯 보인다. 모래 먼지는 HallucinationView가 같이 낸다.
+    /// </summary>
+    public void BeginMelt()
+    {
+        StartVanish(meltDuration, -meltSink);
+        flattenWhileVanishing = true;
+    }
+
     /// <summary>빠르게 부서져 내려앉으며 사라진다 (가짜 보물 = 신기루 함정).</summary>
     public void BeginCrumble()
     {
@@ -91,6 +109,7 @@ public class PhantomObject : MonoBehaviour
     {
         currentDuration = Mathf.Max(0.05f, duration);
         currentRise = rise;
+        flattenWhileVanishing = false;
         isDispelling = true;
         dispelElapsed = 0f;
         touchCollider.enabled = false; // 사라지는 중에 다시 닿아도 신호를 보내지 않게
@@ -117,7 +136,16 @@ public class PhantomObject : MonoBehaviour
         float t = Mathf.Clamp01(dispelElapsed / currentDuration);
         // SmoothStep: 처음과 끝이 부드러운 0→1 곡선. 툭 끊기지 않고 스르르 줄어든다.
         float eased = Mathf.SmoothStep(0f, 1f, t);
-        visual.localScale = visualBaseScale * (1f - eased);
+        if (flattenWhileVanishing)
+        {
+            // 높이는 끝까지 0으로, 폭은 30%만 줄인다 (땅에 녹아드는 모양)
+            float width = 1f - 0.3f * eased;
+            visual.localScale = new Vector3(visualBaseScale.x * width, visualBaseScale.y * (1f - eased), visualBaseScale.z * width);
+        }
+        else
+        {
+            visual.localScale = visualBaseScale * (1f - eased);
+        }
         visual.localPosition = visualBasePosition + Vector3.up * (currentRise * eased);
 
         if (t >= 1f)

@@ -81,7 +81,10 @@ public static class TestMapBuilder
             new TrapPlacement(TrapKind.Snare, new Vector2(20.0f, -7.4f), 180f),
             new TrapPlacement(TrapKind.SwingingLog, logPosition, logYaw),
             new TrapPlacement(TrapKind.DartRock, dartPosition, dartYaw),
+            // 꺼지는 땅: 구덩이마다 깊이가 다르다 (TestMapLayout.PitfallDepths)
             new TrapPlacement(TrapKind.Pitfall, TestMapLayout.PitfallCenters[0], 15f),
+            new TrapPlacement(TrapKind.Pitfall, TestMapLayout.PitfallCenters[1], 70f),
+            new TrapPlacement(TrapKind.Pitfall, TestMapLayout.PitfallCenters[2], 200f),
         };
     }
 
@@ -420,6 +423,14 @@ public static class TestMapBuilder
             Transform support = TrapShapeBuilder.CreateSupport(placement.kind, trap, supports, materials);
             traps[i] = TrapShapeBuilder.AddRealTrap(trap, placement.kind);
             TrapShapeBuilder.LinkSupport(traps[i], support);
+            if (placement.kind == TrapKind.Pitfall)
+            {
+                // 구덩이가 깊을수록 더 아프다: 1m = 10, 1.8m = 15, 3m = 25 (깊이 × 8, 최소 10)
+                float depth = TestMapLayout.PitfallDepths[TestMapLayout.FindPitfallIndex(p)];
+                SerializedObject trapData = new SerializedObject(traps[i]);
+                trapData.FindProperty("damage").intValue = Mathf.Max(10, Mathf.RoundToInt(depth * 8f));
+                trapData.ApplyModifiedPropertiesWithoutUndo();
+            }
             // 함정은 움직이는 부품(가시, 통나무 등)이 있어서 Static으로 표시하지 않는다.
         }
         return traps;
