@@ -196,23 +196,9 @@ public static class RewardSystemBuilder
         body.SetParent(chest.transform, false);
         body.localScale = Vector3.one * size;
 
-        // 몸통: 속이 빈 나무 상자 (바닥 + 벽 네 장). 예전엔 꽉 찬 덩어리라 뚜껑을 열면 의자처럼 보였다.
-        // 크기: 폭 0.8 x 높이 0.42 x 깊이 0.5, 벽 두께 0.045. 안쪽은 어두운 색이라 열었을 때 "속"이 보인다.
-        const float wall = 0.045f;
-        // 바닥: 두께 5cm 판 + 그 아래로 땅속까지 내려가는 받침 (비탈에서도 밑이 뜨지 않게)
-        Mesh floor = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestFloor", new Vector3(0.8f, 0.05f, 0.5f), 0.015f, 2);
-        Mesh baseBlock = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestBase", new Vector3(0.78f, 0.25f, 0.48f), 0.01f, 1);
-        Mesh frontBack = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestWallLong", new Vector3(0.8f, 0.4f, wall), 0.012f, 2);
-        Mesh side = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestWallShort", new Vector3(wall, 0.4f, 0.5f - wall * 2f), 0.012f, 2);
-        Mesh innerShade = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestInside", new Vector3(0.8f - wall * 2.2f, 0.02f, 0.5f - wall * 2.2f), 0.005f, 1);
-        AddPart("Floor", body, floor, materials.crateWood, new Vector3(0f, 0.025f, 0f));
-        AddPart("Base", body, baseBlock, materials.plankDark, new Vector3(0f, -0.125f, 0f));
-        AddPart("WallFront", body, frontBack, materials.crateWood, new Vector3(0f, 0.21f, 0.25f - wall * 0.5f));
-        AddPart("WallBack", body, frontBack, materials.crateWood, new Vector3(0f, 0.21f, -0.25f + wall * 0.5f));
-        AddPart("WallLeft", body, side, materials.crateWood, new Vector3(-0.4f + wall * 0.5f, 0.21f, 0f));
-        AddPart("WallRight", body, side, materials.crateWood, new Vector3(0.4f - wall * 0.5f, 0.21f, 0f));
-        // 바닥 안쪽 어둠 (그림자 지는 속)
-        AddPart("InsideShade", body, innerShade, materials.trapHole, new Vector3(0f, 0.06f, 0f));
+        // 겉껍데기(벽·바닥·철띠·뚜껑)는 흉내 상자도 똑같이 쓴다 → 한 곳(BuildChestShell)에서 만든다
+        Transform lid = BuildChestShell(body, materials);
+        const float wall = ChestWall;
         // 깔개: 상자 바닥에 깐 천 한 장 (물건이 상하지 않게). 예전엔 매끈한 덩어리 하나라 무엇인지 알 수 없었다 (테스트 지적).
         // 바닥 전체를 덮는 얇은 천 + 앞·뒤 가장자리를 말아 올린 두 줄 → 위에서 봐도 "천을 깐 상자 속"으로 읽힌다.
         const float beddingTop = 0.068f; // 바닥판 윗면(0.05) + 어둠 판(0.06~0.07) 바로 위
@@ -255,6 +241,60 @@ public static class RewardSystemBuilder
         // 가죽 돈주머니 (끈으로 졸라맨 입구, 주름, 매듭, 솔기 — PouchBuilder). 바닥이 눌려 깔개에 앉아 있다
         PouchBuilder.Build(contents, "CoinPouch", new Vector3(0.23f, 0f, 0.01f), 0.075f, 6f,
             LootShapeBuilder.LeatherMaterial(), materials.plankDark, materials.rope, materials.tentCanvas);
+        Transform grip = CreatePoint("Grip", lid, new Vector3(0f, 0.05f, 0.5f));
+        Transform inside = CreatePoint("Inside", body, new Vector3(0f, 0.25f, 0.05f));
+        // 서는 자리: 상자 앞면에서 약 0.7m 앞 (상자가 커져도 몸이 상자에 닿지 않고 손이 뚜껑에 닿게)
+        Transform standPoint = CreatePoint("StandPoint", chest.transform, new Vector3(0f, 0f, 0.25f * size + 0.7f));
+
+        // 밑동의 작은 돌 (땅에 놓인 느낌)
+        AddGroundStones(body, materials, 0.45f, 0.3f, chestId * 7 + 3);
+
+        // 사람이 부딪히는 충돌체 (뚜껑 포함 높이)
+        BoxCollider solid = chest.AddComponent<BoxCollider>();
+        solid.center = new Vector3(0f, 0.25f, 0f) * size;
+        solid.size = new Vector3(0.82f, 0.5f, 0.52f) * size;
+
+        RewardChest component = chest.AddComponent<RewardChest>();
+        SetInt(component, "chestId", chestId);
+        // 큰 상자는 가운데까지 멀어지므로 상호작용 거리도 늘린다 (기본 1.6m)
+        SetFloat(component, "interactRange", 1.6f + (size - 1f) * 0.6f);
+        EditorAssetUtility.SetReference(component, "authority", authority);
+        EditorAssetUtility.SetReference(component, "lid", lid);
+        EditorAssetUtility.SetReference(component, "grip", grip);
+        EditorAssetUtility.SetReference(component, "inside", inside);
+        EditorAssetUtility.SetReference(component, "standPoint", standPoint);
+        EditorAssetUtility.SetReference(component, "contents", contents.gameObject);
+    }
+
+
+    // 상자 벽 두께 (m, 기본 크기 기준)
+    private const float ChestWall = 0.045f;
+
+    /// <summary>
+    /// 상자 겉껍데기: 속이 빈 몸통(바닥·벽·받침·속 어둠) + 철띠 + 뚜껑(경첩 Lid)을 만들고 Lid를 돌려준다.
+    /// 진짜 상자(BuildChest)와 흉내 상자(MonsterShapeBuilder)가 같이 쓴다. 두 상자가 조금이라도 다르면
+    /// 플레이어가 겉모습으로 흉내 상자를 가려낼 수 있어서, 모양 숫자는 이 함수 한 곳에만 둔다.
+    /// body: 기본 크기(폭 0.8m) 기준 좌표의 묶음. 크기는 body.localScale로 키운다.
+    /// </summary>
+    public static Transform BuildChestShell(Transform body, TestMapMaterials materials)
+    {
+        // 몸통: 속이 빈 나무 상자 (바닥 + 벽 네 장). 예전엔 꽉 찬 덩어리라 뚜껑을 열면 의자처럼 보였다.
+        // 크기: 폭 0.8 x 높이 0.42 x 깊이 0.5, 벽 두께 0.045. 안쪽은 어두운 색이라 열었을 때 "속"이 보인다.
+        const float wall = ChestWall;
+        // 바닥: 두께 5cm 판 + 그 아래로 땅속까지 내려가는 받침 (비탈에서도 밑이 뜨지 않게)
+        Mesh floor = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestFloor", new Vector3(0.8f, 0.05f, 0.5f), 0.015f, 2);
+        Mesh baseBlock = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestBase", new Vector3(0.78f, 0.25f, 0.48f), 0.01f, 1);
+        Mesh frontBack = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestWallLong", new Vector3(0.8f, 0.4f, wall), 0.012f, 2);
+        Mesh side = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestWallShort", new Vector3(wall, 0.4f, 0.5f - wall * 2f), 0.012f, 2);
+        Mesh innerShade = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestInside", new Vector3(0.8f - wall * 2.2f, 0.02f, 0.5f - wall * 2.2f), 0.005f, 1);
+        AddPart("Floor", body, floor, materials.crateWood, new Vector3(0f, 0.025f, 0f));
+        AddPart("Base", body, baseBlock, materials.plankDark, new Vector3(0f, -0.125f, 0f));
+        AddPart("WallFront", body, frontBack, materials.crateWood, new Vector3(0f, 0.21f, 0.25f - wall * 0.5f));
+        AddPart("WallBack", body, frontBack, materials.crateWood, new Vector3(0f, 0.21f, -0.25f + wall * 0.5f));
+        AddPart("WallLeft", body, side, materials.crateWood, new Vector3(-0.4f + wall * 0.5f, 0.21f, 0f));
+        AddPart("WallRight", body, side, materials.crateWood, new Vector3(0.4f - wall * 0.5f, 0.21f, 0f));
+        // 바닥 안쪽 어둠 (그림자 지는 속)
+        AddPart("InsideShade", body, innerShade, materials.trapHole, new Vector3(0f, 0.06f, 0f));
         // 철띠: 양옆에 세로로 두른 띠 (앞·뒤·아래 세 조각)
         Mesh bandCore = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestBandRim", new Vector3(0.05f, 0.03f, 0.52f), 0.008f, 1);
         // 띠는 벽 바깥에만 붙는 얇은 판 두 장(앞·뒤)과 아래 한 장으로 만든다 → 속을 가리지 않는다
@@ -284,33 +324,14 @@ public static class RewardSystemBuilder
         // 쇠 색으로 두고 앞벽 바깥면(뚜껑 앞 끝 0.52보다 바깥)에 붙여, 열었을 때 뚜껑 바깥(위)쪽에만 보이게 한다.
         AddPart("Latch", lid, latch, materials.plankDark, new Vector3(0f, -0.03f, 0.535f));
 
-        Transform grip = CreatePoint("Grip", lid, new Vector3(0f, 0.05f, 0.5f));
-        Transform inside = CreatePoint("Inside", body, new Vector3(0f, 0.25f, 0.05f));
-        // 서는 자리: 상자 앞면에서 약 0.7m 앞 (상자가 커져도 몸이 상자에 닿지 않고 손이 뚜껑에 닿게)
-        Transform standPoint = CreatePoint("StandPoint", chest.transform, new Vector3(0f, 0f, 0.25f * size + 0.7f));
-
-        // 밑동의 작은 돌 (땅에 놓인 느낌)
-        AddGroundStones(body, materials, 0.45f, 0.3f, chestId * 7 + 3);
-
-        // 사람이 부딪히는 충돌체 (뚜껑 포함 높이)
-        BoxCollider solid = chest.AddComponent<BoxCollider>();
-        solid.center = new Vector3(0f, 0.25f, 0f) * size;
-        solid.size = new Vector3(0.82f, 0.5f, 0.52f) * size;
-
-        RewardChest component = chest.AddComponent<RewardChest>();
-        SetInt(component, "chestId", chestId);
-        // 큰 상자는 가운데까지 멀어지므로 상호작용 거리도 늘린다 (기본 1.6m)
-        SetFloat(component, "interactRange", 1.6f + (size - 1f) * 0.6f);
-        EditorAssetUtility.SetReference(component, "authority", authority);
-        EditorAssetUtility.SetReference(component, "lid", lid);
-        EditorAssetUtility.SetReference(component, "grip", grip);
-        EditorAssetUtility.SetReference(component, "inside", inside);
-        EditorAssetUtility.SetReference(component, "standPoint", standPoint);
-        EditorAssetUtility.SetReference(component, "contents", contents.gameObject);
+        return lid;
     }
 
     // 상자 종류. 작은 궤짝은 흔하고 큰 보물상자는 드물다 (지금은 상자 번호 순서로 돌려 쓴다)
     private enum ChestSize { SmallCrate, Chest, GreatChest }
+
+    /// <summary>보통 상자 배율. 흉내 상자도 이 크기로 만든다 (가장 흔한 보통 상자로 변장).</summary>
+    public const float MediumChestScale = 1.6f;
 
     private static ChestSize ChestSizeForIndex(int chestId)
     {
@@ -325,7 +346,7 @@ public static class RewardSystemBuilder
         {
             case ChestSize.SmallCrate: return 1.25f;
             case ChestSize.GreatChest: return 2.1f;
-            default: return 1.6f;
+            default: return MediumChestScale;
         }
     }
 
@@ -546,7 +567,7 @@ public static class RewardSystemBuilder
         return new Vector3(position.x, highest - 0.02f, position.y);
     }
 
-    private static void AddGroundStones(Transform parent, TestMapMaterials materials, float halfWidth, float halfDepth, int seed)
+    public static void AddGroundStones(Transform parent, TestMapMaterials materials, float halfWidth, float halfDepth, int seed)
     {
         Mesh stone = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);
         System.Random random = new System.Random(seed);
