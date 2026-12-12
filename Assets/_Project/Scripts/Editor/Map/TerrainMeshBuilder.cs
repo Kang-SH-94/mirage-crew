@@ -88,17 +88,56 @@ public static class TerrainMeshBuilder
             }
         }
 
+        // 3) 바위(절벽) 삼각형은 점을 따로 떼어 벽면에 맞는 UV를 준다.
+        //    위에서 내려다보는 UV(x, z)를 절벽에 그대로 쓰면 사진 질감이 세로로 길게 늘어난다.
+        //    점을 떼면 바위 면이 각지게 보이는데, 깎아지른 바위 느낌이라 오히려 어울린다.
+        List<Vector3> allVertices = new List<Vector3>(vertices);
+        List<Vector2> allUvs = new List<Vector2>(uvs);
+        List<int> rockSeparate = new List<int>(rockTriangles.Count);
+        for (int i = 0; i < rockTriangles.Count; i += 3)
+        {
+            Vector3 pa = vertices[rockTriangles[i]];
+            Vector3 pb = vertices[rockTriangles[i + 1]];
+            Vector3 pc = vertices[rockTriangles[i + 2]];
+            Vector3 n = Vector3.Cross(pb - pa, pc - pa).normalized;
+            for (int k = 0; k < 3; k++)
+            {
+                Vector3 p = vertices[rockTriangles[i + k]];
+                rockSeparate.Add(allVertices.Count);
+                allVertices.Add(p);
+                allUvs.Add(WallUv(p, n));
+            }
+        }
+
         Mesh mesh = new Mesh();
         mesh.name = "Terrain_TestMap";
-        mesh.vertices = vertices;
-        mesh.uv = uvs;
+        // 점이 65,000개를 넘을 수 있어서 32비트 번호를 쓴다 (기본 16비트는 최대 65,535개)
+        mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+        mesh.SetVertices(allVertices);
+        mesh.SetUVs(0, allUvs);
         mesh.subMeshCount = 3;
         mesh.SetTriangles(grassTriangles, 0);
         mesh.SetTriangles(pathTriangles, 1);
-        mesh.SetTriangles(rockTriangles, 2);
+        mesh.SetTriangles(rockSeparate, 2);
         mesh.RecalculateNormals();
         mesh.RecalculateBounds();
+        // 사진 질감의 노멀맵(울퉁불퉁함)이 제대로 비치려면 탄젠트가 필요하다
+        mesh.RecalculateTangents();
         return EditorAssetUtility.SaveOrLoadMesh(MeshFolder, mesh);
+    }
+
+    // 절벽 면 UV: 면이 향하는 쪽에 따라 옆에서 비추듯 (x 또는 z, 높이)로 깐다. 4m마다 한 번 반복.
+    // 거의 평평한 바위 바닥(협곡 바닥, 구덩이)은 위에서 비추듯 (x, z).
+    private static Vector2 WallUv(Vector3 p, Vector3 n)
+    {
+        float ax = Mathf.Abs(n.x);
+        float ay = Mathf.Abs(n.y);
+        float az = Mathf.Abs(n.z);
+        if (ay >= ax && ay >= az)
+        {
+            return new Vector2(p.x, p.z) * 0.25f;
+        }
+        return ax > az ? new Vector2(p.z, p.y) * 0.25f : new Vector2(p.x, p.y) * 0.25f;
     }
 
     private static void AddClassifiedTriangle(Vector3[] vertices, int a, int b, int c,

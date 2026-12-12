@@ -75,12 +75,12 @@ public static class DamageFeedbackBuilder
         barRect.anchoredPosition = BarTopLeft;
         barRect.sizeDelta = BarSize;
         Image background = barObject.AddComponent<Image>();
-        background.color = new Color(0.16f, 0.13f, 0.2f, 0.55f); // 어둑한 저녁 보라
+        background.color = new Color(0.14f, 0.11f, 0.09f, 0.6f); // 어둑한 흙빛 (탐험 분위기)
         background.raycastTarget = false;
 
         // 잔상이 먼저(뒤), 채움이 나중(앞). 잔상은 연한 살구색.
         Image trail = CreateBarLayer("Trail", barObject.transform, new Color(0.96f, 0.86f, 0.74f, 0.9f));
-        Image fill = CreateBarLayer("Fill", barObject.transform, new Color(0.62f, 0.78f, 0.62f));
+        Image fill = CreateBarLayer("Fill", barObject.transform, new Color(0.58f, 0.68f, 0.48f));
 
         // 막대 위에 겹치는 숫자 (체력 75 / 100). 막대 전체를 덮고 가운데 정렬.
         GameObject valueObject = new GameObject("Value", typeof(RectTransform));
@@ -98,7 +98,7 @@ public static class DamageFeedbackBuilder
         valueText.raycastTarget = false;
         // 막대가 밝은 곳(채움)과 어두운 곳(빈칸) 모두 지나가므로, 어두운 테두리를 둘러야 어디서든 읽힌다.
         Outline outline = valueObject.AddComponent<Outline>();
-        outline.effectColor = new Color(0.16f, 0.12f, 0.18f, 0.85f);
+        outline.effectColor = new Color(0.12f, 0.09f, 0.07f, 0.85f);
         outline.effectDistance = new Vector2(1.5f, -1.5f);
 
         HealthBarView view = barObject.AddComponent<HealthBarView>();

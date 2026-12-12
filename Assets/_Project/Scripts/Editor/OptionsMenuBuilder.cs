@@ -35,16 +35,16 @@ public static class OptionsMenuBuilder
     private const int ValueFontSize = 28;
 
     // 눈이 편한 낮은 대비의 회보라 계열 (CLAUDE.md 11번)
-    private static readonly Color DimColor = new Color(0.06f, 0.05f, 0.08f, 0.45f);
-    private static readonly Color WindowColor = new Color(0.15f, 0.14f, 0.18f, 0.96f);
+    private static readonly Color DimColor = new Color(0.06f, 0.05f, 0.04f, 0.45f);
+    private static readonly Color WindowColor = new Color(0.16f, 0.13f, 0.11f, 0.96f);
     private static readonly Color RowColor = new Color(1f, 1f, 1f, 0.04f);
-    private static readonly Color ButtonColor = new Color(0.30f, 0.29f, 0.35f, 1f);
-    private static readonly Color AccentButtonColor = new Color(0.45f, 0.38f, 0.50f, 1f);
-    private static readonly Color SliderBackColor = new Color(0.30f, 0.29f, 0.35f, 1f);
-    private static readonly Color SliderFillColor = new Color(0.78f, 0.62f, 0.70f, 1f);
-    private static readonly Color HandleColor = new Color(0.93f, 0.91f, 0.95f, 1f);
-    private static readonly Color TextColor = new Color(0.93f, 0.91f, 0.95f, 1f);
-    private static readonly Color SubTextColor = new Color(0.80f, 0.77f, 0.84f, 1f);
+    private static readonly Color ButtonColor = new Color(0.32f, 0.27f, 0.23f, 1f);
+    private static readonly Color AccentButtonColor = new Color(0.55f, 0.36f, 0.26f, 1f);
+    private static readonly Color SliderBackColor = new Color(0.32f, 0.27f, 0.23f, 1f);
+    private static readonly Color SliderFillColor = new Color(0.80f, 0.62f, 0.42f, 1f);
+    private static readonly Color HandleColor = new Color(0.94f, 0.90f, 0.84f, 1f);
+    private static readonly Color TextColor = new Color(0.94f, 0.90f, 0.84f, 1f);
+    private static readonly Color SubTextColor = new Color(0.80f, 0.74f, 0.66f, 1f);
 
     private static Font font;
 
