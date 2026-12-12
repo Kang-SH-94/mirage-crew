@@ -7,7 +7,7 @@
 //   - 색은 주변 풀·흙과 거의 같게. 덮개 가장자리에 풀 몇 포기를 둘러 맨땅 경계를 흐린다.
 //   - 대신 자세히 보면 알 수 있는 단서를 하나씩 남긴다:
 //       가시 발판 = 엇갈린 나뭇가지와 그 자리만 낙엽이 쌓임
-//       올가미   = 이상하게 휘어 있는 어린나무와 땅에 박힌 말뚝
+//       올가미   = 덤불에서 길게 뻗어 휜 가는 가지와 땅에 박힌 말뚝
 //       꺼지는 땅 = 격자로 엮은 가지가 낙엽 사이로 살짝 보임, 둘레가 아주 조금 꺼져 있음
 //   - 모든 부품은 땅에 닿아 있다. 공중에 뜬 부품이 없다.
 // =============================================================================
@@ -19,19 +19,21 @@ public static class GroundTrapShapes
 
     public static void BuildSpikePlate(GameObject root, Transform visual, TestMapMaterials materials)
     {
-        // 덮개 묶음: 흙더미 + 낙엽 + 나뭇가지. 밟으면 같이 꺼지도록 한 그룹에 넣는다.
+        // 덮개 묶음: 거의 평평한 흙 덮개 + 낙엽 + 반쯤 묻힌 가지 두 개. 밟으면 같이 꺼지도록 한 그룹에 넣는다.
+        // 예전엔 지름 1.9m, 높이 14cm 흙더미라 멀리서도 "여기 함정"이 보였다 (테스트 지적).
+        // 지금은 땅 위로 2cm만 나오고 크기도 발판만 하다. 단서는 "그 자리만 낙엽이 몰려 있고, 가지가 엇갈려 묻힘".
         Transform cover = TrapShapeBuilder.CreateGroup("Cover", visual, Vector3.zero);
         Mesh coverMesh = NatureMeshLibrary.GetLumpySphere("Lumpy_TrapCover", 1, 0.1f, 61);
         TrapShapeBuilder.CreatePart("Mound", cover, coverMesh, materials.trapCover,
-            new Vector3(0f, 0.01f, 0f), Quaternion.identity, new Vector3(0.95f, 0.07f, 0.85f));
-        TrapShapeBuilder.AddLeafLitter(cover, materials, 9, 0.7f, 0.06f, 101);
-        for (int s = 0; s < 3; s++)
+            new Vector3(0f, -0.012f, 0f), Quaternion.identity, new Vector3(0.62f, 0.032f, 0.56f));
+        TrapShapeBuilder.AddLeafLitter(cover, materials, 7, 0.55f, 0.03f, 101);
+        for (int s = 0; s < 2; s++)
         {
-            // 가지를 눕혀서 엇갈리게 놓는다 (단서)
-            Vector3 center = new Vector3((s - 1f) * 0.2f, 0.075f, (s - 1f) * 0.05f);
-            Quaternion yaw = Quaternion.Euler(0f, s * 53f + 15f, 0f);
-            Vector3 half = yaw * new Vector3(0.3f - s * 0.04f, 0f, 0f);
-            TrapShapeBuilder.CreateStick("Stick", cover, materials.trapStick, center - half, center + half, 0.03f, false);
+            // 가지를 엇갈리게 눕히고 반쯤 묻는다 (높이 1.5cm). 자세히 봐야 보이는 단서
+            Vector3 center = new Vector3((s - 0.5f) * 0.18f, 0.012f, (s - 0.5f) * 0.06f);
+            Quaternion yaw = Quaternion.Euler(0f, s * 63f + 15f, 0f);
+            Vector3 half = yaw * new Vector3(0.26f, 0f, 0f);
+            TrapShapeBuilder.CreateStick("Stick", cover, materials.trapStick, center - half, center + half, 0.018f, false);
         }
 
         // 가시 묶음: 판 하나에 깎은 나무 가시 9개. 평소에는 땅속에 있다 (SpikePlateMotion이 내려 둔다).
@@ -52,8 +54,8 @@ public static class GroundTrapShapes
             }
         }
 
-        TrapShapeBuilder.AddGrassRing(visual, materials, 5, 0.85f, 0.8f, 102);
-        TrapShapeBuilder.AddTrigger(root, new Vector3(1.4f, 1f, 1.3f), new Vector3(0f, 0.5f, 0f));
+        TrapShapeBuilder.AddGrassRing(visual, materials, 4, 0.6f, 0.7f, 102); // 둘레 풀 몇 포기가 경계를 흐린다
+        TrapShapeBuilder.AddTrigger(root, new Vector3(1.2f, 1f, 1.1f), new Vector3(0f, 0.5f, 0f)); // 덮개보다 조금 넓게 (가시판 크기)
 
         SpikePlateMotion motion = root.AddComponent<SpikePlateMotion>();
         EditorAssetUtility.SetReference(motion, "spikes", spikes);
@@ -78,26 +80,23 @@ public static class GroundTrapShapes
         TrapShapeBuilder.CreateStick("StakeTie", visual, materials.rope,
             new Vector3(0.43f, 0.2f, 0.08f), new Vector3(0.29f, 0.03f, 0.05f), 0.015f, false);
 
-        // 어린나무: 뿌리가 기준점. Z축으로 78도 휘어서 끝이 고리 위로 온다 (SnareMotion이 각도를 맞춘다).
-        // 사람(키 2m)을 거꾸로 매달아도 머리가 땅에 안 닿도록 3.6m로 키웠다. 매달리면 무게로 22도쯤 휜다.
-        Vector3 saplingBase = new Vector3(3.2f, 0f, 0.2f);
+        // 휜 가지(용수철 장대): 덤불 속에서 뻗어 나온 잎 없는 가는 가지. 뿌리가 기준점이고 Z축으로 78도 휘어 끝이 고리 위로 온다.
+        // 예전엔 잎 달린 3.6m 어린나무가 눕혀져 있어 "여기만 누운 나무"로 바로 티가 났다 (테스트 지적).
+        // 지금은 밑동이 덤불에 묻히고, 가지는 손가락 굵기라 풀 사이로 잘 안 보인다. 단서 = 덤불에서 이상하게 길게 뻗은 가지 하나.
+        // 길이 2.9m: 매달렸을 때(22도) 끝 높이 약 2.7m → 거꾸로 매달린 사람(1.85m) 머리가 땅에 닿지 않는다.
+        Vector3 saplingBase = new Vector3(2.8f, 0f, 0.2f);
         Transform sapling = TrapShapeBuilder.CreateGroup("Sapling", visual, saplingBase);
-        Mesh trunk = NatureMeshLibrary.GetTaperedCylinder("Trap_SaplingTrunk2", 0.075f, 0.028f, 3.6f, 6);
+        Mesh trunk = NatureMeshLibrary.GetTaperedCylinder("Trap_SpringPole", 0.04f, 0.014f, 2.9f, 6);
         // 줄기는 땅속 0.1m부터 시작해 뿌리가 떠 보이지 않게 한다.
-        TrapShapeBuilder.CreatePart("Trunk", sapling, trunk, materials.bark,
+        TrapShapeBuilder.CreatePart("Trunk", sapling, trunk, materials.trapStick,
             new Vector3(0f, -0.1f, 0f), Quaternion.identity, Vector3.one);
-        Mesh leaves = NatureMeshLibrary.GetLumpySphere("Lumpy_Canopy_A", 1, 0.12f, 11);
-        TrapShapeBuilder.CreatePart("Leaves", sapling, leaves, materials.leavesSage,
-            new Vector3(0f, 3.15f, 0f), Quaternion.identity, new Vector3(0.48f, 0.6f, 0.48f));
-        TrapShapeBuilder.CreatePart("Leaves", sapling, leaves, materials.leavesOlive,
-            new Vector3(0.06f, 2.55f, 0.05f), Quaternion.Euler(0f, 40f, 0f), new Vector3(0.38f, 0.45f, 0.38f));
-        Transform tip = TrapShapeBuilder.CreateGroup("Tip", sapling, new Vector3(0f, 3.5f, 0f));
+        Transform tip = TrapShapeBuilder.CreateGroup("Tip", sapling, new Vector3(0f, 2.8f, 0f));
         sapling.localRotation = Quaternion.Euler(0f, 0f, 78f);
 
-        // 뿌리 쪽 흙더미 (땅에 박힌 느낌)
-        Mesh mound = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_A", 1, 0.16f, 21);
-        TrapShapeBuilder.CreatePart("RootMound", visual, mound, materials.boulderMoss,
-            saplingBase, Quaternion.identity, new Vector3(0.28f, 0.09f, 0.28f));
+        // 밑동을 덮는 덤불 (길가 덤불과 같은 모양이라 덤불만 보고는 구별할 수 없다)
+        BushBuilder.CreateBush(visual, "CoverBush", saplingBase + new Vector3(0.15f, 0f, 0f), 1.05f, materials, 211);
+        // 가지가 지나가는 풀밭 (가지 아래쪽을 가린다)
+        TrapShapeBuilder.AddGrassRing(TrapShapeBuilder.CreateGroup("PoleGrass", visual, new Vector3(1.5f, 0f, 0.15f)), materials, 5, 0.7f, 0.85f, 212);
 
         // 나무 끝과 고리를 잇는 밧줄
         Transform rope = TrapShapeBuilder.CreateCylinder("Rope", visual, materials.rope, false);

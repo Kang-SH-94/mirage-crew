@@ -57,9 +57,9 @@ public static class TestMapBuilder
     // 가시 발판 1번 자리. 바로 옆에 보물을 둔다 (욕심 테스트).
     private static readonly Vector2 SpikePlatePosition = new Vector2(3.2f, -18f);
 
-    // 함정 자리 (종류마다 어울리는 곳):
-    //   가시 발판 = 길 옆 풀밭, 지름길로 가로지르는 사람이 밟기 쉬운 곳
-    //   올가미     = 언덕 가는 풀밭 (어린나무가 자랄 만한 곳)
+    // 함정 자리 (CLAUDE.md 11번: 함정은 사람이 실제로 밟을 자리에만 둔다. 아무 데나 흩어 두지 않는다):
+    //   가시 발판 = 보물 바로 옆(욕심 테스트), 첫 상자로 걸어가는 길목
+    //   올가미     = 언덕 위 상자 앞 비탈 (어린나무가 자랄 만한 풀밭)
     //   흔들 통나무 = 다리를 건넌 뒤 숲길 위. 줄이 길을 가로지른다
     //   독침 바위   = 캠프와 다리 사이 길 위. 큰 바위가 길 서쪽에 있다
     //   꺼지는 땅   = 다리 건너 북쪽, 길에서 조금 떨어진 풀밭 (보물로 꾄다). 지형도 같이 파인다 (TestMapLayout)
@@ -75,12 +75,49 @@ public static class TestMapBuilder
         return new[]
         {
             new TrapPlacement(TrapKind.SpikePlate, SpikePlatePosition, 0f),
-            new TrapPlacement(TrapKind.SpikePlate, new Vector2(-3.6f, -7f), 40f),
-            new TrapPlacement(TrapKind.Snare, new Vector2(5f, -6f), 0f),
+            // 첫 상자(7, -21.5) 바로 앞, 길에서 상자로 걸어가는 자리. 상자 열 때 서는 곳(0.95m 앞)은 비켜 둔다
+            new TrapPlacement(TrapKind.SpikePlate, new Vector2(5.0f, -21.3f), 90f),
+            // 언덕 위 상자(21.5, -6) 앞 비탈길. 어린나무는 서쪽(-X)으로 뻗어 상자와 겹치지 않는다
+            new TrapPlacement(TrapKind.Snare, new Vector2(20.0f, -7.4f), 180f),
             new TrapPlacement(TrapKind.SwingingLog, logPosition, logYaw),
             new TrapPlacement(TrapKind.DartRock, dartPosition, dartYaw),
             new TrapPlacement(TrapKind.Pitfall, TestMapLayout.PitfallCenters[0], 15f),
         };
+    }
+
+    // 길가 덤불 자리. 일부는 함정(가시 발판·올가미) 바로 옆이라 함정을 가리고, 나머지는 그냥 덤불이다.
+    // 그래서 "덤불 옆 = 함정"으로 외울 수 없다. 길 가운데(폭 2.6m)는 비우고 길 가장자리 2.4~3m에 둔다.
+    // 협곡 틈 근처(z -4 ~ 16)와 캠프 안은 비운다.
+    private static readonly Vector2[] TrailBushPositions =
+    {
+        new Vector2(2.6f, -24.2f),   // 캠프 앞 길가
+        new Vector2(-2.9f, -19.6f),
+        new Vector2(2.1f, -16.6f),   // 보물 옆 가시 발판을 반쯤 가린다
+        new Vector2(5.4f, -19.9f),   // 첫 상자 앞 가시 발판 옆
+        new Vector2(4.2f, -22.9f),
+        new Vector2(-3.9f, -11.2f),
+        new Vector2(1.9f, -8.6f),
+        new Vector2(-2.7f, -5.4f),   // 다리 가기 전 마지막 덤불
+        new Vector2(19.0f, -5.6f),   // 언덕 위 상자 옆 (올가미 덤불과 같은 모양)
+        new Vector2(14.5f, -9.5f),
+        new Vector2(2.7f, 17.8f),    // 다리 건너 숲길
+        new Vector2(-5.2f, 20.2f),
+        new Vector2(-2.6f, 27.4f),
+        new Vector2(-11.6f, 28.6f),
+    };
+
+    private static void BuildTrailBushes(Transform world, TestMapMaterials materials)
+    {
+        Transform parent = new GameObject("TrailBushes").transform;
+        parent.SetParent(world, false);
+        for (int i = 0; i < TrailBushPositions.Length; i++)
+        {
+            Vector2 p = TrailBushPositions[i];
+            // 땅 높이보다 3cm 아래에 심어 밑동이 떠 보이지 않게
+            Vector3 position = new Vector3(p.x, TestMapLayout.GetSurfaceHeight(p.x, p.y) - 0.03f, p.y);
+            float size = 0.85f + (i % 3) * 0.15f; // 크기를 조금씩 다르게
+            BushBuilder.CreateBush(parent, "TrailBush_" + (i + 1), position, size, materials, 300 + i * 17);
+        }
     }
 
     // 방향 (x, z)을 바라보는 각도 (도). 0도 = +Z(북쪽), 90도 = +X(동쪽).
@@ -247,6 +284,10 @@ public static class TestMapBuilder
             clearSpots.Add(new NatureDecorator.ClearSpot(new Vector2(treasurePositions[i].x, treasurePositions[i].z), 1f));
         }
 
+        for (int i = 0; i < TrailBushPositions.Length; i++)
+        {
+            clearSpots.Add(new NatureDecorator.ClearSpot(TrailBushPositions[i], 1.0f)); // 덤불 자리엔 나무를 세우지 않는다
+        }
         clearSpots.AddRange(RewardSystemBuilder.GetClearSpots()); // 상자·유물 자리
         if (extraClearSpots != null)
         {
@@ -266,6 +307,7 @@ public static class TestMapBuilder
             }
         }
         nature.Build(world);
+        BuildTrailBushes(world, materials);
 
         // 5) 함정, 보물, 환각 후보 자리
         OutdoorRegionParts parts = new OutdoorRegionParts();
