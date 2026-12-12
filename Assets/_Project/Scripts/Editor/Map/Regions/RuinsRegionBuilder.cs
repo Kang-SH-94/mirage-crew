@@ -4,6 +4,8 @@
 //       남쪽 숲길로 들어와 언덕을 오르고 → 넓은 돌계단으로 3m 높이의 신전 단에 올라선다 → 부러진 기둥 두 줄 사이를 지나
 //       → 무너진 뒷벽의 문을 지나 뒤뜰(출구).
 //       갈림길: 숲길 중간에서 서쪽 오솔길로 빠지면 움푹 꺼진 구덩이(2.5m 아래)의 무너진 작은 사당 = 막다른 길 (보물).
+//       퍼즐: 계단 꼭대기 돌문은 계단 양옆 발판 둘을 동시에 밟아야 열린다(혼자면 미는 돌). 사당은 돌문으로 닫혀 있고,
+//             신전 위 석판의 무늬대로 사당 앞 가면 다이얼 3개를 돌리면 열린다 (RuinsPuzzleBuilder.cs).
 //       길잡이: 갈림길과 계단 앞의 돌무더기. 숨을 곳: 부러진 기둥·쓰러진 기둥 토막 뒤, 사당 안, 나무 사이.
 // 붙이는 곳: 어디에도 붙이지 않는다. RegionContentBuilder.Build(RegionStyle.Ruins, ...)가 부른다.
 // 시안: 프로젝트 파일 art-mock/region-ruins-*.png
@@ -19,10 +21,10 @@ public static class RuinsRegionBuilder
 {
     private const float HalfWidth = 32f;           // 땅 격자 x 범위 (-32 ~ 32)
     private const float MinZ = -16f, MaxZ = 44f;   // 땅 격자 z 범위
-    private const float PlatformTop = 3f;          // 신전 단 윗면 높이
+    internal const float PlatformTop = 3f;          // 신전 단 윗면 높이
     private static readonly Rect PlatformArea = Rect.MinMaxRect(-7f, 7f, 7f, 27f);  // 신전 단 (x, z)
     private static readonly Rect TerraceArea = Rect.MinMaxRect(-4.5f, 27f, 4.5f, 33f); // 뒷벽 너머 뒤뜰 (같은 높이)
-    private static readonly Vector2 PitCenter = new Vector2(-18f, 19f);              // 서쪽 구덩이 사당
+    internal static readonly Vector2 PitCenter = new Vector2(-18f, 19f);              // 서쪽 구덩이 사당
     private const float PitDepth = 2.5f;
     private const float PitRadius = 8f;
 
@@ -49,7 +51,9 @@ public static class RuinsRegionBuilder
         BuildPlatformAndStairs(temple);
         BuildColumns(temple);
         BuildBackWall(temple);
-        BuildPitShrine(temple);
+        Transform shrine = BuildPitShrine(temple);
+        // 퍼즐: 계단 위 발판 돌문(두 사람 또는 미는 돌), 구덩이 사당의 가면 무늬 다이얼 (RuinsPuzzleBuilder.cs)
+        RuinsPuzzleBuilder.Build(temple, shrine, materials);
 
         Transform nature = new GameObject("Nature").transform;
         nature.SetParent(root, false);
@@ -84,7 +88,7 @@ public static class RuinsRegionBuilder
     // ------------------------------------------------------------------ 땅
 
     // 지역 기준 땅 높이. 완만한 둔덕 + 신전 둘레가 솟은 언덕 + 서쪽 구덩이.
-    private static float LocalHeight(float x, float z)
+    internal static float LocalHeight(float x, float z)
     {
         float hills = (Mathf.PerlinNoise(x * 0.045f + 3.1f, z * 0.045f + 7.7f) - 0.5f) * 2.4f;
         // 신전 단 둘레: 단에서 멀어질수록 낮아지는 언덕 (단 가장자리에서는 단 윗면보다 0.8m 낮다 → 돌 옹벽이 보인다)
@@ -98,18 +102,18 @@ public static class RuinsRegionBuilder
         return hills * 0.5f + mound + hollow;
     }
 
-    private static float GroundHeight(float x, float z)
+    internal static float GroundHeight(float x, float z)
     {
         return origin.y + LocalHeight(x - origin.x, z - origin.z);
     }
 
-    private static Vector3 W(float x, float y, float z)
+    internal static Vector3 W(float x, float y, float z)
     {
         return origin + new Vector3(x, y, z);
     }
 
     // 땅 위 점 (지역 기준 x, z)
-    private static Vector3 Ground(float x, float z)
+    internal static Vector3 Ground(float x, float z)
     {
         return W(x, LocalHeight(x, z), z);
     }
@@ -286,7 +290,7 @@ public static class RuinsRegionBuilder
     }
 
     // 서쪽 구덩이의 작은 사당: 세 벽 + 한쪽이 무너져 기울어진 지붕 돌판. 입구는 오솔길 쪽(남동).
-    private static void BuildPitShrine(Transform temple)
+    private static Transform BuildPitShrine(Transform temple)
     {
         Transform shrine = new GameObject("PitShrine").transform;
         shrine.SetParent(temple, false);
@@ -302,6 +306,7 @@ public static class RuinsRegionBuilder
         // 지붕 돌판: 왼쪽 벽 위에 걸치고 오른쪽은 무너진 벽에 기대 기울어졌다
         GameObject roof = PlaceLocal(shrine, "ShrineRoof", new Vector3(0.1f, 2.35f, -0.1f), new Vector3(3.6f, 0.3f, 3.4f), m.boulder);
         roof.transform.localRotation = Quaternion.Euler(0f, 0f, -14f);
+        return shrine;
     }
 
     private static GameObject PlaceLocal(Transform parent, string name, Vector3 localCenter, Vector3 size, Material material)
