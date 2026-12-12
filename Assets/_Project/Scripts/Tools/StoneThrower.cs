@@ -109,6 +109,7 @@ public class StoneThrower : MonoBehaviour
                && (interactor == null || interactor.Active == null)
                && (interactor == null || interactor.CarriedRelic == null) // 두 손으로 유물을 안고 있다
                && (interactor == null || interactor.HeldLoot == null || !interactor.HeldLoot.IsHolding) // 보물을 들고 있으면 클릭은 보물 던지기
+               && (interactor == null || interactor.CarriedStatue == null) // 석상을 둘이 들고 있다
                && (movement == null || !movement.IsHeld)
                && aimCamera != null && director != null;
     }
