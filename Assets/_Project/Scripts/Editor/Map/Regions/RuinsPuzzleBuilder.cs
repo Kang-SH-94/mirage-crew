@@ -140,6 +140,15 @@ public static class RuinsPuzzleBuilder
         Transform face = CreateFace("Mark", top.transform, groundPoint + new Vector3(0f, 0.081f, 0f), 0f);
         face.rotation = Quaternion.Euler(-90f, 0f, 0f); // 위를 보게 눕힌다
         CreateMaskEmblem(face, 0.6f);
+        // 닳은 발자국 두 개: 많이 밟힌 돌이라 "올라서는 곳"으로 읽힌다 (글자 안내보다 모양이 먼저, CLAUDE.md 11번).
+        // 윗돌의 자식이라 눌릴 때 같이 내려간다. 무늬 양옆에 어깨너비로.
+        for (int s = -1; s <= 1; s += 2)
+        {
+            GameObject foot = RegionMeshKit.Place("WornFootprint", top.transform, OrganicMeshKit.FlatBlob(7 + s), WornMaterial(),
+                groundPoint + new Vector3(s * 0.4f, 0.082f, s * 0.05f), Quaternion.Euler(0f, s * 8f, 0f), RegionMeshKit.ColliderKind.None, false);
+            foot.transform.localScale = new Vector3(0.11f, 1f, 0.26f); // 발바닥 모양 (좁고 긴 얼룩)
+            ClearStatic(foot);
+        }
 
         BoxCollider trigger = plate.AddComponent<BoxCollider>();
         trigger.isTrigger = true;
@@ -166,6 +175,22 @@ public static class RuinsPuzzleBuilder
             face.rotation = side;
             CreateMaskEmblem(face, 0.5f);
         }
+
+        // 미는 돌이라는 표시 (모양으로 읽히게): 옆면마다 손바닥으로 닳은 자국 두 개 (어깨 높이 아래, 밀기 좋은 자리)
+        for (int k = 0; k < 4; k++)
+        {
+            Quaternion side = Quaternion.Euler(0f, 12f + k * 90f, 0f);
+            for (int h = -1; h <= 1; h += 2)
+            {
+                Vector3 local = new Vector3(h * 0.27f, 0.12f, size * 0.5f + 0.003f);
+                GameObject palm = RegionMeshKit.Place("HandWear", stone.transform, OrganicMeshKit.FlatBlob(3 + h), WornMaterial(),
+                    stone.transform.position + side * local, side * Quaternion.Euler(90f, 0f, 0f), RegionMeshKit.ColliderKind.None, false);
+                palm.transform.localScale = new Vector3(0.09f, 1f, 0.12f);
+                ClearStatic(palm);
+            }
+        }
+        // 땅에 끌린 자국: 돌 밑에서 왼쪽 발판 쪽으로 두 줄 긁힌 홈 (예전에 누군가 이 돌을 발판까지 밀었다)
+        AddDragScrapes(parent, groundPoint, RuinsRegionBuilder.Ground(-5.6f, 1.2f));
 
         Rigidbody body = stone.AddComponent<Rigidbody>();
         body.mass = 150f;
@@ -205,7 +230,7 @@ public static class RuinsPuzzleBuilder
 
         MaskDial[] dials = new MaskDial[DialLocalX.Length];
         Mesh disc = RegionMeshKit.Cylinder(0.3f, 0.3f, 0.1f, 24);
-        Mesh notch = RegionMeshKit.Box(new Vector3(0.08f, 0.1f, 0.05f));
+        Mesh notch = RegionMeshKit.Box(new Vector3(0.035f, 0.07f, 0.05f));
         for (int i = 0; i < DialLocalX.Length; i++)
         {
             // 받침 앞면(z 2.775)에 붙은 원판. 원판 기준점이 밑면이라 앞쪽(+z)으로 0.1m 나온다.
@@ -229,9 +254,30 @@ public static class RuinsPuzzleBuilder
                 CreateSymbol(face, n, 0.13f);
             }
 
-            // 홈 표시: 원판 위에 박힌 작은 황토색 쐐기. 이 아래 무늬가 "고른 무늬"다.
-            GameObject notchObject = RegionMeshKit.Place("Notch", mount, notch, paint, mount.TransformPoint(new Vector3(0f, 0.37f, 0.02f)), mount.rotation, RegionMeshKit.ColliderKind.None, false);
-            ClearStatic(notchObject);
+            // 손잡이: 원판 가운데 튀어나온 둥근 꼭지 + 손가락이 걸리는 돌기 4개. "잡고 돌리는 것"으로 읽힌다. 원판과 같이 돈다.
+            GameObject knob = RegionMeshKit.Place("GripKnob", dialObject.transform, RegionMeshKit.Cylinder(0.075f, 0.065f, 0.13f, 12), m.boulder,
+                dialObject.transform.TransformPoint(new Vector3(0f, 0f, 0.09f)), dialObject.transform.rotation * Quaternion.Euler(90f, 0f, 0f),
+                RegionMeshKit.ColliderKind.None, false);
+            ClearStatic(knob);
+            for (int g = 0; g < 4; g++)
+            {
+                Quaternion spin = Quaternion.Euler(0f, 0f, g * 90f + 45f);
+                GameObject ridge = RegionMeshKit.Place("GripRidge", dialObject.transform, RegionMeshKit.Box(new Vector3(0.03f, 0.05f, 0.1f)), m.boulder,
+                    dialObject.transform.TransformPoint(spin * new Vector3(0f, 0.085f, 0.15f)), dialObject.transform.rotation * spin,
+                    RegionMeshKit.ColliderKind.None, false);
+                ClearStatic(ridge);
+            }
+
+            // 홈 표시 (받침 윗면 0.35m 안쪽): 원판 위 받침에 새긴 아래를 가리키는 황토색 화살촉(V). 이 아래 무늬가 "고른 무늬"다.
+            for (int v = -1; v <= 1; v += 2)
+            {
+                GameObject notchObject = RegionMeshKit.Place("Notch", mount, notch, paint,
+                    mount.TransformPoint(new Vector3(v * 0.022f, 0.32f, 0.02f)), mount.rotation * Quaternion.Euler(0f, 0f, v * 35f),
+                    RegionMeshKit.ColliderKind.None, false);
+                ClearStatic(notchObject);
+            }
+            // 돌리는 방향 화살표: 원판 둘레(반지름 0.36m) 보는 사람 오른쪽에 새긴 휜 화살표 (E를 누르면 이 방향으로 한 칸)
+            AddTurnArrow(mount);
 
             Transform standPoint = new GameObject("StandPoint").transform;
             standPoint.SetParent(mount, false);
@@ -341,6 +387,72 @@ public static class RuinsPuzzleBuilder
         GameObject disc = RegionMeshKit.Place("Dot", face, RegionMeshKit.Cylinder(radius, radius, SymbolDepth, 16), paint,
             face.TransformPoint(new Vector3(center.x, center.y, 0f)), face.rotation * Quaternion.Euler(90f, 0f, 0f), RegionMeshKit.ColliderKind.None, false);
         ClearStatic(disc);
+    }
+
+    // ------------------------------------------------------------------ 모양으로 읽히는 표시 (글자 안내보다 먼저)
+
+    // 오래 밟히고 만져져 닳은 자리: 주변 돌보다 조금 어둡고 매끈하다
+    private static Material WornMaterial()
+    {
+        return EditorAssetUtility.CreateOrLoadLitMaterial("Assets/_Project/Art/Materials/Map/RegionProps", "M_Ruins_Worn",
+            TestMapMaterials.HexColor("#4A4640"), 0.35f, null);
+    }
+
+    // 미는 돌이 끌려간 홈 두 줄: from(돌 자리)에서 to(발판) 쪽으로 약 1.1m. 조각마다 실제 땅에 붙인다 (비탈에서 뜨지 않게).
+    private static void AddDragScrapes(Transform parent, Vector3 from, Vector3 to)
+    {
+        Transform group = new GameObject("DragScrapes").transform;
+        group.SetParent(parent, false);
+        Vector3 direction = to - from;
+        direction.y = 0f;
+        direction.Normalize();
+        Vector3 across = Vector3.Cross(Vector3.up, direction);
+        Quaternion facing = Quaternion.LookRotation(direction, Vector3.up);
+        Mesh piece = RegionMeshKit.Box(new Vector3(0.05f, 0.03f, 0.32f));
+        for (int line = -1; line <= 1; line += 2)
+        {
+            for (float d = 0.7f; d < 1.8f; d += 0.3f) // 돌 가장자리 밖부터 발판 테두리 앞까지
+            {
+                Vector3 p = from + direction * d + across * (line * 0.3f);
+                if (!RegionMeshKit.CastToSurface(p + Vector3.up * 1.0f, Vector3.down, 3f, out RaycastHit hit))
+                {
+                    continue;
+                }
+                // 홈은 절반이 땅 속 (어두운 줄로만 보인다)
+                RegionMeshKit.Place("Scrape", group, piece, WornMaterial(), hit.point, facing, RegionMeshKit.ColliderKind.None, false);
+            }
+        }
+    }
+
+    // 다이얼 둘레의 휜 화살표: 맨 위에서 보는 사람 오른쪽 아래로 도는 호(짧은 조각 5개) + 끝 화살촉. 받침 면에 새긴 황토색.
+    // MaskDial은 원판을 z축으로 +90도씩 돌린다. 앞에서 보면 맨 위 무늬가 보는 사람 오른쪽으로 가는 방향(시계 방향)이다.
+    // 받침의 +x는 보는 사람 왼쪽이라, 보는 사람 오른쪽은 각도 90~180도(-x 쪽)다. 120도에서 시작한다 (더 위는 받침 윗면을 넘는다).
+    private static void AddTurnArrow(Transform mount)
+    {
+        const float radius = 0.36f; // 받침 윗면(다이얼 가운데 위 0.35m) 안에 들어오게
+        Mesh segment = RegionMeshKit.Box(new Vector3(0.025f, 0.08f, 0.03f));
+        float endAngle = 0f;
+        for (int k = 0; k < 5; k++)
+        {
+            float angle = (120f + k * 15f) * Mathf.Deg2Rad; // 위에서 시작해 각도가 커지는 쪽 = 원판이 도는 쪽
+            Vector3 local = new Vector3(Mathf.Cos(angle) * radius, Mathf.Sin(angle) * radius, 0.015f);
+            // 조각의 긴 축(y)을 angle만큼 돌리면 호의 접선 방향이 된다
+            GameObject part = RegionMeshKit.Place("TurnArrow", mount, segment, paint, mount.TransformPoint(local),
+                mount.rotation * Quaternion.Euler(0f, 0f, angle * Mathf.Rad2Deg), RegionMeshKit.ColliderKind.None, false);
+            ClearStatic(part);
+            endAngle = angle;
+        }
+        // 화살촉: 호 끝 조금 앞(tip)에서 뒤로 벌어진 두 획 (V가 도는 쪽을 가리킨다)
+        float tipAngle = endAngle + 0.2f;
+        Vector3 tip = new Vector3(Mathf.Cos(tipAngle) * radius, Mathf.Sin(tipAngle) * radius, 0.015f);
+        for (int v = -1; v <= 1; v += 2)
+        {
+            Quaternion stroke = Quaternion.Euler(0f, 0f, tipAngle * Mathf.Rad2Deg + v * 35f);
+            Vector3 center = tip - stroke * Vector3.up * 0.04f; // 획 가운데는 끝점에서 뒤로 4cm
+            GameObject head = RegionMeshKit.Place("TurnArrowHead", mount, RegionMeshKit.Box(new Vector3(0.025f, 0.09f, 0.03f)), paint,
+                mount.TransformPoint(center), mount.rotation * stroke, RegionMeshKit.ColliderKind.None, false);
+            ClearStatic(head);
+        }
     }
 
     // ------------------------------------------------------------------ 도움 함수
