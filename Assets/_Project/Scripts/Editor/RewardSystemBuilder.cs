@@ -488,6 +488,8 @@ public static class RewardSystemBuilder
         EditorAssetUtility.SetReference(promptView, "progressRoot", barRoot.gameObject);
         EditorAssetUtility.SetReference(promptView, "progressFill", barFill);
 
+        BuildAimIcon(hud, interactor);
+
         // 상자 금액 알림: E 안내 자리 조금 위. 연 사람에게만 잠깐 뜬다
         Text lootText = CreateText("ChestLootText", hud, new Vector2(0.5f, 0f), new Vector2(0f, 250f), new Vector2(700f, 50f), 36, TextAnchor.MiddleCenter);
         lootText.color = TestMapMaterials.HexColor("#F1DDA8");
@@ -563,6 +565,55 @@ public static class RewardSystemBuilder
         Shadow shadow = textObject.AddComponent<Shadow>();
         shadow.effectDistance = new Vector2(2f, -2f);
         return text;
+    }
+
+    // 화면 한가운데 조준점: 평소 작은 점, 손이 닿는 물건을 보면 손 모양 (AimHandIcon).
+    // 1인칭 손은 평소 화면 밖(맨손)이라, "지금 손을 쓸 수 있다"를 여기서 알린다. 그림 파일 없이 둥근 UI 조각으로 만든다 (용량 0).
+    private static void BuildAimIcon(Transform hud, PlayerInteractor interactor)
+    {
+        Sprite round = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd"); // Unity 기본 둥근 그림
+        Color light = new Color(0.95f, 0.90f, 0.80f, 0.85f); // 밝은 베이지 (눈부시지 않게 반투명)
+        Vector2 center = new Vector2(0.5f, 0.5f);
+
+        RectTransform dot = CreatePanel("AimDot", hud, center, Vector2.zero, new Vector2(6f, 6f), light);
+        dot.pivot = center;
+        MakeRound(dot, round);
+
+        // 손 모양: 손바닥 + 손가락 넷 + 엄지. 크기 약 34px. 모든 조각은 hand 아래에 있어서 한 번에 켜고 끈다.
+        RectTransform hand = CreatePanel("AimHand", hud, center, Vector2.zero, new Vector2(34f, 34f), new Color(0f, 0f, 0f, 0f));
+        hand.pivot = center;
+        AddHandPart(hand, "Palm", new Vector2(0f, -6f), new Vector2(20f, 18f), 0f, light, round);
+        float[] fingerX = { -7.5f, -2.5f, 2.5f, 7.5f };
+        float[] fingerLength = { 13f, 16f, 15f, 12f };
+        for (int i = 0; i < fingerX.Length; i++)
+        {
+            AddHandPart(hand, "Finger" + i, new Vector2(fingerX[i], 4f + fingerLength[i] * 0.3f), new Vector2(5f, fingerLength[i]), 0f, light, round);
+        }
+        AddHandPart(hand, "Thumb", new Vector2(-12f, -4f), new Vector2(5f, 12f), 40f, light, round);
+
+        AimHandIcon icon = hud.gameObject.AddComponent<AimHandIcon>();
+        EditorAssetUtility.SetReference(icon, "interactor", interactor);
+        EditorAssetUtility.SetReference(icon, "dot", dot.gameObject);
+        EditorAssetUtility.SetReference(icon, "hand", hand.gameObject);
+    }
+
+    private static void AddHandPart(RectTransform hand, string name, Vector2 position, Vector2 size, float angle, Color color, Sprite round)
+    {
+        RectTransform part = CreatePanel(name, hand, new Vector2(0.5f, 0.5f), position, size, color);
+        part.pivot = new Vector2(0.5f, 0.5f);
+        part.anchoredPosition = position;
+        part.localRotation = Quaternion.Euler(0f, 0f, angle);
+        MakeRound(part, round);
+    }
+
+    // 둥근 그림을 씌우고, 밝은 바닥 위에서도 보이게 옅은 어두운 테두리를 두른다.
+    private static void MakeRound(RectTransform rect, Sprite round)
+    {
+        Image image = rect.GetComponent<Image>();
+        image.sprite = round;
+        Outline outline = rect.gameObject.AddComponent<Outline>();
+        outline.effectColor = new Color(0.12f, 0.09f, 0.07f, 0.45f);
+        outline.effectDistance = new Vector2(1f, -1f);
     }
 
     private static RectTransform CreatePanel(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size, Color color)

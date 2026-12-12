@@ -40,10 +40,12 @@ public class CrewLantern : MonoBehaviour
     // 연료 배율 (0~1). 연료가 있으면 1. LanternFuel이 SetFuelFactor로 바꾼다.
     private float fuelFactor = 1f;
 
-    // 플레이어가 L 키로 켜 둔 상태. 끄면 어두운 지역에서도 불빛이 없고, 연료도 줄지 않는다 (기름을 아끼는 선택).
-    private bool isPlayerOn = true;
+    // 랜턴을 손에 들었는지 (장비). 기본은 맨손(false)이다: 아이템 창이 생겨서 랜턴도 L 키·가방 창으로 꺼내 드는 장비가 됐다.
+    // 넣어 두면 어두운 지역에서도 불빛이 없고, 연료도 줄지 않는다 (기름을 아끼는 선택). 들면 켜진다.
+    // (사용자 결정 2026-12-12: "기본은 맨손, 랜턴은 장비하는 식으로")
+    private bool isPlayerOn = false;
 
-    /// <summary>랜턴 스위치가 켜져 있는지. 연료는 스위치가 켜진 동안에만 준다 (LanternFuel이 읽는다).</summary>
+    /// <summary>랜턴을 손에 들었는지(장비 = 켜짐). 연료는 든 동안에만 준다 (LanternFuel이 읽는다).</summary>
     public bool IsPlayerOn => isPlayerOn;
 
     /// <summary>빛먹이 떼가 불을 꺼뜨린 상태인지 (꺼진 동안은 연료도 줄지 않는다).</summary>
