@@ -185,6 +185,8 @@ public static class ExpeditionMapBuilder
         OverlapCheck.Run(world);
         // 실내 지역(동굴·던전)에 야외 풀·낙엽 재질이 남았는지 확인하고 장식이면 치운다 (RegionMaterialCheck)
         RegionMaterialCheck.Run(undergroundRoot);
+        // 메시 자체에 뚫린 구멍(닫히지 않은 끝, 빠진 면)이 있는지 센다 (MeshHoleCheck). Console에 "구멍 있는 메시 0종"이 나와야 한다
+        MeshHoleCheck.Run(world);
 
         // 줍는 보물과 환각 보물 자리가 바위·상자·구조물 속에 묻혀 있으면 가까운 빈 땅으로 옮긴다 (PlacementCheck).
         List<Transform> lootSpots = new List<Transform>();
