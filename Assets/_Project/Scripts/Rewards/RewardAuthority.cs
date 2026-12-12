@@ -87,6 +87,17 @@ public class RewardAuthority : MonoBehaviour
     // 무엇을 주웠는지는 숨은 정보가 아니다 (남도 내가 줍는 모습을 본다). 금액만 숨긴다.
     public event Action<string> LocalLootFound;
 
+    // ---- 서버 역할끼리만 쓰는 소식 (비밀 의뢰 ContractAuthority가 듣는다). 혼자 하기·방장 PC에서만 일어난다 ----
+    // 장부 칸이 생겼다(사람이 들어옴) / 사라졌다(나감). 넘겨주는 값: 장부 칸 번호
+    public event Action<int> ServerSlotJoined;
+    public event Action<int> ServerSlotLeft;
+    // 판정이 끝난 일 (장부 칸, 무슨 일, 몇 개). 보물 줍기는 종류별로 알린다.
+    public event Action<int, ContractEvent, int> ServerActivity;
+    // 판 끝 순위를 매기기 직전. 이때 의뢰 성공 기여도를 더해야 순위에 들어간다.
+    public event Action ServerRunEnding;
+    // 장부를 새로 만들었다 (처음, 판 다시 시작, 남의 방에서 나옴). 의뢰도 처음부터.
+    public event Action ServerLedgerReset;
+
     // 번역표 키를 미리 만들어 둔다 (주울 때마다 문자열을 합치지 않게)
     private static readonly string[] LootKindKeys = { "loot.OldCoins", "loot.ExplorerPouch", "loot.RoughGem", "loot.IdolFragment" };
     private const string RelicDeliveredKey = "loot.relicDelivered";
@@ -163,6 +174,7 @@ public class RewardAuthority : MonoBehaviour
         slots = new RewardPlayerSlots(MaxPlayers, 0);
         relicProgress = new RelicProgress(BuildRelicKinds());
         signalCooldown = new SignalCooldown(MaxPlayers);
+        ServerLedgerReset?.Invoke();
     }
 
     // 유물 번호별 종류. 맵 빌더가 정해 준 값이 있으면 그것을, 모자라는 번호는 순서대로 돌아가며 채운다.
@@ -372,6 +384,7 @@ public class RewardAuthority : MonoBehaviour
         }
         SendPocket(slot);
         RespondLootSold(slot, soldCount, gold);
+        ServerActivity?.Invoke(slot, ContractEvent.LootSold, soldCount);
     }
 
     private void RespondLootSold(int slot, int soldCount, int gold)
@@ -608,6 +621,14 @@ public class RewardAuthority : MonoBehaviour
         {
             return false; // 이미 누가 주웠다 (참가자 화면은 "주워졌다" 소식으로 정리된다) 또는 보물 가방이 가득 찼다.
         }
+        if (lootKind == LootKind.RoughGem)
+        {
+            ServerActivity?.Invoke(slot, ContractEvent.GemPicked, 1);
+        }
+        else if (lootKind == LootKind.IdolFragment)
+        {
+            ServerActivity?.Invoke(slot, ContractEvent.IdolFragmentPicked, 1);
+        }
         if (LootKindInfo.PaysGoldImmediately(lootKind))
         {
             SendPocket(slot); // 떨어진 돈: 바로 주머니로
@@ -651,6 +672,7 @@ public class RewardAuthority : MonoBehaviour
         }
         SendPocket(slot);
         RevealChestLoot(slot, contents);
+        ServerActivity?.Invoke(slot, ContractEvent.ChestOpened, 1);
         if (slot != RewardPlayerSlots.LocalSlot)
         {
             world.ApplyChestEmptied(chestId);
@@ -706,6 +728,7 @@ public class RewardAuthority : MonoBehaviour
         PublishRelicPlaced(slot, relicId, position, yaw, true);
         RelicCarryChanged?.Invoke(slot, relicId, false);
         OnRelicDelivered(slot, relicId);
+        ServerActivity?.Invoke(slot, ContractEvent.RelicDelivered, 1);
         return true;
     }
 
@@ -975,6 +998,7 @@ public class RewardAuthority : MonoBehaviour
         }
         remoteChannels[clientId] = channel;
         SendSnapshot(slot, channel);
+        ServerSlotJoined?.Invoke(slot);
     }
 
     /// <summary>참가자가 나갔다: 들고 있던 유물은 그 자리에 떨어지고, 열던 상자는 다시 닫힌다.</summary>
@@ -998,6 +1022,7 @@ public class RewardAuthority : MonoBehaviour
             }
         }
         slots.Release(clientId);
+        ServerSlotLeft?.Invoke(slot);
     }
 
     public void ServerHandleClaimPickup(ulong clientId, int pickupId)
@@ -1279,6 +1304,38 @@ public class RewardAuthority : MonoBehaviour
         }
     }
 
+    // ---------------------------------------------------------------- 비밀 의뢰(ContractAuthority)용 서버 함수
+
+    /// <summary>지금 방에 있는 장부 칸 표시 (true = 사람 있음). 읽기만 한다.</summary>
+    public bool[] ServerActiveSlots => slots.ActiveFlags;
+
+    /// <summary>장부 칸의 잔액 (판 끝 의뢰 판정용)</summary>
+    public int ServerGetPocketOfSlot(int slot) => clientMode ? 0 : ledger.GetPocket(slot);
+
+    /// <summary>장부 칸의 접속 번호 (그 사람 통로를 찾을 때)</summary>
+    public ulong ServerClientIdOfSlot(int slot) => slots.GetClientId(slot);
+
+    /// <summary>접속 번호의 장부 칸. 없으면 RewardPlayerSlots.NoSlot</summary>
+    public int ServerSlotOfClient(ulong clientId) => ServerSlotOf(clientId);
+
+    /// <summary>장부 칸에 기여도를 더한다 (의뢰 성공 보너스)</summary>
+    public void ServerAddContributionToSlot(int slot, int points)
+    {
+        if (!clientMode && points > 0)
+        {
+            ledger.AddContribution(slot, points);
+        }
+    }
+
+    /// <summary>판 끝 결과 화면에 줄마다 붙일 글자 (비밀 의뢰 결과). 장부 칸 번호 순서.</summary>
+    public void SetResultSuffixes(string[] suffixBySlot)
+    {
+        if (resultsView != null)
+        {
+            resultsView.SetRowSuffixes(suffixBySlot);
+        }
+    }
+
     // 접속 번호 → 장부 칸. 참가자 PC에서는 장부가 없으니 언제나 NoSlot.
     private int ServerSlotOf(ulong clientId)
     {
@@ -1313,6 +1370,7 @@ public class RewardAuthority : MonoBehaviour
         {
             return;
         }
+        ServerRunEnding?.Invoke(); // 비밀 의뢰 성공 기여도를 먼저 더한다
         // 지금 방에 있는 사람만 순위에 넣는다 (혼자 하기면 0번 한 명).
         int count = ledger.FillRanking(ranking, slots.ActiveFlags);
         int[] shownRanking = new int[count]; // 판이 끝날 때 한 번이라 새로 만들어도 괜찮다
