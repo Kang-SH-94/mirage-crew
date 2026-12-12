@@ -92,7 +92,7 @@ public class SteamLobbyService : MonoBehaviour
     /// </summary>
     public async void HostWithFriends()
     {
-        if (!steam.IsReady)
+        if (!steam.EnsureReady()) // 에디터에서는 여기서 처음 Steam에 연결한다
         {
             launcher.ReportFailure(NetworkSessionLauncher.SteamUnavailableReason);
             return;
@@ -154,7 +154,7 @@ public class SteamLobbyService : MonoBehaviour
     /// <summary>Steam 방 번호로 친구 방에 들어간다. 다른 방에 있으면 먼저 나온다.</summary>
     public void JoinLobby(ulong lobbyId)
     {
-        if (!steam.IsReady)
+        if (!steam.EnsureReady()) // 에디터에서는 여기서 처음 Steam에 연결한다
         {
             launcher.ReportFailure(NetworkSessionLauncher.SteamUnavailableReason);
             return;

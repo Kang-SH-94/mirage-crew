@@ -68,6 +68,22 @@ public class FirstPersonHands : MonoBehaviour
     // 0 = 내린 랜턴, 1 = 들어 올린 랜턴. LanternRaise가 매 프레임 알려 준다 (빛먹이 쫓기).
     private float lanternRaise01;
 
+    // true면 랜턴은 LanternRaise가 자기 손과 함께 보여 준다 (원정·테스트 맵). 이 스크립트는 왼손에 랜턴을 들지 않는다.
+    // 테스트 지적: 밝은 곳에서는 오른쪽 랜턴, 어두운 곳에서는 왼손의 다른 모양 랜턴이 보여서 랜턴이 두 종류였다.
+    private bool lanternShownElsewhere;
+
+    /// <summary>
+    /// 왼손이 지금 다른 일(두 손 동작, 사다리, 발차기, 쓰러짐·매달림)을 하고 있는지.
+    /// LanternRaise가 읽어서, 그동안 손에 든 랜턴을 화면 아래로 내린다 (왼손이 둘로 보이지 않게).
+    /// </summary>
+    public bool LeftHandBusy { get; private set; }
+
+    /// <summary>랜턴을 LanternRaise가 따로 보여 준다고 알린다. 그러면 이 손은 랜턴을 들지 않는다.</summary>
+    public void SetLanternShownElsewhere(bool shownElsewhere)
+    {
+        lanternShownElsewhere = shownElsewhere;
+    }
+
     /// <summary>랜턴을 얼마나 들어 올렸는지 (0~1). 어두운 지역에서 왼손 랜턴이 이만큼 올라간다.</summary>
     public void SetLanternRaise(float raise01)
     {
@@ -123,6 +139,8 @@ public class FirstPersonHands : MonoBehaviour
         {
             ChooseGoals(deltaTime, ref leftGoal, ref rightGoal, ref holdingLantern);
         }
+        // 왼손이 쉬는 자리를 떠나 다른 일을 하면 "바쁨". 랜턴을 든 것은 바쁨이 아니다.
+        LeftHandBusy = dead || held || (!holdingLantern && (leftGoal - Mirror(restPosition)).sqrMagnitude > 0.0004f);
 
         // 1 - e^(-빠르기×시간): 프레임 수와 상관없이 같은 빠르기로 따라간다
         float follow = 1f - Mathf.Exp(-followSpeed * deltaTime);
@@ -216,7 +234,7 @@ public class FirstPersonHands : MonoBehaviour
             }
         }
 
-        if (RegionLookSwitcher.LanternNeeded)
+        if (RegionLookSwitcher.LanternNeeded && !lanternShownElsewhere)
         {
             leftGoal = Vector3.Lerp(lanternPosition, lanternRaisedPosition, lanternRaise01) + bob;
             holdingLantern = true;
