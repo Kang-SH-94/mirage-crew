@@ -15,7 +15,13 @@
 // 보내는 것 (작을수록 좋다):
 //   - 위치 x,y,z와 좌우 방향(y 회전)만: NetworkTransform이 보낸다. 반정밀도(half float)로 줄여서 보낸다.
 //   - 속도와 땅에 있는지: 아래 NetworkVariable 두 개. 값이 "충분히 바뀔 때만" 보낸다.
+//   - 쓰러짐 상태(살아 있음 / 쓰러짐 / 떨어짐): NetworkVariable 하나. 늦게 들어온 사람도 바로 안다.
+//   - 맞음(방향, 맞는 방식): 맞을 때마다 짧은 메시지(HitRpc). 남의 화면에서도 움찔하고 쓰러진다.
 //   숨겨진 정보(환각, 잔액 등)는 여기에 절대 넣지 않는다. 이 값들은 방 안 모두가 받는다.
+//   체력 숫자도 보내지 않는다 (지금은 남의 체력을 보여 주는 화면이 없어서 통신량만 늘어난다).
+//
+// 체력 권한: 각자 자기 체력을 계산한다 (PlayerHealth). 함정은 각자 화면의 함정이라 그 PC에서 맞는 게 자연스럽다.
+//   방장 PC는 "쓰러진 사람의 보상·환각 요청은 받지 않는다"만 확인한다 (IsDowned).
 //
 // 이동 권한: 각자 자기 위치를 정한다 (NetworkTransform Authority Mode = Owner).
 //   친구끼리 하는 협동 게임이라 이동은 반응이 빠른 쪽을 택했다. 정답·보상·잔액은 나중 단계에서 방장 PC의
@@ -24,7 +30,7 @@
 using Unity.Netcode;
 using UnityEngine;
 
-public class NetworkCrewAvatar : NetworkBehaviour, ICrewMotionSource
+public class NetworkCrewAvatar : NetworkBehaviour, ICrewMotionSource, ICrewHealthEvents
 {
     [Header("연결 (맵 빌더가 자동으로 채움)")]
     [SerializeField, Tooltip("캐릭터 겉모습 묶음. 내 대리인에서는 꺼 둔다 (내 진짜 캐릭터와 겹쳐 보이지 않게)")]
@@ -49,6 +55,20 @@ public class NetworkCrewAvatar : NetworkBehaviour, ICrewMotionSource
     private readonly NetworkVariable<bool> syncedGrounded = new NetworkVariable<bool>(
         true, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
 
+    // 쓰러짐 상태: 0 = 살아 있음, 1 = 쓰러짐(체력 0), 2 = 맵 밖으로 떨어짐. 주인만 바꾼다.
+    private const byte StateAlive = 0;
+    private const byte StateDowned = 1;
+    private const byte StateFell = 2;
+
+    private readonly NetworkVariable<byte> syncedDownState = new NetworkVariable<byte>(
+        StateAlive, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+
+    // 남의 대원: 이미 "쓰러짐" 소식을 냈는지. 맞음 메시지와 상태 변수가 둘 다 쓰러짐을 알려 줘도 한 번만 쓰러지게.
+    private bool remoteDownedShown;
+
+    // 내 대원: 소식을 받아 다른 사람에게 전할 내 체력
+    private PlayerHealth localHealth;
+
     // 내 PC 씬에 있는 진짜 캐릭터. 내 대리인은 이걸 따라가고, 남의 대리인은 걷기·달리기 기준 속도만 빌려 쓴다.
     // (모든 PC의 씬에 Player가 하나씩 있으므로 어디서든 찾을 수 있다)
     private PlayerMovement localMovement;
@@ -62,6 +82,16 @@ public class NetworkCrewAvatar : NetworkBehaviour, ICrewMotionSource
     // 기준 속도는 모두 같은 게임이라 내 캐릭터 값과 같다. 못 찾았을 때를 대비해 기본값을 둔다.
     public float WalkSpeed => localMovement != null ? localMovement.WalkSpeed : 4f;
     public float SprintSpeed => localMovement != null ? localMovement.SprintSpeed : 7f;
+
+    // ---------------------------------------------------------------- ICrewHealthEvents (남의 캐릭터 움찔·쓰러짐)
+
+    // 남의 대원에서만 불린다. 그 사람 PC가 보낸 소식을 그대로 다시 낸다.
+    public event System.Action<DamageInfo> Damaged;
+    public event System.Action<DeathCause> Died;
+    public event System.Action Respawned;
+
+    /// <summary>이 대원이 쓰러져 있는지. 방장 PC가 "쓰러진 사람의 요청은 받지 않는다"에 쓴다.</summary>
+    public bool IsDowned => syncedDownState.Value != StateAlive;
 
     // ---------------------------------------------------------------- 생기고 사라질 때
 
@@ -93,6 +123,25 @@ public class NetworkCrewAvatar : NetworkBehaviour, ICrewMotionSource
         {
             MoveLocalPlayerToSpawnSlot();
             CopyFromLocalPlayer(true);
+
+            // 내 체력 소식을 다른 사람에게 전한다.
+            localHealth = localMovement.GetComponent<PlayerHealth>();
+            if (localHealth != null)
+            {
+                localHealth.Damaged += OnLocalDamaged;
+                localHealth.Died += OnLocalDied;
+                localHealth.Respawned += OnLocalRespawned;
+                syncedDownState.Value = localHealth.IsDead ? StateDowned : StateAlive;
+            }
+        }
+        else if (!isMine)
+        {
+            syncedDownState.OnValueChanged += OnRemoteDownStateChanged;
+            // 늦게 들어왔는데 이 사람이 이미 쓰러져 있으면 바로 쓰러진 모습으로
+            if (syncedDownState.Value != StateAlive)
+            {
+                ShowRemoteDowned(syncedDownState.Value);
+            }
         }
     }
 
@@ -102,6 +151,78 @@ public class NetworkCrewAvatar : NetworkBehaviour, ICrewMotionSource
         {
             launcher.UnregisterAvatar();
         }
+        if (localHealth != null)
+        {
+            localHealth.Damaged -= OnLocalDamaged;
+            localHealth.Died -= OnLocalDied;
+            localHealth.Respawned -= OnLocalRespawned;
+            localHealth = null;
+        }
+        syncedDownState.OnValueChanged -= OnRemoteDownStateChanged;
+    }
+
+    // ---------------------------------------------------------------- 내 대원: 내 체력 소식 보내기
+
+    private void OnLocalDamaged(DamageInfo info)
+    {
+        // 방향은 수평이라 x, z만 보낸다. 마지막 한 방이면 fatal = true (받는 쪽이 같은 순서로 쓰러지게).
+        HitRpc((byte)info.style, info.pushDirection.x, info.pushDirection.z, info.remainingHealth == 0);
+    }
+
+    private void OnLocalDied(DeathCause cause)
+    {
+        syncedDownState.Value = cause == DeathCause.Fall ? StateFell : StateDowned;
+    }
+
+    private void OnLocalRespawned()
+    {
+        syncedDownState.Value = StateAlive;
+    }
+
+    // SendTo.NotMe: 나(보낸 사람)를 뺀 모든 PC에서 실행된다. InvokePermission.Owner: 이 대원 주인만 보낼 수 있다.
+    // 맞을 때만(1초 무적이 있어 많아야 초당 한 번) 보내는 작은 메시지라 통신량 걱정이 없다.
+    [Rpc(SendTo.NotMe, InvokePermission = RpcInvokePermission.Owner)]
+    private void HitRpc(byte style, float pushX, float pushZ, bool fatal)
+    {
+        DamageInfo info = new DamageInfo
+        {
+            amount = 0,   // 남의 피해량은 보여 주지 않는다
+            pushDirection = new Vector3(pushX, 0f, pushZ),
+            remainingHealth = fatal ? 0 : 1,
+            style = (HitStyle)style,
+        };
+        Damaged?.Invoke(info);
+        // 쓰러짐은 맞음 바로 뒤에 낸다. 쓰러지는 방향이 마지막 한 방의 방향을 따르기 때문이다.
+        if (fatal)
+        {
+            ShowRemoteDowned(StateDowned);
+        }
+    }
+
+    // ---------------------------------------------------------------- 남의 대원: 쓰러짐·일어남 보여 주기
+
+    private void OnRemoteDownStateChanged(byte previous, byte current)
+    {
+        if (current == StateAlive)
+        {
+            if (remoteDownedShown)
+            {
+                remoteDownedShown = false;
+                Respawned?.Invoke();
+            }
+            return;
+        }
+        ShowRemoteDowned(current);
+    }
+
+    private void ShowRemoteDowned(byte state)
+    {
+        if (remoteDownedShown)
+        {
+            return;
+        }
+        remoteDownedShown = true;
+        Died?.Invoke(state == StateFell ? DeathCause.Fall : DeathCause.Damage);
     }
 
     // ---------------------------------------------------------------- 매 프레임 (내 대리인만)

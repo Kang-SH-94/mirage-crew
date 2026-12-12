@@ -50,7 +50,7 @@ public struct DamageInfo
 }
 
 [RequireComponent(typeof(PlayerMovement))]
-public class PlayerHealth : MonoBehaviour
+public class PlayerHealth : MonoBehaviour, ICrewHealthEvents
 {
     [SerializeField, Tooltip("최대 체력")]
     private int maxHealth = 100;

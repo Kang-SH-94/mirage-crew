@@ -21,6 +21,8 @@ public class HallucinationNetworkChannel : NetworkBehaviour, IHallucinationViewS
 {
     private HallucinationAuthority authority;
     private HallucinationView localView;
+    // 같은 대원의 몸 (쓰러져 있는지 확인용)
+    private NetworkCrewAvatar avatar;
 
     /// <summary>이 통로가 "참가자 PC의 내 통로"면 true. 이때 만진 것을 방장에게 물어야 한다.</summary>
     public bool IsRemoteClient => IsSpawned && IsOwner && !IsServer;
@@ -30,6 +32,7 @@ public class HallucinationNetworkChannel : NetworkBehaviour, IHallucinationViewS
         // 씬에서 한 번만 찾는다.
         authority = FindAnyObjectByType<HallucinationAuthority>();
         localView = FindAnyObjectByType<HallucinationView>();
+        avatar = GetComponent<NetworkCrewAvatar>();
 
         // 내 통로면 내 화면에 연결한다 (참가자일 때 만진 것을 이 통로로 보낸다).
         if (IsOwner && localView != null)
@@ -121,7 +124,8 @@ public class HallucinationNetworkChannel : NetworkBehaviour, IHallucinationViewS
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
     private void ReportTouchRpc(int sightingId)
     {
-        if (authority == null)
+        // 쓰러진 사람은 물체를 만질 수 없다 (쓰러지는 순간 몸이 닿은 것은 무시한다).
+        if (authority == null || (avatar != null && avatar.IsDowned))
         {
             return;
         }

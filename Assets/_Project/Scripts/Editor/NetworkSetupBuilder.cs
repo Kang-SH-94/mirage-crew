@@ -76,6 +76,9 @@ public static class NetworkSetupBuilder
         // 대원마다 색을 다르게 하는 것은 그래픽 작업과 함께 나중에 한다.
         MaskCrewCharacterBuilder.Build(root.transform, MaskCrewCharacterBuilder.CoralCrew(), -BodyHeight * 0.5f);
         GameObject visual = root.transform.Find("Visual").gameObject;
+        // 남의 캐릭터도 맞으면 움찔하고 쓰러지게 한다. 소식은 NetworkCrewAvatar가 그 사람 PC에서 받아 전해 준다.
+        visual.AddComponent<CharacterHitReaction>();
+        visual.AddComponent<CharacterDeathMotion>();
 
         EditorAssetUtility.SetReference(avatar, "visualRoot", visual);
         EditorAssetUtility.SetReference(avatar, "bodyCollider", body);
