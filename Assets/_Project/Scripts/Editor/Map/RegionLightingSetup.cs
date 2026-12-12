@@ -86,7 +86,7 @@ public static class RegionLightingSetup
                 return new LightingValues
                 {
                     debugName = "F 숲속 유적",
-                    sunEuler = new Vector3(16f, 245f, 0f), sunColor = "#FFBE8C", sunIntensity = 1.5f, shadowStrength = 0.85f,
+                    sunEuler = new Vector3(24f, 245f, 0f), sunColor = "#FFBE8C", sunIntensity = 1.5f, shadowStrength = 0.85f,
                     ambientSky = "#6A7090", ambientEquator = "#9C8478", ambientGround = "#3E3A36",
                     fogColor = "#A89088", fogStart = 20f, fogEnd = 130f,
                     skyTop = "#34406A", skyMiddle = "#8A7486", skyHorizon = "#E8A27A", skyGround = "#504A4C",
@@ -99,7 +99,7 @@ public static class RegionLightingSetup
                 return new LightingValues
                 {
                     debugName = "A 황혼 협곡",
-                    sunEuler = new Vector3(14f, 110f, 0f), sunColor = "#FFB47E", sunIntensity = 1.7f, shadowStrength = 0.85f,
+                    sunEuler = new Vector3(24f, 110f, 0f), sunColor = "#FFB47E", sunIntensity = 1.7f, shadowStrength = 0.85f,
                     ambientSky = "#6E6684", ambientEquator = "#B88468", ambientGround = "#4E3830",
                     fogColor = "#C39072", fogStart = 35f, fogEnd = 190f,
                     skyTop = "#3A3858", skyMiddle = "#A86C58", skyHorizon = "#EFA26C", skyGround = "#5E4238",
@@ -125,7 +125,7 @@ public static class RegionLightingSetup
                 return new LightingValues
                 {
                     debugName = "C 노을 산악",
-                    sunEuler = new Vector3(20f, 120f, 0f), sunColor = "#FFC89C", sunIntensity = 1.5f, shadowStrength = 0.85f,
+                    sunEuler = new Vector3(26f, 120f, 0f), sunColor = "#FFC89C", sunIntensity = 1.5f, shadowStrength = 0.85f,
                     ambientSky = "#6A7A9C", ambientEquator = "#A88C80", ambientGround = "#443C40",
                     fogColor = "#B49890", fogStart = 25f, fogEnd = 160f,
                     skyTop = "#34456A", skyMiddle = "#8C788A", skyHorizon = "#E6A47C", skyGround = "#584E56",

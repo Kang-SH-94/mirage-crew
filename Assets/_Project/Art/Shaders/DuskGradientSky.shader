@@ -130,6 +130,12 @@ Shader "Mirage Crew/Dusk Gradient Sky"
                 glow *= 1.0 - saturate(abs(height) * 2.0);
                 sky += _SunGlowColor.rgb * glow;
 
+                // 해 원반과 둘레 빛: 그림자를 만드는 해가 하늘 어디에 있는지 보이게 한다 (높이와 상관없이).
+                // 원반은 너무 밝지 않게 (눈 피로 X, 블룸이 크게 번지지 않을 정도).
+                float disc = smoothstep(0.9990, 0.9996, towardSun);
+                float halo = pow(towardSun, 48.0) * 0.35;
+                sky = lerp(sky, _SunGlowColor.rgb * 1.15, saturate(disc * 0.85 + halo));
+
                 // ---- 구름: 하늘을 머리 위 평면에 비춘 좌표로 잡음을 그린다 ----
                 // 지평선 쪽은 평면이 멀어져 구름이 납작하고 촘촘해진다 (실제 하늘처럼).
                 if (_CloudAmount > 0.001 && height > 0.0)
