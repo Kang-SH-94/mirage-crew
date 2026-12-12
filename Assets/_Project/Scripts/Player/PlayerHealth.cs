@@ -184,6 +184,15 @@ public class PlayerHealth : MonoBehaviour, ICrewHealthEvents
         return true;
     }
 
+    /// <summary>
+    /// 부활 위치를 바꾼다. 15분 원정 맵에서 새 지역으로 출발할 때 판 진행(RunDirector)이 부른다
+    /// (지나간 지역은 꺼지므로 그쪽에서 일어나면 안 된다).
+    /// </summary>
+    public void SetRespawnPoint(Transform point)
+    {
+        respawnPoint = point;
+    }
+
     private void Die(DeathCause cause)
     {
         if (isDead)

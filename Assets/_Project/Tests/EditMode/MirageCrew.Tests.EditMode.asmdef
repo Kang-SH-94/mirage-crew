@@ -6,7 +6,8 @@
         "UnityEditor.TestRunner",
         "MirageCrew.HallucinationLogic",
         "MirageCrew.RewardLogic",
-        "MirageCrew.SettingsLogic"
+        "MirageCrew.SettingsLogic",
+        "MirageCrew.RunLogic"
     ],
     "includePlatforms": [
         "Editor"
