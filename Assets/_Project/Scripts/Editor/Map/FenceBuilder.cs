@@ -37,14 +37,20 @@ public static class FenceBuilder
         // 문짝: 왼쪽 기둥에 경첩. 닫힘 = 길을 가로지름, 열림 = 안쪽(-Z)으로 100도 젖혀짐
         Transform closedPanel = GatePanel(closed.transform, "GatePanel", new Vector3(-half + 0.12f, 0f, 0f), 0f, width - 0.24f, m, random);
         GatePanel(open.transform, "GatePanelOpen", new Vector3(-half + 0.12f, 0f, 0f), 100f, width - 0.24f, m, random);
-        // 오른쪽 기둥에 걸린 밧줄 매듭 (닫힘), 풀린 밧줄이 늘어진 모양 (열림)
-        Vector3 knotPosition = new Vector3(half - 0.12f, 0.95f, 0.06f);
-        RopeKnot(closed.transform, knotPosition, m);
-        RopeCoil(open.transform, new Vector3(half - 0.05f, 0.95f, 0.1f), m, 0.07f);
-        Hanging(open.transform, new Vector3(half - 0.02f, 0.9f, 0.12f), 0.45f, m);
+        // 문 끝 세로 살과 오른쪽 기둥을 함께 감아 묶은 굵은 밧줄 + 앞쪽의 큰 매듭 (닫힘).
+        // 예전 매듭은 주먹보다 작아 "매듭 풀기" 안내만 뜨고 매듭이 안 보였다 (테스트 지적).
+        // 지금은 손 높이(1.05m)에 굵은 감김 다섯 바퀴 + 머리만 한 매듭 + 늘어진 끈 두 가닥이라 멀리서도 "묶여 있다"가 보인다.
+        Vector3 knotCenter = new Vector3(half - 0.08f, 1.05f, 0f); // 감김이 기둥(반지름 0.11)과 세로 살 바깥을 둘러 뚫지 않는 자리
+        Transform knot = BigKnot(closed.transform, knotCenter, m);
+        // 열림: 풀린 밧줄이 기둥에 느슨하게 감겨 늘어진 모양
+        RopeCoil(open.transform, new Vector3(half, 1.0f, 0f), m, 0.13f);
+        Hanging(open.transform, new Vector3(half + 0.05f, 0.98f, 0.12f), 0.7f, m);
+        Hanging(open.transform, new Vector3(half - 0.04f, 0.96f, 0.14f), 0.55f, m);
         BlockCollider(closed, width);
 
-        KnotFence fence = CreateHandle<KnotFence>(root, closedPanel, new Vector3(half - 0.35f, 0.95f, 0.15f));
+        // 손잡이(안내·손 위치)는 매듭 바로 앞: 안내가 뜨는 자리와 매듭이 같은 곳에 보인다
+        KnotFence fence = CreateHandle<KnotFence>(root, closedPanel, knotCenter + new Vector3(0f, 0f, 0.3f));
+        EditorAssetUtility.SetReference(fence, "knotVisual", knot);
         Wire(fence, closed, open);
         return fence;
     }
@@ -159,6 +165,16 @@ public static class FenceBuilder
             {
                 continue; // 빠진 널빤지 하나
             }
+            if (i == planks / 2 - 1)
+            {
+                // 부러져 꺾인 널빤지: 아래 토막은 서 있고 위 토막은 비스듬히 걸쳐 있다. "썩어서 약하다 → 차면 부서진다"가 모양으로 보인다
+                float bx = -half + step * (i + 0.5f);
+                Place(panel, RegionMeshKit.Box(new Vector3(step * 0.8f, 0.55f, 0.035f)), m.plankDark,
+                    new Vector3(bx, 0.335f, 0.13f), Quaternion.Euler(0f, 0f, 3f));
+                Place(panel, RegionMeshKit.Box(new Vector3(step * 0.8f, 0.5f, 0.035f)), m.plankDark,
+                    new Vector3(bx + 0.06f, 0.86f, 0.16f), Quaternion.Euler(-12f, 0f, -18f));
+                continue;
+            }
             float x = -half + step * (i + 0.5f);
             float height = 1.05f + Next(random, -0.2f, 0.15f);
             Place(panel, RegionMeshKit.Box(new Vector3(step * 0.8f, height, 0.035f)), m.plankDark,
@@ -209,7 +225,7 @@ public static class FenceBuilder
         Post(visual, new Vector3(-half, 0f, 0f), 1.55f, 0.11f, m, random);
         Post(visual, new Vector3(half, 0f, 0f), 1.55f, 0.11f, m, random);
         GatePanel(visual, "GatePanel", new Vector3(-half + 0.12f, 0f, 0f), 0f, width - 0.24f, m, random);
-        RopeKnot(visual, new Vector3(half - 0.12f, 0.95f, 0.06f), m);
+        BigKnot(visual, new Vector3(half - 0.08f, 1.05f, 0f), m); // 진짜와 같은 큰 매듭
         return root;
     }
 
@@ -304,13 +320,34 @@ public static class FenceBuilder
     }
 
     // 매듭: 감긴 밧줄 뭉치 + 늘어진 두 끝
-    private static void RopeKnot(Transform parent, Vector3 position, TestMapMaterials m)
+    // 큰 매듭 묶음. 푸는 동안 KnotFence가 이 묶음을 느슨하게 벌리고 비튼다 (그래서 한 그룹으로 만든다).
+    private static Transform BigKnot(Transform parent, Vector3 center, TestMapMaterials m)
     {
-        RopeCoil(parent, position, m, 0.08f);
-        NatureDecorator.CreateMeshObject("KnotLump", parent, NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22), m.rope,
-            position + new Vector3(0f, 0f, 0.05f), Quaternion.identity, new Vector3(0.11f, 0.1f, 0.08f), local: true);
-        Hanging(parent, position + new Vector3(-0.03f, -0.05f, 0.07f), 0.32f, m);
-        Hanging(parent, position + new Vector3(0.04f, -0.05f, 0.06f), 0.24f, m);
+        Transform knot = new GameObject("Knot").transform;
+        knot.SetParent(parent, false);
+        knot.localPosition = center;
+        Mesh ring = ProceduralMeshLibrary.GetTorus("Torus_RopeCoil", 1f, 0.2f, 14, 6);
+        // 감김 다섯 바퀴: 세로 살과 기둥을 같이 두르는 납작한 고리. 조금씩 기울여 손으로 감은 느낌.
+        for (int i = 0; i < 5; i++)
+        {
+            float y = (i - 2) * 0.05f;
+            NatureDecorator.CreateMeshObject("Wrap", knot, ring, m.rope, new Vector3(0f, y, 0f),
+                Quaternion.Euler(90f + (i % 2 == 0 ? 7f : -7f), 0f, 0f), new Vector3(0.27f, 0.17f, 0.22f), local: true); // 가로 0.27·앞뒤 0.17 고리: 안쪽 면이 기둥·살 겉면보다 바깥
+        }
+        // 앞쪽 매듭 덩어리 + 매듭을 감은 고리 (사람 머리만 하게 보이지 않을 정도, 주먹 두 개 크기)
+        Mesh lump = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);
+        NatureDecorator.CreateMeshObject("KnotLump", knot, lump, m.rope, new Vector3(0f, 0f, 0.21f), Quaternion.Euler(0f, 20f, 0f),
+            new Vector3(0.17f, 0.15f, 0.12f), local: true);
+        NatureDecorator.CreateMeshObject("KnotLoop", knot, ring, m.rope, new Vector3(0.05f, 0.06f, 0.25f), Quaternion.Euler(0f, 30f, 20f),
+            new Vector3(0.08f, 0.08f, 0.08f), local: true);
+        // 늘어진 끈 두 가닥과 풀린 끝 (끝이 뭉툭하게 해진 덩어리)
+        Hanging(knot, new Vector3(-0.04f, -0.04f, 0.25f), 0.5f, m);
+        Hanging(knot, new Vector3(0.05f, -0.05f, 0.24f), 0.38f, m);
+        NatureDecorator.CreateMeshObject("RopeEnd", knot, lump, m.rope, new Vector3(-0.09f, -0.53f, 0.3f), Quaternion.identity,
+            new Vector3(0.035f, 0.05f, 0.035f), local: true);
+        NatureDecorator.CreateMeshObject("RopeEnd", knot, lump, m.rope, new Vector3(0.01f, -0.42f, 0.27f), Quaternion.identity,
+            new Vector3(0.035f, 0.05f, 0.035f), local: true);
+        return knot;
     }
 
     private static void RopeCoil(Transform parent, Vector3 position, TestMapMaterials m, float radius)

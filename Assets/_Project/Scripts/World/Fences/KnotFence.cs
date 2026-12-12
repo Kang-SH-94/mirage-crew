@@ -17,6 +17,20 @@ public class KnotFence : FenceGimmick
     [SerializeField, Tooltip("캠프 출구 문이면 그 캠프(모이는 곳). 거기서 출발해야 풀 수 있다. 보통 울타리는 비워 둔다")]
     private RunWaypoint lockedByWaypoint;
 
+    [SerializeField, Tooltip("매듭 묶음 (감김·매듭·늘어진 끈). 푸는 동안 점점 느슨하게 벌어지고 비틀린다")]
+    private Transform knotVisual;
+
+    [SerializeField, Tooltip("다 풀 때쯤 매듭이 얼마나 벌어지는지 (1 = 그대로, 1.3 = 30% 커짐)")]
+    private float loosenScale = 1.3f;
+
+    [SerializeField, Tooltip("푸는 동안 매듭이 좌우로 비틀리는 각도 (도). 두 손으로 번갈아 당기는 느낌")]
+    private float twistDegrees = 10f;
+
+    private Vector3 knotBaseScale;
+    private Quaternion knotBaseRotation;
+    private Vector3 knotBasePosition;
+    private bool knotBaseSaved;
+
     private bool IsLocked => lockedByWaypoint != null && !lockedByWaypoint.HasDeparted;
 
     public override bool ServerAllowsOpen => !IsOpen && !IsLocked;
@@ -51,13 +65,53 @@ public class KnotFence : FenceGimmick
     {
         if (!TickHold(Time.deltaTime))
         {
-            EndHold(); // 손을 뗐다: 처음부터 다시 풀어야 한다
+            ResetKnotVisual(); // 손을 뗐다: 매듭이 다시 조여지고, 처음부터 다시 풀어야 한다
+            EndHold();
             return;
         }
+        ShowLoosening(Mathf.Clamp01(HoldTime / untieSeconds));
         if (HoldTime >= untieSeconds)
         {
+            ResetKnotVisual();
             EndHold();
             Director.RequestOpen(FenceId);
         }
+    }
+
+    protected override void OnHoldCancelled()
+    {
+        ResetKnotVisual();
+    }
+
+    // 푸는 정도(0~1)에 따라 매듭을 벌리고, 번갈아 당기듯 좌우로 비튼다. 누르는 동안에만 불린다.
+    private void ShowLoosening(float progress)
+    {
+        if (knotVisual == null)
+        {
+            return;
+        }
+        if (!knotBaseSaved)
+        {
+            knotBaseScale = knotVisual.localScale;
+            knotBaseRotation = knotVisual.localRotation;
+            knotBasePosition = knotVisual.localPosition;
+            knotBaseSaved = true;
+        }
+        float widen = Mathf.Lerp(1f, loosenScale, progress);
+        knotVisual.localScale = new Vector3(knotBaseScale.x * widen, knotBaseScale.y, knotBaseScale.z * widen);
+        float twist = Mathf.Sin(HoldTime * 9f) * twistDegrees * (0.3f + 0.7f * progress);
+        knotVisual.localRotation = knotBaseRotation * Quaternion.Euler(0f, twist, 0f);
+        knotVisual.localPosition = knotBasePosition + Vector3.down * (0.04f * progress); // 느슨해지며 살짝 처진다
+    }
+
+    private void ResetKnotVisual()
+    {
+        if (knotVisual == null || !knotBaseSaved)
+        {
+            return;
+        }
+        knotVisual.localScale = knotBaseScale;
+        knotVisual.localRotation = knotBaseRotation;
+        knotVisual.localPosition = knotBasePosition;
     }
 }
