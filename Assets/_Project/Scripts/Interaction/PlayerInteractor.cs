@@ -69,6 +69,9 @@ public class PlayerInteractor : MonoBehaviour
     /// <summary>지금 안고 있는 무거운 유물. 없으면 null. HeavyRelic이 직접 넣고 뺀다.</summary>
     public HeavyRelic CarriedRelic { get; set; }
 
+    /// <summary>지금 동료와 함께 들고 있는 협동 석상 (CoopStatue가 넣고 뺀다). 없으면 null. 들고 있는 동안 E는 "내려놓기"다.</summary>
+    public CoopStatue CarriedStatue { get; set; }
+
     /// <summary>지금 손에 들고 있는 보물 (HeldLoot가 같은 플레이어 오브젝트에 있으면). 없으면 null. 들고 있는 동안 E는 "가방에 넣기"다.</summary>
     public HeldLoot HeldLoot { get; set; }
 
@@ -140,6 +143,10 @@ public class PlayerInteractor : MonoBehaviour
         if (CarriedRelic != null)
         {
             focused = CarriedRelic;
+        }
+        else if (CarriedStatue != null)
+        {
+            focused = CarriedStatue; // 석상을 들고 있으면 E는 내려놓기 (두 손이 바쁘다)
         }
         else if (Time.time >= nextScanTime)
         {
@@ -298,6 +305,11 @@ public class PlayerInteractor : MonoBehaviour
         if (active != null)
         {
             active.Interrupt(this);
+        }
+        // 협동 석상을 들고 있었다면 방장에게 "놓았다"를 알린다 (석상은 한쪽이 놓으면 둘 다 떨어진다)
+        if (CarriedStatue != null)
+        {
+            CarriedStatue.Interrupt(this);
         }
         // 행동(예: 내려놓는 중)이 끝난 뒤에도 아직 안고 있으면 그 자리에 떨어뜨린다.
         if (CarriedRelic != null)
