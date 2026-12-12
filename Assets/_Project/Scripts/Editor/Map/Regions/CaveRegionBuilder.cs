@@ -131,7 +131,7 @@ public static class CaveRegionBuilder
         };
         result.traps = RegionContentBuilder.BuildSpikeTraps(root, materials,
             new[] { PointAt(main, 13f, 0.3f), PointAt(main, 29f, -0.6f), PointAt(branch, 13.8f, 0.2f) }, // 곁굴 함정은 막다른 끝 보물(15.5) 바로 앞 (욕심 테스트)
-            new[] { 10f, 75f, 40f });
+            new[] { 10f, 75f, 40f }, true); // 실내: 동굴 바닥 돌 덮개
         // 막다른 곁굴 끝 보물이 가장 비싸다 (우상 조각). 길 위 보물은 싸게.
         result.treasureKinds = new[] { LootKind.OldCoins, LootKind.RoughGem, LootKind.ExplorerPouch, LootKind.IdolFragment };
         result.treasures = RegionContentBuilder.BuildTreasures(root, materials,
@@ -450,25 +450,40 @@ public static class CaveRegionBuilder
 
     // ------------------------------------------------------------------ 장식
 
-    // 천장 틈 빛이 닿는 바닥에만 이끼 풀이 자란다 (지형 규칙: 빛 없는 동굴 바닥엔 풀이 없다)
+    // 천장 틈 빛이 닿는 바닥에만 낮은 이끼가 낀다 (지형 규칙: 빛 없는 동굴 바닥엔 식물이 없다).
+    // 예전엔 야외 풀 포기를 써서 "동굴인데 여기만 풀밭"으로 보였다 (테스트 지적).
+    // 지금은 바닥에 납작하게 붙은 이끼 방석 + 위에서 떨어진 돌 부스러기. 풀잎처럼 서 있는 것은 없다.
     private static void AddShaftMoss(Transform root, Vector3 floorPoint, TestMapMaterials materials, int seed)
     {
         Transform moss = new GameObject("ShaftMoss").transform;
         moss.SetParent(root, false);
         moss.position = floorPoint;
-        Mesh tuft = NatureMeshLibrary.GetGrassTuft("Grass_Tuft", 7, 0.45f, 0.07f, 41);
+        Mesh cushion = NatureMeshLibrary.GetLumpySphere("Lumpy_CaveMoss", 1, 0.25f, 47);
+        Mesh pebble = NatureMeshLibrary.GetLumpySphere("Lumpy_CavePebble", 1, 0.2f, 53);
         Material green = EditorAssetUtility.CreateOrLoadLitMaterial("Assets/_Project/Art/Materials/Map/RegionProps", "M_Region_CaveMoss",
-            TestMapMaterials.HexColor("#5E6E44"), 0.05f, null);
-        green.SetFloat("_Cull", 0f); // 풀잎 뒷면도 그린다
+            TestMapMaterials.HexColor("#4E5A3C"), 0.05f, null); // 젖은 바위 위 어두운 이끼색 (빛 받으면 조금 밝아진다)
         System.Random random = new System.Random(seed);
-        for (int i = 0; i < 16; i++)
+        for (int i = 0; i < 7; i++)
         {
             float angle = (float)random.NextDouble() * Mathf.PI * 2f;
-            float distance = Mathf.Sqrt((float)random.NextDouble()) * 1.1f; // 빛 동그라미 안에 고르게
+            float distance = Mathf.Sqrt((float)random.NextDouble()) * 1.1f; // 빛 동그라미 안에만
             Vector3 p = floorPoint + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * distance;
-            GameObject part = RegionMeshKit.Place("Moss", moss, tuft, green, p, Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f),
-                RegionMeshKit.ColliderKind.None, false);
-            part.transform.localScale = Vector3.one * (0.5f + (float)random.NextDouble() * 0.4f);
+            // 이끼 방석: 넓고 아주 낮게 (높이 3~5cm). 반은 바닥 속에 묻어 가장자리가 바닥에 스며든다.
+            float width = 0.25f + (float)random.NextDouble() * 0.3f;
+            GameObject part = RegionMeshKit.Place("Moss", moss, cushion, green, p - Vector3.up * 0.015f,
+                Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f), RegionMeshKit.ColliderKind.None, false);
+            part.transform.localScale = new Vector3(width, 0.04f + (float)random.NextDouble() * 0.02f, width * 0.8f);
+        }
+        for (int i = 0; i < 6; i++)
+        {
+            // 천장 틈에서 떨어진 작은 돌 부스러기 (반쯤 묻힘, 밟고 지나갈 수 있는 크기)
+            float angle = (float)random.NextDouble() * Mathf.PI * 2f;
+            float distance = 0.3f + (float)random.NextDouble() * 1.0f;
+            Vector3 p = floorPoint + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * distance;
+            float size = 0.06f + (float)random.NextDouble() * 0.08f;
+            GameObject part = RegionMeshKit.Place("Pebble", moss, pebble, materials.boulder, p - Vector3.up * size * 0.3f,
+                Quaternion.Euler((float)random.NextDouble() * 360f, (float)random.NextDouble() * 360f, 0f), RegionMeshKit.ColliderKind.None, false);
+            part.transform.localScale = new Vector3(size, size * 0.6f, size * 0.85f);
         }
     }
 
