@@ -473,6 +473,11 @@ public static class MonsterSystemBuilder
         EditorAssetUtility.SetReference(view, "thrower", thrower);
         EditorAssetUtility.SetReference(view, "lantern", lantern);
         EditorAssetUtility.SetReference(view, "noticeText", notice);
+        MoneyGainFeedback moneyFeedback = hud.GetComponentInChildren<MoneyGainFeedback>(true);
+        if (moneyFeedback != null)
+        {
+            EditorAssetUtility.SetReference(view, "moneyFeedback", moneyFeedback); // 털리면 골드 숫자가 붉게
+        }
         EditorAssetUtility.SetReference(view, "stoneText", stones);
     }
 

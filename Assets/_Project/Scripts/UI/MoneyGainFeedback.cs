@@ -36,6 +36,8 @@ public class MoneyGainFeedback : MonoBehaviour
     [SerializeField, Tooltip("강조할 때 골드 숫자 색 (눈부시지 않은 금빛)")]
     private Color pulseColor = new Color(0.95f, 0.82f, 0.45f, 1f);
 
+    [SerializeField, Tooltip("잃었을 때(여우에게 털림) 골드 숫자 색 (번쩍이지 않는 차분한 붉은색)")]
+    private Color lossColor = new Color(0.88f, 0.42f, 0.34f, 1f);
     [SerializeField, Tooltip("\"+N 골드\" 글자가 떠 있는 시간 (초)")]
     private float gainShowSeconds = 1.6f;
 
@@ -52,6 +54,8 @@ public class MoneyGainFeedback : MonoBehaviour
     private float pulseStartTime = -100f;
     private Color moneyBaseColor;
     private Vector2 gainBasePosition;
+    private Color gainBaseColor;
+    private Color activePulseColor;
     private AudioSource audioSource;
     private AudioClip coinClip;
 
@@ -64,6 +68,7 @@ public class MoneyGainFeedback : MonoBehaviour
         if (gainText != null)
         {
             gainBasePosition = gainText.rectTransform.anchoredPosition;
+            gainBaseColor = gainText.color;
             gainText.enabled = false;
         }
         // 화면 소리(2D): 어디서 얻었든 같은 크기로 들린다
@@ -105,12 +110,35 @@ public class MoneyGainFeedback : MonoBehaviour
         if (gainText != null)
         {
             gainText.text = string.Format(Localization.Get("hud.moneyGain"), gained);
+            gainText.color = gainBaseColor;
             gainText.enabled = true;
         }
         if (coinClip != null)
         {
             audioSource.PlayOneShot(coinClip, soundVolume);
         }
+        activePulseColor = pulseColor;
+        pulseStartTime = Time.time;
+        enabled = true;
+    }
+
+    /// <summary>
+    /// 돈을 잃었을 때(여우에게 털림) 골드 숫자를 붉게 강조하고 "-N 골드"를 띄운다.
+    /// 지갑이 줄어드는 경우는 털림 말고도 새 판·상점 구매가 있어서, 털림일 때만 몬스터 쪽에서 직접 부른다.
+    /// </summary>
+    public void ShowLoss(int amount)
+    {
+        if (amount <= 0)
+        {
+            return;
+        }
+        if (gainText != null)
+        {
+            gainText.text = string.Format(Localization.Get("hud.moneyLoss"), amount);
+            gainText.color = lossColor;
+            gainText.enabled = true;
+        }
+        activePulseColor = lossColor;
         pulseStartTime = Time.time;
         enabled = true;
     }
@@ -124,7 +152,7 @@ public class MoneyGainFeedback : MonoBehaviour
         {
             float pulse = elapsed < pulseSeconds ? Mathf.Sin(elapsed / pulseSeconds * Mathf.PI) : 0f;
             moneyText.rectTransform.localScale = Vector3.one * (1f + (pulseScale - 1f) * pulse);
-            moneyText.color = Color.Lerp(moneyBaseColor, pulseColor, pulse);
+            moneyText.color = Color.Lerp(moneyBaseColor, activePulseColor, pulse);
         }
 
         // "+N 골드": 위로 살짝 떠오르며 마지막 0.4초 동안 흐려진다
@@ -132,7 +160,7 @@ public class MoneyGainFeedback : MonoBehaviour
         {
             float t = Mathf.Clamp01(elapsed / gainShowSeconds);
             gainText.rectTransform.anchoredPosition = gainBasePosition + Vector2.up * (gainRise * t);
-            Color color = gainText.color;
+            Color color = gainText.color; // 얻음(금빛)·잃음(붉은색) 어느 쪽이든 지금 색을 그대로 흐리게
             color.a = Mathf.Clamp01((gainShowSeconds - elapsed) / 0.4f);
             gainText.color = color;
         }
