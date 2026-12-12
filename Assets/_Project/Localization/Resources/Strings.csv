@@ -234,3 +234,4 @@ interact.coop.putdown,"[{0}] 석상 내려놓기","[{0}] Put the statue down","[
 interact.coop.deliver,"[{0}] 여기에 석상 내려놓기 (보상!)","[{0}] Put the statue down here (reward!)","[{0}] ここに像を下ろす（報酬！）","[{0}] 在此放下石像（奖励！）"
 coop.waiting,"반대쪽 막대를 잡아 줄 동료가 필요해요. 다시 누르면 놓아요","You need a crewmate on the other pole. Press again to let go","反対側を持つ仲間が必要。もう一度押すと離す","需要同伴握住另一端。再按一次放手"
 coop.delivered,"석상을 내려놓았어요! +{0} 골드","Statue delivered! +{0} gold","像を届けた！ +{0}ゴールド","石像送达！ +{0}金币"
+notice.fall_damage,"{0}m 높이에서 떨어졌다! 체력 -{1}","Fell {0}m! HP -{1}","{0}mの高さから落ちた！HP -{1}","从{0}米高处摔下！生命 -{1}"
