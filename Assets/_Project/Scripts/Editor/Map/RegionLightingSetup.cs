@@ -118,7 +118,7 @@ public static class RegionLightingSetup
                     debugName = "H 포자 버섯 늪",
                     sunEuler = new Vector3(32f, 200f, 0f), sunColor = "#D8D0B8", sunIntensity = 0.8f, shadowStrength = 0.5f,
                     ambientSky = "#6E7A78", ambientEquator = "#6E7466", ambientGround = "#2E3430",
-                    fogColor = "#7E8A7E", fogStart = 5f, fogEnd = 75f,
+                    fogColor = "#7E8A7E", fogStart = 6f, fogEnd = 90f,
                     skyTop = "#3E4A54", skyMiddle = "#6A7470", skyHorizon = "#9AA08A", skyGround = "#4A524A",
                     sunGlow = "#D8D4B0", sunGlowStrength = 0.15f,
                     contrast = 2f, saturation = -10f, postExposure = 0.2f,

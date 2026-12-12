@@ -70,4 +70,33 @@ public class ExpeditionProgressSaveTests
         Assert.IsFalse(newer);
         Assert.AreEqual(0, upgraded.memoryShards);
     }
+
+    [Test]
+    public void Upgrade_Version1_FillsStoryListsAndSkipsOpeningForVeterans()
+    {
+        // 버전 1 파일에는 이야기 칸이 없다 (JsonUtility가 null로 둘 수 있다)
+        ExpeditionProgressSave veteran = new ExpeditionProgressSave { version = 1, escapeCount = 2, readJournalIds = null, seenHintIds = null };
+        ExpeditionProgressSave upgraded = ExpeditionProgressSave.Upgrade(veteran, out _);
+        Assert.AreEqual(2, upgraded.version);
+        Assert.IsNotNull(upgraded.readJournalIds);
+        Assert.IsNotNull(upgraded.seenHintIds);
+        Assert.IsTrue(upgraded.openingSeen, "이미 탈출해 본 사람은 첫 장면을 건너뛴다");
+
+        ExpeditionProgressSave newcomer = ExpeditionProgressSave.Upgrade(new ExpeditionProgressSave { version = 1 }, out _);
+        Assert.IsFalse(newcomer.openingSeen);
+    }
+
+    [Test]
+    public void MarkJournalAndHint_OnlyFirstTimeIsNew()
+    {
+        ExpeditionProgressSave save = new ExpeditionProgressSave();
+        Assert.IsTrue(save.MarkJournalRead("haran1"));
+        Assert.IsFalse(save.MarkJournalRead("haran1"));
+        Assert.IsFalse(save.MarkJournalRead(""));
+        Assert.IsTrue(save.HasReadJournal("haran1"));
+        Assert.IsTrue(save.MarkHintSeen("jump"));
+        Assert.IsFalse(save.MarkHintSeen("jump"));
+        Assert.IsTrue(save.HasSeenHint("jump"));
+        Assert.IsFalse(save.HasSeenHint("lantern"));
+    }
 }
