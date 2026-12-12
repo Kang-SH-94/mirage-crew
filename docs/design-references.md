@@ -45,3 +45,7 @@
 ## 추방 투표 — 2026-12-13
 - Project Winter: 투표로 판에서 빼지 않고 "기지(오두막)에서 내쫓는다". 상자·작업대·무전기를 못 쓰게 될 뿐 판은 계속한다 → 우리 "길 잃은 자": 야영지 시설·유물을 못 쓰고 야영지가 기다려 주지 않지만, 탈출구에 닿으면 보상 (https://www.nme.com/gaming-features/bored-of-among-us-play-project-winter-2846682)
 - Among Us: 투표 뒤 정체 공개를 끌 수 있다(Confirm Ejects off) → 우리는 정체를 판 끝까지 숨겨 "맞게 쫓아냈나?" 의심을 남긴다. 누가 누구를 찍었는지도 숨기되, 손으로 가리키는 모습은 보이게 했다.
+## I 버려진 노천 광산 — 2026-12-13
+- 출처: [Pit Terminology (Penn State MNG 230)](https://courses.ems.psu.edu/mng230/node/877), [Haul road geometry and strip ratio (REM)](https://www.scielo.br/j/remi/a/cXZtjHYqgtSPNDDrtrDPDWz), [Boras headframe (Arizona mining museum)](https://www.ammnre.arizona.edu/news/museum-history-boras-headframe), [Caphouse Colliery 나무 권양 바퀴 (Yorkshire Post)](https://www.yorkshirepost.co.uk/heritage-and-retro/heritage/last-wooden-winding-wheel-hauled-back-place-wakefields-mining-museum-2899570)
+- 핵심: ① 노천 광산은 계단(벤치) 높이 5~15m, 아래 계단은 무너진 돌을 받는 받침 턱이다 ② 운반로는 벽을 따라 나선형으로 돌고 기울기 6~12%로 거의 일정하다 ③ 나무 권양탑은 A자 다리 + 꼭대기 바퀴(시브) + 떨어진 곳의 권양기로 줄을 끈다.
+- 우리가 따른 것: 계단 높이 7m(사람 키 3배, 뛰어내릴 수 없는 높이)로 네 층, 운반로는 나선으로 내려가 바닥까지 기울기 0.14 안팎(모서리 한 곳 0.32). 지름길은 계단 벽의 기댄 사다리 하나뿐이라 "누가 먼저 내려가 기다리나"가 생긴다. 권양탑은 다리·가새·뒤 버팀대와 탑 밖 권양기 북으로 줄이 이어지게 했다. 굴러오는 바위·창 벽 함정이 밟은 사람보다 앞쪽을 쳐서 "누가 밟았나" 의심이 남는다.

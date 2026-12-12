@@ -139,6 +139,13 @@ public static class WideRegionKit
         return new Vector3(-dx, 2f * d, -dz).normalized;
     }
 
+    /// <summary>세모 면의 위쪽 법선 (점 순서와 상관없이 y가 양수가 되게 뒤집는다).</summary>
+    static Vector3 FaceNormal(Vector3 a, Vector3 b, Vector3 c)
+    {
+        Vector3 n = Vector3.Cross(b - a, c - a).normalized;
+        return n.y < 0f ? -n : n;
+    }
+
     /// <summary>기울기 (1 = 45도). 바위·소품을 비탈 한가운데 두지 않으려고 잰다.</summary>
     public static float Slope(Vector2 p)
     {
@@ -187,15 +194,35 @@ public static class WideRegionKit
                     {
                         int i00 = iz * (cells + 1) + ix, i10 = i00 + 1, i01 = i00 + cells + 1, i11 = i01 + 1;
                         float x = startX + ix * GridStep, z = startZ + iz * GridStep;
+                        // 칸을 세모 둘로 나눌 대각선은 두 끝 높이 차가 작은 쪽으로 고른다.
+                        // 가파른 벽(광산 계단 벽, 절벽) 가장자리가 1m 격자를 비스듬히 지날 때
+                        // 한쪽 대각선만 쓰면 가장자리가 톱니처럼 들쭉날쭉해 보인다 (시안 렌더로 확인).
+                        bool splitOtherWay = Mathf.Abs(vertices[i10].y - vertices[i01].y)
+                                           < Mathf.Abs(vertices[i00].y - vertices[i11].y);
                         // 재질은 칸(사각형)이 아니라 세모마다 정한다: 길 가장자리가 1m 계단 모양 대신
                         // 대각선이 섞인 모양이 되어 덜 각져 보인다. 판정점 = 세모의 무게중심.
-                        float ax = x + GridStep * 0.667f, az = z + GridStep * 0.333f;
-                        float bx = x + GridStep * 0.333f, bz = z + GridStep * 0.667f;
-                        List<int> lower = triangles[Mathf.Clamp(surfaceKind(ax, az, NormalAt(ax, az)), 0, materials.Length - 1)];
-                        List<int> upper = triangles[Mathf.Clamp(surfaceKind(bx, bz, NormalAt(bx, bz)), 0, materials.Length - 1)];
+                        float ax, az, bx, bz;
+                        if (splitOtherWay)
+                        {
+                            ax = x + GridStep * 0.333f; az = z + GridStep * 0.333f;
+                            bx = x + GridStep * 0.667f; bz = z + GridStep * 0.667f;
+                        }
+                        else
+                        {
+                            ax = x + GridStep * 0.667f; az = z + GridStep * 0.333f;
+                            bx = x + GridStep * 0.333f; bz = z + GridStep * 0.667f;
+                        }
                         // 위에서 봤을 때 시계 방향 = 앞면이 위를 본다
-                        lower.Add(i00); lower.Add(i11); lower.Add(i10);
-                        upper.Add(i00); upper.Add(i01); upper.Add(i11);
+                        int f0 = i00, f1 = splitOtherWay ? i01 : i11, f2 = i10;
+                        int s0 = splitOtherWay ? i10 : i00, s1 = i01, s2 = i11;
+                        // 가파름은 세모 면 자체의 법선으로 잰다. 높이 공식의 법선(0.5m 차분)은 벽 위 가장자리에서
+                        // 평평하게 읽혀, 벽 면 세모에 길 자갈 재질이 톱니처럼 박혀 보였다.
+                        Vector3 firstNormal = FaceNormal(vertices[f0], vertices[f1], vertices[f2]);
+                        Vector3 secondNormal = FaceNormal(vertices[s0], vertices[s1], vertices[s2]);
+                        List<int> first = triangles[Mathf.Clamp(surfaceKind(ax, az, firstNormal), 0, materials.Length - 1)];
+                        List<int> second = triangles[Mathf.Clamp(surfaceKind(bx, bz, secondNormal), 0, materials.Length - 1)];
+                        first.Add(f0); first.Add(f1); first.Add(f2);
+                        second.Add(s0); second.Add(s1); second.Add(s2);
                     }
                 }
                 Mesh mesh = new Mesh { name = meshPrefix + "_Ground_" + cx + "_" + cz };
