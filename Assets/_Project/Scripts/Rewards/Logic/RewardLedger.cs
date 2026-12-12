@@ -267,7 +267,83 @@ public class RewardLedger
         {
             ranking[i] = i;
         }
-        // 사람 수가 많아야 8명이라 단순한 삽입 정렬이면 충분하다 (LINQ는 메모리를 써서 피한다).
+        SortRanking(ranking, count);
+    }
+
+    /// <summary>
+    /// 멀티용: 방에 있는 사람(isActive가 true인 번호)만 순위를 매긴다. 채운 사람 수를 돌려준다.
+    /// 장부는 최대 인원(8칸)으로 만들어 두고, 나간 사람이나 빈 칸은 결과에 넣지 않는다.
+    /// </summary>
+    public int FillRanking(int[] ranking, bool[] isActive)
+    {
+        int count = 0;
+        int limit = Math.Min(pocketByPlayer.Length, isActive.Length);
+        for (int i = 0; i < limit && count < ranking.Length; i++)
+        {
+            if (isActive[i])
+            {
+                ranking[count++] = i;
+            }
+        }
+        SortRanking(ranking, count);
+        return count;
+    }
+
+    /// <summary>상자가 이미 비었는지 (늦게 들어온 사람에게 "이 상자는 열렸다"를 알려 줄 때)</summary>
+    public bool IsChestEmptied(int chestId)
+    {
+        return IsValid(chestId, chestStates.Length) && chestStates[chestId] == ChestState.Emptied;
+    }
+
+    /// <summary>이 사람이 들고 있던 유물을 모두 내려놓게 한다 (방에서 나갔을 때). 내려놓은 유물 수를 돌려준다.</summary>
+    public int ReleaseAllRelicsOf(int playerId, int[] releasedRelicIds)
+    {
+        int count = 0;
+        for (int i = 0; i < relicCarrier.Length; i++)
+        {
+            if (relicCarrier[i] == playerId)
+            {
+                relicCarrier[i] = NoPlayer;
+                if (count < releasedRelicIds.Length)
+                {
+                    releasedRelicIds[count] = i;
+                }
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /// <summary>이 사람이 열던 상자를 닫는다 (방에서 나갔을 때)</summary>
+    public void CancelAllChestsOf(int playerId)
+    {
+        for (int i = 0; i < chestStates.Length; i++)
+        {
+            if (chestStates[i] == ChestState.Opening && chestOwner[i] == playerId)
+            {
+                chestStates[i] = ChestState.Closed;
+                chestOwner[i] = NoPlayer;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 이 번호 칸의 주머니와 기여도를 0으로 비운다. 멀티에서 나간 사람의 빈 칸을 새로 들어온 사람에게 줄 때 쓴다
+    /// (앞사람의 돈을 물려받지 않게).
+    /// </summary>
+    public void ResetPlayer(int playerId)
+    {
+        if (IsValid(playerId, pocketByPlayer.Length))
+        {
+            pocketByPlayer[playerId] = 0;
+            contributionByPlayer[playerId] = 0;
+        }
+    }
+
+    // ranking 앞쪽 count칸을 순위대로 정렬한다.
+    // 사람 수가 많아야 8명이라 단순한 삽입 정렬이면 충분하다 (LINQ는 메모리를 써서 피한다).
+    private void SortRanking(int[] ranking, int count)
+    {
         for (int i = 1; i < count; i++)
         {
             int current = ranking[i];

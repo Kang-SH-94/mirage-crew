@@ -195,4 +195,91 @@ public class RewardLedgerTests
         ledger.AddContribution(9, 5);
         Assert.AreEqual(0, ledger.GetContribution(PlayerA));
     }
+
+    // ---------------------------------------------------------------- 멀티용 기능
+
+    [Test]
+    public void Ranking_OnlyActivePlayers()
+    {
+        RewardRules rules = new RewardRules(10, 30, 30, 60, 10, 30, 1f);
+        RewardLedger ledger = new RewardLedger(rules, playerCount: 4, pickupKinds: new LootKind[2], chestCount: 0, relicCount: 0, seed: 1);
+        ledger.TryClaimPickup(3, 0, out _);
+        ledger.TryClaimPickup(3, 1, out _);
+
+        int[] ranking = new int[4];
+        bool[] active = { true, false, false, true };
+        int count = ledger.FillRanking(ranking, active);
+
+        Assert.AreEqual(2, count, "방에 있는 사람만 센다");
+        Assert.AreEqual(3, ranking[0]);
+        Assert.AreEqual(0, ranking[1]);
+    }
+
+    [Test]
+    public void LeavingPlayer_ReleasesRelicsAndChests()
+    {
+        RewardLedger ledger = CreateLedger();
+        Assert.IsTrue(ledger.TryTakeRelic(PlayerB, 0));
+        Assert.IsTrue(ledger.TryBeginChestOpen(PlayerB, 1, 0f));
+
+        int[] released = new int[4];
+        Assert.AreEqual(1, ledger.ReleaseAllRelicsOf(PlayerB, released));
+        Assert.AreEqual(0, released[0]);
+        ledger.CancelAllChestsOf(PlayerB);
+
+        Assert.IsTrue(ledger.TryTakeRelic(PlayerA, 0), "나간 사람이 들던 유물은 다른 사람이 들 수 있다");
+        Assert.IsTrue(ledger.IsChestClosed(1), "나간 사람이 열던 상자는 다시 닫힌다");
+    }
+
+    [Test]
+    public void ChestEmptied_IsReported()
+    {
+        RewardLedger ledger = CreateLedger();
+        Assert.IsFalse(ledger.IsChestEmptied(0));
+        ledger.TryBeginChestOpen(PlayerA, 0, 0f);
+        ledger.TryFinishChestOpen(PlayerA, 0, 2f, out _);
+        Assert.IsTrue(ledger.IsChestEmptied(0));
+    }
+
+    [Test]
+    public void ResetPlayer_ClearsMoneyAndContribution()
+    {
+        RewardLedger ledger = CreateLedger();
+        ledger.TryClaimPickup(PlayerB, 0, out _);
+        ledger.AddContribution(PlayerB, 5);
+        ledger.ResetPlayer(PlayerB);
+        Assert.AreEqual(0, ledger.GetPocket(PlayerB), "새로 들어온 사람은 앞사람 돈을 물려받지 않는다");
+        Assert.AreEqual(0, ledger.GetContribution(PlayerB));
+    }
+
+    // ---------------------------------------------------------------- 칸 번호 나누기 (RewardPlayerSlots)
+
+    [Test]
+    public void Slots_LocalIsZero_RemoteGetsLowestFree()
+    {
+        RewardPlayerSlots slots = new RewardPlayerSlots(3, localClientId: 0);
+        Assert.AreEqual(0, slots.FindSlot(0));
+
+        Assert.AreEqual(1, slots.AssignSlot(5, out bool isNew));
+        Assert.IsTrue(isNew);
+        Assert.AreEqual(1, slots.AssignSlot(5, out isNew), "같은 사람은 같은 칸");
+        Assert.IsFalse(isNew);
+        Assert.AreEqual(2, slots.AssignSlot(9, out _));
+        Assert.AreEqual(RewardPlayerSlots.NoSlot, slots.AssignSlot(11, out _), "꽉 차면 칸이 없다");
+
+        Assert.AreEqual(1, slots.Release(5));
+        Assert.AreEqual(1, slots.AssignSlot(11, out isNew), "빈 칸을 다시 쓴다");
+        Assert.IsTrue(isNew);
+    }
+
+    [Test]
+    public void Slots_LocalCannotBeReleased()
+    {
+        RewardPlayerSlots slots = new RewardPlayerSlots(4, localClientId: 0);
+        slots.AssignSlot(3, out _);
+        Assert.AreEqual(RewardPlayerSlots.NoSlot, slots.Release(0));
+        slots.ReleaseAllRemote();
+        Assert.IsTrue(slots.IsActive(0));
+        Assert.IsFalse(slots.IsActive(1));
+    }
 }

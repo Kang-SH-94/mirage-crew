@@ -13,6 +13,9 @@
 //           환각 쪽이 판정한다: 가짜 보물은 "신기루 함정"이라 손안에서 모래로 부서지고, 잡은 사람이 조금 다친다.
 //   이 스크립트는 환각 규칙을 모른다. 결과는 환각 쪽이 정한다.
 //
+// 멀티: 남이 주운 보물은 서버 역할이 ApplyTakenByOther를 불러서 내 화면에서도 사라지게 한다.
+//       참가자 PC에서는 줍기를 "먼저 보여 주고"(빠른 반응) 돈은 방장 PC가 확인한 뒤에 들어온다.
+//
 // 성능: 평소에는 꺼 두고(enabled = false) 줍는 동안만 Update를 돌린다.
 // =============================================================================
 using UnityEngine;
@@ -89,6 +92,45 @@ public class TreasurePickup : Interactable
             phase = Phase.Idle; // 가짜 보물은 풀에서 다시 꺼내 쓰므로 처음 상태로
             ResetVisual();
         }
+    }
+
+    private void Start()
+    {
+        // 진짜 보물만 서버 역할에 번호로 등록한다. 남이 주웠다는 소식을 받을 때 번호로 찾으려고.
+        // Start에서 하는 이유: 서버 역할의 Awake(장부 만들기)가 먼저 끝나 있어야 해서.
+        if (pickupId >= 0 && authority != null)
+        {
+            authority.RegisterPickup(pickupId, this);
+        }
+    }
+
+    /// <summary>
+    /// 멀티: 다른 사람이 이 보물을 주웠다. 보물만 사라지고 주변(흙더미·바위)은 남는다.
+    /// 내가 손을 뻗던 중이면 빈손으로 돌아온다.
+    /// </summary>
+    public void ApplyTakenByOther()
+    {
+        if (phase == Phase.Done)
+        {
+            return;
+        }
+        if (picker != null)
+        {
+            EndAction(pickedUp: false);
+        }
+        phase = Phase.Done;
+        visual.gameObject.SetActive(false);
+    }
+
+    /// <summary>방에 들어가거나 나와서 판이 새로 시작될 때: 처음 상태로 되돌린다.</summary>
+    public void ResetToStart()
+    {
+        if (picker != null)
+        {
+            EndAction(pickedUp: false);
+        }
+        phase = Phase.Idle;
+        ResetVisual();
     }
 
     public override string GetPromptKey(PlayerInteractor who)

@@ -75,7 +75,7 @@ public static class RewardSystemBuilder
         SetInt(authority, "relicCount", RelicPositions.Length);
         SetFloat(authority, "campRadius", TestMapLayout.CampRadius);
         EditorAssetUtility.SetReference(authority, "campCenter", campCenter);
-        EditorAssetUtility.SetReferenceArray(authority, "playerWallets", new[] { player.GetComponent<PlayerWallet>() });
+        EditorAssetUtility.SetReference(authority, "localWallet", player.GetComponent<PlayerWallet>());
 
         // ---- 보물: 번호와 서버 연결 ----
         for (int i = 0; i < realTreasures.Length; i++)
