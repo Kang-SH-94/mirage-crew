@@ -20,6 +20,8 @@ using Steamworks.Data;
 using System.Runtime.InteropServices;
 using Unity.Netcode;
 using UnityEngine;
+// Steamworks.Data와 Unity.Netcode 둘 다 Connection이라는 이름이 있어서(Netcode 3.x), 여기서 말하는 Connection은 스팀 쪽이라고 정해 준다.
+using Connection = Steamworks.Data.Connection;
 
 // IConnectionManager = "내가 참가자일 때 방장과의 연결" 알림을 받는 약속
 // ISocketManager     = "내가 방장일 때 여러 참가자 연결" 알림을 받는 약속
