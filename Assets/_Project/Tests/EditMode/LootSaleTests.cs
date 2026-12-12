@@ -18,11 +18,33 @@ public static class LedgerTestHelper
 
 public class LootSaleTests
 {
-    // 보물 8개 모두 옛 동전(값 10), 가방 칸 수는 기본 6
+    // 보물 8개 모두 우상 조각(가방에 들어가는 보물, 값 10), 가방 칸 수는 기본 6
     private static RewardLedger CreateLedger(int playerCount = 2)
     {
         RewardRules rules = new RewardRules(10, 30, 30, 60, 10, 30, 2f);
-        return new RewardLedger(rules, playerCount, new LootKind[8], 0, 0, 1);
+        LootKind[] kinds = new LootKind[8];
+        for (int i = 0; i < kinds.Length; i++)
+        {
+            kinds[i] = LootKind.IdolFragment;
+        }
+        return new RewardLedger(rules, playerCount, kinds, 0, 0, 1);
+    }
+
+    [Test]
+    public void FieldMoney_IgnoresFullBag()
+    {
+        RewardRules rules = new RewardRules(10, 30, 30, 60, 10, 30, 2f);
+        LootKind[] kinds = { LootKind.IdolFragment, LootKind.IdolFragment, LootKind.IdolFragment, LootKind.IdolFragment,
+            LootKind.IdolFragment, LootKind.IdolFragment, LootKind.OldCoins, LootKind.ExplorerPouch };
+        RewardLedger ledger = new RewardLedger(rules, 1, kinds, 0, 0, 1);
+        for (int i = 0; i < 6; i++)
+        {
+            Assert.IsTrue(ledger.TryClaimPickup(0, i, out _));
+        }
+        Assert.IsTrue(ledger.TryClaimPickup(0, 6, out _), "가방이 가득이어도 떨어진 돈은 줍는다");
+        Assert.IsTrue(ledger.TryClaimPickup(0, 7, out _));
+        Assert.AreEqual(20, ledger.GetPocket(0));
+        Assert.AreEqual(6, ledger.GetLootHeldTotal(0));
     }
 
     [Test]
@@ -49,7 +71,7 @@ public class LootSaleTests
         Assert.IsTrue(ledger.TrySellAllLoot(0, out int count, out int gold));
         Assert.AreEqual(2, count);
         Assert.AreEqual(20, gold);
-        Assert.AreEqual(20, ledger.GetPocket(0));
+        Assert.AreEqual(20, ledger.GetPocket(0), "팔기 전에는 0이었다가 판 만큼 들어온다");
         Assert.AreEqual(0, ledger.GetPocket(1), "남의 주머니는 그대로");
         Assert.AreEqual(0, ledger.GetLootHeldTotal(0));
         Assert.AreEqual(1, ledger.GetLootHeldTotal(1));
@@ -65,6 +87,7 @@ public class LootSaleTests
         Assert.AreEqual(0, gold);
 
         ledger.TryClaimPickup(0, 0, out _);
+        Assert.AreEqual(0, ledger.GetPocket(0), "보물은 줍는 순간 골드가 아니다");
         Assert.IsTrue(ledger.TrySellAllLoot(0, out _, out _));
         Assert.IsFalse(ledger.TrySellAllLoot(0, out _, out _), "두 번 팔아도 돈이 늘지 않는다");
         Assert.AreEqual(10, ledger.GetPocket(0));
@@ -99,6 +122,10 @@ public class LootSaleTests
         }
         Assert.IsFalse(ItemKindInfo.IsLoot(ItemKind.Stone));
         Assert.IsFalse(LootKindInfo.TryFromItemKind(ItemKind.WoodPiece, out _));
+        Assert.IsTrue(LootKindInfo.PaysGoldImmediately(LootKind.OldCoins));
+        Assert.IsTrue(LootKindInfo.PaysGoldImmediately(LootKind.ExplorerPouch));
+        Assert.IsFalse(LootKindInfo.PaysGoldImmediately(LootKind.RoughGem));
+        Assert.IsFalse(LootKindInfo.PaysGoldImmediately(LootKind.IdolFragment));
     }
 
     // ---------------------------------------------------------------- 가방(InventoryData)의 보물 칸

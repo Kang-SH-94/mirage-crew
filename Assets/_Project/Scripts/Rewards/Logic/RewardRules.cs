@@ -34,8 +34,9 @@ public class RewardRules
     [SerializeField, Min(0), Tooltip("상자 안 금액의 최댓값. 상자마다 최솟값~최댓값 사이에서 무작위로 정해진다")]
     private int chestMaxValue = 70;
 
-    [SerializeField, Min(0), Tooltip("무거운 유물을 캠프에 내려놓았을 때 나른 사람이 받는 돈")]
-    private int relicValue = 60;
+    [SerializeField, Min(0), Tooltip("무거운 유물을 캠프에 내려놓았을 때 나른 사람이 바로 받는 돈. 유물은 보물과 달라야 해서 기본 0 " +
+                                     "(유물만의 야영지 보상은 따로 정한다). 기여도는 그대로 받는다")]
+    private int relicValue = 0;
 
     [Header("기여도 (행동 점수)")]
     [SerializeField, Min(0), Tooltip("상자를 끝까지 열었을 때 얻는 기여도. 무방비로 버틴 위험의 대가")]

@@ -542,9 +542,16 @@ public class RewardAuthority : MonoBehaviour
         {
             return false; // 이미 누가 주웠다 (참가자 화면은 "주워졌다" 소식으로 정리된다) 또는 보물 가방이 가득 찼다.
         }
-        // 돈은 아직 안 준다. 보물이 줍는 사람의 가방에 들어갈 뿐이고, 야영지 상자에서 팔아야 주머니로 들어간다.
-        // 가방 화면용 알림은 "산 것" 알림 길을 같이 쓴다 (종류가 보물이면 LootGranted로 나뉜다).
-        RespondSupply(slot, LootKindInfo.ToItemKind(lootKind), 1);
+        if (LootKindInfo.PaysGoldImmediately(lootKind))
+        {
+            SendPocket(slot); // 떨어진 돈: 바로 주머니로
+        }
+        else
+        {
+            // 보물: 돈은 아직 안 준다. 줍는 사람의 가방에 들어갈 뿐이고, 야영지 상자에서 팔아야 주머니로 들어간다.
+            // 가방 화면용 알림은 "산 것" 알림 길을 같이 쓴다 (종류가 보물이면 LootGranted로 나뉜다).
+            RespondSupply(slot, LootKindInfo.ToItemKind(lootKind), 1);
+        }
         if (slot != RewardPlayerSlots.LocalSlot)
         {
             world.ApplyPickupTaken(pickupId); // 방장 화면에서도 사라지게

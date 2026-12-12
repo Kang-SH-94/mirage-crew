@@ -121,9 +121,10 @@ public class RewardLedger
     // ---------------------------------------------------------------- 보물 줍기
 
     /// <summary>
-    /// 보물을 줍는다. 아직 아무도 안 주웠고 이 사람의 보물 가방에 자리가 있으면, 보물이 이 사람 가방에 들어가고 true.
-    /// 돈은 아직 들어가지 않는다: 야영지 상자에서 팔아야(TrySellAllLoot) 주머니에 들어간다.
-    /// 가방이 가득이면 false이고 보물은 줍지 않은 상태로 남는다 (다른 사람이 주울 수 있다).
+    /// 땅의 것을 줍는다. 아직 아무도 안 주웠을 때만 된다.
+    ///   - 떨어진 돈(옛 동전, 탐험가 주머니): 바로 이 사람 주머니에 골드가 들어간다. 가방 자리는 필요 없다.
+    ///   - 보물(원석, 우상 조각): 이 사람의 보물 가방에 자리가 있으면 가방에 들어간다. 돈은 아직 안 들어간다:
+    ///     야영지 상자에서 팔아야(TrySellAllLoot) 주머니에 들어간다. 가방이 가득이면 false이고 줍지 않은 상태로 남는다.
     /// </summary>
     public bool TryClaimPickup(int playerId, int pickupId, out LootKind kind)
     {
@@ -132,12 +133,18 @@ public class RewardLedger
         {
             return false;
         }
+        kind = pickupKinds[pickupId];
+        if (LootKindInfo.PaysGoldImmediately(kind))
+        {
+            pickupTaken[pickupId] = true;
+            pocketByPlayer[playerId] += rules.GetLootValue(kind);
+            return true;
+        }
         if (GetLootHeldTotal(playerId) >= rules.LootBagCapacity)
         {
             return false;
         }
         pickupTaken[pickupId] = true;
-        kind = pickupKinds[pickupId];
         lootHeld[playerId * LootKindCount + (int)kind]++;
         return true;
     }

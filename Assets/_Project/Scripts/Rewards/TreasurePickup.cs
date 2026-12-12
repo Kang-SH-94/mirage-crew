@@ -43,6 +43,10 @@ public class TreasurePickup : Interactable
     [SerializeField, Tooltip("가짜 보물일 때만: 환각 화면 쪽")]
     private HallucinationView hallucinationView;
 
+    [SerializeField, Tooltip("가방에 들어가는 보물인지 (원석, 우상 조각). 켜져 있으면 보물 가방이 가득일 때 못 줍는다. " +
+                             "떨어진 돈(옛 동전, 주머니)은 바로 골드가 되어 끈다. 가짜 보물도 모양에 맞게 똑같이 둔다 (힌트가 되지 않게)")]
+    private bool goesToBag;
+
     [SerializeField, Tooltip("줍는 보물 자체 (Visual). 손이 이쪽으로 간다")]
     private Transform visual;
 
@@ -146,8 +150,12 @@ public class TreasurePickup : Interactable
     }
 
     // 보물 가방이 가득인지. 가짜 보물에도 똑같이 적용해서 진짜/가짜 힌트가 되지 않게 한다.
-    private static bool IsLootBagFull()
+    private bool IsLootBagFull()
     {
+        if (!goesToBag)
+        {
+            return false;
+        }
         PlayerInventory inventory = PlayerInventory.Local;
         return inventory != null && inventory.Data != null && inventory.Data.GetLootFreeSpace() <= 0;
     }

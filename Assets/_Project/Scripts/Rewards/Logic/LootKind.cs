@@ -17,6 +17,15 @@ public enum LootKind
 // 두 종류의 번호 순서를 같게 맞춰 두어서, 시작 번호만큼 더하고 빼면 된다.
 public static class LootKindInfo
 {
+    /// <summary>
+    /// 줍는 순간 바로 골드가 되는 종류인지 (옛 동전, 탐험가 주머니: "떨어진 돈").
+    /// 아니면(원석, 우상 조각) "보물"이라 가방에 넣고 야영지 상자에서 팔아야 골드가 된다.
+    /// </summary>
+    public static bool PaysGoldImmediately(LootKind kind)
+    {
+        return kind == LootKind.OldCoins || kind == LootKind.ExplorerPouch;
+    }
+
     public static ItemKind ToItemKind(LootKind kind)
     {
         return (ItemKind)((int)kind + ItemKindInfo.FirstLoot);
