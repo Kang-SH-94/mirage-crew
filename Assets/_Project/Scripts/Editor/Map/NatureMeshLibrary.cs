@@ -283,6 +283,8 @@ public static class NatureMeshLibrary
         }
         mesh.uv = uvs;
         mesh.RecalculateBounds();
+        // 사진 질감의 노멀맵(바위·나무껍질 울퉁불퉁함)이 제대로 비치려면 탄젠트가 필요하다
+        mesh.RecalculateTangents();
         return EditorAssetUtility.SaveOrLoadMesh(MeshFolder, mesh);
     }
 }

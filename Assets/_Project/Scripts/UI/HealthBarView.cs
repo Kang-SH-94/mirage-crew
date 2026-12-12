@@ -41,10 +41,10 @@ public class HealthBarView : MonoBehaviour
 
     [Header("색 (채도 낮게, 눈 피로 없게)")]
     [SerializeField, Tooltip("체력이 넉넉할 때 막대 색")]
-    private Color healthyColor = new Color(0.62f, 0.78f, 0.62f); // 연한 세이지 초록
+    private Color healthyColor = new Color(0.58f, 0.68f, 0.48f); // 바랜 이끼 초록
 
     [SerializeField, Tooltip("체력이 적을 때 막대 색")]
-    private Color lowColor = new Color(0.88f, 0.56f, 0.49f);     // 연한 산호색
+    private Color lowColor = new Color(0.80f, 0.46f, 0.34f);     // 바랜 녹 빛 (빨강이지만 눈이 덜 피곤하게)
 
     [SerializeField, Tooltip("이 비율보다 적으면 '체력 적음' 색으로 바뀐다 (0.3 = 30%)")]
     private float lowHealthRatio = 0.3f;

@@ -26,7 +26,7 @@ public static class NetworkSetupBuilder
 
     // 내 Player의 CharacterController와 같은 크기. 남의 몸도 같은 크기로 길을 막아야 공평하다.
     private const float BodyHeight = 2f;
-    private const float BodyRadius = 0.55f;
+    private const float BodyRadius = 0.45f; // 플레이어 CharacterController와 같게 (몸 + 배낭)
 
     // 1초에 몇 번 상태를 주고받을지. 30이면 움직임이 충분히 부드럽고 통신량도 작다.
     private const uint NetworkTickRate = 30;
