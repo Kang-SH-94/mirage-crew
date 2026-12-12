@@ -62,6 +62,32 @@ public static class WideInteriorSceneBuilder
         });
     }
 
+    [MenuItem("Mirage Crew/Region Test Maps/U Wide Ruins 15min (넓은 유적)", priority = 141)]
+    private static void BuildRuinsMenu()
+    {
+        BuildRuins(WideRuinsRegionBuilder.DefaultSeed);
+    }
+
+    /// <summary>씨앗으로 넓은 숲속 유적 씬을 만든다. 신전 구역(퍼즐)은 씨앗과 상관없이 늘 같다.</summary>
+    public static void BuildRuins(int seed)
+    {
+        BuildScene("Region_WideRuins", "3c7e9a1f5b2d4f6a8e0c2b4d6f8a1c3e", RegionStyle.Ruins, seed, (world, materials) =>
+        {
+            WideRuinsRegionBuilder.Result built = WideRuinsRegionBuilder.Build(world, materials, seed);
+            return new WideRegion
+            {
+                region = built.region,
+                chestPositions = built.chestPositions,
+                chestYaws = built.chestYaws,
+                relicPositions = built.relicPositions,
+                relicDeliveryCenter = built.relicDeliveryCenter,
+                routes = built.routes,
+                heatRoute = WideRuinsLayout.MainPath,
+                indoor = false,
+            };
+        });
+    }
+
     // ------------------------------------------------------------------ 씬 껍데기 (세 지역 공통)
 
     // System.Func<A, B, C> = "A와 B를 받아 C를 돌려주는 함수"를 담는 칸. 지역마다 다른 빌더를 넘겨받아 쓴다.
