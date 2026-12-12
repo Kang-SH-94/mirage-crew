@@ -4,6 +4,7 @@
 //       다른 사람 화면의 내 대원도 똑같이 하게 전한다.
 //       예전에는 남의 대원이 상자 앞에 서서 꼿꼿이 서 있기만 해서, 누가 무엇을 하는지 뒤에서 알 수 없었다.
 //       (CLAUDE.md 11번: "동작은 뒤에서 봐도 무엇을 하는지 대략 알 수 있어야 한다")
+//       사다리에 있는지도 따로 보낸다 (팔다리를 번갈아 뻗는 사다리 자세).
 // 붙이는 곳: 네트워크 대원 프리팹 NetworkCrewAvatar (NetworkSetupBuilder가 붙인다).
 //   - 내 대원(주인): 내 플레이어의 CharacterActionPose를 읽어서, 바뀔 때만 변수(NetworkVariable)에 쓴다.
 //   - 남의 대원: 그 변수를 받아 Visual의 CharacterActionPose에 같은 자세를 건다. 손이 닿을 곳은 보이지 않는 점(PoseTarget)으로 옮긴다.
@@ -60,6 +61,11 @@ public class ActionPoseNetworkChannel : NetworkBehaviour
     private readonly NetworkVariable<PoseState> pose = new NetworkVariable<PoseState>(
         default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
 
+    // 사다리에 있는지. 사다리 자세(팔다리 번갈아 뻗기)는 행동 자세와 따로 돌아서 따로 보낸다.
+    private readonly NetworkVariable<bool> climbing = new NetworkVariable<bool>(
+        false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+
+    private PlayerMovement localMovement;     // 주인: 사다리에 있는지 읽는다
     private CharacterActionPose localPose;   // 주인: 내 플레이어 몸의 행동 자세
     private CharacterActionPose remotePose;  // 남: 이 네트워크 대원 Visual의 행동 자세
     private Transform remoteTarget;          // 남: 손이 닿을 곳을 나타내는 보이지 않는 점
@@ -75,6 +81,7 @@ public class ActionPoseNetworkChannel : NetworkBehaviour
             // 내 플레이어는 씬에 하나. 시작할 때 한 번만 찾는다.
             PlayerInteractor interactor = FindAnyObjectByType<PlayerInteractor>();
             localPose = interactor != null ? interactor.Pose : null;
+            localMovement = interactor != null ? interactor.Movement : null;
             return;
         }
         remotePose = GetComponentInChildren<CharacterActionPose>(true);
@@ -85,11 +92,14 @@ public class ActionPoseNetworkChannel : NetworkBehaviour
         remoteTarget = new GameObject("PoseTarget_" + OwnerClientId).transform;
         pose.OnValueChanged += OnPoseChanged;
         OnPoseChanged(default, pose.Value); // 늦게 들어온 사람도 지금 자세를 바로 본다
+        climbing.OnValueChanged += OnClimbingChanged;
+        remotePose.SetRemoteClimbing(climbing.Value);
     }
 
     public override void OnNetworkDespawn()
     {
         pose.OnValueChanged -= OnPoseChanged;
+        climbing.OnValueChanged -= OnClimbingChanged;
         if (remoteTarget != null)
         {
             Destroy(remoteTarget.gameObject);
@@ -106,6 +116,11 @@ public class ActionPoseNetworkChannel : NetworkBehaviour
         if (IsOwner)
         {
             SendIfChanged();
+            bool nowClimbing = localMovement != null && localMovement.IsClimbing;
+            if (nowClimbing != climbing.Value)
+            {
+                climbing.Value = nowClimbing; // 바뀔 때만 쓴다 (같은 값을 쓰면 보내지 않지만 비교로 아예 건너뛴다)
+            }
         }
         else if (remoteTarget != null && pose.Value.kind != 0)
         {
@@ -150,6 +165,14 @@ public class ActionPoseNetworkChannel : NetworkBehaviour
         lastSent = now;
         lastSendTime = Time.time;
         pose.Value = now;
+    }
+
+    private void OnClimbingChanged(bool previous, bool next)
+    {
+        if (remotePose != null)
+        {
+            remotePose.SetRemoteClimbing(next);
+        }
     }
 
     // 남: 새 자세를 받으면 몸에 건다.
