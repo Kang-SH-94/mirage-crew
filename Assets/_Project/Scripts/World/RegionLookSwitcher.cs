@@ -242,6 +242,11 @@ public class RegionLookSwitcher : MonoBehaviour
 
     private void OnGUI()
     {
+        // 옵션 메뉴가 열려 있으면 그리지 않는다. OnGUI 글자는 어떤 UI보다도 위에 그려져서 메뉴를 덮기 때문.
+        if (GameplayInputGate.IsMenuOpen)
+        {
+            return;
+        }
         if (!showDebugLabel || string.IsNullOrEmpty(debugLabel))
         {
             return;
