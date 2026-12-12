@@ -44,6 +44,9 @@ public class RewardChest : Interactable
     [SerializeField, Tooltip("상자 안쪽 바닥 근처. 다 연 뒤 손을 넣어 내용물을 꺼내는 곳")]
     private Transform inside;
 
+    [SerializeField, Tooltip("상자 속 동전 더미. 손으로 꺼내는 순간 사라진다. 모든 상자가 같은 모양이라 금액은 드러나지 않는다")]
+    private GameObject contents;
+
     [Header("뚜껑 움직임")]
     [SerializeField, Tooltip("누르고 있는 동안 뚜껑이 들리는 최대 각도 (도). 힘겹게 비틀어 여는 느낌")]
     private float pryAngle = 18f;
@@ -59,6 +62,10 @@ public class RewardChest : Interactable
 
     [SerializeField, Tooltip("다 연 뒤 상자 안에 손을 넣고 있는 시간 (초). 뒤에서 봐도 \"뒤지는 중\"이 보이게")]
     private float lootSeconds = 0.7f;
+
+    [SerializeField, Tooltip("꺼내는 동작 중 이 비율(0~1)에서 내용물이 손으로 들어가 사라진다")]
+    [Range(0f, 1f)]
+    private float takeMoment = 0.55f;
 
     [SerializeField, Tooltip("앞쪽 이 각도 안에서만 열 수 있다 (도). 뒤에서는 경첩 때문에 못 연다")]
     private float frontAngleLimit = 70f;
@@ -94,6 +101,7 @@ public class RewardChest : Interactable
         ReleaseOpener();
         openedByMe = false;
         phase = Phase.Emptied;
+        SetContentsVisible(false); // 남이 이미 꺼내 갔다: 빈 깔개만 보인다
         enabled = true; // Update가 뚜껑을 끝까지 젖힌다
     }
 
@@ -109,6 +117,7 @@ public class RewardChest : Interactable
         }
         openedByMe = false;
         phase = Phase.Closed;
+        SetContentsVisible(true); // 먼저 꺼내는 모습을 보였다면 되돌린다
         ReleaseOpener();
         enabled = true; // Update가 뚜껑을 닫는다
     }
@@ -121,6 +130,7 @@ public class RewardChest : Interactable
         phase = Phase.Closed;
         holdTime = 0f;
         SetLidAngle(0f);
+        SetContentsVisible(true);
         enabled = false;
     }
 
@@ -184,6 +194,7 @@ public class RewardChest : Interactable
         else if (phase == Phase.Looting)
         {
             phase = Phase.Emptied;
+            SetContentsVisible(false); // 돈은 이미 들어갔다
             ReleaseOpener();
         }
     }
@@ -214,6 +225,10 @@ public class RewardChest : Interactable
             case Phase.Looting:
                 holdTime += deltaTime;
                 SetLidAngle(Mathf.MoveTowards(lidAngle, openAngle, swingSpeed * deltaTime));
+                if (holdTime >= lootSeconds * takeMoment)
+                {
+                    SetContentsVisible(false); // 손이 동전 더미를 집어 갔다
+                }
                 if (holdTime >= lootSeconds)
                 {
                     phase = Phase.Emptied;
@@ -281,6 +296,15 @@ public class RewardChest : Interactable
         }
         opener.FinishInteraction(this);
         opener = null;
+    }
+
+    // 동전 더미 보이기/감추기 (값이 같으면 SetActive를 다시 부르지 않는다)
+    private void SetContentsVisible(bool visible)
+    {
+        if (contents != null && contents.activeSelf != visible)
+        {
+            contents.SetActive(visible);
+        }
     }
 
     private void SetLidAngle(float angle)

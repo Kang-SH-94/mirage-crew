@@ -1,7 +1,10 @@
 // =============================================================================
 // ChestLootPopup.cs
-// 역할: 상자를 다 열었을 때 "연 사람 화면에만" 잠깐 뜨는 글자: "상자에서 45 골드 (나만 보임)".
-//       선택이나 확정은 없다. 돈은 이미 내 주머니로 들어갔고, 이 글자는 얼마였는지 알려 주기만 한다.
+// 역할: 무언가를 얻었을 때 "내 화면에만" 잠깐 뜨는 글자.
+//         상자: "상자에서 45 골드 (나만 보임)"
+//         보물: "옛 동전 획득!" / 유물: "유물을 캠프에 옮겼다!"
+//       선택이나 확정은 없다. 돈은 이미 내 주머니로 들어갔고, 이 글자는 무엇을 얼마나 얻었는지 알려 주기만 한다.
+//       오른쪽 위 골드 숫자의 "+N" 강조와 소리는 MoneyGainFeedback이 한다 (모든 획득에 똑같이).
 // 붙이는 곳: HUD 캔버스 오브젝트. 서버 역할, 글자 하나를 연결한다 (맵 빌더가 만든다).
 //
 // 다른 사람은 이 금액을 모른다. "그 상자 별거 없었어" 같은 거짓말이 가능하다.
@@ -38,6 +41,7 @@ public class ChestLootPopup : MonoBehaviour
         if (authority != null)
         {
             authority.ChestLootRevealed += OnChestLoot;
+            authority.LocalLootFound += OnLootFound;
         }
     }
 
@@ -46,6 +50,7 @@ public class ChestLootPopup : MonoBehaviour
         if (authority != null)
         {
             authority.ChestLootRevealed -= OnChestLoot;
+            authority.LocalLootFound -= OnLootFound;
         }
     }
 
@@ -55,7 +60,18 @@ public class ChestLootPopup : MonoBehaviour
         {
             return; // 남의 상자 금액은 보여 주지 않는다 (멀티에서는 애초에 오지도 않는다)
         }
-        lootText.text = string.Format(Localization.Get("chest.loot"), amount);
+        Show(string.Format(Localization.Get("chest.loot"), amount));
+    }
+
+    // 보물을 주웠거나 유물을 캠프에 옮겼다 (번역표 키를 받는다)
+    private void OnLootFound(string lootKey)
+    {
+        Show(Localization.Get(lootKey));
+    }
+
+    private void Show(string message)
+    {
+        lootText.text = message;
         lootText.enabled = true;
         hideTime = Time.time + showSeconds;
         enabled = true;

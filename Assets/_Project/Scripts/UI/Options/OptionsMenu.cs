@@ -1,7 +1,7 @@
 // =============================================================================
 // OptionsMenu.cs
 // 역할: Esc로 여닫는 옵션 메뉴. 탭 바꾸기, 적용·기본값·닫기 버튼을 맡는다.
-// 붙이는 곳: HUD 안의 OptionsMenu 오브젝트 (OptionsMenuBuilder가 만든다). 이 오브젝트는 늘 켜져 있고,
+// 붙이는 곳: 씬의 OptionsMenu 오브젝트 (HUD와 따로 있는 메뉴 전용 Canvas. OptionsMenuBuilder가 만든다). 이 오브젝트는 늘 켜져 있고,
 //            안의 Panel(메뉴 창)만 켜고 끈다. (꺼진 오브젝트는 Update가 안 돌아서 Esc를 못 듣기 때문)
 //
 // 고치는 방식:
@@ -10,6 +10,7 @@
 //   (해상도를 잘못 골라 화면이 이상해지는 일을 막고, 여러 개를 한 번에 바꿔 볼 수 있게)
 //
 // 메뉴가 열려 있어도 게임 시간은 흐른다. 캐릭터 조작만 막는다 (GameplayInputGate).
+// 겹침 방지: 메뉴가 열리면 HUD Canvas를 숨기고, 개발용 글자(OnGUI)도 GameplayInputGate.IsMenuOpen을 보고 그리지 않는다.
 // =============================================================================
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -35,6 +36,9 @@ public class OptionsMenu : MonoBehaviour
 
     [SerializeField, Tooltip("닫기 버튼")]
     private Button closeButton;
+
+    [SerializeField, Tooltip("메뉴가 열려 있는 동안 숨길 HUD Canvas (체력, 골드, 목표 등). 비워 두면 숨기지 않는다")]
+    private Canvas hudCanvas;
 
     [Header("모양")]
     [SerializeField, Tooltip("지금 고른 탭 버튼 색")]
@@ -95,6 +99,7 @@ public class OptionsMenu : MonoBehaviour
     {
         Draft = GameSettingsStore.Current.Clone();
         GameplayInputGate.SetMenuOpen(true);
+        SetHudVisible(false);
         panel.SetActive(true);
         ShowTab(currentTab);
     }
@@ -105,7 +110,17 @@ public class OptionsMenu : MonoBehaviour
         Draft = null;
         // 조작 탭에서 키를 바꿔 보고 적용하지 않았으면 저장된 키로 되돌린다.
         KeyBindingApplier.RevertToSaved();
+        SetHudVisible(true);
         GameplayInputGate.SetMenuOpen(false);
+    }
+
+    // Canvas 컴포넌트만 끄면 HUD 스크립트는 계속 돌고(값 갱신) 그리기만 멈춘다. 다시 켜면 바로 최신 값이 보인다.
+    private void SetHudVisible(bool isVisible)
+    {
+        if (hudCanvas != null)
+        {
+            hudCanvas.enabled = isVisible;
+        }
     }
 
     private void ShowTab(int index)

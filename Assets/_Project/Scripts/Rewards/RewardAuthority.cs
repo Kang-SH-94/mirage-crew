@@ -66,6 +66,14 @@ public class RewardAuthority : MonoBehaviour
     // 이 PC의 나는 언제나 0번이라, 화면(ChestLootPopup)은 0번에게 온 것만 보여 준다.
     public event Action<int, int> ChestLootRevealed;
 
+    // 이 PC의 내가 무엇을 얻었는지 화면에 알린다 (번역표 키, 예: "loot.RoughGem"). 금액은 지갑 변화로 따로 보인다.
+    // 무엇을 주웠는지는 숨은 정보가 아니다 (남도 내가 줍는 모습을 본다). 금액만 숨긴다.
+    public event Action<string> LocalLootFound;
+
+    // 번역표 키를 미리 만들어 둔다 (주울 때마다 문자열을 합치지 않게)
+    private static readonly string[] LootKindKeys = { "loot.OldCoins", "loot.ExplorerPouch", "loot.RoughGem", "loot.IdolFragment" };
+    private const string RelicDeliveredKey = "loot.relicDelivered";
+
     // ---- 서버(혼자 하기·방장)만 쓰는 값 ----
     private RewardLedger ledger;
     private RewardPlayerSlots slots;
@@ -328,9 +336,29 @@ public class RewardAuthority : MonoBehaviour
                 return false; // 아직 방에 완전히 들어가지 않았다
             }
             localChannel.RequestClaimPickup(pickupId);
+            AnnounceLocalPickup(pickupId);
             return true; // 먼저 줍는 모습을 보여 준다. 돈은 방장 PC가 인정하면 들어온다.
         }
-        return ServerClaimPickup(playerId, pickupId);
+        bool claimed = ServerClaimPickup(playerId, pickupId);
+        if (claimed)
+        {
+            AnnounceLocalPickup(pickupId);
+        }
+        return claimed;
+    }
+
+    // "옛 동전 획득" 같은 글자를 내 화면에 띄우게 알린다
+    private void AnnounceLocalPickup(int pickupId)
+    {
+        if (pickupKinds == null || pickupId < 0 || pickupId >= pickupKinds.Length)
+        {
+            return;
+        }
+        int kindIndex = (int)pickupKinds[pickupId];
+        if (kindIndex >= 0 && kindIndex < LootKindKeys.Length)
+        {
+            LocalLootFound?.Invoke(LootKindKeys[kindIndex]);
+        }
     }
 
     public bool TryBeginChestOpen(int playerId, int chestId)
@@ -423,7 +451,12 @@ public class RewardAuthority : MonoBehaviour
             }
             return false;
         }
-        return ServerDeliverRelic(playerId, relicId, position, yaw, IsInsideCamp(position));
+        bool delivered = ServerDeliverRelic(playerId, relicId, position, yaw, IsInsideCamp(position));
+        if (delivered)
+        {
+            LocalLootFound?.Invoke(RelicDeliveredKey);
+        }
+        return delivered;
     }
 
     /// <summary>
