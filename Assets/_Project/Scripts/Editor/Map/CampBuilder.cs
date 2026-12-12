@@ -1,22 +1,45 @@
 // =============================================================================
 // CampBuilder.cs  (에디터 전용)
-// 역할: 시작 지점의 원정대 캠프를 만든다. 천막, 모닥불(은은한 불빛), 나무 상자, 깃발.
-// 붙이는 곳: 어디에도 붙이지 않는다. TestMapBuilder가 불러 쓴다.
+// 역할: 원정대 캠프를 만든다. 천막, 모닥불(은은한 불빛), 나무 상자, 깃발,
+//       그리고 여럿이 모이는 자리: 모닥불 둘레 통나무 의자 8개(최대 8명)와 투표 돌판.
+// 붙이는 곳: 어디에도 붙이지 않는다. TestMapBuilder(시작 캠프)와 원정 맵 빌더(중간 캠프)가 불러 쓴다.
 //
 // 모든 물건은 땅에 붙어 있다 (CLAUDE.md 11번): 천막 줄은 말뚝에 매고, 깃대는 땅에 박고 돌로 괸다.
 // 크기는 2m 캐릭터 기준: 천막 높이 약 1.6m(허리 굽혀 들어가는 크기), 상자는 무릎 높이.
 // =============================================================================
+using System;
 using UnityEngine;
+using Object = UnityEngine.Object; // System.Object와 헷갈리지 않게 (DestroyImmediate를 쓴다)
 
 public class CampBuilder
 {
     private readonly TestMapMaterials materials;
     private readonly System.Random random = new System.Random(55);
+    private readonly Func<float, float, float> heightAt; // (x, z) → 땅 높이
     private Mesh stoneMesh;
 
-    public CampBuilder(TestMapMaterials materials)
+    // 모닥불 둘레 의자: 최대 인원(8명)만큼. 반지름은 불에서 엉덩이까지 (불에 너무 가깝지 않게)
+    public const int SeatCount = 8;
+    private const float SeatRadius = 2.3f;
+    // 투표 돌판 자리 (모닥불 기준). 의자 바깥, 천막·깃발과 겹치지 않는 쪽
+    private static readonly Vector2 VoteStoneFromFire = new Vector2(-3.2f, 1.6f);
+
+    /// <summary>시작 캠프: 테스트 맵 지형 위에 만든다.</summary>
+    public CampBuilder(TestMapMaterials materials) : this(materials, TestMapLayout.GetSurfaceHeight)
+    {
+    }
+
+    /// <summary>다른 땅 위에 만들 때 (원정 맵의 중간 캠프). groundHeight = (x, z) → 땅 높이</summary>
+    public CampBuilder(TestMapMaterials materials, Func<float, float, float> groundHeight)
     {
         this.materials = materials;
+        heightAt = groundHeight;
+    }
+
+    /// <summary>모닥불 가운데 (월드 x, z). 원정 맵이 "모이는 곳" 중심으로 쓴다.</summary>
+    public static Vector2 FireCenter(Vector2 campCenter)
+    {
+        return campCenter + FireOffset;
     }
 
     // 캠프 안 물건 위치 (캠프 중심 기준, 미터)
@@ -27,16 +50,22 @@ public class CampBuilder
 
     public void Build(Transform parent)
     {
+        Build(parent, TestMapLayout.CampCenter);
+    }
+
+    public void Build(Transform parent, Vector2 center)
+    {
         stoneMesh = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);
 
         GameObject camp = new GameObject("Camp");
         camp.transform.SetParent(parent, false);
-        Vector2 center = TestMapLayout.CampCenter;
 
         BuildTent(camp.transform, center + TentOffset, 70f);
         BuildCampfire(camp.transform, center + FireOffset);
         BuildCrates(camp.transform, center + CrateOffset);
         BuildFlag(camp.transform, center + FlagOffset);
+        BuildSeats(camp.transform, center + FireOffset);
+        BuildVoteStone(camp.transform, center + FireOffset + VoteStoneFromFire);
 
         // 모닥불 빛(Light)은 움직이지 않지만 정적 배칭 대상은 아니므로, 메시만 Static으로 표시한다.
         NatureDecorator.MarkStatic(camp);
@@ -46,7 +75,7 @@ public class CampBuilder
 
     private void BuildTent(Transform parent, Vector2 position, float yaw)
     {
-        float ground = TestMapLayout.GetSurfaceHeight(position.x, position.y);
+        float ground = heightAt(position.x, position.y);
         GameObject tent = new GameObject("Tent");
         tent.transform.SetParent(parent, false);
         tent.transform.position = new Vector3(position.x, ground, position.y);
@@ -132,7 +161,7 @@ public class CampBuilder
 
     private void BuildCampfire(Transform parent, Vector2 position)
     {
-        float ground = TestMapLayout.GetSurfaceHeight(position.x, position.y);
+        float ground = heightAt(position.x, position.y);
         GameObject fire = new GameObject("Campfire");
         fire.transform.SetParent(parent, false);
         fire.transform.position = new Vector3(position.x, ground, position.y);
@@ -185,7 +214,7 @@ public class CampBuilder
 
     private void PlaceCrate(Transform parent, Vector2 position, float size, float yaw, float stackHeight)
     {
-        float ground = TestMapLayout.GetSurfaceHeight(position.x, position.y);
+        float ground = heightAt(position.x, position.y);
         GameObject crate = GameObject.CreatePrimitive(PrimitiveType.Cube);
         crate.name = "Crate";
         crate.transform.SetParent(parent, false);
@@ -198,7 +227,7 @@ public class CampBuilder
 
     private void BuildFlag(Transform parent, Vector2 position)
     {
-        float ground = TestMapLayout.GetSurfaceHeight(position.x, position.y);
+        float ground = heightAt(position.x, position.y);
         GameObject flag = new GameObject("CrewFlag");
         flag.transform.SetParent(parent, false);
         flag.transform.position = new Vector3(position.x, ground, position.y);
@@ -224,6 +253,65 @@ public class CampBuilder
             NatureDecorator.CreateMeshObject("BaseStone", flag.transform, stoneMesh, materials.boulder,
                 new Vector3(Mathf.Cos(angle) * 0.17f, size * 0.2f, Mathf.Sin(angle) * 0.17f),
                 Quaternion.Euler(0f, NextRange(0f, 360f), 0f), new Vector3(size * 1.2f, size * 0.8f, size), local: true);
+        }
+    }
+
+    // ---------------------------------------------------------------- 모이는 자리
+
+    // 통나무 의자 8개: 불을 둘러싸게 접선 방향으로 눕히고, 반쯤 땅에 묻어 구르지 않게 한다 (접지).
+    // 충돌체(캡슐)는 남긴다: 통나무를 뚫고 지나가면 이상하다. 높이가 낮아(약 0.3m) 걸어서 넘을 수 있다.
+    private void BuildSeats(Transform parent, Vector2 fire)
+    {
+        Transform seats = new GameObject("Seats").transform;
+        seats.SetParent(parent, false);
+        for (int i = 0; i < SeatCount; i++)
+        {
+            float angle = i * Mathf.PI * 2f / SeatCount + 0.2f;
+            Vector2 seat = fire + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * SeatRadius;
+            float ground = heightAt(seat.x, seat.y);
+            Vector3 center = new Vector3(seat.x, ground + 0.12f, seat.y);
+            // 접선 방향 = 반지름 방향을 90도 돌린 것
+            Vector3 along = new Vector3(-Mathf.Sin(angle), 0f, Mathf.Cos(angle)) * 0.52f;
+            GameObject log = CreateLocalLog(seats, center - along, center + along, 0.19f);
+            log.name = "SeatLog_" + (i + 1);
+            log.AddComponent<CapsuleCollider>(); // 원통 방향(로컬 Y)과 같은 방향의 캡슐
+        }
+    }
+
+    // 투표 돌판: 무릎 위 높이의 납작한 선돌. 앞에 조약돌 8개(한 사람에 하나)를 놓는다.
+    // 투표 기능 자체는 나중(신기루 모드, 4명 이상)에 붙인다. 지금은 자리와 모양만.
+    private void BuildVoteStone(Transform parent, Vector2 position)
+    {
+        float ground = heightAt(position.x, position.y);
+        GameObject vote = new GameObject("VoteStone");
+        vote.transform.SetParent(parent, false);
+        vote.transform.position = new Vector3(position.x, ground, position.y);
+        vote.transform.rotation = Quaternion.Euler(0f, 35f, 0f);
+
+        // 돌판: 땅에 20cm 박힌 상자 모양 바위
+        GameObject slab = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        slab.name = "Slab";
+        slab.transform.SetParent(vote.transform, false);
+        slab.transform.localPosition = new Vector3(0f, 0.45f, 0f);
+        slab.transform.localRotation = Quaternion.Euler(4f, 0f, 2f);
+        slab.transform.localScale = new Vector3(0.75f, 1.1f, 0.22f);
+        slab.GetComponent<MeshRenderer>().sharedMaterial = materials.boulderMoss;
+
+        // 밑동을 괴는 돌 두 개
+        for (int i = -1; i <= 1; i += 2)
+        {
+            float size = NextRange(0.18f, 0.24f);
+            NatureDecorator.CreateMeshObject("BaseStone", vote.transform, stoneMesh, materials.boulder,
+                new Vector3(i * 0.42f, size * 0.25f, NextRange(-0.1f, 0.1f)), Quaternion.Euler(0f, NextRange(0f, 360f), 0f),
+                new Vector3(size * 1.3f, size, size * 1.1f), local: true);
+        }
+
+        // 조약돌 8개: 돌판 앞 바닥에 두 줄로
+        for (int i = 0; i < SeatCount; i++)
+        {
+            Vector3 local = new Vector3(-0.3f + (i % 4) * 0.2f, 0.025f, 0.35f + (i / 4) * 0.2f);
+            NatureDecorator.CreateMeshObject("Pebble", vote.transform, stoneMesh, materials.boulder,
+                local, Quaternion.Euler(0f, i * 47f, 0f), new Vector3(0.07f, 0.045f, 0.06f), local: true);
         }
     }
 

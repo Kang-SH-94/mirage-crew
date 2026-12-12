@@ -29,7 +29,7 @@ public class RunDirector : MonoBehaviour
     [SerializeField, Tooltip("지역 묶음 순서. 모이는 곳 i에서 출발하면 지역 i로 들어간다. 개수 = 모이는 곳 수 - 1")]
     private GameObject[] regionRoots;
 
-    [SerializeField, Tooltip("지역마다 입힐 분위기 번호 (RegionLookSwitcher 목록의 번호). -1이면 바꾸지 않는다")]
+    [SerializeField, Tooltip("지역마다의 분위기 번호 (RegionLookSwitcher 목록의 번호). 판을 다시 시작하거나 쓰러져서 지역 입구에서 일어날 때 입힌다. -1이면 바꾸지 않는다")]
     private int[] regionLookIndices;
 
     [Header("규칙")]
@@ -115,6 +115,10 @@ public class RunDirector : MonoBehaviour
         {
             launcher.StateChanged += HandleSessionStateChanged;
         }
+        if (localHealth != null)
+        {
+            localHealth.Respawned += HandleLocalRespawned;
+        }
     }
 
     private void OnDisable()
@@ -122,6 +126,26 @@ public class RunDirector : MonoBehaviour
         if (launcher != null)
         {
             launcher.StateChanged -= HandleSessionStateChanged;
+        }
+        if (localHealth != null)
+        {
+            localHealth.Respawned -= HandleLocalRespawned;
+        }
+    }
+
+    // 쓰러졌다가 지역 시작 자리에서 일어나면, 그 지역 분위기로 맞춘다.
+    // (지역 안에서 통로를 지나 분위기가 바뀐 뒤(예: 동굴 → 던전) 쓰러지면, 일어나는 곳은 지역 입구라서 다시 맞춰야 한다)
+    private void HandleLocalRespawned()
+    {
+        ApplyRegionLook(Mathf.Max(0, appliedDepartures - 1));
+    }
+
+    private void ApplyRegionLook(int regionIndex)
+    {
+        if (lookSwitcher != null && regionLookIndices != null && regionIndex < regionLookIndices.Length
+            && regionLookIndices[regionIndex] >= 0)
+        {
+            lookSwitcher.Apply(regionLookIndices[regionIndex]);
         }
     }
 
@@ -197,6 +221,10 @@ public class RunDirector : MonoBehaviour
         if (movePlayer && hallucination != null)
         {
             hallucination.BeginRegion(0, HallucinationAuthority.NewRandomSeed());
+        }
+        if (movePlayer)
+        {
+            ApplyRegionLook(0); // 처음 지역 분위기로 되돌린다
         }
         StateChanged?.Invoke();
     }
@@ -308,11 +336,8 @@ public class RunDirector : MonoBehaviour
                 localHealth.SetRespawnPoint(waypoints[from].RespawnPoint);
             }
             SetRewardCamp(from + 1); // 이 지역의 유물은 다음 캠프(마지막은 탈출구)로 나른다
-            if (lookSwitcher != null && regionLookIndices != null && from < regionLookIndices.Length
-                && regionLookIndices[from] >= 0)
-            {
-                lookSwitcher.Apply(regionLookIndices[from]);
-            }
+            // 분위기는 여기서 바꾸지 않는다. 출발 순간에는 아직 캠프에 서 있어서, 동굴 분위기로 바꾸면 캠프가 깜깜해진다.
+            // 지역 입구의 통로(RegionPassage)가 도착할 때 바꾼다.
             // 첫 지역의 환각은 시작할 때 이미 정했다. 다음 지역부터 들어갈 때마다 다시 정한다 (방장·혼자 PC만).
             if (isServer && from > 0 && hallucination != null)
             {

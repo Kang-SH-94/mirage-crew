@@ -154,7 +154,7 @@ public static class RegionTestSceneBuilder
     /// 대원 랜턴 불빛. 몸 오른쪽 앞 가슴 높이에 둔다.
     /// (배낭에 달린 랜턴 모양은 1인칭에서 등 뒤라, 불빛까지 등 뒤에 두면 앞이 어둡다. 빛만 앞쪽에 둔다)
     /// </summary>
-    private static void AddLantern(Transform player)
+    internal static void AddLantern(Transform player)
     {
         GameObject lanternObject = new GameObject("Lantern");
         lanternObject.transform.SetParent(player, false);
