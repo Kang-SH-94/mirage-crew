@@ -525,7 +525,7 @@ public static class TestMapBuilder
         return player;
     }
 
-    // 1인칭: 내 눈 앞을 가리는 조각(머리·모자·가면, 배낭, 어깨 망토, 목도리)은 내 화면에서만 숨긴다 (그림자는 남김).
+    // 1인칭: 내 눈 앞을 가리는 조각(머리·후드·가면, 배낭, 목도리)은 내 화면에서만 숨긴다 (그림자는 남김).
     // 다른 사람에게 보이는 내 모습은 네트워크 대원 프리팹이라 영향이 없다.
     private static void AddFirstPersonBodyHider(Transform player)
     {
@@ -536,7 +536,6 @@ public static class TestMapBuilder
         {
             upperBody.Find("Head"),
             upperBody.Find("Backpack"),
-            upperBody.Find("ShoulderCape"),
             upperBody.Find("Scarf"),
         });
     }

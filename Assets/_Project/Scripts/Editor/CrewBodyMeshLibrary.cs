@@ -4,6 +4,7 @@
 //       - 뼈대 관(SweptTube): 점 몇 개(어깨→팔꿈치→손목 등)와 굵기만 주면 매끈하게 이어진 관을 만든다.
 //         예전처럼 구·캡슐을 이어 붙이면 이음매가 보여 "인형"처럼 보였는데, 하나로 이어진 관은 사람 몸·소매처럼 보인다.
 //       - 머리에 붙는 가면(FaceMask): 머리 표면을 따라가는 껍데기에 눈구멍, 콧날, 눈썹뼈를 새긴다. 가면 위 칠 무늬도 같은 계산.
+//       - 후드(Hood): 가면보다 한 겹 바깥에 있는 천 껍데기. 얼굴 쪽은 열려 있고 어깨 쪽으로 퍼진다.
 // 붙이는 곳: 어디에도 붙이지 않는다. MaskCrewCharacterBuilder가 불러 쓴다.
 //
 // 좌표: 유니티 기준 앞 = +Z, 오른쪽 = +X, 위 = +Y. 단위 미터.
@@ -515,6 +516,180 @@ public static class CrewBodyMeshLibrary
         float du = (Mathf.Abs(angle) - shape.eyeAngle) / shape.eyeHalfWidth;
         float dv = (y - shape.eyeHeight - shape.eyeSlant * du) / shape.eyeHalfHeight;
         return Mathf.Sqrt(du * du + dv * dv);
+    }
+
+    // ------------------------------------------------------------------ 후드
+    // 예전 후드는 공(Sphere) 하나를 머리 뒤에 놓아서, 가면 가장자리가 후드를 뚫고 나오거나 후드가 가면을 덮어 겹쳐 보였다.
+    // 이제는 후드를 "가면보다 한 겹 바깥에 있는 천 껍데기"로 직접 만든다:
+    //   - 모든 가면 모양(4종)의 가장 튀어나온 곳보다 바깥에 있도록 크기를 맞췄다 (시안 스크립트로 틈을 계산해 확인).
+    //   - 얼굴 쪽은 이마부터 아래로 열려 있고(가면이 다 보임), 옆·뒤는 목 아래 어깨까지 내려와 퍼진다.
+    //   - 안쪽 면도 만들어 두께가 보이고, 끝단은 말린 천(HoodHem)으로 둥글게 마감한다.
+
+    /// <summary>후드 타원체 중심과 반지름 (머리 중심 기준). 머리 천(HeadRadius)보다 크다.</summary>
+    public static readonly Vector3 HoodCenter = new Vector3(0f, 0.01f, 0f);
+    public static readonly Vector3 HoodRadius = new Vector3(0.145f, 0.155f, 0.165f);
+    private const float HoodThickness = 0.01f;
+    private const float HoodNeckLevel = -0.45f;  // 이 높이(반지름 비율) 아래로는 어깨 쪽으로 퍼진다
+    private const float HoodFlareSide = 0.45f;   // 아래로 1m 내려갈 때 옆으로 퍼지는 양
+    private const float HoodFlareFront = 0.3f;   // 앞뒤로 퍼지는 양
+    private const float HoodFrontEdge = 0.075f;  // 얼굴 쪽 끝단 높이: 가면 윗선(0.07) 바로 위
+    private const float HoodSideEdge = -0.22f;   // 옆: 어깨까지 내려온다
+    private const float HoodBackEdge = -0.11f;   // 뒤: 배낭 침낭에 닿지 않게 목덜미까지만
+    private const float HoodHemRadius = 0.01f;
+    private const int HoodColumns = 48;
+    private const int HoodRows = 28;
+
+    /// <summary>후드 천 (바깥 면 + 안쪽 면 + 아래 끝 두께).</summary>
+    public static Mesh GetHood(string name)
+    {
+        List<Vector3> vertices = new List<Vector3>();
+        List<Vector2> uvs = new List<Vector2>();
+        List<int> triangles = new List<int>();
+        float top = HoodCenter.y + HoodRadius.y;
+        int width = HoodColumns + 1;
+        int gridSize = width * (HoodRows + 1);
+
+        // 0번 층 = 바깥 면, 1번 층 = 안쪽 면 (두께만큼 안으로)
+        for (int layer = 0; layer < 2; layer++)
+        {
+            float inset = layer == 0 ? 0f : HoodThickness;
+            for (int j = 0; j <= HoodRows; j++)
+            {
+                for (int i = 0; i <= HoodColumns; i++)
+                {
+                    float angle = -Mathf.PI + 2f * Mathf.PI * i / HoodColumns; // 0 = 정면, ±π = 뒤
+                    float low = HoodLowEdge(angle);
+                    float y = Mathf.Lerp(low, top - inset * 0.5f, (float)j / HoodRows);
+                    vertices.Add(HoodPoint(angle, y, inset));
+                    uvs.Add(new Vector2((float)i / HoodColumns * 3f, (y - low) * 4f));
+                }
+            }
+        }
+
+        for (int j = 0; j < HoodRows; j++)
+        {
+            for (int i = 0; i < HoodColumns; i++)
+            {
+                int a = j * width + i;
+                int b = a + 1;
+                int c = a + width + 1;
+                int d = a + width;
+                // 바깥 면은 머리 중심에서 멀어지는 쪽, 안쪽 면은 머리 쪽을 본다
+                Vector3 outward = vertices[a] - HoodCenter;
+                AddFacing(triangles, vertices, a, b, c, outward);
+                AddFacing(triangles, vertices, a, c, d, outward);
+                AddFacing(triangles, vertices, a + gridSize, c + gridSize, b + gridSize, -outward);
+                AddFacing(triangles, vertices, a + gridSize, d + gridSize, c + gridSize, -outward);
+            }
+        }
+        // 아래 끝: 바깥 면과 안쪽 면을 잇는 좁은 띠 (아래를 본다)
+        for (int i = 0; i < HoodColumns; i++)
+        {
+            AddEdgeWall(triangles, vertices, i, i + 1, gridSize, Vector3.down);
+        }
+        return SaveHoodMesh(name, vertices, uvs, triangles);
+    }
+
+    /// <summary>후드 끝단을 따라 한 바퀴 도는 말린 천. 끝이 종이처럼 얇아 보이지 않게 한다.</summary>
+    public static Mesh GetHoodHem(string name)
+    {
+        const int sides = 8;
+        List<Vector3> vertices = new List<Vector3>();
+        List<Vector2> uvs = new List<Vector2>();
+        List<int> triangles = new List<int>();
+        Vector3[] centers = new Vector3[HoodColumns];
+        for (int i = 0; i < HoodColumns; i++)
+        {
+            float angle = -Mathf.PI + 2f * Mathf.PI * i / HoodColumns;
+            // 바깥 면보다 조금 더 바깥: 안쪽의 가면과 닿지 않게
+            centers[i] = HoodPoint(angle, HoodLowEdge(angle), -0.002f);
+        }
+        for (int i = 0; i < HoodColumns; i++)
+        {
+            Vector3 tangent = (centers[(i + 1) % HoodColumns] - centers[(i + HoodColumns - 1) % HoodColumns]).normalized;
+            Vector3 outward = new Vector3(centers[i].x, 0f, centers[i].z).normalized;
+            Vector3 side = Vector3.Cross(tangent, outward).normalized;
+            outward = Vector3.Cross(side, tangent).normalized;
+            for (int s = 0; s < sides; s++)
+            {
+                float a = 2f * Mathf.PI * s / sides;
+                vertices.Add(centers[i] + outward * (HoodHemRadius * Mathf.Cos(a)) + side * (HoodHemRadius * Mathf.Sin(a)));
+                uvs.Add(new Vector2((float)i / HoodColumns * 6f, (float)s / sides));
+            }
+        }
+        for (int i = 0; i < HoodColumns; i++)
+        {
+            int next = (i + 1) % HoodColumns;
+            for (int s = 0; s < sides; s++)
+            {
+                int a = i * sides + s;
+                int b = i * sides + (s + 1) % sides;
+                int c = next * sides + (s + 1) % sides;
+                int d = next * sides + s;
+                // 관의 중심선에서 바깥쪽이 앞면
+                Vector3 outward = vertices[a] - centers[i];
+                AddFacing(triangles, vertices, a, b, c, outward);
+                AddFacing(triangles, vertices, a, c, d, outward);
+            }
+        }
+        return SaveHoodMesh(name, vertices, uvs, triangles);
+    }
+
+    // 각도(정면 0, 뒤 ±π)마다 후드 아래 끝 높이. 앞은 이마 위, 옆은 어깨, 뒤는 목덜미.
+    private static float HoodLowEdge(float angle)
+    {
+        float a = Mathf.Abs(angle);
+        return HoodFrontEdge
+            + (HoodSideEdge - HoodFrontEdge) * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.1f, 1.75f, a))
+            + (HoodBackEdge - HoodSideEdge) * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(2.1f, 2.7f, a));
+    }
+
+    // 후드 표면의 한 점. inset만큼 안쪽(음수면 바깥쪽)으로 들인다.
+    private static Vector3 HoodPoint(float angle, float y, float inset)
+    {
+        float normalizedY = (y - HoodCenter.y) / HoodRadius.y;
+        float sideRadius;
+        float frontRadius;
+        if (normalizedY >= HoodNeckLevel)
+        {
+            float ring = Mathf.Sqrt(Mathf.Max(0f, 1f - normalizedY * normalizedY));
+            sideRadius = HoodRadius.x * ring;
+            frontRadius = HoodRadius.z * ring;
+        }
+        else
+        {
+            // 목 아래: 어깨 위로 천이 퍼져 내려온다 (원뿔처럼 조금씩 넓어짐)
+            float ring = Mathf.Sqrt(1f - HoodNeckLevel * HoodNeckLevel);
+            float below = (HoodCenter.y + HoodNeckLevel * HoodRadius.y) - y;
+            sideRadius = HoodRadius.x * ring + below * HoodFlareSide;
+            frontRadius = HoodRadius.z * ring + below * HoodFlareFront;
+        }
+        sideRadius -= inset;
+        frontRadius -= inset;
+        Vector3 point = new Vector3(sideRadius * Mathf.Sin(angle), y, frontRadius * Mathf.Cos(angle));
+
+        // 뒤통수 위: 천이 살짝 뾰족하게 남는다 (공처럼 동그란 머리 대신 천 후드로 보이게)
+        float back = Mathf.Max(0f, -Mathf.Cos(angle));
+        if (normalizedY > 0.3f)
+        {
+            float t = (normalizedY - 0.3f) / 0.7f;
+            float peak = t * t * back;
+            point.y += 0.03f * peak;
+            point.z -= 0.025f * peak;
+        }
+        return point;
+    }
+
+    private static Mesh SaveHoodMesh(string name, List<Vector3> vertices, List<Vector2> uvs, List<int> triangles)
+    {
+        Mesh mesh = new Mesh { name = name };
+        mesh.SetVertices(vertices);
+        mesh.SetUVs(0, uvs);
+        mesh.SetTriangles(triangles, 0);
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        mesh.RecalculateTangents();
+        return EditorAssetUtility.SaveOrLoadMesh(MeshFolder, mesh);
     }
 
     private static void AddEdgeWall(List<int> triangles, List<Vector3> vertices, int a, int b, int gridSize, Vector3 outward)

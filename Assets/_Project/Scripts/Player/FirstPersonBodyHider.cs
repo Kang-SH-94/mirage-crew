@@ -1,6 +1,6 @@
 // =============================================================================
 // FirstPersonBodyHider.cs
-// 역할: 1인칭에서 "내 눈 앞을 가리는" 내 캐릭터 조각(머리, 모자, 가면, 배낭, 어깨 망토, 목도리)을 화면에서 숨긴다.
+// 역할: 1인칭에서 "내 눈 앞을 가리는" 내 캐릭터 조각(머리, 후드, 가면, 배낭, 목도리)을 화면에서 숨긴다.
 //       숨긴 조각도 그림자는 계속 드리운다. 그래서 땅에 비친 내 그림자는 온전한 대원 모양이다.
 //       몸통·팔·다리는 그대로 두어, 아래를 내려다보면 내 몸과 장화가, 물건을 들면 내 손이 보인다.
 // 붙이는 곳: 내가 조종하는 플레이어 아래 "Visual" 오브젝트. (TestMapBuilder가 붙인다)
@@ -14,7 +14,7 @@ using UnityEngine.Rendering;
 
 public class FirstPersonBodyHider : MonoBehaviour
 {
-    [SerializeField, Tooltip("1인칭에서 숨길 조각들 (자식까지 모두 숨긴다). 예: Head, Backpack, ShoulderCape, Scarf")]
+    [SerializeField, Tooltip("1인칭에서 숨길 조각들 (자식까지 모두 숨긴다). 예: Head, Backpack, Scarf")]
     private Transform[] hiddenParts;
 
     private void Start()
