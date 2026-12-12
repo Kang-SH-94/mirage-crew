@@ -138,6 +138,9 @@ public class CharacterActionPose : MonoBehaviour
 
     // 사다리 (내 캐릭터일 때만 있다. 다른 사람 캐릭터는 null)
     private PlayerMovement climbSource;
+    // 남의 대원(네트워크 대원)은 PlayerMovement가 없어서, 사다리에 있는지를 통로(ActionPoseNetworkChannel)가 알려 준다.
+    private bool hasRemoteClimb;
+    private bool remoteClimbing;
     private float climbPhase;
     private float climbWeight;
     private Vector3 lastClimbPosition;
@@ -213,6 +216,13 @@ public class CharacterActionPose : MonoBehaviour
         {
             fadingKind = poseKind;
         }
+    }
+
+    /// <summary>남의 대원이 사다리에 있는지 (ActionPoseNetworkChannel이 부른다). 한 번 부르면 이 값으로 사다리 자세를 만든다.</summary>
+    public void SetRemoteClimbing(bool climbing)
+    {
+        hasRemoteClimb = true;
+        remoteClimbing = climbing;
     }
 
     /// <summary>
@@ -426,13 +436,13 @@ public class CharacterActionPose : MonoBehaviour
     // 사다리: 오르내린 거리만큼 팔다리를 번갈아 뻗는다. 내 캐릭터(PlayerMovement 있음)만.
     private void ApplyClimbing(float deltaTime)
     {
-        if (climbSource == null)
+        if (climbSource == null && !hasRemoteClimb)
         {
             return;
         }
         float climbed = Mathf.Abs(transform.position.y - lastClimbPosition.y);
         lastClimbPosition = transform.position;
-        climbWeight = Mathf.MoveTowards(climbWeight, climbSource.IsClimbing ? 1f : 0f, blendSpeed * deltaTime);
+        climbWeight = Mathf.MoveTowards(climbWeight, (climbSource != null ? climbSource.IsClimbing : remoteClimbing) ? 1f : 0f, blendSpeed * deltaTime);
         if (climbWeight <= 0f)
         {
             return;
