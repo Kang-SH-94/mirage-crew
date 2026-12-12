@@ -161,7 +161,7 @@ public class NatureDecorator
     private bool CanPlaceTree(Vector2 position, bool allowSlope = false)
     {
         if (TestMapLayout.DistanceFromPath(position.x, position.y) < TestMapLayout.PathHalfWidth + 1.8f) return false;
-        if (TestMapLayout.DistanceFromChasm(position.x, position.y) < TestMapLayout.ChasmTopHalfWidth + 1.5f) return false;
+        if (TestMapLayout.DistanceFromChasm(position.x, position.y) < TestMapLayout.ChasmTopHalfWidthAt(position.x) + 0.9f + 1.5f) return false;
         if ((position - TestMapLayout.CampCenter).magnitude < TestMapLayout.CampRadius + 1f) return false;
         if (IsInClearSpot(position, 1.5f)) return false;
         if (!allowSlope && GetSlope(position) > 0.45f) return false;
@@ -295,7 +295,7 @@ public class NatureDecorator
     private bool CanPlaceRock(Vector2 position, float radius)
     {
         if (TestMapLayout.DistanceFromPath(position.x, position.y) < TestMapLayout.PathHalfWidth + radius) return false;
-        if (TestMapLayout.DistanceFromChasm(position.x, position.y) < TestMapLayout.ChasmTopHalfWidth + radius * 0.5f) return false;
+        if (TestMapLayout.DistanceFromChasm(position.x, position.y) < TestMapLayout.ChasmTopHalfWidthAt(position.x) + 0.9f + radius * 0.5f) return false;
         if ((position - TestMapLayout.CampCenter).magnitude < TestMapLayout.CampRadius) return false;
         if (IsInClearSpot(position, radius)) return false;
         return true;
@@ -404,7 +404,7 @@ public class NatureDecorator
         if (Mathf.Abs(position.x) > edge || Mathf.Abs(position.y) > edge) return false;
         if (TestMapLayout.DistanceFromPath(position.x, position.y) < TestMapLayout.PathHalfWidth + 0.15f) return false;
         // 절벽 끝 1m 안과 협곡 안에는 풀이 없다 (흙이 무너져 내린 자리)
-        if (TestMapLayout.DistanceFromChasm(position.x, position.y) < TestMapLayout.ChasmTopHalfWidth + 1f) return false;
+        if (TestMapLayout.DistanceFromChasm(position.x, position.y) < TestMapLayout.ChasmTopHalfWidthAt(position.x) + 0.9f + 1f) return false;
         if (TestMapLayout.GetSurfaceHeight(position.x, position.y) < -2.5f) return false;
         if (GetSlope(position) > 0.6f) return false;   // 가파른 비탈
         if (IsInClearSpot(position, 0f)) return false;

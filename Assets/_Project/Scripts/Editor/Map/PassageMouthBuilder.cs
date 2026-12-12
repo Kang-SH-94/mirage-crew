@@ -87,6 +87,7 @@ public static class PassageMouthBuilder
             result.arrivalPoint = arrival;
         }
 
+        BuildFaceRocks(root.transform, rock, stone, outerHalfWidth, outerHeight, seed);
         NatureDecorator.MarkStatic(root);
         return result;
     }
@@ -337,5 +338,27 @@ public static class PassageMouthBuilder
             return new Vector2(p.x, p.z) * 0.25f;
         }
         return ax > az ? new Vector2(p.z, p.y) * 0.25f : new Vector2(p.x, p.y) * 0.25f;
+    }
+
+    // 입구 앞면 둘레에 큰 바위를 반쯤 박는다. 앞면이 절벽에 붙인 네모난 판처럼 보이지 않게 윤곽을 깨는 것 (테스트 지적).
+    // 굴 구멍(InnerHalfWidth) 바깥에만 놓아 지나가는 길을 막지 않는다.
+    private static void BuildFaceRocks(Transform root, Material rock, Mesh stone, float outerHalfWidth, float outerHeight, int seed)
+    {
+        System.Random random = new System.Random(seed * 31 + 7);
+        // (x 비율, 높이 비율, 반지름 m) — 아래 모서리는 크고, 위로 갈수록 작다
+        float[,] spots =
+        {
+            { -0.92f, 0.12f, 1.3f }, { 0.95f, 0.18f, 1.2f },
+            { -1.0f, 0.55f, 1.0f }, { 0.98f, 0.6f, 0.95f },
+            { -0.5f, 0.98f, 1.05f }, { 0.35f, 1.02f, 0.9f },
+        };
+        for (int i = 0; i < spots.GetLength(0); i++)
+        {
+            float size = spots[i, 2] * (0.85f + 0.3f * (float)random.NextDouble());
+            Vector3 position = new Vector3(spots[i, 0] * outerHalfWidth, spots[i, 1] * outerHeight - size * 0.2f, 0.15f + 0.25f * (float)random.NextDouble());
+            NatureDecorator.CreateMeshObject("FaceRock", root, stone, rock, position,
+                Quaternion.Euler((float)random.NextDouble() * 20f, (float)random.NextDouble() * 360f, (float)random.NextDouble() * 20f),
+                new Vector3(size, size * 0.8f, size * 0.7f), local: true);
+        }
     }
 }
