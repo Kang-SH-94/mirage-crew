@@ -244,6 +244,9 @@ public static class RegionLightingSetup
         Material sky = AssetDatabase.LoadAssetAtPath<Material>(path);
         if (sky != null)
         {
+            // 이미 있으면 색만 다시 넣는다. 하늘 셰이더에 칸(구름·먼 산)이 늘었을 때 옛 머티리얼도 새 값을 받게.
+            ApplySkyValues(sky, v);
+            EditorUtility.SetDirty(sky);
             return sky;
         }
         Shader shader = Shader.Find("Mirage Crew/Dusk Gradient Sky");
@@ -254,14 +257,22 @@ public static class RegionLightingSetup
         }
         EditorAssetUtility.EnsureFolder(SkyFolder);
         sky = new Material(shader);
+        ApplySkyValues(sky, v);
+        AssetDatabase.CreateAsset(sky, path);
+        return sky;
+    }
+
+    private static void ApplySkyValues(Material sky, LightingValues v)
+    {
         sky.SetColor("_TopColor", Hex(v.skyTop));
         sky.SetColor("_MiddleColor", Hex(v.skyMiddle));
         sky.SetColor("_HorizonColor", Hex(v.skyHorizon));
         sky.SetColor("_GroundColor", Hex(v.skyGround));
         sky.SetColor("_SunGlowColor", Hex(v.sunGlow));
         sky.SetFloat("_SunGlowStrength", v.sunGlowStrength);
-        AssetDatabase.CreateAsset(sky, path);
-        return sky;
+        // 구름·먼 산: 안개 고원은 하늘이 안개에 덮여 구름을 줄이고, 나머지는 노을 구름과 먼 능선으로 깊이를 준다
+        sky.SetFloat("_CloudAmount", v.fogStart < 10f ? 0.25f : 0.45f);
+        sky.SetFloat("_MountainHeight", 0.07f);
     }
 
     private static VolumeProfile CreateOrLoadPostProfile(RegionStyle region, LightingValues v)

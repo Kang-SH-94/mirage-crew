@@ -103,7 +103,9 @@ public static class CaveRegionBuilder
         RegionMeshKit.LightShaft(root, exitHole, exitCeiling - exitHole.y + 1.5f, 1.4f);
         AddShaftMoss(root, entranceHole, materials, 11);
         AddShaftMoss(root, exitHole, materials, 12);
-        BuildExitLadder(root, exitHole, exitCeiling, materials);
+        BuildHoleLadder(root, "ExitLadder", ExitHoleDistance - 4f, exitHole, exitCeiling, materials, true);
+        // 들어온 구멍에도 사다리: 도착한 뒤 돌아보면(올려다보면) "저 구멍으로 내려왔다"가 보인다 (CLAUDE.md 11번)
+        BuildHoleLadder(root, "EntranceLadder", EntranceHoleDistance, entranceHole, entranceCeiling, materials, false);
 
         // 3) 바위 장식: 종유석, 석순, 굴러 떨어진 바위 (벽 밑에 덩어리로)
         BuildStalactites(root, main, holes, materials, 5, 70);
@@ -122,7 +124,8 @@ public static class CaveRegionBuilder
             style = RegionStyle.Cave,
             root = root,
             entrance = PointAt(main, EntranceHoleDistance + 1.5f, 0f),
-            exit = PointAt(main, ExitHoleDistance - 5f, 0f),
+            // 출구 = 나가는 구멍 바로 아래, 천장 근처. 사다리를 다 올라가야 통로 상자(바닥이 이 높이)에 닿는다.
+            exit = new Vector3(exitHole.x, exitCeiling - 0.3f, exitHole.z),
             groundHeight = GroundHeight,
             look = RegionLightingSetup.CreateLook(RegionStyle.Cave, materials),
         };
@@ -470,12 +473,12 @@ public static class CaveRegionBuilder
     }
 
     // 출구: 틈 가장자리에 걸친 나무 사다리. 아래 끝은 바닥에 닿고 위 끝은 틈 가장자리 바위에 걸친다.
-    private static void BuildExitLadder(Transform root, Vector3 holeFloor, float ceilingY, TestMapMaterials materials)
+    private static void BuildHoleLadder(Transform root, string name, float holeDistance, Vector3 holeFloor, float ceilingY, TestMapMaterials materials, bool climbable)
     {
-        Transform ladder = new GameObject("ExitLadder").transform;
+        Transform ladder = new GameObject(name).transform;
         ladder.SetParent(root, false);
         List<Vector3> sides = main.sides;
-        int i = IndexAt(main, ExitHoleDistance - 4f);
+        int i = IndexAt(main, holeDistance);
         Vector3 forward = Vector3.Cross(sides[i], Vector3.up).normalized; // 굴이 향하는 쪽 (오른쪽 × 위 = 앞... 방향만 쓰므로 부호는 상관없다)
         Vector3 bottom = holeFloor - forward * 1.2f;
         Vector3 top = new Vector3(holeFloor.x, ceilingY + 0.4f, holeFloor.z) + forward * (HoleRadius - 0.1f);
@@ -493,6 +496,20 @@ public static class CaveRegionBuilder
         {
             RegionMeshKit.Place("Rung", ladder, rung, materials.plankLight, bottom + up * d - sides[i] * 0.25f, across, RegionMeshKit.ColliderKind.None, false);
         }
+        if (!climbable)
+        {
+            return; // 들어온 구멍의 사다리는 보이기만 한다 (위는 지나온 지역이라 되돌아가지 않는다)
+        }
+        // 오르내리는 구역: 사다리 밑에서 구멍 위 0.6m까지. 들어오면 W/S로 오르내린다 (LadderZone, 망루와 같은 방식).
+        GameObject zone = new GameObject("LadderZone");
+        zone.transform.SetParent(ladder, false);
+        Vector3 middle = (bottom + top) * 0.5f;
+        float height = top.y - bottom.y + 0.6f;
+        zone.transform.SetPositionAndRotation(new Vector3(middle.x, bottom.y + height * 0.5f, middle.z), Quaternion.LookRotation(forward, Vector3.up));
+        BoxCollider box = zone.AddComponent<BoxCollider>();
+        box.isTrigger = true;
+        box.size = new Vector3(1.0f, height, Mathf.Abs(Vector3.Dot(top - bottom, forward)) + 0.8f);
+        zone.AddComponent<LadderZone>();
     }
 
     // 천장의 종유석: 천장 점에서 아래로. 틈 근처와 양 끝은 비운다. 머리에 닿지 않게 끝은 바닥 위 2.4m보다 높게.

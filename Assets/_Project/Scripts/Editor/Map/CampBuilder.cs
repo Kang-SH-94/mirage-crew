@@ -43,9 +43,9 @@ public class CampBuilder
     }
 
     // 캠프 안 물건 위치 (캠프 중심 기준, 미터)
-    private static readonly Vector2 TentOffset = new Vector2(-3.8f, -1.5f);
-    private static readonly Vector2 FireOffset = new Vector2(-0.2f, 2.2f);
-    private static readonly Vector2 CrateOffset = new Vector2(3.2f, -1.2f);
+    internal static readonly Vector2 TentOffset = new Vector2(-3.8f, -1.5f);
+    internal static readonly Vector2 FireOffset = new Vector2(-0.2f, 2.2f);
+    internal static readonly Vector2 CrateOffset = new Vector2(3.2f, -1.2f);
     private static readonly Vector2 FlagOffset = new Vector2(3.6f, 2.4f);
 
     public void Build(Transform parent)

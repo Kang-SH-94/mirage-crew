@@ -15,13 +15,13 @@ using UnityEngine.UI;
 public class ScreenFader : MonoBehaviour
 {
     [SerializeField, Tooltip("까맣게 되는 데 걸리는 초")]
-    private float fadeOutSeconds = 0.35f;
+    private float fadeOutSeconds = 0.7f;
 
     [SerializeField, Tooltip("까만 채로 머무는 초 (순간이동한 뒤 주변이 그려질 시간)")]
-    private float holdSeconds = 0.2f;
+    private float holdSeconds = 0.5f;
 
     [SerializeField, Tooltip("다시 밝아지는 데 걸리는 초")]
-    private float fadeInSeconds = 0.45f;
+    private float fadeInSeconds = 0.9f;
 
     private enum Stage { Idle, FadingOut, Holding, FadingIn }
 

@@ -146,4 +146,27 @@ public class RunProgressTests
 
         Assert.AreEqual(1, run.RegionCount);
     }
+
+    [Test]
+    public void SkipAhead_FromStartCamp_StartsClockAndTargetsNextCamp()
+    {
+        RunProgress run = new RunProgress(4, 10f, 3f);
+
+        Assert.IsTrue(run.SkipAhead(5f));
+        Assert.AreEqual(1, run.TargetWaypoint);
+        Assert.AreEqual(0, run.CurrentRegion);
+        Assert.AreEqual(5f, run.RunStartTime);
+        // 새 목표(캠프 1)에 모두 있으면 바로 초 세기가 시작된다
+        Assert.AreEqual(RunStep.CountdownStarted, run.Tick(5.25f, 1, 1));
+    }
+
+    [Test]
+    public void SkipAhead_DoesNothing_WhenHeadingToExit()
+    {
+        RunProgress run = new RunProgress(2, 0f, 0f);
+        run.SkipAhead(0f); // 시작 → 탈출구
+
+        Assert.IsFalse(run.SkipAhead(1f));
+        Assert.AreEqual(1, run.TargetWaypoint);
+    }
 }

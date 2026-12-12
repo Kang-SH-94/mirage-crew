@@ -52,7 +52,20 @@ public static class TentMeshLibrary
         AddEndWall(vertices, outside, inside, -1f, false); // 뒷벽: 막힘
         AddEndWall(vertices, outside, inside, 1f, true);   // 앞: 문 자락 두 장
 
-        Mesh mesh = new Mesh { name = "Tent_Canvas" };
+        // 안쪽 면은 점을 따로 한 벌 더 만들어 쓴다.
+        // 바깥·안쪽 면이 같은 점을 같이 쓰면 RecalculateNormals가 서로 반대인 두 방향을 평균 내서 법선이 0이 되고,
+        // 빛 계산이 깨져(NaN) 블룸 효과가 화면 가득 하얗게 번진다 (2026-12-12 테스트에서 "천막이 빛난다").
+        int shared = vertices.Count;
+        for (int i = 0; i < shared; i++)
+        {
+            vertices.Add(vertices[i]);
+        }
+        for (int i = 0; i < inside.Count; i++)
+        {
+            inside[i] += shared;
+        }
+
+        Mesh mesh = new Mesh { name = "Tent_Canvas_v2" }; // 이름을 바꿔 예전에 저장된 메시 파일을 다시 쓰지 않게 한다
         mesh.SetVertices(vertices);
         mesh.subMeshCount = 2;
         mesh.SetTriangles(outside, 0);
