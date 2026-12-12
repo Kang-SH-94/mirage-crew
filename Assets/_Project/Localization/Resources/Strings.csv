@@ -296,3 +296,5 @@ lantern.inspectNoFuel,"연료가 모자라서 비출 수 없어요","Not enough 
 lantern.inspectNothing,"비춰 봤지만 아무것도 없어요","You shone it, but nothing was there","照らしたが何もない","照了一下，什么都没有"
 lantern.inspectFake,"빛 속에서 흩어졌어요! 신기루였어요","It scattered in the light! A mirage","光の中で消えた！蜃気楼だった","在光中散去了！是幻象"
 lantern.inspectReal,"빛 속에서도 그대로예요. 진짜예요","It stays in the light. It's real","光の中でも消えない。本物だ","在光中不变。是真的"
+linger.deepen,"신기루가 짙어진다… 눈에 보이는 것을 다 믿지 마라","The mirage thickens… don't trust everything you see","蜃気楼が濃くなる…見えるものを信じすぎるな","海市蜃楼变浓了…别全信眼前所见"
+linger.fade,"어딘가에서 보물 하나가 땅속으로 가라앉았다","Somewhere, a treasure sank into the ground","どこかで宝物がひとつ地面に沈んだ","某处有一件宝物沉入了地下"

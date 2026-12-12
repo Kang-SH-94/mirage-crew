@@ -153,9 +153,25 @@ public class HallucinationView : MonoBehaviour
     /// <summary>
     /// 서버가 보낸 "보여 줄 목록"을 화면에 적용한다. 지난 지역의 환각은 먼저 모두 지운다.
     /// </summary>
+    /// <summary>신기루가 한 단계 짙어졌다는 소식이 왔을 때 (단계 1~). 안내 글자(RegionLingerPressure)가 듣는다.</summary>
+    public event System.Action<int> MirageDeepened;
+
     public void ApplyView(HallucinationViewData data)
     {
-        ClearView();
+        // 덧붙이기 소식(오래 머문 지역)이면 지금 보이는 것을 그대로 두고 더하거나 가라앉히기만 한다.
+        if (!data.additive)
+        {
+            ClearView();
+        }
+        for (int i = 0; i < data.removedSightingIds.Count; i++)
+        {
+            PhantomObject sinking = FindInUse(data.removedSightingIds[i]);
+            if (sinking != null)
+            {
+                wobble.Remove(sinking.Visual); // 흔들림이 크기를 덮어쓰지 않게 먼저 뺀다
+                sinking.BeginSinkLikeTreasure();
+            }
+        }
 
         for (int i = 0; i < data.hiddenTrapIds.Count; i++)
         {
@@ -179,6 +195,10 @@ public class HallucinationView : MonoBehaviour
             {
                 wobble.Add(phantom.Visual);
             }
+        }
+        if (data.deepenLevel > 0)
+        {
+            MirageDeepened?.Invoke(data.deepenLevel);
         }
     }
 

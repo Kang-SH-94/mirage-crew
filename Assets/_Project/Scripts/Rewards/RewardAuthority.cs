@@ -1180,8 +1180,15 @@ public class RewardAuthority : MonoBehaviour
     }
 
     // 아래 소식은 모두에게 온다. 내가 한 일이면 내 화면은 이미 그렇게 움직였으니 건너뛴다.
+    // 주운 사람이 "아무도 아님"(NoActorClientId)이면 오래 머문 지역에서 보물이 가라앉은 것이다.
     public void ClientPickupTaken(int pickupId, ulong actorClientId)
     {
+        if (actorClientId == NoActorClientId)
+        {
+            world.ApplyPickupFaded(pickupId);
+            PickupFaded?.Invoke();
+            return;
+        }
         if (actorClientId != LocalClientId)
         {
             world.ApplyPickupTaken(pickupId);
@@ -1349,6 +1356,92 @@ public class RewardAuthority : MonoBehaviour
     private int ServerSlotOf(ulong clientId)
     {
         return clientMode ? RewardPlayerSlots.NoSlot : slots.FindSlot(clientId);
+    }
+
+    // ---------------------------------------------------------------- 오래 머문 지역: 보물이 가라앉는다
+
+    /// <summary>"주운 사람 없음" 표시. 보물이 스스로 가라앉았다는 뜻으로 줍기 소식에 실어 보낸다 (실제 접속 번호와 겹치지 않는 값).</summary>
+    public const ulong NoActorClientId = ulong.MaxValue;
+
+    /// <summary>어딘가에서 보물 하나가 가라앉았다 (모든 PC). 안내 글자(RegionLingerPressure)가 듣는다.</summary>
+    public event Action PickupFaded;
+
+    /// <summary>
+    /// 방장·혼자 PC: 아무도 안 주운 보물 하나를 골라 가라앉힌다. 고르는 법:
+    ///   - 누군가에게서 nearRadius(미터) 안 = 지금 사람들이 있는 지역. 높이 차가 maxHeightDifference보다 크면 다른 층(굴 아래 등)으로 보고 뺀다.
+    ///   - 모든 사람에게서 minDistance보다 멀다 = 손을 뻗던 보물, 눈앞 보물이 갑자기 사라지지 않게.
+    ///   - 그중 사람들에게서 가장 먼 것 (눈에 덜 띄는 곳부터).
+    /// playerPositions: 사람 위치 (count개). 가라앉혔으면 true. 몇십 초에 한 번 부르므로 보물 목록을 도는 비용은 괜찮다.
+    /// </summary>
+    public bool ServerTryFadeOnePickup(Vector3[] playerPositions, int count, float nearRadius, float minDistance, float maxHeightDifference)
+    {
+        if (clientMode || count <= 0)
+        {
+            return false;
+        }
+        float nearSqr = nearRadius * nearRadius;
+        float minSqr = minDistance * minDistance;
+        int best = -1;
+        float bestNearestSqr = -1f;
+        for (int id = 0; id < world.PickupCount; id++)
+        {
+            if (ledger.IsPickupTaken(id) || !world.TryGetPickupPosition(id, out Vector3 position))
+            {
+                continue;
+            }
+            float nearestSqr = float.MaxValue;
+            bool inRegion = false;
+            for (int p = 0; p < count; p++)
+            {
+                Vector3 offset = position - playerPositions[p];
+                float sqr = offset.sqrMagnitude;
+                if (sqr < nearestSqr)
+                {
+                    nearestSqr = sqr;
+                }
+                if (sqr <= nearSqr && Mathf.Abs(offset.y) <= maxHeightDifference)
+                {
+                    inRegion = true;
+                }
+            }
+            if (inRegion && nearestSqr >= minSqr && nearestSqr > bestNearestSqr)
+            {
+                best = id;
+                bestNearestSqr = nearestSqr;
+            }
+        }
+        if (best < 0 || !ledger.MarkPickupGone(best))
+        {
+            return false;
+        }
+        world.ApplyPickupFaded(best);
+        if (Broadcaster != null)
+        {
+            Broadcaster.BroadcastPickupTaken(best, NoActorClientId);
+        }
+        PickupFaded?.Invoke();
+        return true;
+    }
+
+    /// <summary>
+    /// 방장·혼자 PC: 방 안 사람들의 위치를 buffer에 채운다 (이 PC의 나는 local로 따로 넘긴다). 채운 개수를 돌려준다.
+    /// </summary>
+    public int ServerFillPlayerPositions(Transform local, Vector3[] buffer)
+    {
+        int count = 0;
+        if (local != null && count < buffer.Length)
+        {
+            buffer[count++] = local.position;
+        }
+        // Dictionary를 foreach로 도는 일반적인 방법. 몇십 초에 한 번이라 괜찮다.
+        foreach (KeyValuePair<ulong, RewardNetworkChannel> pair in remoteChannels)
+        {
+            if (pair.Value != null && count < buffer.Length)
+            {
+                buffer[count++] = pair.Value.transform.position;
+            }
+        }
+        return count;
     }
 
     // ---------------------------------------------------------------- 판 끝

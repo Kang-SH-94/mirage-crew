@@ -88,6 +88,29 @@ public class RewardWorldSync
         }
     }
 
+    /// <summary>아무도 안 주운 보물이 땅속으로 가라앉는다 (모든 PC에서 같은 모습).</summary>
+    public void ApplyPickupFaded(int id)
+    {
+        if (IsValid(id, pickups.Length) && pickups[id] != null)
+        {
+            pickups[id].ApplyFadedAway();
+        }
+    }
+
+    /// <summary>보물 자리. 씬에 없는 번호면 false.</summary>
+    public bool TryGetPickupPosition(int id, out Vector3 position)
+    {
+        if (IsValid(id, pickups.Length) && pickups[id] != null)
+        {
+            position = pickups[id].transform.position;
+            return true;
+        }
+        position = Vector3.zero;
+        return false;
+    }
+
+    public int PickupCount => pickups.Length;
+
     public void ApplyChestEmptied(int id)
     {
         if (IsValid(id, chests.Length) && chests[id] != null)

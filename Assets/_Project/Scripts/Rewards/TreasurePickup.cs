@@ -27,6 +27,7 @@ public class TreasurePickup : Interactable
         Idle,
         Reaching,   // 허리를 숙여 손을 뻗는 중
         Pulling,    // 보물이 손으로 들어오는 중
+        Fading,     // 오래 머문 지역: 아무도 안 주워서 땅속으로 가라앉는 중 (RegionLingerPressure)
         Done,       // 주워 갔다 (주변 흙더미·바위만 남는다)
     }
 
@@ -130,6 +131,26 @@ public class TreasurePickup : Interactable
         AudioDirector.PlaySfx(SfxNames.Pickup, transform.position, 0.6f);
     }
 
+    /// <summary>
+    /// 오래 머문 지역에서 아무도 안 주운 보물이 땅속으로 가라앉는다 (서버 역할이 정해서 모두에게 알린다).
+    /// 손을 뻗던 사람이 있으면 빈손으로 돌아온다. 모양은 환각 속 가짜 보물과 똑같다 (TreasureFadeLook).
+    /// </summary>
+    public void ApplyFadedAway()
+    {
+        if (phase == Phase.Done || phase == Phase.Fading)
+        {
+            return;
+        }
+        if (picker != null)
+        {
+            EndAction(pickedUp: false);
+        }
+        phase = Phase.Fading;
+        phaseTime = 0f;
+        TreasureFadeLook.PlayStartEffects(transform.position);
+        enabled = true; // 가라앉는 동안만 Update를 돌린다
+    }
+
     /// <summary>방에 들어가거나 나와서 판이 새로 시작될 때: 처음 상태로 되돌린다.</summary>
     public void ResetToStart()
     {
@@ -139,6 +160,7 @@ public class TreasurePickup : Interactable
         }
         phase = Phase.Idle;
         ResetVisual();
+        enabled = false; // 가라앉던 중에 되돌렸을 때도 Update를 끈다
     }
 
     public override string GetPromptKey(PlayerInteractor who)
@@ -210,6 +232,22 @@ public class TreasurePickup : Interactable
         else if (phase == Phase.Pulling)
         {
             UpdatePull();
+        }
+        else if (phase == Phase.Fading)
+        {
+            UpdateFade();
+        }
+    }
+
+    private void UpdateFade()
+    {
+        float t = phaseTime / TreasureFadeLook.Duration;
+        TreasureFadeLook.Apply(visual, visualBasePosition, visualBaseScale, t);
+        if (t >= 1f)
+        {
+            phase = Phase.Done;
+            visual.gameObject.SetActive(false);
+            enabled = false;
         }
     }
 
