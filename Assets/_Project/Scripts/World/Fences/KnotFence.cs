@@ -21,6 +21,9 @@ public class KnotFence : FenceGimmick
 
     public override bool ServerAllowsOpen => !IsOpen && !IsLocked;
 
+    // 누르는 동안: 두 손으로 매듭을 잡고 번갈아 비틀며 당긴다
+    protected override ActionPoseKind HoldPose => ActionPoseKind.UntieKnot;
+
     public override string GetPromptKey(PlayerInteractor who)
     {
         return IsLocked ? "interact.fenceLocked" : "interact.untie";

@@ -46,6 +46,10 @@ public class FirstPersonHands : MonoBehaviour
     private Vector3 climbPosition = new Vector3(0.19f, -0.06f, 0.36f);
 
     [Header("움직임")]
+    [SerializeField, Tooltip("발로 찰 때 균형을 잡으려 벌린 손 자리 (오른손 기준). 화면 아래 양옆에 살짝 보인다")]
+    private Vector3 kickBalancePosition = new Vector3(0.36f, -0.4f, 0.32f);
+    [SerializeField, Tooltip("주운 것을 배낭에 넣을 때 손이 가는 자리 (오른손 기준, 화면 아래 오른쪽 뒤 = 화면 밖)")]
+    private Vector3 stowPosition = new Vector3(0.32f, -0.7f, -0.05f);
     [SerializeField, Tooltip("손이 목표 자리로 따라가는 빠르기. 클수록 빨리 붙는다")]
     private float followSpeed = 12f;
     [SerializeField, Tooltip("사다리에서 1m 오를 때 손을 번갈아 뻗는 횟수")]
@@ -110,8 +114,12 @@ public class FirstPersonHands : MonoBehaviour
         leftCurrent = Vector3.Lerp(leftCurrent, leftGoal, follow);
         rightCurrent = Vector3.Lerp(rightCurrent, rightGoal, follow);
 
-        PlaceHand(leftHand, leftCurrent, Mirror(shoulderPosition), -1f);
-        PlaceHand(rightHand, rightCurrent, shoulderPosition, 1f);
+        // 손목 비틀기 (매듭 풀기·손잡이 돌리기). 몸 동작과 같은 값을 쓴다.
+        float actionW = actionPose != null && !dead && !held ? Mathf.SmoothStep(0f, 1f, actionPose.Weight) : 0f;
+        float leftRoll = actionPose != null ? actionPose.LeftHandRoll * actionW : 0f;
+        float rightRoll = actionPose != null ? actionPose.RightHandRoll * actionW : 0f;
+        PlaceHand(leftHand, leftCurrent, Mirror(shoulderPosition), -1f, leftRoll);
+        PlaceHand(rightHand, rightCurrent, shoulderPosition, 1f, rightRoll);
 
         if (heldLantern != null && heldLantern.activeSelf != holdingLantern)
         {
@@ -150,17 +158,31 @@ public class FirstPersonHands : MonoBehaviour
                 leftGoal = Vector3.Lerp(leftGoal, Mirror(carryPosition) + bob, w);
                 return;
             }
-            Vector3 point = actionPose.TargetPoint;
-            if (kind == ActionPoseKind.OneHandReach)
+            switch (kind)
             {
-                rightGoal = Vector3.Lerp(rightGoal, ReachToward(point, 1f), w);
-            }
-            else
-            {
-                Vector3 side = actionPose.TargetSide * actionPose.GripHalfWidth;
-                rightGoal = Vector3.Lerp(rightGoal, ReachToward(point + side, 1f), w);
-                leftGoal = Vector3.Lerp(leftGoal, ReachToward(point - side, -1f), w);
-                return; // 두 손을 다 쓰면 랜턴은 잠깐 내려놓는다 (화면 밖)
+                case ActionPoseKind.OneHandReach:
+                    // 집는 손. 주운 뒤에는 화면 아래 오른쪽 뒤(배낭 쪽)로 가져간다.
+                    Vector3 reach = actionPose.IsStowing ? stowPosition : ReachToward(actionPose.RightHandPoint, 1f);
+                    rightGoal = Vector3.Lerp(rightGoal, reach, w);
+                    break;
+
+                case ActionPoseKind.TurnDial:
+                    rightGoal = Vector3.Lerp(rightGoal, ReachToward(actionPose.RightHandPoint, 1f), w);
+                    break;
+
+                case ActionPoseKind.KickBreak:
+                    // 발로 찰 때는 두 손을 옆으로 벌려 균형을 잡는다. 찰 때 손이 살짝 올라간다. 찬 발은 화면 아래로 보인다.
+                    Vector3 lift = new Vector3(0.04f, 0.06f, 0f) * actionPose.KickAmount;
+                    rightGoal = Vector3.Lerp(rightGoal, kickBalancePosition + lift, w);
+                    leftGoal = Vector3.Lerp(leftGoal, Mirror(kickBalancePosition + lift), w);
+                    return;
+
+                default:
+                    // 두 손 동작 (상자 뚜껑, 유물, 매듭, 무거운 판): 몸 동작이 계산한 두 손 자리를 그대로 따라간다.
+                    // 매듭의 비틀기·당기기, 무거운 판 밀어 올리기가 손 위치에 이미 들어 있다.
+                    rightGoal = Vector3.Lerp(rightGoal, ReachToward(actionPose.RightHandPoint, 1f), w);
+                    leftGoal = Vector3.Lerp(leftGoal, ReachToward(actionPose.LeftHandPoint, -1f), w);
+                    return; // 두 손을 다 쓰면 랜턴은 잠깐 내려놓는다 (화면 밖)
             }
         }
 
@@ -183,7 +205,8 @@ public class FirstPersonHands : MonoBehaviour
     }
 
     // 손을 자리에 두고, 어깨 → 손 방향을 보게 돌린다. 그러면 뒤로 뻗은 소매가 자연스럽게 어깨 쪽으로 이어진다.
-    private void PlaceHand(Transform hand, Vector3 localPosition, Vector3 shoulder, float side)
+    // roll: 손목을 비트는 각도 (도). 손등 방향 축(손끝 방향)으로 돌린다.
+    private void PlaceHand(Transform hand, Vector3 localPosition, Vector3 shoulder, float side, float roll)
     {
         hand.localPosition = localPosition;
         Vector3 forward = localPosition - shoulder;
@@ -192,7 +215,7 @@ public class FirstPersonHands : MonoBehaviour
             return;
         }
         // 손등이 바깥·위를 보게 살짝 비튼다 (side: 왼손 -1, 오른손 +1)
-        hand.localRotation = Quaternion.LookRotation(forward, Vector3.up) * Quaternion.Euler(0f, 0f, -12f * side);
+        hand.localRotation = Quaternion.LookRotation(forward, Vector3.up) * Quaternion.Euler(0f, 0f, -12f * side + roll);
     }
 
     private static void SetVisible(Renderer[] renderers, ref bool current, bool visible)

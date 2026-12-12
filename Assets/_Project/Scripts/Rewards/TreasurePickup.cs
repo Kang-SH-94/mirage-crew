@@ -235,7 +235,8 @@ public class TreasurePickup : Interactable
         {
             if (picker.Pose != null)
             {
-                picker.Pose.ClearPose();
+                // 주웠으면 손을 등 뒤 배낭 쪽으로 가져가며 자세를 푼다 (넣는 동작)
+                picker.Pose.ClearPose(pickedUp);
             }
             picker.FinishInteraction(this);
         }
