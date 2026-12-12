@@ -66,6 +66,8 @@ public class PhantomObject : MonoBehaviour
     private float currentRise;
     // 납작해지며 녹는지 (가짜 함정). 아니면 고르게 줄어든다.
     private bool flattenWhileVanishing;
+    // 진짜 보물과 똑같이 땅속으로 가라앉는지 (오래 머문 지역). TreasureFadeLook 모양을 그대로 쓴다.
+    private bool sinkLikeTreasure;
 
     public void Init(HallucinationView view)
     {
@@ -87,7 +89,9 @@ public class PhantomObject : MonoBehaviour
         }
         visual.localScale = visualBaseScale;
         visual.localPosition = visualBasePosition;
+        visual.gameObject.SetActive(true); // 지난번에 가라앉아 꺼졌을 수 있다
         isDispelling = false;
+        sinkLikeTreasure = false;
         touchCollider.enabled = true;
         enabled = false;
         // 자리를 먼저 옮긴 뒤 켠다. 보물의 FloatingSpin이 켜질 때(OnEnable) 이 위치를 기준으로 잡는다.
@@ -151,8 +155,20 @@ public class PhantomObject : MonoBehaviour
         StartVanish(crumbleDuration, -crumbleSink);
     }
 
+    /// <summary>
+    /// 오래 머문 지역에서 가짜 보물도 진짜 보물과 "똑같이" 땅속으로 가라앉는다.
+    /// 진짜만 가라앉으면 "끝까지 남은 보물 = 가짜"라는 판별법이 생겨서 같이 가라앉게 한다 (CLAUDE.md 0번).
+    /// </summary>
+    public void BeginSinkLikeTreasure()
+    {
+        TreasureFadeLook.PlayStartEffects(transform.position);
+        StartVanish(TreasureFadeLook.Duration, 0f);
+        sinkLikeTreasure = true;
+    }
+
     private void StartVanish(float duration, float rise)
     {
+        sinkLikeTreasure = false;
         currentDuration = Mathf.Max(0.05f, duration);
         currentRise = rise;
         flattenWhileVanishing = false;
@@ -181,6 +197,19 @@ public class PhantomObject : MonoBehaviour
         dispelElapsed += Time.deltaTime;
         float t = Mathf.Clamp01(dispelElapsed / currentDuration);
         // SmoothStep: 처음과 끝이 부드러운 0→1 곡선. 툭 끊기지 않고 스르르 줄어든다.
+        if (sinkLikeTreasure)
+        {
+            TreasureFadeLook.Apply(visual, visualBasePosition, visualBaseScale, t);
+            if (t >= 1f)
+            {
+                // 진짜 보물처럼 보물만 사라지고 곁의 물건(Setting: 쓰러진 항아리 등)은 남긴다.
+                // 물체 전체는 지역이 바뀔 때 화면 정리(ClearView)에서 숨긴다.
+                visual.gameObject.SetActive(false);
+                isDispelling = false;
+                enabled = false;
+            }
+            return;
+        }
         float eased = Mathf.SmoothStep(0f, 1f, t);
         if (flattenWhileVanishing)
         {
