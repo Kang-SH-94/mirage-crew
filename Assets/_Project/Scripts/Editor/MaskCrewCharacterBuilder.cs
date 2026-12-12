@@ -258,6 +258,51 @@ public static class MaskCrewCharacterBuilder
         return false;
     }
 
+    /// <summary>
+    /// 1인칭 화면용 손 두 개(소매 + 장갑)와 왼손에 드는 랜턴을 카메라 아래에 만들고 FirstPersonHands를 붙인다.
+    /// 몸의 팔과 같은 머티리얼을 써서 다른 사람이 보는 내 모습과 색이 같다.
+    /// 화면 앞 가까이 있는 손이라 그림자는 그리지 않는다 (몸의 팔이 그림자를 대신 그린다).
+    /// </summary>
+    public static FirstPersonHands BuildFirstPersonHands(Transform camera, Transform player, CrewLook look)
+    {
+        Palette p = CreatePalette(look);
+        Transform root = CreatePivot("FirstPersonHands", camera, Vector3.zero);
+        Transform left = BuildFirstPersonHand("LeftHand", root, -1f, p);
+        Transform right = BuildFirstPersonHand("RightHand", root, 1f, p);
+
+        // 왼손에 드는 랜턴: 손잡이를 쥐고 몸통은 손 아래에 매달린다
+        Transform lantern = CreatePivot("HeldLantern", left, new Vector3(0f, -0.02f, 0.02f));
+        AddMesh(ProceduralMeshLibrary.GetTorus("Torus_LanternHandle", 0.03f, 0.004f, 16, 6), "Handle", lantern, new Vector3(0f, -0.01f, 0f), new Vector3(0f, 0f, 90f), Vector3.one, p.metal, false);
+        AddPrimitive(PrimitiveType.Cylinder, "LanternCap", lantern, new Vector3(0f, -0.05f, 0f), Vector3.zero, new Vector3(0.095f, 0.015f, 0.095f), p.metal, false);
+        AddPrimitive(PrimitiveType.Cylinder, "LanternGlass", lantern, new Vector3(0f, -0.115f, 0f), Vector3.zero, new Vector3(0.08f, 0.055f, 0.08f), p.lanternGlass, false);
+        AddPrimitive(PrimitiveType.Cylinder, "LanternBase", lantern, new Vector3(0f, -0.175f, 0f), Vector3.zero, new Vector3(0.09f, 0.01f, 0.09f), p.metal, false);
+
+        SetLayerRecursively(root.gameObject, IgnoreRaycastLayer);
+        FirstPersonHands hands = root.gameObject.AddComponent<FirstPersonHands>();
+        EditorAssetUtility.SetReference(hands, "player", player);
+        EditorAssetUtility.SetReference(hands, "leftHand", left);
+        EditorAssetUtility.SetReference(hands, "rightHand", right);
+        EditorAssetUtility.SetReference(hands, "heldLantern", lantern.gameObject);
+        return hands;
+    }
+
+    // 1인칭 손 하나. 기준점 = 손바닥 가운데, +Z = 손끝 방향. 소매는 뒤(-Z, 어깨 쪽)로 뻗어 화면 밖으로 나간다.
+    private static Transform BuildFirstPersonHand(string name, Transform parent, float side, Palette p)
+    {
+        Transform hand = CreatePivot(name, parent, Vector3.zero);
+        string id = side < 0f ? "L" : "R";
+        // 소매: 손목에서 팔꿈치 쪽으로 (살짝 아래로 처지게). 끝은 열린 관이라 안쪽이 보일 일이 없다.
+        Mesh sleeve = CrewBodyMeshLibrary.GetSweptTube("Crew_FPSleeve_" + id,
+            new[] { new Vector3(0f, 0f, -0.06f), new Vector3(side * 0.01f, -0.02f, -0.25f), new Vector3(side * 0.02f, -0.05f, -0.48f) },
+            new[] { new Vector2(0.056f, 0.056f), new Vector2(0.062f, 0.062f), new Vector2(0.07f, 0.07f) });
+        AddMesh(sleeve, "Sleeve", hand, Vector3.zero, Vector3.zero, Vector3.one, p.coat, false);
+        AddMesh(ProceduralMeshLibrary.GetTorus("Torus_SleeveCuff", 0.06f, 0.016f, 20, 6), "SleeveCuff", hand, new Vector3(0f, 0f, -0.06f), new Vector3(90f, 0f, 0f), Vector3.one, p.patch, false);
+        // 장갑: 납작하고 길쭉한 손바닥 + 안쪽(몸 쪽)의 엄지
+        AddPrimitive(PrimitiveType.Sphere, "Glove", hand, new Vector3(0f, 0f, 0.01f), Vector3.zero, new Vector3(0.085f, 0.06f, 0.13f), p.glove, false);
+        AddPrimitive(PrimitiveType.Sphere, "Thumb", hand, new Vector3(-side * 0.04f, 0.005f, 0.0f), new Vector3(0f, -side * 30f, 0f), new Vector3(0.035f, 0.035f, 0.07f), p.glove, false);
+        return hand;
+    }
+
     // ------------------------------------------------------------------ 다리
 
     // side: 왼쪽 -1, 오른쪽 +1. 다리 묶음의 기준점은 엉덩이 관절이다 (애니메이터가 여기서 앞뒤로 흔든다).

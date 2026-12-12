@@ -71,6 +71,18 @@ public class CharacterActionPose : MonoBehaviour
 
     public bool IsActive => kind != ActionPoseKind.None;
 
+    // 1인칭 손(FirstPersonHands)이 같은 행동을 화면 앞 손으로 보여 주려고 읽어 간다.
+    /// <summary>지금(또는 빠져나가는 중인) 행동 종류</summary>
+    public ActionPoseKind CurrentKind => fadingKind;
+    /// <summary>행동 자세가 섞인 정도 (0 = 행동 없음, 1 = 행동 자세 그대로)</summary>
+    public float Weight => weight;
+    /// <summary>손이 닿을 곳 (월드 좌표)</summary>
+    public Vector3 TargetPoint => target != null ? target.position : lastTargetPoint;
+    /// <summary>두 손으로 잡을 때 손 사이 거리의 절반</summary>
+    public float GripHalfWidth => gripHalfWidth;
+    /// <summary>목표의 옆 방향 (두 손을 이 방향으로 벌린다)</summary>
+    public Vector3 TargetSide => target != null ? target.right : transform.right;
+
     /// <summary>
     /// 행동 자세를 시작한다. target: 손이 닿을 곳 (움직여도 매 프레임 따라간다).
     /// gripHalfWidth: 두 손 사이 절반 거리. 0 이하면 기본값.

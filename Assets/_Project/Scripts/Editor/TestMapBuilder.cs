@@ -525,7 +525,7 @@ public static class TestMapBuilder
         return player;
     }
 
-    // 1인칭: 내 눈 앞을 가리는 조각(머리·후드·가면, 배낭, 목도리)은 내 화면에서만 숨긴다 (그림자는 남김).
+    // 1인칭: 내 눈 앞을 가리는 조각(머리·후드·가면, 배낭, 목도리)과 팔은 내 화면에서만 숨긴다 (그림자는 남김).
     // 다른 사람에게 보이는 내 모습은 네트워크 대원 프리팹이라 영향이 없다.
     private static void AddFirstPersonBodyHider(Transform player)
     {
@@ -537,6 +537,9 @@ public static class TestMapBuilder
             upperBody.Find("Head"),
             upperBody.Find("Backpack"),
             upperBody.Find("Scarf"),
+            // 팔도 숨긴다: 1인칭에서는 카메라에 붙은 손(FirstPersonHands)이 대신 보인다 (그림자는 몸의 팔이 그대로 그림)
+            upperBody.Find("LeftArm"),
+            upperBody.Find("RightArm"),
         });
     }
 
@@ -558,6 +561,9 @@ public static class TestMapBuilder
 
         PlayerMovement movement = player.GetComponent<PlayerMovement>();
         EditorAssetUtility.SetReference(movement, "cameraTransform", camera.transform);
+
+        // 1인칭 손: 줍기·상자 열기·사다리·랜턴 들기 때 화면 아래에서 손이 올라온다
+        MaskCrewCharacterBuilder.BuildFirstPersonHands(camera.transform, player, MaskCrewCharacterBuilder.CoralCrew());
     }
 
     // ---------------------------------------------------------------- HUD

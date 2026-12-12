@@ -1,0 +1,209 @@
+// =============================================================================
+// FirstPersonHands.cs
+// 역할: 1인칭 화면에서 "내 손"을 보여 준다. 줍기·상자 열기·유물 들기·사다리 오르기·어두운 곳에서 랜턴 들기를 할 때
+//       화면 아래에서 손(소매 + 장갑)이 올라와 그 동작을 한다. 평소 걸을 때는 화면 밖에 내려가 있어 시야를 가리지 않는다.
+// 붙이는 곳: Main Camera 아래 "FirstPersonHands" 오브젝트. TestMapBuilder.SetupCamera가 만들고 칸을 채운다.
+//
+// 왜 몸의 팔을 그대로 보여 주지 않나:
+//   1인칭 카메라는 눈 높이에 고정되어 있고 몸은 숙이거나 흔들리므로, 몸의 팔은 화면에 반쯤 걸치거나 카메라를 뚫는다.
+//   그래서 1인칭에서는 몸의 팔을 숨기고(그림자만 남김, FirstPersonBodyHider), 카메라에 붙은 손을 따로 움직인다.
+//   다른 사람에게 보이는 내 모습은 네트워크 대원이라 이 손과 상관없다.
+//
+// 성능: 손이 화면 밖에 쉬고 있으면 그리지 않는다(렌더러 끔). 매 프레임 새 메모리를 만들지 않는다.
+// =============================================================================
+using UnityEngine;
+
+// 몸의 행동 자세(50)와 팔다리 움직임이 끝난 뒤 그 결과를 읽어 손을 놓는다.
+[DefaultExecutionOrder(130)]
+public class FirstPersonHands : MonoBehaviour
+{
+    [Header("연결 (만들기 도구가 자동으로 채움)")]
+    [SerializeField, Tooltip("내 플레이어 (PlayerMovement, PlayerHealth가 붙은 오브젝트)")]
+    private Transform player;
+    [SerializeField, Tooltip("왼손 (손바닥 가운데가 기준점, 소매는 뒤쪽으로 뻗어 있다)")]
+    private Transform leftHand;
+    [SerializeField, Tooltip("오른손")]
+    private Transform rightHand;
+    [SerializeField, Tooltip("어두운 지역에서 왼손에 드는 랜턴 (왼손의 자식)")]
+    private GameObject heldLantern;
+
+    [Header("자리 (카메라 기준, 미터. x 오른쪽, y 위, z 앞)")]
+    [SerializeField, Tooltip("쉬는 자리: 화면 아래 밖. 오른손 기준이고 왼손은 x만 반대")]
+    private Vector3 restPosition = new Vector3(0.24f, -0.62f, 0.3f);
+    [SerializeField, Tooltip("어깨 위치 (오른쪽). 손이 이 점에서 팔 길이보다 멀리 가지 않는다")]
+    private Vector3 shoulderPosition = new Vector3(0.2f, -0.3f, -0.05f);
+    [SerializeField, Tooltip("팔 길이 (미터). 이보다 먼 목표는 그 방향으로 팔을 쭉 뻗은 곳까지만 간다")]
+    private float armReach = 0.62f;
+    [SerializeField, Tooltip("무거운 짐을 안고 걸을 때 손 자리 (오른손 기준)")]
+    private Vector3 carryPosition = new Vector3(0.21f, -0.36f, 0.42f);
+    [SerializeField, Tooltip("랜턴을 든 왼손 자리 (왼손 기준, x가 음수)")]
+    private Vector3 lanternPosition = new Vector3(-0.27f, -0.36f, 0.46f);
+    [SerializeField, Tooltip("사다리 가로대를 잡는 손 자리 (오른손 기준). 위아래로 번갈아 움직인다")]
+    private Vector3 climbPosition = new Vector3(0.19f, -0.06f, 0.36f);
+
+    [Header("움직임")]
+    [SerializeField, Tooltip("손이 목표 자리로 따라가는 빠르기. 클수록 빨리 붙는다")]
+    private float followSpeed = 12f;
+    [SerializeField, Tooltip("사다리에서 1m 오를 때 손을 번갈아 뻗는 횟수")]
+    private float climbStepsPerMeter = 2.2f;
+    [SerializeField, Tooltip("사다리에서 손을 위아래로 옮기는 높이 (미터)")]
+    private float climbReachHeight = 0.13f;
+    [SerializeField, Tooltip("걸을 때 손이 흔들리는 크기 (미터). 랜턴·짐을 든 손에만 보인다")]
+    private float walkBobHeight = 0.012f;
+
+    private PlayerMovement movement;
+    private PlayerHealth health;
+    private CharacterActionPose actionPose;
+    private Renderer[] leftRenderers;
+    private Renderer[] rightRenderers;
+    private bool leftVisible = true;
+    private bool rightVisible = true;
+
+    private Vector3 leftCurrent;
+    private Vector3 rightCurrent;
+    private float climbPhase;
+    private float walkPhase;
+
+    private void Start()
+    {
+        if (player == null || leftHand == null || rightHand == null)
+        {
+            Debug.LogWarning("[FirstPersonHands] 연결 칸이 비어 있습니다. Build Test Map을 다시 눌러 보세요.");
+            enabled = false;
+            return;
+        }
+        movement = player.GetComponent<PlayerMovement>();
+        health = player.GetComponent<PlayerHealth>();
+        // 행동 자세는 보상 시스템 만들기 도구가 나중에 붙이므로 여기서 찾는다 (시작할 때 한 번)
+        actionPose = player.GetComponentInChildren<CharacterActionPose>();
+        leftRenderers = leftHand.GetComponentsInChildren<Renderer>(true);
+        rightRenderers = rightHand.GetComponentsInChildren<Renderer>(true);
+
+        leftCurrent = Mirror(restPosition);
+        rightCurrent = restPosition;
+        if (heldLantern != null)
+        {
+            heldLantern.SetActive(false);
+        }
+    }
+
+    private void LateUpdate()
+    {
+        float deltaTime = Time.deltaTime;
+        Vector3 leftGoal = Mirror(restPosition);
+        Vector3 rightGoal = restPosition;
+        bool holdingLantern = false;
+
+        bool dead = health != null && health.IsDead;
+        bool held = movement != null && movement.IsHeld;
+        if (!dead && !held)
+        {
+            ChooseGoals(deltaTime, ref leftGoal, ref rightGoal, ref holdingLantern);
+        }
+
+        // 1 - e^(-빠르기×시간): 프레임 수와 상관없이 같은 빠르기로 따라간다
+        float follow = 1f - Mathf.Exp(-followSpeed * deltaTime);
+        leftCurrent = Vector3.Lerp(leftCurrent, leftGoal, follow);
+        rightCurrent = Vector3.Lerp(rightCurrent, rightGoal, follow);
+
+        PlaceHand(leftHand, leftCurrent, Mirror(shoulderPosition), -1f);
+        PlaceHand(rightHand, rightCurrent, shoulderPosition, 1f);
+
+        if (heldLantern != null && heldLantern.activeSelf != holdingLantern)
+        {
+            heldLantern.SetActive(holdingLantern);
+        }
+        // 쉬는 자리 근처면 화면 밖이므로 그리지 않는다
+        SetVisible(leftRenderers, ref leftVisible, (leftCurrent - Mirror(restPosition)).sqrMagnitude > 0.0004f);
+        SetVisible(rightRenderers, ref rightVisible, (rightCurrent - restPosition).sqrMagnitude > 0.0004f);
+    }
+
+    // 지금 상황에 맞는 손 자리를 고른다. 우선순위: 사다리 > 손을 쓰는 행동 > 랜턴.
+    private void ChooseGoals(float deltaTime, ref Vector3 leftGoal, ref Vector3 rightGoal, ref bool holdingLantern)
+    {
+        float speed = movement != null ? movement.HorizontalSpeed : 0f;
+        walkPhase += speed * deltaTime * 2.6f;
+        Vector3 bob = new Vector3(Mathf.Sin(walkPhase) * walkBobHeight * 0.6f, Mathf.Abs(Mathf.Cos(walkPhase)) * walkBobHeight, 0f);
+
+        if (movement != null && movement.IsClimbing)
+        {
+            // 오르내린 거리만큼 손을 번갈아 뻗는다. 왼손이 위면 오른손은 아래 (실제 사다리 오르기처럼)
+            climbPhase += Mathf.Abs(movement.VerticalSpeed) * deltaTime * climbStepsPerMeter * Mathf.PI;
+            float reach = Mathf.Sin(climbPhase) * climbReachHeight;
+            rightGoal = climbPosition + new Vector3(0f, reach, 0f);
+            leftGoal = Mirror(climbPosition) + new Vector3(0f, -reach, 0f);
+            return;
+        }
+
+        float actionWeight = actionPose != null ? actionPose.Weight : 0f;
+        if (actionWeight > 0.01f)
+        {
+            float w = Mathf.SmoothStep(0f, 1f, actionWeight);
+            ActionPoseKind kind = actionPose.CurrentKind;
+            if (kind == ActionPoseKind.TwoHandCarry)
+            {
+                rightGoal = Vector3.Lerp(rightGoal, carryPosition + bob, w);
+                leftGoal = Vector3.Lerp(leftGoal, Mirror(carryPosition) + bob, w);
+                return;
+            }
+            Vector3 point = actionPose.TargetPoint;
+            if (kind == ActionPoseKind.OneHandReach)
+            {
+                rightGoal = Vector3.Lerp(rightGoal, ReachToward(point, shoulderPosition), w);
+            }
+            else
+            {
+                Vector3 side = actionPose.TargetSide * actionPose.GripHalfWidth;
+                rightGoal = Vector3.Lerp(rightGoal, ReachToward(point + side, shoulderPosition), w);
+                leftGoal = Vector3.Lerp(leftGoal, ReachToward(point - side, Mirror(shoulderPosition)), w);
+                return; // 두 손을 다 쓰면 랜턴은 잠깐 내려놓는다 (화면 밖)
+            }
+        }
+
+        if (RegionLookSwitcher.LanternNeeded)
+        {
+            leftGoal = lanternPosition + bob;
+            holdingLantern = true;
+        }
+    }
+
+    // 월드 좌표 목표를 카메라 기준으로 바꾸고, 어깨에서 팔 길이 안으로 줄인다 (팔이 늘어나 보이지 않게).
+    private Vector3 ReachToward(Vector3 worldPoint, Vector3 shoulder)
+    {
+        Vector3 local = transform.InverseTransformPoint(worldPoint);
+        Vector3 fromShoulder = Vector3.ClampMagnitude(local - shoulder, armReach);
+        return shoulder + fromShoulder;
+    }
+
+    // 손을 자리에 두고, 어깨 → 손 방향을 보게 돌린다. 그러면 뒤로 뻗은 소매가 자연스럽게 어깨 쪽으로 이어진다.
+    private void PlaceHand(Transform hand, Vector3 localPosition, Vector3 shoulder, float side)
+    {
+        hand.localPosition = localPosition;
+        Vector3 forward = localPosition - shoulder;
+        if (forward.sqrMagnitude < 0.0001f)
+        {
+            return;
+        }
+        // 손등이 바깥·위를 보게 살짝 비튼다 (side: 왼손 -1, 오른손 +1)
+        hand.localRotation = Quaternion.LookRotation(forward, Vector3.up) * Quaternion.Euler(0f, 0f, -12f * side);
+    }
+
+    private static void SetVisible(Renderer[] renderers, ref bool current, bool visible)
+    {
+        if (renderers == null || current == visible)
+        {
+            return;
+        }
+        current = visible;
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            renderers[i].enabled = visible;
+        }
+    }
+
+    // 오른손 기준 자리를 왼손 자리로 (좌우만 뒤집기)
+    private static Vector3 Mirror(Vector3 rightSide)
+    {
+        return new Vector3(-rightSide.x, rightSide.y, rightSide.z);
+    }
+}
