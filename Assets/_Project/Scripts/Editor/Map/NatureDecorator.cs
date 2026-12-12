@@ -2,6 +2,7 @@
 // NatureDecorator.cs  (에디터 전용)
 // 역할: 테스트 맵에 나무, 바위, 쓰러진 통나무, 풀을 배치한다.
 // 붙이는 곳: 어디에도 붙이지 않는다. TestMapBuilder가 불러 쓴다.
+//       넓은 지역 맵(WideCanyonRegionBuilder)도 Site(땅 높이·길·막힌 곳 규칙)를 바꿔 넣어 같은 나무·바위·풀을 쓴다.
 //
 // 배치 규칙 (CLAUDE.md 11번):
 //   - 모여서 자란다: 나무는 숲 덩어리로, 풀은 나무 밑·바위 옆·길가에 무더기로. 길과 공터는 비워 둔다.
@@ -15,6 +16,39 @@ using UnityEngine;
 
 public class NatureDecorator
 {
+    /// <summary>
+    /// 자연물을 놓을 땅의 규칙 묶음. 맵마다 땅 높이, 길, 못 놓는 곳(협곡·캠프 등)이 달라서 함수로 받는다.
+    /// System.Func&lt;A, B, R&gt; = "A, B를 받아 R을 돌려주는 함수"를 담는 칸.
+    /// </summary>
+    public class Site
+    {
+        public float halfSize;                                   // 맵 한 변의 절반 (미터). 풀 구역 나누기에 쓴다
+        public System.Func<float, float, float> height;          // (x, z) → 땅 높이
+        public System.Func<float, float, float> distanceFromPath; // (x, z) → 가장 가까운 길 가운데까지 거리
+        public float pathHalfWidth;                              // 길 폭의 절반
+        public List<Vector2[]> paths = new List<Vector2[]>();    // 길 꺾은선들 (길가 풀 무더기용)
+        // (자리, 여유) → 그 자리에 놓으면 안 되는가 (협곡 가장자리, 캠프 등 맵마다 다른 금지 구역)
+        public System.Func<Vector2, float, bool> blocked;
+        public float lowestGrassHeight = -2.5f;                  // 이보다 낮은 땅(협곡 바닥 등)에는 풀이 없다
+
+        /// <summary>기본 테스트 맵(80m, 협곡 하나, 캠프 하나)의 규칙</summary>
+        public static Site TestMap()
+        {
+            Site site = new Site
+            {
+                halfSize = TestMapLayout.MapHalfSize,
+                height = TestMapLayout.GetSurfaceHeight,
+                distanceFromPath = TestMapLayout.DistanceFromPath,
+                pathHalfWidth = TestMapLayout.PathHalfWidth,
+                blocked = (position, margin) =>
+                    TestMapLayout.DistanceFromChasm(position.x, position.y) < TestMapLayout.ChasmTopHalfWidthAt(position.x) + 0.9f + margin
+                    || (position - TestMapLayout.CampCenter).magnitude < TestMapLayout.CampRadius + Mathf.Max(0f, margin - 0.5f),
+            };
+            site.paths.Add(TestMapLayout.PathPoints);
+            return site;
+        }
+    }
+
     // 비워 둬야 할 자리 (함정, 보물, 다리 끝, 바위 계단 등). 이 원 안에는 나무·풀을 두지 않는다.
     public struct ClearSpot
     {
@@ -34,7 +68,8 @@ public class NatureDecorator
 
     private readonly TestMapMaterials materials;
     private readonly List<ClearSpot> clearSpots;
-    private readonly System.Random random = new System.Random(Seed);
+    private readonly System.Random random;
+    private readonly Site site;
 
     // 나무와 바위가 놓인 자리. 풀 무더기를 그 주변에 만든다.
     private readonly List<Vector2> treePositions = new List<Vector2>();
@@ -60,12 +95,74 @@ public class NatureDecorator
     private Mesh pineConeMesh;
 
     public NatureDecorator(TestMapMaterials materials, List<ClearSpot> clearSpots)
+        : this(materials, clearSpots, Site.TestMap(), Seed)
+    {
+    }
+
+    /// <summary>다른 맵(넓은 지역 등)용: 땅 규칙(site)과 난수 씨앗(seed, MapSeed.Stream에서 받는다)을 넣는다</summary>
+    public NatureDecorator(TestMapMaterials materials, List<ClearSpot> clearSpots, Site site, int seed)
     {
         this.materials = materials;
         this.clearSpots = clearSpots;
+        this.site = site;
+        random = new System.Random(seed);
     }
 
     public void Build(Transform parent)
+    {
+        PrepareMeshes();
+        Transform trees = CreateGroup("Trees", parent);
+        Transform rocks = CreateGroup("Rocks", parent);
+        Transform grass = CreateGroup("Grass", parent);
+
+        // 쓰러진 통나무를 먼저 놓는다: 나무를 심을 때 통나무 자리를 피하게 (통나무를 뚫고 자라는 나무가 없게)
+        BuildFallenLog(trees, new Vector2(7f, 19f), 25f);
+        BuildFallenLog(trees, new Vector2(-17f, -19f), -60f);
+        BuildForest(trees);
+        BuildBorderTrees(trees);
+        BuildRockClusters(rocks);
+        BuildGrass(grass);
+    }
+
+    /// <summary>
+    /// 넓은 맵용: 숲 덩어리 중심, 바위 무더기 중심, 쓰러진 통나무 자리를 받아 놓는다.
+    /// pineChance = 숲 덩어리를 소나무로 시작할 확률. treesPerGrove = 덩어리 하나에 심을 나무 수 (최소, 최대).
+    /// 마지막에 큰 바위가 만든 자리 둘레와 나무 밑에 풀을 뿌린다.
+    /// </summary>
+    public void BuildCustom(Transform parent, Vector2[] groveCenters, float groveRadius, Vector2Int treesPerGrove, float pineChance,
+        Vector2[] rockClusterCenters, Vector2[] fallenLogs)
+    {
+        PrepareMeshes();
+        Transform trees = CreateGroup("Trees", parent);
+        Transform rocks = CreateGroup("Rocks", parent);
+        Transform grass = CreateGroup("Grass", parent);
+        for (int i = 0; i < fallenLogs.Length; i++)
+        {
+            if (CanPlaceRock(fallenLogs[i], 2f))
+            {
+                BuildFallenLog(trees, fallenLogs[i], NextRange(0f, 180f));
+            }
+        }
+        for (int g = 0; g < groveCenters.Length; g++)
+        {
+            int treeCount = random.Next(treesPerGrove.x, treesPerGrove.y + 1);
+            bool grovePine = random.NextDouble() < pineChance;
+            for (int attempt = 0; attempt < treeCount * 6 && treeCount > 0; attempt++)
+            {
+                Vector2 position = groveCenters[g] + RandomInsideCircle(groveRadius);
+                if (!CanPlaceTree(position))
+                {
+                    continue;
+                }
+                CreateTree(trees, position, PickSpecies(position, grovePine), NextRange(0.9f, 1.3f));
+                treeCount--;
+            }
+        }
+        BuildRockClusters(rocks, rockClusterCenters);
+        BuildGrass(grass);
+    }
+
+    private void PrepareMeshes()
     {
         canopyMeshes = new[]
         {
@@ -81,18 +178,6 @@ public class NatureDecorator
         };
         trunkMesh = NatureMeshLibrary.GetTaperedCylinder("Trunk_Tree", 0.26f, 0.15f, 1f, 7);
         pineConeMesh = ProceduralMeshLibrary.GetCone("Cone_PineLayer", 1f, 1f, 8);
-
-        Transform trees = CreateGroup("Trees", parent);
-        Transform rocks = CreateGroup("Rocks", parent);
-        Transform grass = CreateGroup("Grass", parent);
-
-        // 쓰러진 통나무를 먼저 놓는다: 나무를 심을 때 통나무 자리를 피하게 (통나무를 뚫고 자라는 나무가 없게)
-        BuildFallenLog(trees, new Vector2(7f, 19f), 25f);
-        BuildFallenLog(trees, new Vector2(-17f, -19f), -60f);
-        BuildForest(trees);
-        BuildBorderTrees(trees);
-        BuildRockClusters(rocks);
-        BuildGrass(grass);
     }
 
     // ================================================================ 바위 계단 (점프 연습)
@@ -102,7 +187,7 @@ public class NatureDecorator
     /// </summary>
     public Vector3 CreateStepBoulder(Transform parent, string name, Vector2 position, float topHeight)
     {
-        float ground = TestMapLayout.GetSurfaceHeight(position.x, position.y);
+        float ground = site.height(position.x, position.y);
         // 세로 반지름: 낮은 바위도 땅속에 충분히 묻히도록 최소 0.9m
         float radiusY = Mathf.Max(0.9f, topHeight * 0.75f);
         float centerY = ground + topHeight - radiusY;
@@ -151,7 +236,7 @@ public class NatureDecorator
     // 맵 가장자리 언덕 위의 나무: 맵 끝을 자연스럽게 가려 준다.
     private void BuildBorderTrees(Transform parent)
     {
-        float half = TestMapLayout.MapHalfSize;
+        float half = site.halfSize;
         for (int i = 0; i < 70; i++)
         {
             // 네 변 중 하나를 고르고, 가장자리에서 2~6m 안쪽 자리
@@ -239,9 +324,8 @@ public class NatureDecorator
 
     private bool CanPlaceTree(Vector2 position, bool allowSlope = false)
     {
-        if (TestMapLayout.DistanceFromPath(position.x, position.y) < TestMapLayout.PathHalfWidth + 1.8f) return false;
-        if (TestMapLayout.DistanceFromChasm(position.x, position.y) < TestMapLayout.ChasmTopHalfWidthAt(position.x) + 0.9f + 1.5f) return false;
-        if ((position - TestMapLayout.CampCenter).magnitude < TestMapLayout.CampRadius + 1f) return false;
+        if (site.distanceFromPath(position.x, position.y) < site.pathHalfWidth + 1.8f) return false;
+        if (site.blocked(position, 1.5f)) return false;
         if (IsInClearSpot(position, 1.5f)) return false;
         if (!allowSlope && GetSlope(position) > 0.45f) return false;
 
@@ -256,7 +340,7 @@ public class NatureDecorator
 
     private void CreateTree(Transform parent, Vector2 position, bool isPine, float trunkScale)
     {
-        float ground = TestMapLayout.GetSurfaceHeight(position.x, position.y);
+        float ground = site.height(position.x, position.y);
         CrownFit fit = FitCrown(position, CrownRadius(isPine, trunkScale));
         float trunkHeight = NextRange(2.4f, 3.4f) * fit.heightScale;
 
@@ -382,7 +466,7 @@ public class NatureDecorator
 
     private void BuildFallenLog(Transform parent, Vector2 position, float yawDegrees)
     {
-        float ground = TestMapLayout.GetSurfaceHeight(position.x, position.y);
+        float ground = site.height(position.x, position.y);
         const float length = 3.6f;
         const float radius = 0.32f;
 
@@ -425,13 +509,16 @@ public class NatureDecorator
     private void BuildRockClusters(Transform parent)
     {
         // 바위 무더기 중심: 절벽 근처, 숲 가장자리, 언덕 비탈 (탐험 지형 느낌)
-        Vector2[] clusterCenters =
+        BuildRockClusters(parent, new[]
         {
             new Vector2(-9f, -1f), new Vector2(11f, 0f), new Vector2(-20f, 3f), new Vector2(22f, 9f),
             new Vector2(6f, 13f), new Vector2(-8f, 14f), new Vector2(15f, -12f), new Vector2(-5f, -18f),
             new Vector2(8f, -30f), new Vector2(-30f, -5f), new Vector2(31f, 26f), new Vector2(-2f, 30f),
-        };
+        });
+    }
 
+    private void BuildRockClusters(Transform parent, Vector2[] clusterCenters)
+    {
         for (int c = 0; c < clusterCenters.Length; c++)
         {
             // 큰 바위 1개 + 작은 바위 2~4개
@@ -454,16 +541,15 @@ public class NatureDecorator
 
     private bool CanPlaceRock(Vector2 position, float radius)
     {
-        if (TestMapLayout.DistanceFromPath(position.x, position.y) < TestMapLayout.PathHalfWidth + radius) return false;
-        if (TestMapLayout.DistanceFromChasm(position.x, position.y) < TestMapLayout.ChasmTopHalfWidthAt(position.x) + 0.9f + radius * 0.5f) return false;
-        if ((position - TestMapLayout.CampCenter).magnitude < TestMapLayout.CampRadius) return false;
+        if (site.distanceFromPath(position.x, position.y) < site.pathHalfWidth + radius) return false;
+        if (site.blocked(position, radius * 0.5f)) return false;
         if (IsInClearSpot(position, radius)) return false;
         return true;
     }
 
     private void CreateRock(Transform parent, Vector2 position, float size, bool withMoss)
     {
-        float ground = TestMapLayout.GetSurfaceHeight(position.x, position.y);
+        float ground = site.height(position.x, position.y);
         Vector3 scale = new Vector3(size * NextRange(0.9f, 1.3f), size * NextRange(0.55f, 0.8f), size * NextRange(0.9f, 1.2f));
         Mesh mesh = rockMeshes[random.Next(rockMeshes.Length)];
 
@@ -511,7 +597,7 @@ public class NatureDecorator
         }
 
         // 2) 길가를 따라 띄엄띄엄 (길 가장자리에서 0.3~1.5m 바깥)
-        Vector2[] path = TestMapLayout.PathPoints;
+        foreach (Vector2[] path in site.paths)
         for (int i = 0; i < path.Length - 1; i++)
         {
             Vector2 direction = (path[i + 1] - path[i]).normalized;
@@ -520,15 +606,18 @@ public class NatureDecorator
             for (float d = 0f; d < length; d += NextRange(2.5f, 5f))
             {
                 float sideSign = random.NextDouble() < 0.5 ? -1f : 1f;
-                Vector2 edge = path[i] + direction * d + sideways * sideSign * (TestMapLayout.PathHalfWidth + NextRange(0.6f, 1.5f));
+                Vector2 edge = path[i] + direction * d + sideways * sideSign * (site.pathHalfWidth + NextRange(0.6f, 1.5f));
                 AddGrassPatch(positions, scales, edge, NextRange(0.5f, 1.0f), random.Next(6, 16));
             }
         }
 
         // 3) 넓은 풀밭에 듬성듬성 (빈 땅이 너무 밋밋하지 않게, 하지만 지저분하지 않을 만큼만)
-        for (int i = 0; i < 350; i++)
+        // 맵 넓이에 맞춰 개수를 늘린다 (80m 맵 = 350곳)
+        int scatterCount = Mathf.RoundToInt(350f * (site.halfSize * site.halfSize) / (40f * 40f));
+        float scatterHalf = site.halfSize - 6f;
+        for (int i = 0; i < scatterCount; i++)
         {
-            Vector2 position = new Vector2(NextRange(-34f, 34f), NextRange(-34f, 34f));
+            Vector2 position = new Vector2(NextRange(-scatterHalf, scatterHalf), NextRange(-scatterHalf, scatterHalf));
             AddGrassPatch(positions, scales, position, 0.4f, random.Next(1, 4));
         }
 
@@ -552,7 +641,7 @@ public class NatureDecorator
             {
                 continue;
             }
-            float ground = TestMapLayout.GetSurfaceHeight(position.x, position.y);
+            float ground = site.height(position.x, position.y);
             positions.Add(new Vector3(position.x, ground - 0.03f, position.y));
             scales.Add(NextRange(0.7f, 1.3f));
         }
@@ -560,12 +649,12 @@ public class NatureDecorator
 
     private bool CanPlaceGrass(Vector2 position)
     {
-        float edge = TestMapLayout.MapHalfSize - 0.5f;
+        float edge = site.halfSize - 0.5f;
         if (Mathf.Abs(position.x) > edge || Mathf.Abs(position.y) > edge) return false;
-        if (TestMapLayout.DistanceFromPath(position.x, position.y) < TestMapLayout.PathHalfWidth + 0.15f) return false;
+        if (site.distanceFromPath(position.x, position.y) < site.pathHalfWidth + 0.15f) return false;
         // 절벽 끝 1m 안과 협곡 안에는 풀이 없다 (흙이 무너져 내린 자리)
-        if (TestMapLayout.DistanceFromChasm(position.x, position.y) < TestMapLayout.ChasmTopHalfWidthAt(position.x) + 0.9f + 1f) return false;
-        if (TestMapLayout.GetSurfaceHeight(position.x, position.y) < -2.5f) return false;
+        if (site.blocked(position, 1f)) return false;
+        if (site.height(position.x, position.y) < site.lowestGrassHeight) return false;
         if (GetSlope(position) > 0.6f) return false;   // 가파른 비탈
         if (IsInClearSpot(position, 0f)) return false;
         return true;
@@ -573,13 +662,13 @@ public class NatureDecorator
 
     private List<InstancedGrassRenderer.GrassChunk> MakeChunks(List<Vector3> positions, List<float> scales)
     {
-        int cellsPerSide = Mathf.CeilToInt(TestMapLayout.MapHalfSize * 2f / GrassChunkSize);
+        int cellsPerSide = Mathf.CeilToInt(site.halfSize * 2f / GrassChunkSize);
         List<Matrix4x4>[] cells = new List<Matrix4x4>[cellsPerSide * cellsPerSide];
         for (int i = 0; i < positions.Count; i++)
         {
             Vector3 p = positions[i];
-            int cx = Mathf.Clamp((int)((p.x + TestMapLayout.MapHalfSize) / GrassChunkSize), 0, cellsPerSide - 1);
-            int cz = Mathf.Clamp((int)((p.z + TestMapLayout.MapHalfSize) / GrassChunkSize), 0, cellsPerSide - 1);
+            int cx = Mathf.Clamp((int)((p.x + site.halfSize) / GrassChunkSize), 0, cellsPerSide - 1);
+            int cz = Mathf.Clamp((int)((p.z + site.halfSize) / GrassChunkSize), 0, cellsPerSide - 1);
             int index = cz * cellsPerSide + cx;
             if (cells[index] == null)
             {
@@ -631,11 +720,11 @@ public class NatureDecorator
     }
 
     // 기울기: 0.5m 옆 높이 차이 / 거리. 1이면 45도.
-    private static float GetSlope(Vector2 position)
+    private float GetSlope(Vector2 position)
     {
         const float step = 0.5f;
-        float dx = TestMapLayout.GetSurfaceHeight(position.x + step, position.y) - TestMapLayout.GetSurfaceHeight(position.x - step, position.y);
-        float dz = TestMapLayout.GetSurfaceHeight(position.x, position.y + step) - TestMapLayout.GetSurfaceHeight(position.x, position.y - step);
+        float dx = site.height(position.x + step, position.y) - site.height(position.x - step, position.y);
+        float dz = site.height(position.x, position.y + step) - site.height(position.x, position.y - step);
         return new Vector2(dx, dz).magnitude / (step * 2f);
     }
 
