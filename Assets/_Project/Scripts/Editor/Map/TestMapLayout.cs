@@ -40,14 +40,41 @@ public static class TestMapLayout
     public const float HillRadius = 6f;            // 언덕 경사가 완만해서 걸어서 오를 수 있다
 
     // ---------------------------------------------------------------- 구덩이 함정 (꺼지는 땅)
-    // 지형을 실제로 파낸다. 위는 함정 덮개가 가린다. 길에서 조금 떨어진 지름길 풀밭.
-    // 길 가장자리에서 0.4m쯤 비켜 있다 (길만 따라가면 안 빠지고, 보물 쪽 지름길로 가면 빠진다).
-    public static readonly Vector2[] PitfallCenters = { new Vector2(0.3f, 22.8f) };
+    // 지형을 실제로 파낸다. 위는 함정 덮개가 가린다. 보물로 가는 지름길 풀밭에 둔다 (길만 따라가면 안 빠진다).
+    // 깊이는 구덩이마다 다르다 (테스트 지적: 다 똑같으면 한 번 빠져 보면 끝이다).
+    //   깊은 구덩이(3.0m): 점프로 못 나온다. 벽의 바위 턱을 한 칸씩 기어올라야 한다.
+    //   중간 구덩이(1.8m): 바위 턱 두 칸.
+    //   얕은 구덩이(1.0m): 점프(1.2m)로 그냥 나온다. 바위 턱 없음. 떨어질 때 조금 아프고 시간만 뺏긴다.
+    public static readonly Vector2[] PitfallCenters =
+    {
+        new Vector2(0.3f, 22.8f),     // 다리 건너 북쪽: 구덩이 너머 우상 조각으로 가는 지름길 (깊음)
+        new Vector2(-21.5f, -23.6f),  // 남서쪽 구석 원석 앞 (얕음). 길(동쪽)에서 원석으로 곧장 걸어가면 밟는다
+        new Vector2(-17.0f, 29.2f),   // 북서쪽 숲 속 동전 앞 (중간). 협곡 출구 쪽 길에서 숲으로 들어가는 자리
+    };
+    public static readonly float[] PitfallDepths = { 3.0f, 1.0f, 1.8f };
     public const float PitRimRadius = 2.3f;     // 구덩이 가장자리 반지름 (덮개 크기와 맞춘다). 지름 약 4.6m
     public const float PitFloorRadius = 1.5f;   // 바닥 반지름. 벽이 가팔라(약 70도) 걸어서 못 올라간다
-    public const float PitDepth = 2.4f;         // 깊이. 키(2m)보다 깊고 점프 높이(1.2m)의 두 배라서 점프로는 못 나온다
+    public const float PitLedgeStep = 0.6f;     // 바위 턱 한 칸 높이. 점프(1.2m)로 넉넉히 오른다
+    public const float PitJumpOutDepth = 1.2f;  // 이 깊이 이하는 바위 턱 없이 점프로 나온다
     // 빠져나오는 바위 턱이 있는 벽 방향 (구덩이 가운데에서 길 쪽). 떨어지면 길 쪽 벽을 기어올라 나와야 한다.
     public static readonly Vector2 PitExitDirection = new Vector2(-0.87f, -0.49f);
+
+    /// <summary>(x, z)에서 가장 가까운 구덩이 번호. 함정 모양을 제자리에 옮긴 뒤 "내가 어느 구덩이인가"를 찾는 데 쓴다.</summary>
+    public static int FindPitfallIndex(Vector2 position)
+    {
+        int best = 0;
+        float bestDistance = float.MaxValue;
+        for (int i = 0; i < PitfallCenters.Length; i++)
+        {
+            float distance = (PitfallCenters[i] - position).sqrMagnitude;
+            if (distance < bestDistance)
+            {
+                bestDistance = distance;
+                best = i;
+            }
+        }
+        return best;
+    }
 
     // 길은 꺾은선 점들을 이어 만든다 (캠프 → 다리 → 북쪽 숲).
     public static readonly Vector2[] PathPoints =
@@ -288,7 +315,7 @@ public static class TestMapLayout
             }
             // 0 = 가장자리, 1 = 바닥
             float t = Mathf.InverseLerp(PitRimRadius, PitFloorRadius, distance);
-            deepest = Mathf.Max(deepest, PitDepth * Mathf.SmoothStep(0f, 1f, t));
+            deepest = Mathf.Max(deepest, PitfallDepths[i] * Mathf.SmoothStep(0f, 1f, t));
         }
         return deepest;
     }
