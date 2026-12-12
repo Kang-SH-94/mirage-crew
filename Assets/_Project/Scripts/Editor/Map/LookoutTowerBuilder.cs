@@ -1,7 +1,9 @@
 // =============================================================================
 // LookoutTowerBuilder.cs  (에디터 전용)
-// 역할: 먼저 왔던 탐험대가 세워 둔 나무 망루를 만든다. 사다리로 올라가는 높은 곳(높낮이 있는 길)이자,
-//       멀리서도 보이는 길잡이(랜드마크). 꼭대기 발판에는 보물을 하나 둔다 (올라간 사람만 얻는다).
+// 역할: 먼저 왔던 탐험대가 협곡을 살피려고 세운 낡은 전망대를 만든다. 사다리로 올라가는 높은 곳(높낮이 있는 길)이자
+//       멀리서도 보이는 길잡이(랜드마크). 쓰임새: 올라가면 협곡 건너 북쪽 길 끝(다음 지역 굴)이 보이고,
+//       발판의 망원경 받침과 지도판이 그쪽을 가리킨다. 꼭대기 발판에는 보물을 하나 둔다 (올라간 사람만 얻는다).
+//       버려진 흔적: 해진 천 차양, 덧댄 판자, 밧줄 묶음, 걸린 랜턴·물통, 놓고 간 배낭, 부서진 난간 한 칸.
 // 붙이는 곳: 어디에도 붙이지 않는다. ExpeditionMapBuilder가 협곡 지역에 하나 세운다.
 //
 // 모양 (2m 캐릭터 기준):
@@ -86,19 +88,100 @@ public static class LookoutTowerBuilder
 
         BuildLadder(root, materials);
 
-        // 꼭대기의 작은 탐험대 깃발 (멀리서 보이는 길잡이)
-        Cylinder(root, "FlagPole", new Vector3(HalfDeck - 0.1f, railY + 0.8f, HalfDeck - 0.1f), 1.6f, 0.03f, Quaternion.identity, materials.bark, false);
-        GameObject cloth = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        cloth.name = "FlagCloth";
-        cloth.transform.SetParent(root, false);
-        cloth.transform.localPosition = new Vector3(HalfDeck - 0.1f + 0.35f, railY + 1.35f, HalfDeck - 0.1f);
-        cloth.transform.localScale = new Vector3(0.7f, 0.42f, 0.02f);
-        cloth.GetComponent<MeshRenderer>().sharedMaterial = materials.flagCloth;
-        Object.DestroyImmediate(cloth.GetComponent<Collider>());
+        // 의미 없는 깃발 대신 "먼저 온 탐험대가 쓰던 전망대" 흔적 (테스트 지적: 의미 없는 구조물, 허전함)
+        BuildOverlookProps(root, materials, stone);
 
         NatureDecorator.MarkStatic(tower);
         // 보물 자리: 발판 위 북동쪽 모서리 근처 (사다리 입구에서 한 발짝 더 들어가야 한다)
         return root.TransformPoint(new Vector3(0.45f, DeckHeight + 0.03f, 0.5f));
+    }
+
+    // 전망대 위 소품. 모두 발판·난간·기둥에 붙어 있다 (CLAUDE.md 11번: 떠 있지 않게).
+    // 망원경 받침과 지도판은 북쪽(+Z, 협곡 건너 길 끝 굴 쪽)을 본다 → "여기서 길을 살폈다"는 쓰임새가 보인다.
+    private static void BuildOverlookProps(Transform root, TestMapMaterials m, Mesh stone)
+    {
+        float deckTop = DeckHeight + 0.03f;
+        Transform props = new GameObject("OverlookProps").transform;
+        props.SetParent(root, false);
+
+        // 1) 해진 천 차양: 뒤쪽(북) 두 기둥 꼭대기에서 앞으로 비스듬히 처진 천. 가장자리가 해진 느낌으로 두 장을 겹치고 한 장은 짧게
+        float topY = DeckHeight + RailHeight - 0.02f;
+        Mesh sheet = RegionMeshKit.Box(new Vector3(HalfDeck * 2f - 0.1f, 0.02f, 1.5f));
+        NatureDecorator.CreateMeshObject("Awning", props, sheet, m.tentCanvas,
+            new Vector3(0f, topY + 1.1f, 0.55f), Quaternion.Euler(-15f, 0f, 2f), Vector3.one, local: true); // 앞 끝 약 5.1m: 발판 위 눈높이(4.9m)보다 높다
+        Mesh torn = RegionMeshKit.Box(new Vector3(0.9f, 0.02f, 0.5f));
+        NatureDecorator.CreateMeshObject("AwningTornFlap", props, torn, m.tentCanvas,
+            new Vector3(-HalfDeck - 0.04f, topY + 0.55f, 0.2f), Quaternion.Euler(0f, 0f, 84f), Vector3.one, local: true); // 서쪽 바깥으로 늘어진 해진 자락
+        // 차양을 받치는 짧은 막대 두 개 (뒤 기둥에 묶음)
+        for (int side = -1; side <= 1; side += 2)
+        {
+            Beam(props, "AwningStick", new Vector3(side * (HalfDeck - 0.1f), topY - 0.1f, HalfDeck - 0.1f),
+                new Vector3(side * (HalfDeck - 0.1f), topY + 1.35f, HalfDeck - 0.1f), 0.03f, m.bark);
+            Lash(props, new Vector3(side * (HalfDeck - 0.1f), topY - 0.05f, HalfDeck - 0.1f), m);
+        }
+
+        // 2) 망원경 받침: 북쪽 난간 가운데에 세운 막대 위 놋쇠 통 (북쪽을 본다)
+        Vector3 mount = new Vector3(0.2f, DeckHeight, HalfDeck - 0.25f);
+        Beam(props, "ScopeStand", mount, mount + Vector3.up * 1.15f, 0.035f, m.plankDark);
+        NatureDecorator.CreateMeshObject("Spyglass", props, RegionMeshKit.Cylinder(0.045f, 0.03f, 0.55f, 8), m.treasure,
+            mount + new Vector3(0f, 1.2f, -0.2f), Quaternion.Euler(84f, 0f, 0f), Vector3.one, local: true);
+
+        // 3) 지도판: 난간에 기대 세운 판자에 바랜 천 지도. 사람이 읽을 수 있게 발판 쪽(남)을 본다
+        Vector3 board = new Vector3(-0.55f, deckTop + 0.45f, HalfDeck - 0.22f);
+        NatureDecorator.CreateMeshObject("MapBoard", props, RegionMeshKit.Box(new Vector3(0.7f, 0.9f, 0.03f)), m.plankLight,
+            board, Quaternion.Euler(-12f, 0f, 0f), Vector3.one, local: true);
+        NatureDecorator.CreateMeshObject("MapCloth", props, RegionMeshKit.Box(new Vector3(0.55f, 0.6f, 0.01f)), m.tentCanvas,
+            board + new Vector3(0f, 0.05f, -0.025f), Quaternion.Euler(-12f, 0f, 2f), Vector3.one, local: true);
+
+        // 4) 놓고 간 배낭 (모서리에 기대어 있음), 밧줄 묶음, 물통
+        NatureDecorator.CreateMeshObject("OldPack", props, RegionMeshKit.Box(new Vector3(0.42f, 0.55f, 0.28f)), m.tentShadow,
+            new Vector3(HalfDeck - 0.35f, deckTop + 0.27f, -0.2f), Quaternion.Euler(0f, -70f, -8f), Vector3.one, local: true);
+        NatureDecorator.CreateMeshObject("PackFlap", props, RegionMeshKit.Box(new Vector3(0.44f, 0.04f, 0.3f)), m.tentCanvas,
+            new Vector3(HalfDeck - 0.35f, deckTop + 0.56f, -0.2f), Quaternion.Euler(10f, -70f, -8f), Vector3.one, local: true);
+        Mesh coil = ProceduralMeshLibrary.GetTorus("Torus_RopeCoil", 1f, 0.2f, 14, 6);
+        for (int i = 0; i < 3; i++)
+        {
+            NatureDecorator.CreateMeshObject("RopeCoil", props, coil, m.rope,
+                new Vector3(-HalfDeck + 0.45f, deckTop + 0.03f + i * 0.05f, -0.35f), Quaternion.Euler(0f, i * 25f, i * 4f),
+                new Vector3(0.24f, 0.24f, 0.24f), local: true);
+        }
+        Vector3 canteenHook = new Vector3(HalfDeck - 0.1f, DeckHeight + 0.75f, HalfDeck - 0.02f);
+        Beam(props, "CanteenStrap", canteenHook, canteenHook + new Vector3(0f, -0.25f, 0.04f), 0.008f, m.rope);
+        NatureDecorator.CreateMeshObject("Canteen", props, RegionMeshKit.Cylinder(0.11f, 0.11f, 0.06f, 10), m.plankDark,
+            canteenHook + new Vector3(0f, -0.36f, 0.06f), Quaternion.Euler(90f, 0f, 0f), Vector3.one, local: true);
+
+        // 5) 걸린 랜턴 (불은 꺼져 있다: 빛을 켜면 그림자·비용이 든다)
+        Vector3 lanternHook = new Vector3(-HalfDeck + 0.1f, topY + 0.3f, HalfDeck - 0.1f);
+        Beam(props, "LanternCord", lanternHook, lanternHook + Vector3.down * 0.3f, 0.006f, m.rope);
+        NatureDecorator.CreateMeshObject("Lantern", props, RegionMeshKit.Cylinder(0.08f, 0.06f, 0.2f, 6), m.plankDark,
+            lanternHook + Vector3.down * 0.52f, Quaternion.identity, Vector3.one, local: true);
+
+        // 6) 덧댄 판자 두 장 (발판 위에 비스듬히 못 박은 수리 흔적)
+        NatureDecorator.CreateMeshObject("PatchPlank", props, RegionMeshKit.Box(new Vector3(0.9f, 0.03f, 0.22f)), m.plankLight,
+            new Vector3(0.1f, deckTop + 0.012f, -0.55f), Quaternion.Euler(0f, 18f, 0f), Vector3.one, local: true);
+        NatureDecorator.CreateMeshObject("PatchPlank", props, RegionMeshKit.Box(new Vector3(0.7f, 0.03f, 0.2f)), m.plankDark,
+            new Vector3(-0.5f, deckTop + 0.012f, 0.25f), Quaternion.Euler(0f, -9f, 0f), Vector3.one, local: true);
+
+        // 7) 부서진 난간 조각: 동쪽 난간 아래 땅에 떨어진 막대 하나 (난간 충돌체는 그대로라 위험하지 않다)
+        NatureDecorator.CreateMeshObject("FallenRail", props, RegionMeshKit.Cylinder(0.04f, 0.035f, 1.6f, 6), m.plankDark,
+            new Vector3(HalfDeck + 0.8f, 0.05f, 0.4f), Quaternion.Euler(0f, 30f, 86f), Vector3.one, local: true);
+
+        // 8) 밑동: 쌓아 둔 장작과 돌 (오르기 전 쉬던 자리)
+        for (int i = 0; i < 4; i++)
+        {
+            NatureDecorator.CreateMeshObject("Firewood", props, RegionMeshKit.Cylinder(0.07f, 0.07f, 0.8f, 7), m.bark,
+                new Vector3(-HalfDeck - 0.5f, 0.07f + (i / 2) * 0.13f, 0.3f + (i % 2) * 0.15f + (i / 2) * 0.07f),
+                Quaternion.Euler(90f, 0f, 0f), Vector3.one, local: true);
+        }
+        NatureDecorator.CreateMeshObject("SeatStone", props, stone, m.boulder,
+            new Vector3(-HalfDeck - 0.6f, 0.12f, -0.6f), Quaternion.Euler(0f, 40f, 0f), new Vector3(0.38f, 0.26f, 0.32f), local: true);
+    }
+
+    // 기둥에 감은 밧줄 고리
+    private static void Lash(Transform parent, Vector3 position, TestMapMaterials m)
+    {
+        Mesh ring = ProceduralMeshLibrary.GetTorus("Torus_Lashing", 0.06f, 0.012f, 12, 5);
+        NatureDecorator.CreateMeshObject("Lashing", parent, ring, m.rope, position, Quaternion.identity, new Vector3(1.6f, 1f, 1.6f), local: true);
     }
 
     // 사다리: 아래는 땅에, 위는 발판 가장자리에 걸친다. 앞에 LadderZone (Trigger)
