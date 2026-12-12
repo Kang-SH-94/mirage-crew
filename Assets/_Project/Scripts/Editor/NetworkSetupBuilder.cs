@@ -77,6 +77,8 @@ public static class NetworkSetupBuilder
         root.AddComponent<RunNetworkChannel>();
         // 울타리 기믹(매듭 풀기·같이 들기·부수기)을 주고받는 통로. 울타리가 없는 씬에서는 아무 일도 하지 않는다
         root.AddComponent<FenceNetworkChannel>();
+        // 유적 퍼즐(발판 돌문·가면 다이얼·미는 돌·사람마다 다른 힌트)을 주고받는 통로. 유적이 없는 씬에서는 아무 일도 하지 않는다
+        root.AddComponent<PuzzleNetworkChannel>();
 
         // 겉모습은 내 캐릭터와 같은 가면 대원. 발바닥이 -1.1m (몸 가운데가 기준이므로 키 2.2m의 절반 아래).
         // 생김새(가면 모양 4종 + 옷 색)를 모두 넣어 두고, 들어온 순서대로 다른 대원이 보이게 한다 (CrewAppearance).

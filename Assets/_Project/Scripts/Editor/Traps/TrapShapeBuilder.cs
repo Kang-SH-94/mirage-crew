@@ -94,6 +94,9 @@ public static class TrapShapeBuilder
         {
             case TrapKind.Pitfall:
                 return GroundTrapShapes.BuildPitfallSupport(trapShape.transform, parent, materials);
+            case TrapKind.Snare:
+                GroundTrapShapes.BuildSnareSupport(trapShape.transform, parent, materials);
+                return null;
             case TrapKind.SwingingLog:
                 RiggedTrapShapes.BuildSwingingLogSupport(trapShape.transform, parent, materials);
                 return null;
@@ -130,16 +133,17 @@ public static class TrapShapeBuilder
         switch (kind)
         {
             case TrapKind.Snare:
-                localCenter = new Vector3(1.6f, 0f, 0f); // 고리와 어린나무 사이 (사람이 매달려 흔들리는 자리까지)
-                radius = 2.8f;
+                // 고리와 올가미 나무(+X 2.6m) 사이. 숲 나무가 올가미 나무 수관(반지름 약 1.9m)과 겹치지 않게 넉넉히
+                localCenter = new Vector3(2.0f, 0f, 0.2f);
+                radius = 4.6f;
                 break;
             case TrapKind.Pitfall:
                 localCenter = Vector3.zero;
                 radius = TestMapLayout.PitRimRadius + 0.8f; // 구덩이 + 둘레 (나무가 구덩이 안에 서지 않게)
                 break;
             case TrapKind.SwingingLog:
-                localCenter = new Vector3(0f, 0f, -1.5f); // 나무 두 그루와 통나무가 숨은 뒤쪽까지
-                radius = 4.2f;
+                localCenter = new Vector3(0f, 0f, -2.4f); // 나무 두 그루 + 통나무를 숨긴 뒤쪽 나무까지
+                radius = 5.0f;
                 break;
             case TrapKind.DartRock:
                 localCenter = new Vector3(1.5f, 0f, 0f); // 발판과 바위 사이

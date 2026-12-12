@@ -4,7 +4,7 @@
 //         모래 도둑 여우  : 어깨높이 45cm, 모래빛 털, 흰 꼬리 끝. 도망칠 때 입에 가죽 돈 주머니
 //         뿔바위 산양    : 어깨높이 85cm, 회갈색, 뒤로 휜 굵은 뿔과 턱수염
 //         빛먹이 떼      : 손바닥만 한 먼지빛 나방 14마리. 은은하게 빛나서 어둠 속에서 보인다 (번쩍임 없음)
-//         수호 석상      : 키 2.2m, 이끼 낀 돌. 받침돌은 제자리에 남고 석상만 움직인다
+//         수호 석상      : 키 2.2m, 깎은 돌. 받침돌은 제자리에 남고 석상만 움직인다
 //         흉내 상자      : 진짜 상자와 같은 모양·같은 재질 (구별되면 안 된다). 열면 이빨과 혀
 // 붙이는 곳: 어디에도 붙이지 않는다. MonsterSystemBuilder가 불러 쓴다.
 //
@@ -44,8 +44,9 @@ public static class MonsterShapeBuilder
         tooth = EditorAssetUtility.CreateOrLoadLitMaterial(MaterialFolder, "MimicTooth", TestMapMaterials.HexColor("#D8CDB0"), 0.35f, null);
         tongue = EditorAssetUtility.CreateOrLoadLitMaterial(MaterialFolder, "MimicTongue", TestMapMaterials.HexColor("#6E3A3A"), 0.45f, null);
         statueDark = EditorAssetUtility.CreateOrLoadLitMaterial(MaterialFolder, "StatueEyeHollow", TestMapMaterials.HexColor("#1E1B19"), 0f, null);
-        // 석상은 지역 바위 재질을 그대로 쓴다 (지역마다 다른 사진 질감 + 이끼 낀 바위). 주변 바위와 어울려서 "그냥 석상"처럼 보이게.
-        statueStone = m.boulderMoss != null ? m.boulderMoss : m.boulder;
+        // 석상은 지역 바위 사진 질감을 쓴다 (주변 바위와 어울려 "그냥 석상"처럼 보이게).
+        // 이끼 낀 바위 재질은 쓰지 않는다: 움직이는 몬스터에 이끼·흙이 붙어 보이면 이상하다 (사용자 지적).
+        statueStone = m.boulder;
 
         mothWing = EditorAssetUtility.CreateOrLoadLitMaterial(MaterialFolder, "LightEaterWing", TestMapMaterials.HexColor("#BDB39C"), 0.05f, null);
         // 아주 약하게 스스로 빛난다: 어두운 동굴에서도 떼의 모양이 보이게. 번쩍이지 않는 고정 밝기.
@@ -95,79 +96,92 @@ public static class MonsterShapeBuilder
 
     // ---------------------------------------------------------------- 여우
 
-    // 한눈에 "여우"로 읽히게 하는 특징 (테스트 지적: 눈도 없고 무슨 몬스터인지 모르겠다):
-    //   크고 뾰족한 귀(안쪽 밝은 털, 끝은 검정) · 호박색 눈과 세로 동공 · 가늘고 긴 주둥이와 검은 코 ·
-    //   흰 볼과 가슴 · 검은 양말 다리 · 몸만큼 큰 북슬한 꼬리(끝은 흰색). 뒤에서 봐도 귀·꼬리 실루엣이 보인다.
-    //   몸통은 가슴·갈비·엉덩이 세 덩어리를 이어 붙여 단순한 공이 아니라 날렵한 짐승 몸으로 만든다.
-    // 크기: 어깨높이 약 55cm, 코부터 꼬리 끝까지 약 1.3m (2m 대원 옆에서 무릎보다 조금 높다).
+    // 한눈에 "여우"로 읽히게 하는 특징:
+    //   크고 뾰족한 귀(안쪽 밝은 털, 끝은 검정) · 호박색 눈과 세로 동공 · 가늘고 긴 주둥이(위는 주황, 아래는 흰색)와 검은 코 ·
+    //   흰 볼 털뭉치와 가슴 · 검은 양말 다리 · 몸만큼 큰 북슬한 꼬리(끝은 흰색). 뒤에서 봐도 귀·꼬리 실루엣이 보인다.
+    // 몸통·머리·꼬리·다리는 각각 매끈한 한 덩어리(MonsterBlobMesh)라서 이음새·마디가 보이지 않는다 (테스트 지적).
+    // 움직이는 조각(머리·꼬리·다리)은 경첩 자리 안쪽까지 몸통 속으로 깊이 파고들게 만들어, 돌아가도 틈이 생기지 않는다.
     private static void BuildFox(GameObject root, Transform visual)
     {
         Mesh lump = NatureMeshLibrary.GetLumpySphere("Lumpy_Smooth", 2, 0.03f, 41);
-        Mesh cone = ProceduralMeshLibrary.GetCone("Cone_Ear", 1f, 1f, 10);
-        Mesh upperLeg = NatureMeshLibrary.GetTaperedCylinder("Taper_FoxThigh", 0.05f, 0.035f, 0.24f, 8);
-        Mesh lowerLeg = NatureMeshLibrary.GetTaperedCylinder("Taper_FoxSock", 0.032f, 0.026f, 0.2f, 8);
+        Mesh cone = ProceduralMeshLibrary.GetCone("Cone_Ear", 1f, 1f, 12);
+        Material[] furSet = { fur, furLight, furDark };
 
+        // 몸통: 가슴 → 갈비 → 엉덩이가 이어진 날씬한 몸, 아래쪽과 가슴은 흰 털, 앞으로 솟은 목
         Transform body = Group("Body", visual, new Vector3(0f, 0.44f, 0f));
-        Part("Chest", body, lump, fur, new Vector3(0f, 0.04f, 0.17f), Vector3.zero, new Vector3(0.15f, 0.16f, 0.17f));
-        Part("Ribs", body, lump, fur, new Vector3(0f, 0.05f, 0f), Vector3.zero, new Vector3(0.14f, 0.14f, 0.22f));
-        Part("Hips", body, lump, fur, new Vector3(0f, 0.06f, -0.19f), Vector3.zero, new Vector3(0.14f, 0.14f, 0.15f));
-        // 등줄기: 가슴·갈비·엉덩이 덩어리 사이 골을 메워 애벌레처럼 마디져 보이지 않게 하는 긴 덩어리
-        Part("Back", body, lump, fur, new Vector3(0f, 0.07f, -0.01f), Vector3.zero, new Vector3(0.13f, 0.12f, 0.36f));
-        Part("Belly", body, lump, furLight, new Vector3(0f, -0.04f, 0.05f), Vector3.zero, new Vector3(0.1f, 0.08f, 0.22f));
-        Part("Bib", body, lump, furLight, new Vector3(0f, 0.02f, 0.3f), Vector3.zero, new Vector3(0.1f, 0.13f, 0.06f));
-        Part("Neck", body, lump, fur, new Vector3(0f, 0.15f, 0.27f), new Vector3(-35f, 0f, 0f), new Vector3(0.085f, 0.14f, 0.09f));
+        MonsterBlobMesh torso = new MonsterBlobMesh(0.014f, 0.06f);
+        torso.Ellipsoid(new Vector3(0f, 0.04f, 0.16f), new Vector3(0.115f, 0.135f, 0.15f), Vector3.zero, 0);
+        torso.Ellipsoid(new Vector3(0f, 0.05f, 0f), new Vector3(0.11f, 0.12f, 0.18f), Vector3.zero, 0);
+        torso.Ellipsoid(new Vector3(0f, 0.06f, -0.18f), new Vector3(0.105f, 0.115f, 0.13f), Vector3.zero, 0);
+        torso.Ellipsoid(new Vector3(0f, -0.035f, 0.05f), new Vector3(0.08f, 0.06f, 0.2f), Vector3.zero, 1);
+        torso.Ellipsoid(new Vector3(0f, 0.03f, 0.26f), new Vector3(0.075f, 0.11f, 0.06f), Vector3.zero, 1);
+        torso.Capsule(new Vector3(0f, 0.09f, 0.2f), new Vector3(0f, 0.25f, 0.33f), 0.075f, 0.06f, 0);
+        BlobPart("Torso", body, torso.Build("Blob_FoxTorso", 3, Vector3.forward, 8f), furSet);
 
+        // 머리: 둥근 머리통 + 흰 볼 털뭉치(옆으로 뻗친 술) + 길고 가는 주둥이. 목 뿌리가 몸통 목 속으로 들어간다.
         Transform head = Group("Head", body, new Vector3(0f, 0.27f, 0.36f));
-        Part("Skull", head, lump, fur, Vector3.zero, Vector3.zero, new Vector3(0.12f, 0.1f, 0.115f));
-        Part("CheekL", head, lump, furLight, new Vector3(-0.065f, -0.035f, 0.04f), Vector3.zero, new Vector3(0.065f, 0.055f, 0.07f));
-        Part("CheekR", head, lump, furLight, new Vector3(0.065f, -0.035f, 0.04f), Vector3.zero, new Vector3(0.065f, 0.055f, 0.07f));
-        Part("Snout", head, cone, furLight, new Vector3(0f, -0.03f, 0.15f), new Vector3(90f, 0f, 0f), new Vector3(0.06f, 0.17f, 0.05f));
-        Part("SnoutTop", head, cone, fur, new Vector3(0f, -0.005f, 0.13f), new Vector3(96f, 0f, 0f), new Vector3(0.045f, 0.14f, 0.03f));
-        Part("Nose", head, lump, furDark, new Vector3(0f, -0.025f, 0.235f), Vector3.zero, new Vector3(0.022f, 0.018f, 0.018f));
-        BuildEye(head, lump, new Vector3(-0.058f, 0.02f, 0.09f), 0.028f, true, eyeAmber);
-        BuildEye(head, lump, new Vector3(0.058f, 0.02f, 0.09f), 0.028f, true, eyeAmber);
+        MonsterBlobMesh skull = new MonsterBlobMesh(0.009f, 0.035f);
+        skull.Ellipsoid(Vector3.zero, new Vector3(0.095f, 0.082f, 0.092f), Vector3.zero, 0);
+        skull.Capsule(new Vector3(0f, -0.03f, -0.02f), new Vector3(0f, -0.09f, -0.1f), 0.058f, 0.06f, 0);
         for (int side = -1; side <= 1; side += 2)
         {
-            // 귀: 바깥 털, 안쪽 밝은 털, 끝은 검정. 바깥쪽으로 조금 벌어진다 (z 회전).
-            Transform ear = Group(side < 0 ? "EarL" : "EarR", head, new Vector3(0.06f * side, 0.075f, -0.01f));
-            ear.localRotation = Quaternion.Euler(-8f, 0f, -18f * side);
-            Part("Outer", ear, cone, fur, new Vector3(0f, 0.085f, 0f), Vector3.zero, new Vector3(0.065f, 0.17f, 0.03f));
-            Part("Inner", ear, cone, furLight, new Vector3(0f, 0.075f, 0.014f), Vector3.zero, new Vector3(0.042f, 0.125f, 0.01f));
-            Part("Tip", ear, cone, furDark, new Vector3(0f, 0.15f, 0f), Vector3.zero, new Vector3(0.026f, 0.045f, 0.032f));
+            skull.Ellipsoid(new Vector3(0.052f * side, -0.032f, 0.03f), new Vector3(0.05f, 0.042f, 0.055f), Vector3.zero, 1);
+            // 볼 털술: 뒤·바깥으로 뾰족하게 뻗친다 (여우 얼굴 윤곽의 핵심)
+            skull.Capsule(new Vector3(0.07f * side, -0.04f, 0.01f), new Vector3(0.125f * side, -0.065f, -0.035f), 0.026f, 0.004f, 1);
+        }
+        skull.Capsule(new Vector3(0f, -0.002f, 0.05f), new Vector3(0f, -0.016f, 0.195f), 0.04f, 0.015f, 0);  // 주둥이 위 (주황)
+        skull.Capsule(new Vector3(0f, -0.03f, 0.05f), new Vector3(0f, -0.03f, 0.19f), 0.038f, 0.014f, 1);    // 주둥이 아래·턱 (흰색)
+        skull.Ellipsoid(new Vector3(0f, 0.05f, 0.04f), new Vector3(0.06f, 0.035f, 0.06f), Vector3.zero, 0);   // 이마 골
+        BlobPart("Skull", head, skull.Build("Blob_FoxHead", 2, Vector3.forward, 10f), new[] { fur, furLight });
+        Part("Nose", head, lump, furDark, new Vector3(0f, -0.018f, 0.207f), Vector3.zero, new Vector3(0.019f, 0.016f, 0.016f));
+        Part("Mouth", head, lump, furDark, new Vector3(0f, -0.044f, 0.15f), new Vector3(0f, 0f, 0f), new Vector3(0.022f, 0.004f, 0.035f));
+        BuildEye(head, lump, new Vector3(-0.05f, 0.018f, 0.076f), 0.026f, true, eyeAmber);
+        BuildEye(head, lump, new Vector3(0.05f, 0.018f, 0.076f), 0.026f, true, eyeAmber);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            // 귀: 바깥 털, 안쪽 밝은 털, 끝은 검정. 뿌리는 머리 속에 묻히고 바깥으로 조금 벌어진다.
+            Transform ear = Group(side < 0 ? "EarL" : "EarR", head, new Vector3(0.055f * side, 0.05f, -0.015f));
+            ear.localRotation = Quaternion.Euler(-10f, 0f, -18f * side);
+            Part("Outer", ear, cone, fur, new Vector3(0f, 0.01f, 0f), Vector3.zero, new Vector3(0.062f, 0.17f, 0.03f));
+            Part("Inner", ear, cone, furLight, new Vector3(0f, 0.02f, 0.012f), Vector3.zero, new Vector3(0.04f, 0.125f, 0.01f));
+            Part("Tip", ear, cone, furDark, new Vector3(0f, 0.07f, 0f), Vector3.zero, new Vector3(0.021f, 0.052f, 0.012f)); // 바깥 귀 끝을 그대로 감싸는 크기
         }
 
-        // 입에 문 돈 주머니 (도망칠 때만 보인다): 가죽 자루 + 끈 + 삐져나온 금화
-        // 주둥이 끝 아래로 끈을 물고 자루가 옆으로 늘어진다 (주둥이를 가리지 않게 아래·옆으로 내린다)
-        GameObject pouch = Group("Pouch", head, new Vector3(0.05f, -0.06f, 0.17f)).gameObject;
-        Part("Cord", pouch.transform, lump, furDark, new Vector3(-0.02f, 0.0f, 0.0f), new Vector3(0f, 0f, 40f), new Vector3(0.012f, 0.04f, 0.012f));
-        Part("Tie", pouch.transform, lump, furDark, new Vector3(0.01f, -0.04f, 0f), Vector3.zero, new Vector3(0.03f, 0.015f, 0.03f));
-        Part("Bag", pouch.transform, lump, leather, new Vector3(0.02f, -0.11f, 0f), Vector3.zero, new Vector3(0.06f, 0.075f, 0.055f));
-        Part("Coin", pouch.transform, lump, gold, new Vector3(0.04f, -0.05f, 0.03f), new Vector3(70f, 0f, 20f), new Vector3(0.026f, 0.007f, 0.026f));
+        // 입에 문 돈 주머니 (도망칠 때만 보인다): 끈을 물고, 졸라맨 주름 입구 + 불룩한 가죽 자루 + 삐져나온 금화
+        GameObject pouch = Group("Pouch", head, new Vector3(0.04f, -0.05f, 0.16f)).gameObject;
+        MonsterBlobMesh bag = new MonsterBlobMesh(0.006f, 0.012f);
+        bag.Ellipsoid(new Vector3(0.02f, -0.11f, 0f), new Vector3(0.055f, 0.06f, 0.05f), Vector3.zero, 0);
+        bag.Capsule(new Vector3(0.02f, -0.06f, 0f), new Vector3(0.017f, -0.042f, 0f), 0.022f, 0.012f, 0);   // 졸라맨 목
+        bag.Ellipsoid(new Vector3(0.017f, -0.034f, 0f), new Vector3(0.022f, 0.01f, 0.02f), Vector3.zero, 0); // 주름진 입구
+        BlobPart("Bag", pouch.transform, bag.Build("Blob_FoxPouch", 1, Vector3.up, 12f), new[] { leather });
+        Part("Cord", pouch.transform, lump, furDark, new Vector3(-0.005f, -0.012f, 0f), new Vector3(0f, 0f, 35f), new Vector3(0.008f, 0.03f, 0.008f));
+        Part("Tie", pouch.transform, lump, furDark, new Vector3(0.017f, -0.045f, 0f), Vector3.zero, new Vector3(0.024f, 0.008f, 0.024f));
+        Part("Coin", pouch.transform, lump, gold, new Vector3(0.03f, -0.03f, 0.012f), new Vector3(70f, 0f, 20f), new Vector3(0.022f, 0.006f, 0.022f));
         pouch.SetActive(false);
 
-        // 꼬리: 몸 뒤에서 살짝 처졌다가 굵어지는 북슬한 꼬리, 끝은 흰색
+        // 꼬리: 몸 뒤(엉덩이 속)에서 시작해 굵어지는 북슬한 꼬리, 끝은 흰색
         Transform tail = Group("Tail", body, new Vector3(0f, 0.09f, -0.3f));
         tail.localRotation = Quaternion.Euler(-15f, 0f, 0f);
-        Part("TailBase", tail, lump, fur, new Vector3(0f, 0f, -0.12f), Vector3.zero, new Vector3(0.07f, 0.07f, 0.14f));
-        Part("TailMid", tail, lump, fur, new Vector3(0f, 0.01f, -0.21f), Vector3.zero, new Vector3(0.09f, 0.09f, 0.14f));
-        Part("TailBrush", tail, lump, fur, new Vector3(0f, 0.02f, -0.32f), Vector3.zero, new Vector3(0.11f, 0.11f, 0.17f));
-        Part("TailTip", tail, lump, furLight, new Vector3(0f, 0.04f, -0.48f), Vector3.zero, new Vector3(0.085f, 0.085f, 0.1f));
+        MonsterBlobMesh tailBlob = new MonsterBlobMesh(0.014f, 0.05f);
+        tailBlob.Capsule(new Vector3(0f, -0.01f, 0.08f), new Vector3(0f, 0f, -0.12f), 0.04f, 0.065f, 0);
+        tailBlob.Ellipsoid(new Vector3(0f, 0.02f, -0.27f), new Vector3(0.1f, 0.1f, 0.17f), Vector3.zero, 0);
+        tailBlob.Ellipsoid(new Vector3(0f, 0.04f, -0.45f), new Vector3(0.075f, 0.075f, 0.09f), Vector3.zero, 1);
+        BlobPart("TailBrush", tail, tailBlob.Build("Blob_FoxTail", 2, Vector3.forward, 8f), new[] { fur, furLight });
 
-        // 다리: 위는 털, 아래는 검은 양말, 발. 경첩(엉덩이·어깨)을 돌리면 다리가 통째로 흔들린다.
+        // 다리: 어깨·엉덩이 살 → 허벅지 → 검은 양말 → 발. 뒷다리는 발목(뒤꿈치)이 뒤로 꺾인다.
+        Mesh frontLeg = FoxLeg("Blob_FoxLegFront", false);
+        Mesh backLeg = FoxLeg("Blob_FoxLegBack", true);
         Vector3[] hips =
         {
-            new Vector3(-0.08f, 0f, 0.2f), new Vector3(0.08f, 0f, 0.2f),
-            new Vector3(-0.08f, 0f, -0.2f), new Vector3(0.08f, 0f, -0.2f),
+            new Vector3(-0.075f, 0f, 0.19f), new Vector3(0.075f, 0f, 0.19f),
+            new Vector3(-0.075f, 0f, -0.19f), new Vector3(0.075f, 0f, -0.19f),
         };
         string[] names = { "LegFL", "LegFR", "LegBL", "LegBR" };
         Transform[] legs = new Transform[4];
         for (int i = 0; i < 4; i++)
         {
             legs[i] = Group(names[i], body, hips[i]);
-            // 원기둥은 바닥이 기준점이라 180도 뒤집어 경첩 아래로 뻗게 한다
-            Part("Thigh", legs[i], upperLeg, fur, Vector3.zero, new Vector3(180f, 0f, 0f), Vector3.one);
-            Part("Sock", legs[i], lowerLeg, furDark, new Vector3(0f, -0.22f, 0f), new Vector3(180f, 0f, 0f), Vector3.one);
-            Part("Paw", legs[i], lump, furDark, new Vector3(0f, -0.425f, 0.02f), Vector3.zero, new Vector3(0.035f, 0.02f, 0.05f));
+            BlobPart("Leg", legs[i], i < 2 ? frontLeg : backLeg, furSet);
         }
 
         FoxPose pose = root.AddComponent<FoxPose>();
@@ -176,6 +190,18 @@ public static class MonsterShapeBuilder
         EditorAssetUtility.SetReference(pose, "tail", tail);
         EditorAssetUtility.SetReferenceArray(pose, "legs", legs);
         EditorAssetUtility.SetReference(pose, "pouch", pouch);
+    }
+
+    // 여우 다리 한 짝 (경첩 = 원점, 발바닥 = y -0.44). 위쪽 살덩이는 몸통 속까지 올라가 이음새를 감춘다.
+    private static Mesh FoxLeg(string name, bool hindLeg)
+    {
+        MonsterBlobMesh leg = new MonsterBlobMesh(0.011f, 0.03f);
+        float hock = hindLeg ? -0.035f : 0.005f; // 뒷다리 발목은 뒤로
+        leg.Ellipsoid(new Vector3(0f, 0.01f, hindLeg ? -0.01f : 0.005f), hindLeg ? new Vector3(0.05f, 0.1f, 0.08f) : new Vector3(0.042f, 0.085f, 0.06f), Vector3.zero, 0);
+        leg.Capsule(new Vector3(0f, -0.03f, 0f), new Vector3(0f, -0.22f, hock), 0.04f, 0.027f, 0);
+        leg.Capsule(new Vector3(0f, -0.22f, hock), new Vector3(0f, -0.41f, 0.008f), 0.026f, 0.022f, 2);
+        leg.Ellipsoid(new Vector3(0f, -0.423f, 0.024f), new Vector3(0.03f, 0.018f, 0.043f), Vector3.zero, 2);
+        return leg.Build(name, 3, Vector3.up, 10f);
     }
 
     // 눈: 흰자 없이 색 눈알 + 동공. 동공을 조금 앞으로 내밀어 어느 쪽을 보는지 읽히게 한다.
@@ -188,77 +214,79 @@ public static class MonsterShapeBuilder
             ? new Vector3(size * 0.35f, size * 0.8f, size * 0.35f)
             : new Vector3(size * 0.8f, size * 0.32f, size * 0.35f);
         Part("Pupil", head, lump, eyePupil, position + outward * size * 0.75f, Vector3.zero, pupilScale);
+        // 눈꺼풀 테: 눈 위를 덮는 얇은 털 띠 → 눈이 얼굴에 "박혀" 보이고 표정이 생긴다
+        Part("Lid", head, lump, furDark, position + new Vector3(0f, size * 0.55f, -size * 0.1f), new Vector3(-10f, 0f, 0f), new Vector3(size * 1.15f, size * 0.35f, size * 0.95f));
     }
 
     // ---------------------------------------------------------------- 산양
 
-    // 특징: 뒤로 말린 크고 굵은 뿔(세 마디), 가로 동공의 호박색 눈, 턱수염, 밝은 주둥이, 어깨 혹과 배 아래 덥수룩한 털,
-    //       검은 발굽. 머리를 숙이면 뿔이 앞을 향해 "들이받을" 실루엣이 된다. 어깨높이 약 90cm.
+    // 특징: 뒤로 크게 말린 굵은 뿔(마디 고리가 있는 한 줄기), 가로 동공의 호박색 눈, 턱수염, 밝은 주둥이,
+    //       어깨 혹과 배 아래 덥수룩한 털술, 검은 발굽. 머리를 숙이면 뿔이 앞을 향해 "들이받을" 실루엣이 된다. 어깨높이 약 90cm.
     private static void BuildGoat(GameObject root, Transform visual)
     {
-        Mesh lump = NatureMeshLibrary.GetLumpySphere("Lumpy_Shaggy", 2, 0.06f, 41);
-        Mesh cone = ProceduralMeshLibrary.GetCone("Cone_Horn", 1f, 1f, 8);
-        Mesh thigh = NatureMeshLibrary.GetTaperedCylinder("Taper_GoatThigh", 0.075f, 0.05f, 0.4f, 8);
-        Mesh shin = NatureMeshLibrary.GetTaperedCylinder("Taper_GoatShin", 0.04f, 0.034f, 0.22f, 8);
-        Mesh hoof = NatureMeshLibrary.GetTaperedCylinder("Taper_GoatHoof", 0.045f, 0.04f, 0.06f, 8);
-        Mesh hornBase = NatureMeshLibrary.GetTaperedCylinder("Taper_HornBase", 0.065f, 0.052f, 0.17f, 10);
-        Mesh hornMid = NatureMeshLibrary.GetTaperedCylinder("Taper_HornMid", 0.052f, 0.036f, 0.16f, 10);
-        Mesh hornTip = NatureMeshLibrary.GetTaperedCylinder("Taper_HornTip", 0.036f, 0.006f, 0.16f, 10);
+        Mesh lump = NatureMeshLibrary.GetLumpySphere("Lumpy_Smooth", 2, 0.03f, 41);
+        Mesh cone = ProceduralMeshLibrary.GetCone("Cone_Ear", 1f, 1f, 12);
+        Material[] hairSet = { goatHair, goatLight, furDark };
 
         Transform body = Group("Body", visual, new Vector3(0f, 0.66f, 0f));
-        Part("Torso", body, lump, goatHair, new Vector3(0f, 0.12f, 0f), Vector3.zero, new Vector3(0.25f, 0.26f, 0.46f));
-        Part("Hump", body, lump, goatHair, new Vector3(0f, 0.2f, 0.24f), Vector3.zero, new Vector3(0.24f, 0.26f, 0.24f));
-        Part("Rump", body, lump, goatHair, new Vector3(0f, 0.15f, -0.3f), Vector3.zero, new Vector3(0.22f, 0.22f, 0.21f));
-        Part("Belly", body, lump, goatLight, new Vector3(0f, -0.02f, 0.02f), Vector3.zero, new Vector3(0.18f, 0.12f, 0.34f));
-        for (int i = 0; i < 5; i++)
+        MonsterBlobMesh torso = new MonsterBlobMesh(0.02f, 0.08f);
+        torso.Ellipsoid(new Vector3(0f, 0.12f, 0f), new Vector3(0.23f, 0.24f, 0.44f), Vector3.zero, 0);
+        torso.Ellipsoid(new Vector3(0f, 0.2f, 0.24f), new Vector3(0.22f, 0.24f, 0.22f), Vector3.zero, 0);
+        torso.Ellipsoid(new Vector3(0f, 0.15f, -0.3f), new Vector3(0.2f, 0.2f, 0.2f), Vector3.zero, 0);
+        torso.Ellipsoid(new Vector3(0f, -0.03f, 0.02f), new Vector3(0.16f, 0.1f, 0.3f), Vector3.zero, 1);
+        torso.Capsule(new Vector3(0f, 0.2f, 0.3f), new Vector3(0f, 0.34f, 0.46f), 0.13f, 0.1f, 0);
+        for (int side = -1; side <= 1; side += 2)
         {
-            // 배 아래 덥수룩한 털 술 (아래를 향한 원뿔)
-            float z = -0.24f + i * 0.12f;
-            Part("Fringe", body, cone, goatHair, new Vector3((i % 2 == 0 ? 0.06f : -0.06f), -0.1f, z), new Vector3(180f, 0f, 0f), new Vector3(0.06f, 0.12f, 0.06f));
+            for (int i = 0; i < 8; i++)
+            {
+                // 몸 옆구리를 따라 치마처럼 늘어진 덥수룩한 긴 털: 납작한 털 다발이 겹쳐 물결 진 아랫단을 만든다
+                // (배 밑에 짧고 둥근 술을 달면 젖꼭지처럼 보여서, 옆구리에 넓적한 다발로 늘어뜨린다)
+                float z = -0.36f + i * 0.1f;
+                float drop = 0.11f + (i % 3) * 0.02f;
+                torso.Ellipsoid(new Vector3(0.2f * side, -0.01f, z), new Vector3(0.035f, drop, 0.065f), new Vector3(0f, 0f, 8f * side), 0);
+            }
+            // 어깨 혹 위 갈기
+            torso.Capsule(new Vector3(0.05f * side, 0.38f, 0.22f), new Vector3(0.09f * side, 0.42f, 0.05f), 0.05f, 0.01f, 0);
         }
-        Part("Tail", body, cone, goatLight, new Vector3(0f, 0.28f, -0.48f), new Vector3(-120f, 0f, 0f), new Vector3(0.04f, 0.1f, 0.03f));
+        torso.Capsule(new Vector3(0f, 0.25f, -0.44f), new Vector3(0f, 0.33f, -0.52f), 0.04f, 0.012f, 1); // 짧게 선 꼬리
+        BlobPart("Torso", body, torso.Build("Blob_GoatTorso", 3, Vector3.forward, 5f), hairSet);
 
         // 머리: 목 끝(앞 위)에 경첩. 고개를 숙이면 뿔이 앞을 향한다.
         Transform head = Group("Head", body, new Vector3(0f, 0.34f, 0.46f));
-        Part("Neck", head, lump, goatHair, new Vector3(0f, -0.06f, -0.06f), new Vector3(-35f, 0f, 0f), new Vector3(0.13f, 0.2f, 0.14f));
-        Part("Skull", head, lump, goatHair, new Vector3(0f, 0.08f, 0.1f), new Vector3(25f, 0f, 0f), new Vector3(0.12f, 0.13f, 0.17f));
-        Part("Muzzle", head, lump, goatLight, new Vector3(0f, 0f, 0.24f), Vector3.zero, new Vector3(0.08f, 0.08f, 0.1f));
-        Part("Nose", head, lump, furDark, new Vector3(0f, 0.015f, 0.33f), Vector3.zero, new Vector3(0.04f, 0.025f, 0.02f));
-        Part("Beard", head, cone, goatLight, new Vector3(0f, -0.11f, 0.24f), new Vector3(180f, 0f, 0f), new Vector3(0.045f, 0.15f, 0.035f));
+        MonsterBlobMesh skull = new MonsterBlobMesh(0.012f, 0.05f);
+        skull.Capsule(new Vector3(0f, -0.02f, -0.02f), new Vector3(0f, -0.12f, -0.12f), 0.1f, 0.11f, 0);
+        skull.Ellipsoid(new Vector3(0f, 0.08f, 0.1f), new Vector3(0.11f, 0.12f, 0.15f), new Vector3(25f, 0f, 0f), 0);
+        skull.Capsule(new Vector3(0f, 0.06f, 0.15f), new Vector3(0f, 0.01f, 0.29f), 0.08f, 0.055f, 1);
+        skull.Capsule(new Vector3(0f, -0.04f, 0.2f), new Vector3(0f, -0.2f, 0.22f), 0.035f, 0.006f, 1); // 턱수염
+        skull.Capsule(new Vector3(0f, 0.17f, 0.12f), new Vector3(0f, 0.12f, 0.24f), 0.04f, 0.02f, 0);    // 이마 콧등
+        BlobPart("Skull", head, skull.Build("Blob_GoatHead", 2, Vector3.forward, 6f), new[] { goatHair, goatLight });
+        Part("Nose", head, lump, furDark, new Vector3(0f, 0.012f, 0.338f), Vector3.zero, new Vector3(0.04f, 0.022f, 0.018f));
+        Part("Mouth", head, lump, furDark, new Vector3(0f, -0.035f, 0.3f), Vector3.zero, new Vector3(0.035f, 0.005f, 0.03f));
         BuildEye(head, lump, new Vector3(-0.095f, 0.12f, 0.15f), 0.034f, false, eyeAmber);
         BuildEye(head, lump, new Vector3(0.095f, 0.12f, 0.15f), 0.034f, false, eyeAmber);
-        Part("EarL", head, cone, goatHair, new Vector3(-0.13f, 0.11f, 0.05f), new Vector3(0f, 0f, 80f), new Vector3(0.035f, 0.11f, 0.015f));
-        Part("EarR", head, cone, goatHair, new Vector3(0.13f, 0.11f, 0.05f), new Vector3(0f, 0f, -80f), new Vector3(0.035f, 0.11f, 0.015f));
-        // 뿔: 이마에서 뒤·바깥으로 휘며 말리는 세 마디. 마디마다 경첩을 꺾어 이어 붙인다.
+        Part("EarL", head, cone, goatHair, new Vector3(-0.11f, 0.11f, 0.04f), new Vector3(0f, 0f, 80f), new Vector3(0.04f, 0.12f, 0.016f));
+        Part("EarR", head, cone, goatHair, new Vector3(0.11f, 0.11f, 0.04f), new Vector3(0f, 0f, -80f), new Vector3(0.04f, 0.12f, 0.016f));
+        // 뿔: 이마에서 위·뒤로 솟아 크게 말려 내려오는 한 줄기. 마디 고리(굵기 물결)로 산양 뿔 결을 낸다.
         for (int side = -1; side <= 1; side += 2)
         {
-            Transform hornRoot = Group(side < 0 ? "HornL" : "HornR", head, new Vector3(0.06f * side, 0.19f, 0.09f));
-            hornRoot.localRotation = Quaternion.Euler(-35f, 0f, -22f * side);
-            Part("Base", hornRoot, hornBase, horn, Vector3.zero, Vector3.zero, Vector3.one);
-            // 마디가 꺾이는 곳에 둥근 마디(Knuckle)를 넣어 틈 없이 한 줄기로 말려 보이게 한다
-            Part("KnuckleA", hornRoot, lump, horn, new Vector3(0f, 0.165f, 0f), Vector3.zero, Vector3.one * 0.053f);
-            Transform mid = Group("Mid", hornRoot, new Vector3(0f, 0.165f, 0f));
-            mid.localRotation = Quaternion.Euler(-55f, 0f, -12f * side);
-            Part("Mid", mid, hornMid, horn, Vector3.zero, Vector3.zero, Vector3.one);
-            Part("KnuckleB", mid, lump, horn, new Vector3(0f, 0.155f, 0f), Vector3.zero, Vector3.one * 0.037f);
-            Transform tip = Group("Tip", mid, new Vector3(0f, 0.155f, 0f));
-            tip.localRotation = Quaternion.Euler(-60f, 0f, -10f * side);
-            Part("Tip", tip, hornTip, horn, Vector3.zero, Vector3.zero, Vector3.one);
+            Transform hornRoot = Group(side < 0 ? "HornL" : "HornR", head, new Vector3(0.055f * side, 0.17f, 0.08f));
+            hornRoot.localRotation = Quaternion.Euler(-10f, 0f, -22f * side);
+            BlobPart("Horn", hornRoot, GoatHorn(side < 0 ? "Blob_GoatHornL" : "Blob_GoatHornR", side), new[] { horn });
         }
 
+        Mesh frontLeg = GoatLeg("Blob_GoatLegFront", false);
+        Mesh backLeg = GoatLeg("Blob_GoatLegBack", true);
         Vector3[] hips =
         {
-            new Vector3(-0.15f, 0f, 0.3f), new Vector3(0.15f, 0f, 0.3f),
-            new Vector3(-0.15f, 0f, -0.32f), new Vector3(0.15f, 0f, -0.32f),
+            new Vector3(-0.14f, 0f, 0.3f), new Vector3(0.14f, 0f, 0.3f),
+            new Vector3(-0.14f, 0f, -0.32f), new Vector3(0.14f, 0f, -0.32f),
         };
         string[] names = { "LegFL", "LegFR", "LegBL", "LegBR" };
         Transform[] legs = new Transform[4];
         for (int i = 0; i < 4; i++)
         {
             legs[i] = Group(names[i], body, hips[i]);
-            Part("Thigh", legs[i], thigh, goatHair, Vector3.zero, new Vector3(180f, 0f, 0f), Vector3.one);
-            Part("Shin", legs[i], shin, goatLight, new Vector3(0f, -0.38f, 0f), new Vector3(180f, 0f, 0f), Vector3.one);
-            Part("Hoof", legs[i], hoof, furDark, new Vector3(0f, -0.6f, 0.01f), new Vector3(180f, 0f, 0f), Vector3.one);
+            BlobPart("Leg", legs[i], i < 2 ? frontLeg : backLeg, hairSet);
         }
 
         GoatPose pose = root.AddComponent<GoatPose>();
@@ -267,15 +295,59 @@ public static class MonsterShapeBuilder
         EditorAssetUtility.SetReferenceArray(pose, "legs", legs);
     }
 
+    // 산양 뿔 한 쪽: 뿌리(원점)에서 위로 솟아 뒤로 말려 내려온다. 짝수 마디마다 조금 굵게 해서 고리 결을 낸다.
+    private static Mesh GoatHorn(string name, int side)
+    {
+        MonsterBlobMesh blob = new MonsterBlobMesh(0.009f, 0.02f);
+        const int steps = 12;
+        Vector3 previous = Vector3.zero;
+        for (int i = 1; i <= steps; i++)
+        {
+            float t = i / (float)steps;
+            float angle = t * 250f * Mathf.Deg2Rad;              // 위로 솟았다가 뒤로, 아래로 말린다
+            float radius = 0.16f - t * 0.06f;                    // 말릴수록 작은 원
+            Vector3 point = new Vector3(side * 0.06f * t, Mathf.Sin(angle) * radius, (Mathf.Cos(angle) - 1f) * radius);
+            float thickness = Mathf.Lerp(0.058f, 0.012f, t) * (i % 2 == 0 ? 1.08f : 0.96f);
+            float previousThickness = Mathf.Lerp(0.058f, 0.012f, (i - 1) / (float)steps);
+            blob.Capsule(previous, point, previousThickness, thickness, 0);
+            previous = point;
+        }
+        return blob.Build(name, 1, Vector3.up, 8f);
+    }
+
+    // 산양 다리 한 짝 (경첩 = 원점, 발바닥 = y -0.66): 허벅지 살 → 밝은 정강이 → 검은 발굽. 뒷다리는 발목이 뒤로.
+    private static Mesh GoatLeg(string name, bool hindLeg)
+    {
+        MonsterBlobMesh leg = new MonsterBlobMesh(0.014f, 0.045f);
+        float hock = hindLeg ? -0.06f : 0f;
+        leg.Ellipsoid(new Vector3(0f, 0f, 0f), hindLeg ? new Vector3(0.085f, 0.16f, 0.12f) : new Vector3(0.075f, 0.14f, 0.1f), Vector3.zero, 0);
+        leg.Capsule(new Vector3(0f, -0.05f, 0f), new Vector3(0f, -0.35f, hock), 0.065f, 0.042f, 0);
+        leg.Capsule(new Vector3(0f, -0.35f, hock), new Vector3(0f, -0.58f, 0.01f), 0.04f, 0.033f, 1);
+        leg.Capsule(new Vector3(0f, -0.59f, 0.012f), new Vector3(0f, -0.615f, 0.02f), 0.04f, 0.045f, 2);
+        return leg.Build(name, 3, Vector3.up, 6f);
+    }
+
     // ---------------------------------------------------------------- 빛먹이 떼
 
-    // 특징: 손바닥만 한 먼지빛 나방 떼. 한 마리마다 통통한 몸, 넓게 펼친 두 쌍의 날개(살짝 빛남), 빛나는 두 눈, 더듬이.
+    // 특징: 손바닥만 한 먼지빛 나방 떼. 한 마리마다 털 많은 통통한 몸(가슴·배 마디가 이어진 한 덩어리), 넓게 펼친 두 쌍의 날개
+    //       (살짝 빛나고, 날개마다 어두운 눈무늬), 빛나는 두 눈, 깃털 더듬이.
     //       어두운 동굴에서 랜턴을 향해 몰려오는 "눈 달린 날벌레 무리"로 읽히게 한다.
     private static void BuildLightEaters(GameObject root, Transform visual)
     {
         Mesh lump = NatureMeshLibrary.GetLumpySphere("Lumpy_Smooth", 2, 0.03f, 41);
-        Mesh wingMesh = NatureMeshLibrary.GetLumpySphere("Lumpy_Moth", 1, 0.08f, 57);
-        Mesh antenna = NatureMeshLibrary.GetTaperedCylinder("Taper_Antenna", 0.003f, 0.0015f, 0.06f, 4);
+        Mesh wingMesh = NatureMeshLibrary.GetLumpySphere("Lumpy_Moth", 2, 0.05f, 57);
+        Mesh antenna = NatureMeshLibrary.GetTaperedCylinder("Taper_Antenna", 0.003f, 0.0015f, 0.06f, 5);
+        // 몸 한 덩어리는 모든 나방이 같이 쓴다 (메시 하나 → 비용이 작다)
+        MonsterBlobMesh bodyBlob = new MonsterBlobMesh(0.004f, 0.006f); // 손바닥만 한 몸이라 칸을 키워 점 수를 줄인다 (14마리가 같은 메시를 쓴다)
+        bodyBlob.Ellipsoid(Vector3.zero, new Vector3(0.019f, 0.019f, 0.026f), Vector3.zero, 0);                        // 가슴 (털 많은 목둘레)
+        bodyBlob.Capsule(new Vector3(0f, -0.002f, -0.015f), new Vector3(0f, -0.006f, -0.062f), 0.017f, 0.006f, 0);   // 배 (끝으로 가늘게)
+        bodyBlob.Ellipsoid(new Vector3(0f, 0.004f, 0.04f), new Vector3(0.014f, 0.013f, 0.012f), Vector3.zero, 0);     // 머리
+        for (int ring = 0; ring < 3; ring++)
+        {
+            // 배 마디: 살짝 부푼 고리 세 개
+            bodyBlob.Ellipsoid(new Vector3(0f, -0.003f, -0.025f - ring * 0.012f), new Vector3(0.016f - ring * 0.003f, 0.015f - ring * 0.003f, 0.005f), Vector3.zero, 0);
+        }
+        Mesh mothBodyMesh = bodyBlob.Build("Blob_MothBody", 1, Vector3.forward, 30f);
         const int count = 14;
         Transform[] critters = new Transform[count];
         for (int i = 0; i < count; i++)
@@ -284,15 +356,17 @@ public static class MonsterShapeBuilder
             float size = 1f + (i % 3) * 0.12f;
             Transform critter = Group("Critter_" + (i + 1), visual, new Vector3(0f, 1.3f, 0f));
             critter.localScale = Vector3.one * size;
-            Part("Body", critter, lump, mothBody, Vector3.zero, Vector3.zero, new Vector3(0.022f, 0.022f, 0.05f));
-            Part("Head", critter, lump, mothBody, new Vector3(0f, 0.004f, 0.05f), Vector3.zero, Vector3.one * 0.018f);
-            Part("EyeL", critter, lump, mothEye, new Vector3(-0.011f, 0.008f, 0.062f), Vector3.zero, Vector3.one * 0.008f);
-            Part("EyeR", critter, lump, mothEye, new Vector3(0.011f, 0.008f, 0.062f), Vector3.zero, Vector3.one * 0.008f);
+            BlobPart("Body", critter, mothBodyMesh, new[] { mothBody });
+            Part("EyeL", critter, lump, mothEye, new Vector3(-0.01f, 0.007f, 0.047f), Vector3.zero, Vector3.one * 0.0075f);
+            Part("EyeR", critter, lump, mothEye, new Vector3(0.01f, 0.007f, 0.047f), Vector3.zero, Vector3.one * 0.0075f);
             for (int side = -1; side <= 1; side += 2)
             {
-                Part("WingFront", critter, wingMesh, mothWing, new Vector3(0.06f * side, 0.006f, 0.015f), new Vector3(0f, -20f * side, 8f * side), new Vector3(0.065f, 0.005f, 0.04f));
-                Part("WingBack", critter, wingMesh, mothWing, new Vector3(0.045f * side, 0.003f, -0.03f), new Vector3(0f, 25f * side, 8f * side), new Vector3(0.045f, 0.005f, 0.03f));
-                Part("Antenna", critter, antenna, mothBody, new Vector3(0.006f * side, 0.012f, 0.06f), new Vector3(55f, 0f, -25f * side), Vector3.one);
+                Part("WingFront", critter, wingMesh, mothWing, new Vector3(0.058f * side, 0.006f, 0.012f), new Vector3(0f, -20f * side, 8f * side), new Vector3(0.062f, 0.004f, 0.038f));
+                Part("WingBack", critter, wingMesh, mothWing, new Vector3(0.042f * side, 0.003f, -0.03f), new Vector3(0f, 25f * side, 8f * side), new Vector3(0.042f, 0.004f, 0.028f));
+                // 날개 눈무늬: 앞날개 위의 어두운 점 (날개 면 바로 위에 얹는다)
+                Part("WingSpot", critter, lump, mothBody, new Vector3(0.068f * side, 0.0115f, 0.012f), new Vector3(0f, -20f * side, 8f * side), new Vector3(0.016f, 0.0015f, 0.012f));
+                Part("Antenna", critter, antenna, mothBody, new Vector3(0.005f * side, 0.012f, 0.046f), new Vector3(55f, 0f, -25f * side), Vector3.one);
+                Part("AntennaPlume", critter, lump, mothBody, new Vector3(0.016f * side, 0.039f, 0.082f), new Vector3(55f, 0f, -25f * side), new Vector3(0.006f, 0.014f, 0.003f));
             }
             foreach (MeshRenderer renderer in critter.GetComponentsInChildren<MeshRenderer>())
             {
@@ -306,68 +380,80 @@ public static class MonsterShapeBuilder
 
     // ---------------------------------------------------------------- 석상
 
-    // 특징: 키 2.2m의 이끼 낀 수호자 석상. 투구를 쓴 길쭉한 가면 얼굴(이마 골, 콧날), 깊은 눈구멍 속 희미한 불씨,
-    //       넓은 어깨 갑옷, 두 팔을 앞으로 뻗어 "잡으려는" 자세, 허리띠와 옷 주름. 금 간 자국과 부서진 귀퉁이.
-    //       멀리서 실루엣만 봐도 "사람 모양 석상이 손을 뻗고 있다"가 읽혀서, 등을 돌리면 다가온다는 긴장이 생긴다.
+    // 특징: 키 2.2m의 오래된 수호자 석상. 투구를 쓴 길쭉한 가면 얼굴(이마 골, 콧날), 깊은 눈구멍 속 희미한 불씨,
+    //       넓은 어깨 갑옷, 두 팔을 앞으로 뻗어 "잡으려는" 자세, 허리띠와 깊은 옷 주름. 금 간 자국.
+    //       몸·옷자락·어깨·팔·손가락은 하나로 깎은 매끈한 돌 덩어리(MonsterBlobMesh) → 원기둥을 꽂은 이음새가 없다.
+    //       움직이는 몬스터라 이끼·흙·붙은 돌은 두지 않는다 (사용자 지적: 움직이는 것에 흙·돌이 붙어 있으면 이상하다).
     private static void BuildStatue(GameObject root, Transform visual)
     {
-        Mesh lump = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);
         Mesh smooth = NatureMeshLibrary.GetLumpySphere("Lumpy_StatueHead", 2, 0.03f, 63);
-        Mesh column = NatureMeshLibrary.GetTaperedCylinder("Taper_StatueBody", 0.36f, 0.27f, 1.15f, 10);
-        Mesh arm = NatureMeshLibrary.GetTaperedCylinder("Taper_StatueArm", 0.1f, 0.075f, 0.62f, 8);
-        Mesh cone = ProceduralMeshLibrary.GetCone("Cone_Ear", 1f, 1f, 10);
         Mesh plate = ProceduralMeshLibrary.GetRoundedBox("RBox_StatuePlate", new Vector3(1f, 1f, 1f), 0.15f, 2);
-        Mesh belt = ProceduralMeshLibrary.GetTorus("Torus_StatueBelt", 0.31f, 0.04f, 20, 6);
+        Mesh belt = ProceduralMeshLibrary.GetTorus("Torus_StatueBelt", 0.31f, 0.04f, 28, 8);
 
         Transform body = Group("Body", visual, Vector3.zero);
-        // 발 받침과 옷자락: 바닥에 닿는 넓적한 돌 (공중에 뜨지 않고 땅을 딛는다)
-        Part("Foot", body, lump, statueStone, new Vector3(0f, 0.06f, 0f), Vector3.zero, new Vector3(0.42f, 0.1f, 0.36f));
-        Part("Robe", body, column, statueStone, new Vector3(0f, 0.1f, 0f), Vector3.zero, Vector3.one);
-        for (int i = 0; i < 5; i++)
+        MonsterBlobMesh stone = new MonsterBlobMesh(0.024f, 0.07f);
+        // 옷자락: 바닥에서 살짝 퍼진 치마 + 위로 좁아지는 몸
+        stone.Ellipsoid(new Vector3(0f, 0.1f, 0f), new Vector3(0.4f, 0.11f, 0.36f), Vector3.zero, 0);
+        stone.Capsule(new Vector3(0f, 0.32f, 0f), new Vector3(0f, 0.95f, 0f), 0.34f, 0.28f, 0); // 둥근 밑동이 땅 아래로 내려가지 않게 시작을 올린다
+        for (int i = 0; i < 7; i++)
         {
-            // 옷 주름: 세로로 길게 솟은 돌 띠 (단순한 원기둥으로 안 보이게)
-            float angle = -60f + i * 30f;
-            Vector3 dir = Quaternion.Euler(0f, angle, 0f) * Vector3.forward;
-            Part("Fold", body, plate, statueStone, dir * 0.3f + new Vector3(0f, 0.55f, 0f), new Vector3(0f, angle, 0f), new Vector3(0.06f, 0.9f, 0.05f));
+            // 옷 주름: 몸 겉에 세로로 솟은 둥근 띠 (녹아 붙어 깊은 골이 생긴다)
+            float angle = (-90f + i * 30f) * Mathf.Deg2Rad;
+            Vector3 dir = new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle));
+            stone.Capsule(dir * 0.36f + new Vector3(0f, 0.12f, 0f), dir * 0.28f + new Vector3(0f, 0.9f, 0f), 0.05f, 0.03f, 0);
         }
+        stone.Ellipsoid(new Vector3(0f, 1.15f, 0.02f), new Vector3(0.33f, 0.26f, 0.24f), Vector3.zero, 0);   // 가슴
+        stone.Capsule(new Vector3(0f, 1.3f, 0f), new Vector3(0f, 1.55f, 0.02f), 0.11f, 0.1f, 0);             // 목
+        stone.Ellipsoid(new Vector3(0f, 1.72f, 0.01f), new Vector3(0.2f, 0.24f, 0.21f), Vector3.zero, 0);    // 투구
+        stone.Ellipsoid(new Vector3(0f, 1.65f, 0.13f), new Vector3(0.14f, 0.2f, 0.1f), Vector3.zero, 0);     // 얼굴
+        stone.Capsule(new Vector3(0f, 1.55f, 0.15f), new Vector3(0f, 1.46f, 0.14f), 0.06f, 0.035f, 0);       // 턱
+        for (int side = -1; side <= 1; side += 2)
+        {
+            stone.Ellipsoid(new Vector3(0.36f * side, 1.33f, 0f), new Vector3(0.17f, 0.11f, 0.17f), new Vector3(0f, 0f, -20f * side), 0); // 어깨 갑옷
+            // 팔: 어깨에서 앞·조금 아래로 뻗어 "잡으려는" 자세. 위팔 → 팔꿈치 → 아래팔 → 손 → 굽은 손가락 넷
+            Quaternion armTurn = Quaternion.Euler(70f, -8f * side, 0f);
+            Vector3 along = armTurn * Vector3.up;
+            Vector3 across = armTurn * Vector3.right;
+            Vector3 palmDown = armTurn * Vector3.back; // 손등 반대쪽 (손가락이 굽는 쪽)
+            Vector3 shoulder = new Vector3(0.37f * side, 1.3f, 0.02f);
+            Vector3 elbow = shoulder + along * 0.34f;
+            Vector3 wrist = shoulder + along * 0.64f;
+            stone.Capsule(shoulder, elbow, 0.1f, 0.083f, 0);
+            stone.Ellipsoid(elbow, new Vector3(0.085f, 0.085f, 0.085f), Vector3.zero, 0);
+            stone.Capsule(elbow, wrist, 0.083f, 0.066f, 0);
+            stone.Ellipsoid(wrist + along * 0.06f, new Vector3(0.075f, 0.085f, 0.04f), new Vector3(70f, -8f * side, 0f), 0);
+            for (int finger = 0; finger < 4; finger++)
+            {
+                Vector3 knuckle = wrist + along * 0.13f + across * (-0.045f + finger * 0.03f);
+                Vector3 middle = knuckle + along * 0.05f + palmDown * 0.01f;
+                Vector3 tip = middle + along * 0.03f + palmDown * 0.035f;
+                stone.Capsule(knuckle, middle, 0.017f, 0.015f, 0);
+                stone.Capsule(middle, tip, 0.015f, 0.011f, 0);
+            }
+            Vector3 thumbBase = wrist + along * 0.07f - across * 0.06f * side + palmDown * 0.02f;
+            stone.Capsule(thumbBase, thumbBase + along * 0.05f + palmDown * 0.03f, 0.018f, 0.012f, 0);
+        }
+        BlobPart("Carved", body, stone.Build("Blob_StatueBody", 1, Vector3.up, 1.2f), new[] { statueStone });
         Part("Belt", body, belt, statueStone, new Vector3(0f, 0.95f, 0f), Vector3.zero, Vector3.one);
-        Part("Chest", body, smooth, statueStone, new Vector3(0f, 1.15f, 0.02f), Vector3.zero, new Vector3(0.33f, 0.26f, 0.24f));
-        Part("Emblem", body, plate, statueDark, new Vector3(0f, 1.18f, 0.24f), new Vector3(0f, 0f, 45f), new Vector3(0.09f, 0.09f, 0.02f));
-        Part("PauldronL", body, smooth, statueStone, new Vector3(-0.36f, 1.33f, 0f), new Vector3(0f, 0f, 20f), new Vector3(0.17f, 0.11f, 0.17f));
-        Part("PauldronR", body, smooth, statueStone, new Vector3(0.36f, 1.33f, 0f), new Vector3(0f, 0f, -20f), new Vector3(0.17f, 0.11f, 0.17f));
-        Part("Neck", body, smooth, statueStone, new Vector3(0f, 1.45f, 0f), Vector3.zero, new Vector3(0.1f, 0.1f, 0.1f));
+        Part("BeltBuckle", body, plate, statueStone, new Vector3(0f, 0.95f, 0.33f), Vector3.zero, new Vector3(0.12f, 0.1f, 0.04f));
+        Part("Emblem", body, plate, statueDark, new Vector3(0f, 1.18f, 0.245f), new Vector3(0f, 0f, 45f), new Vector3(0.09f, 0.09f, 0.02f));
 
-        // 머리: 투구 + 길쭉한 가면 얼굴. 얼굴이 몸 앞(+z)을 본다.
+        // 머리 장식: 투구 볏, 이마 골, 콧날 (날카로운 깎은 면은 따로 붙인다)
         Transform head = Group("Head", body, new Vector3(0f, 1.68f, 0.03f));
-        Part("Helm", head, smooth, statueStone, new Vector3(0f, 0.04f, -0.02f), Vector3.zero, new Vector3(0.2f, 0.24f, 0.21f));
         Part("Crest", head, plate, statueStone, new Vector3(0f, 0.25f, -0.03f), Vector3.zero, new Vector3(0.04f, 0.12f, 0.3f));
-        Part("Face", head, smooth, statueStone, new Vector3(0f, -0.03f, 0.12f), Vector3.zero, new Vector3(0.14f, 0.2f, 0.1f));
-        Part("Brow", head, plate, statueStone, new Vector3(0f, 0.06f, 0.2f), new Vector3(10f, 0f, 0f), new Vector3(0.24f, 0.04f, 0.06f));
-        Part("NoseRidge", head, plate, statueStone, new Vector3(0f, -0.02f, 0.215f), new Vector3(-8f, 0f, 0f), new Vector3(0.03f, 0.12f, 0.04f));
-        Part("Chin", head, cone, statueStone, new Vector3(0f, -0.2f, 0.12f), new Vector3(180f, 0f, 0f), new Vector3(0.07f, 0.1f, 0.06f));
+        Part("Brow", head, plate, statueStone, new Vector3(0f, 0.06f, 0.19f), new Vector3(10f, 0f, 0f), new Vector3(0.24f, 0.04f, 0.06f));
+        Part("NoseRidge", head, plate, statueStone, new Vector3(0f, -0.02f, 0.2f), new Vector3(-8f, 0f, 0f), new Vector3(0.03f, 0.12f, 0.04f));
         for (int side = -1; side <= 1; side += 2)
         {
             // 깊은 눈구멍 + 그 속의 희미한 불씨
-            Part(side < 0 ? "EyeHollowL" : "EyeHollowR", head, smooth, statueDark, new Vector3(0.055f * side, 0.015f, 0.2f), Vector3.zero, new Vector3(0.042f, 0.028f, 0.03f));
-            Part(side < 0 ? "EyeEmberL" : "EyeEmberR", head, smooth, statueGlow, new Vector3(0.055f * side, 0.015f, 0.218f), Vector3.zero, new Vector3(0.016f, 0.011f, 0.01f));
+            Part(side < 0 ? "EyeHollowL" : "EyeHollowR", head, smooth, statueDark, new Vector3(0.055f * side, 0.015f, 0.19f), Vector3.zero, new Vector3(0.042f, 0.028f, 0.03f));
+            Part(side < 0 ? "EyeEmberL" : "EyeEmberR", head, smooth, statueGlow, new Vector3(0.055f * side, 0.015f, 0.208f), Vector3.zero, new Vector3(0.016f, 0.011f, 0.01f));
+            // 볼 보호대: 얼굴 양옆을 감싼 투구 판
+            Part(side < 0 ? "CheekGuardL" : "CheekGuardR", head, plate, statueStone, new Vector3(0.13f * side, -0.06f, 0.09f), new Vector3(0f, 25f * side, 0f), new Vector3(0.04f, 0.18f, 0.12f));
         }
 
-        // 팔: 어깨에서 앞으로 뻗어 "잡으려는" 자세. 손가락 넷은 조금 굽힌다.
-        for (int side = -1; side <= 1; side += 2)
-        {
-            Transform shoulder = Group(side < 0 ? "ArmL" : "ArmR", body, new Vector3(0.37f * side, 1.3f, 0.02f));
-            shoulder.localRotation = Quaternion.Euler(70f, -8f * side, 0f); // 원기둥의 위(+y)가 앞·조금 아래를 향한다
-            Part("UpperArm", shoulder, arm, statueStone, Vector3.zero, Vector3.zero, Vector3.one);
-            Part("Hand", shoulder, smooth, statueStone, new Vector3(0f, 0.68f, 0f), Vector3.zero, new Vector3(0.08f, 0.1f, 0.05f));
-            for (int finger = 0; finger < 4; finger++)
-            {
-                float x = (-0.045f + finger * 0.03f);
-                Part("Finger", shoulder, cone, statueStone, new Vector3(x, 0.79f, 0.015f), new Vector3(20f, 0f, 0f), new Vector3(0.016f, 0.08f, 0.016f));
-            }
-        }
-
-        // 가슴의 금 간 자국: 오래된 돌로 보이게
-        Part("Crack", body, plate, statueDark, new Vector3(-0.15f, 1.15f, 0.25f), new Vector3(0f, 0f, 70f), new Vector3(0.006f, 0.16f, 0.01f));
+        // 가슴의 금 간 자국: 오래된 돌로 보이게 (새긴 홈이라 붙은 물건이 아니다)
+        Part("Crack", body, plate, statueDark, new Vector3(-0.15f, 1.15f, 0.245f), new Vector3(0f, 0f, 70f), new Vector3(0.006f, 0.16f, 0.01f));
 
         StatuePose pose = root.AddComponent<StatuePose>();
         EditorAssetUtility.SetReference(pose, "body", body);
@@ -386,58 +472,66 @@ public static class MonsterShapeBuilder
 
     // ---------------------------------------------------------------- 흉내 상자
 
-    // 진짜 상자(RewardSystemBuilder.BuildChest)와 같은 크기·같은 메시·같은 재질. 숫자를 바꾸면 둘 다 바꾼다.
+    // 겉모습은 진짜 보통 상자(RewardSystemBuilder.BuildChestShell)를 그대로 쓴다 → 크기·메시·재질이 늘 같다 (구별되면 안 된다).
+    // 상자 옆 땅의 작은 돌은 몬스터에 붙이지 않고 MonsterSystemBuilder가 땅 장식으로 따로 놓는다 (움직이는 것에 돌이 붙지 않게).
+    // 열면: 위·아래 잇몸에 박힌 이빨 줄, 뚜껑 안쪽의 두 눈, 상자 바닥에서 말려 올라오는 혀.
     private static void BuildMimic(GameObject root, Transform visual, TestMapMaterials m)
     {
-        Mesh body = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestBody", new Vector3(0.8f, 0.42f, 0.5f), 0.03f, 3);
-        Mesh band = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestBand", new Vector3(0.06f, 0.44f, 0.52f), 0.015f, 2);
-        Part("Body", visual, body, m.crateWood, new Vector3(0f, 0.2f, 0f), Vector3.zero, Vector3.one);
-        Part("BandLeft", visual, band, m.plankDark, new Vector3(-0.28f, 0.2f, 0f), Vector3.zero, Vector3.one);
-        Part("BandRight", visual, band, m.plankDark, new Vector3(0.28f, 0.2f, 0f), Vector3.zero, Vector3.one);
+        float size = RewardSystemBuilder.MediumChestScale;
+        Transform shell = Group("Body", visual, Vector3.zero);
+        shell.localScale = Vector3.one * size;
+        Transform lid = RewardSystemBuilder.BuildChestShell(shell, m);
 
-        Transform lid = Group("Lid", visual, new Vector3(0f, 0.41f, -0.25f));
-        Mesh lidMesh = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestLid", new Vector3(0.82f, 0.13f, 0.52f), 0.04f, 3);
-        Mesh lidBand = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestLidBand", new Vector3(0.06f, 0.14f, 0.54f), 0.02f, 2);
-        Mesh latch = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestLatch", new Vector3(0.1f, 0.12f, 0.03f), 0.01f, 2);
-        Part("LidBoard", lid, lidMesh, m.crateWood, new Vector3(0f, 0.065f, 0.25f), Vector3.zero, Vector3.one);
-        Part("LidBandLeft", lid, lidBand, m.plankDark, new Vector3(-0.28f, 0.065f, 0.25f), Vector3.zero, Vector3.one);
-        Part("LidBandRight", lid, lidBand, m.plankDark, new Vector3(0.28f, 0.065f, 0.25f), Vector3.zero, Vector3.one);
-        Part("Latch", lid, latch, m.treasure, new Vector3(0f, 0f, 0.515f), Vector3.zero, Vector3.one);
-
-        // 입 속: 위·아래 이빨 줄과 혀. 뚜껑이 열릴 때만 보인다 (MimicPose).
-        GameObject mouth = Group("Mouth", visual, Vector3.zero).gameObject;
-        Mesh toothMesh = ProceduralMeshLibrary.GetCone("Cone_Tooth", 1f, 1f, 6);
-        Mesh lump = NatureMeshLibrary.GetLumpySphere("Lumpy_Fur", 1, 0.05f, 41);
-        for (int i = 0; i < 7; i++)
-        {
-            float x = -0.33f + i * 0.11f;
-            // 아래 이빨: 상자 앞 가장자리 위로 솟는다 (닫혀 있을 때는 숨긴다)
-            Part("ToothLow", mouth.transform, toothMesh, tooth, new Vector3(x, 0.45f, 0.19f), Vector3.zero, new Vector3(0.035f, 0.08f, 0.035f));
-            // 위 이빨: 뚜껑 안쪽 앞에서 아래로. 뚜껑과 같이 움직이게 뚜껑의 자식으로 둔다.
-            // 닫혀 있을 때는 상자 몸통 속에 들어가 밖에서 안 보인다.
-            Part("ToothUp", lid, toothMesh, tooth, new Vector3(x, -0.04f, 0.44f), new Vector3(180f, 0f, 0f), new Vector3(0.035f, 0.08f, 0.035f));
-        }
-        // 뚜껑 안쪽의 두 눈: 열렸을 때만 보인다 (닫혀 있으면 상자 몸통 속에 들어간다). "상자가 살아 있다!"가 바로 읽히게.
+        // 입 속 (뚜껑이 열릴 때만 보인다, MimicPose): 아래 잇몸 + 이빨, 혀. 좌표는 상자 기본 크기(폭 0.8m) 기준.
+        GameObject mouth = Group("Mouth", shell, Vector3.zero).gameObject;
+        Mesh toothMesh = ProceduralMeshLibrary.GetCone("Cone_Tooth", 1f, 1f, 8);
         Mesh eyeLump = NatureMeshLibrary.GetLumpySphere("Lumpy_Smooth", 2, 0.03f, 41);
+        MonsterBlobMesh lowerGum = new MonsterBlobMesh(0.006f, 0.02f);
+        lowerGum.Capsule(new Vector3(-0.33f, 0.4f, 0.2f), new Vector3(0.33f, 0.4f, 0.2f), 0.022f, 0.022f, 0);
+        lowerGum.Capsule(new Vector3(-0.34f, 0.4f, 0.19f), new Vector3(-0.34f, 0.4f, -0.1f), 0.02f, 0.012f, 0);
+        lowerGum.Capsule(new Vector3(0.34f, 0.4f, 0.19f), new Vector3(0.34f, 0.4f, -0.1f), 0.02f, 0.012f, 0);
+        BlobPart("GumLow", mouth.transform, lowerGum.Build("Blob_MimicGumLow", 1, Vector3.right, 10f), new[] { tongue });
+        MonsterBlobMesh tongueBlob = new MonsterBlobMesh(0.006f, 0.04f);
+        tongueBlob.Ellipsoid(new Vector3(0f, 0.11f, -0.06f), new Vector3(0.2f, 0.05f, 0.15f), Vector3.zero, 0);
+        tongueBlob.Capsule(new Vector3(0f, 0.13f, 0.02f), new Vector3(0f, 0.3f, 0.15f), 0.085f, 0.05f, 0);
+        tongueBlob.Ellipsoid(new Vector3(0f, 0.33f, 0.16f), new Vector3(0.06f, 0.03f, 0.05f), new Vector3(-30f, 0f, 0f), 0);
+        BlobPart("Tongue", mouth.transform, tongueBlob.Build("Blob_MimicTongue", 1, Vector3.forward, 8f), new[] { tongue });
+        for (int i = 0; i < 9; i++)
+        {
+            float x = -0.32f + i * 0.08f;
+            float length = (i % 2 == 0) ? 0.085f : 0.06f; // 크고 작은 이빨을 번갈아 (들쭉날쭉한 입)
+            Part("ToothLow", mouth.transform, toothMesh, tooth, new Vector3(x, 0.41f, 0.2f), new Vector3(-6f, 0f, 0f), new Vector3(0.026f, length, 0.026f));
+            // 위 이빨: 뚜껑 안쪽 앞 잇몸에서 아래로. 닫혀 있을 때는 상자 속에 들어가 밖에서 안 보인다.
+            Part("ToothUp", lid, toothMesh, tooth, new Vector3(x + 0.04f, -0.005f, 0.47f), new Vector3(186f, 0f, 0f), new Vector3(0.026f, length, 0.026f));
+        }
+        MonsterBlobMesh upperGum = new MonsterBlobMesh(0.006f, 0.02f);
+        upperGum.Capsule(new Vector3(-0.33f, 0f, 0.47f), new Vector3(0.33f, 0f, 0.47f), 0.02f, 0.02f, 0);
+        BlobPart("GumUp", lid, upperGum.Build("Blob_MimicGumUp", 1, Vector3.right, 10f), new[] { tongue });
+        // 뚜껑 안쪽의 두 눈: 열렸을 때만 보인다. 눈꺼풀이 반쯤 덮어 노려보는 표정
         for (int side = -1; side <= 1; side += 2)
         {
-            Part("Eye", lid, eyeLump, eyeAmber, new Vector3(0.2f * side, -0.035f, 0.36f), Vector3.zero, new Vector3(0.05f, 0.035f, 0.05f));
-            Part("Pupil", lid, eyeLump, eyePupil, new Vector3(0.2f * side, -0.065f, 0.37f), Vector3.zero, new Vector3(0.012f, 0.012f, 0.03f));
+            Part("Eye", lid, eyeLump, eyeAmber, new Vector3(0.18f * side, -0.02f, 0.3f), Vector3.zero, new Vector3(0.055f, 0.03f, 0.055f));
+            Part("Pupil", lid, eyeLump, eyePupil, new Vector3(0.18f * side, -0.046f, 0.31f), Vector3.zero, new Vector3(0.012f, 0.008f, 0.034f));
+            Part("EyeLid", lid, eyeLump, m.plankDark, new Vector3(0.18f * side, -0.012f, 0.31f), new Vector3(0f, -12f * side, 0f), new Vector3(0.062f, 0.02f, 0.035f));
         }
-        Part("Tongue", mouth.transform, lump, tongue, new Vector3(0f, 0.38f, 0.02f), new Vector3(-8f, 0f, 0f), new Vector3(0.22f, 0.05f, 0.2f));
-
-        // 밑동의 작은 돌 (진짜 상자처럼 땅에 놓인 느낌)
-        Mesh stone = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);
-        Part("Stone", visual, stone, m.boulder, new Vector3(-0.3f, 0.02f, 0.29f), Vector3.zero, Vector3.one * 0.08f);
-        Part("Stone", visual, stone, m.boulder, new Vector3(0.25f, 0.02f, -0.29f), new Vector3(0f, 70f, 0f), Vector3.one * 0.07f);
 
         BoxCollider solid = root.AddComponent<BoxCollider>();
-        solid.center = new Vector3(0f, 0.27f, 0f);
-        solid.size = new Vector3(0.82f, 0.54f, 0.52f);
+        solid.center = new Vector3(0f, 0.25f, 0f) * size;
+        solid.size = new Vector3(0.82f, 0.5f, 0.52f) * size;
 
         MimicPose pose = root.AddComponent<MimicPose>();
         EditorAssetUtility.SetReference(pose, "lid", lid);
         EditorAssetUtility.SetReference(pose, "mouthParts", mouth);
+    }
+
+    /// <summary>흉내 상자 옆 땅의 작은 돌 (진짜 상자와 같은 모양). 몬스터 밖 땅 장식이라 움직여도 따라가지 않는다.</summary>
+    public static void CreateMimicGroundStones(Transform parent, Vector3 groundPosition, float yaw, TestMapMaterials materials, int seed)
+    {
+        Transform group = new GameObject("MimicGroundStones").transform;
+        group.SetParent(parent, false);
+        group.SetPositionAndRotation(groundPosition, Quaternion.Euler(0f, yaw, 0f));
+        group.localScale = Vector3.one * RewardSystemBuilder.MediumChestScale;
+        RewardSystemBuilder.AddGroundStones(group, materials, 0.45f, 0.3f, seed);
     }
 
     // ---------------------------------------------------------------- 돌, 돈 주머니
@@ -502,6 +596,14 @@ public static class MonsterShapeBuilder
     private static GameObject Part(string name, Transform parent, Mesh mesh, Material material, Vector3 localPosition, Vector3 euler, Vector3 scale)
     {
         return NatureDecorator.CreateMeshObject(name, parent, mesh, material, localPosition, Quaternion.Euler(euler), scale, local: true);
+    }
+
+    // 여러 재질 칸을 가진 메시(MonsterBlobMesh 결과) 하나를 붙인다. 재질 순서 = 메시의 조각 재질 번호.
+    private static GameObject BlobPart(string name, Transform parent, Mesh mesh, Material[] materials)
+    {
+        GameObject go = NatureDecorator.CreateMeshObject(name, parent, mesh, materials[0], Vector3.zero, Quaternion.identity, Vector3.one, local: true);
+        go.GetComponent<MeshRenderer>().sharedMaterials = materials;
+        return go;
     }
 
     private static void SetLayerRecursively(GameObject root, int layer)

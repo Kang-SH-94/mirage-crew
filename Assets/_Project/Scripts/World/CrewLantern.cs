@@ -40,11 +40,20 @@ public class CrewLantern : MonoBehaviour
     // 연료 배율 (0~1). 연료가 있으면 1. LanternFuel이 SetFuelFactor로 바꾼다.
     private float fuelFactor = 1f;
 
-    // 지금 다가가야 할 밝기: 꺼뜨려졌으면 0, 아니면 지역이 정한 밝기 x 연료 배율
-    // 유령이면 랜턴 대신 옅은 빛 (꺼뜨림·연료와 상관없다)
+    // 플레이어가 L 키로 켜 둔 상태. 끄면 어두운 지역에서도 불빛이 없고, 연료도 줄지 않는다 (기름을 아끼는 선택).
+    private bool isPlayerOn = true;
+
+    /// <summary>랜턴 스위치가 켜져 있는지. 연료는 스위치가 켜진 동안에만 준다 (LanternFuel이 읽는다).</summary>
+    public bool IsPlayerOn => isPlayerOn;
+
+    /// <summary>빛먹이 떼가 불을 꺼뜨린 상태인지 (꺼진 동안은 연료도 줄지 않는다).</summary>
+    public bool IsSnuffed => isSnuffed;
+
+    // 지금 다가가야 할 밝기: 꺼뜨려졌거나 스위치가 꺼져 있으면 0, 아니면 지역이 정한 밝기 x 연료 배율.
+    // 유령이면 랜턴 대신 옅은 빛 (꺼뜨림·스위치·연료와 상관없다. 랜턴은 몸과 함께 땅에 남았다)
     private float EffectiveTarget => isGhost
         ? (targetIntensity > 0f ? ghostGlowIntensity : 0f)
-        : (isSnuffed ? 0f : targetIntensity * fuelFactor);
+        : ((isSnuffed || !isPlayerOn) ? 0f : targetIntensity * fuelFactor);
 
     private void Awake()
     {
@@ -89,6 +98,18 @@ public class CrewLantern : MonoBehaviour
         {
             enabled = false;
         }
+    }
+
+    /// <summary>랜턴 스위치를 켜거나 끈다 (ItemUser의 L 키). 바뀌는 동안만 Update가 돈다.</summary>
+    public void SetPlayerOn(bool on)
+    {
+        if (isPlayerOn == on)
+        {
+            return;
+        }
+        isPlayerOn = on;
+        AudioDirector.PlaySfx(SfxNames.LanternToggle, transform.position, 0.6f);
+        enabled = true;
     }
 
     /// <summary>

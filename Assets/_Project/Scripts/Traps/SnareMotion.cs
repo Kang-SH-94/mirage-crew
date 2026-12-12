@@ -1,8 +1,10 @@
 // =============================================================================
 // SnareMotion.cs
-// 역할: 올가미의 움직임. 밟으면 휘어 있던 어린나무가 튕겨 올라가며 밧줄 고리가 발목을 낚아채
-//       사람을 거꾸로 매달아 올린다. 매달린 채 대롱대롱 흔들리다가 밧줄 매듭이 미끄러져 풀리면
-//       사람은 머리부터 떨어지고, 가벼워진 나무가 한 번 더 튀어 오른 뒤 천천히 다시 휜다.
+// 역할: 올가미의 움직임. 밟으면 나무 갈래에 얹어 둔 추(돌)가 떨어지며, 가지 끝을 지나는 밧줄이
+//       고리로 발목을 낚아채 사람을 거꾸로 매달아 올린다. 매달린 채 대롱대롱 흔들리다가 매듭이 미끄러져 풀리면
+//       사람은 머리부터 떨어지고, 빈 고리는 가지 끝에 늘어져 남는다.
+//       (예전 모양: 덤불에서 휜 어린나무가 튕겨 오름. 다른 곳에 없는 나무라 티가 나서 숲 나무 + 추 방식으로 바꿨다.
+//        어린나무(sapling)를 연결하면 예전처럼 나무가 휘었다 펴지는 움직임도 그대로 쓸 수 있다)
 // 붙이는 곳: 올가미 함정 오브젝트 (Trap과 같이). TrapShapeBuilder가 자동으로 붙이고 연결한다.
 //
 // 역할 나누기:
@@ -18,11 +20,29 @@ using UnityEngine;
 public class SnareMotion : TrapMotion
 {
     [Header("연결")]
-    [SerializeField, Tooltip("어린나무 (뿌리가 기준점)")]
+    [SerializeField, Tooltip("(선택) 휘었다 펴지는 어린나무 (뿌리가 기준점). 비워 두면 가지는 움직이지 않는다")]
     private Transform sapling;
 
-    [SerializeField, Tooltip("어린나무 끝. 밧줄이 묶인 곳")]
+    [SerializeField, Tooltip("가지 끝. 밧줄이 지나가는 곳이자 사람이 매달리는 곳")]
     private Transform saplingTip;
+
+    [SerializeField, Tooltip("(선택) 떨어지며 사람을 끌어올리는 추")]
+    private Transform counterweight;
+
+    [SerializeField, Tooltip("(선택) 추 밧줄이 묶인 곳 (줄기 위)")]
+    private Transform counterweightAnchor;
+
+    [SerializeField, Tooltip("(선택) 추와 묶인 곳을 잇는 밧줄 (원기둥)")]
+    private Transform counterweightRope;
+
+    [SerializeField, Tooltip("추가 떨어지는 거리 (미터). 땅에 닿는 높이에 맞춘다")]
+    private float counterweightDrop = 2.5f;
+
+    [SerializeField, Tooltip("장전된 동안만 보이는 것 (땅을 따라 놓인 밧줄, 말뚝 줄)")]
+    private GameObject[] armedOnlyParts;
+
+    [SerializeField, Tooltip("발동한 뒤에만 보이는 것 (곧게 당겨진 밧줄, 끊어진 줄 끝)")]
+    private GameObject[] sprungOnlyParts;
 
     [SerializeField, Tooltip("풀 속에 놓인 밧줄 고리")]
     private Transform loop;
@@ -80,6 +100,9 @@ public class SnareMotion : TrapMotion
     private float currentUpsideDown;  // 0 = 똑바로, 1 = 거꾸로
     private bool isHolding;           // 아직 매달고 있는지
     private Vector3 releasedLoopWorld; // 풀린 순간 고리 위치 (월드). 거기서 나무 끝 아래로 늘어진다
+    private Quaternion loopRestWorldRotation; // 땅에 누운 고리 방향
+    private Quaternion loopHangRotation;      // 매달렸을 때 고리 방향 (세로로 선다)
+    private Vector3 counterweightRest;        // 갈래 위에 얹힌 추 자리 (로컬)
 
     protected override void Awake()
     {
@@ -87,6 +110,20 @@ public class SnareMotion : TrapMotion
         loopRestPosition = loop.localPosition;
         loopRestScale = loop.localScale;
         loopRestRotation = loop.localRotation;
+        loopRestWorldRotation = loop.rotation;
+        // 고리 메시는 Y축이 구멍 방향이라 땅에 누워 있다. 매달리면 구멍이 옆을 보게(고리가 세로로 서게) 돌린다.
+        // 예전엔 들려 올라가도 땅에 누운 모양 그대로라 어색했다 (테스트 지적).
+        Vector3 flatForward = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+        if (flatForward.sqrMagnitude < 0.0001f)
+        {
+            flatForward = Vector3.forward;
+        }
+        loopHangRotation = Quaternion.FromToRotation(Vector3.up, flatForward.normalized);
+        if (counterweight != null)
+        {
+            counterweightRest = counterweight.localPosition;
+        }
+        SetArmedLook(true);
         if (impactDelay <= 0f)
         {
             impactDelay = 0.02f; // 밟자마자 낚아챈다
@@ -101,6 +138,7 @@ public class SnareMotion : TrapMotion
         currentAnkle = victimAnkleStart;
         currentUpsideDown = 0f;
         isHolding = true;
+        SetArmedLook(false);
     }
 
     protected override bool UpdateMotion(float time)
@@ -110,6 +148,7 @@ public class SnareMotion : TrapMotion
             // 1) 낚아채기: 나무가 확 펴지고, 발목이 나무 끝 아래로 끌려 올라가며 몸이 뒤집힌다.
             float t = EaseOut(time / snapTime);
             SetSaplingAngle(Mathf.Lerp(bentAngle, hangAngle, t));
+            SetCounterweightDrop(t);
             Vector3 hangPoint = saplingTip.position + Vector3.down * hangRopeLength;
             currentAnkle = Vector3.Lerp(victimAnkleStart, hangPoint, t);
             // SmoothStep: 처음과 끝이 부드럽다. 몸이 휙 넘어가는 느낌.
@@ -123,7 +162,9 @@ public class SnareMotion : TrapMotion
             float bounce = Mathf.Sin(holdT * 11f) * 7f * Mathf.Exp(-holdT * 2.5f);
             float breathe = Mathf.Sin(holdT * 2.2f) * 1.5f; // 몸부림 때문에 조금씩 계속 움직임
             SetSaplingAngle(hangAngle + bounce + breathe);
-            currentAnkle = saplingTip.position + Vector3.down * hangRopeLength;
+            // 가지가 움직이지 않는 나무에서는 밧줄이 출렁이는 만큼 몸을 위아래로 조금 흔든다 (각도 1도 = 2cm)
+            float ropeBounce = sapling == null ? (bounce + breathe) * 0.02f : 0f;
+            currentAnkle = saplingTip.position + Vector3.down * (hangRopeLength + ropeBounce);
             currentUpsideDown = 1f;
             PlaceLoopAt(currentAnkle, 1f);
         }
@@ -145,6 +186,7 @@ public class SnareMotion : TrapMotion
                 Vector3 dangle = saplingTip.position + Vector3.down * (hangRopeLength + 0.25f);
                 loop.position = Vector3.Lerp(releasedLoopWorld, dangle, t);
                 loop.localScale = Vector3.Lerp(loopRestScale * tightLoopScale, loopRestScale * 0.7f, t);
+                loop.rotation = loopHangRotation;
             }
             else if (staysSprung)
             {
@@ -163,8 +205,10 @@ public class SnareMotion : TrapMotion
                 loop.position = Vector3.Lerp(dangle, rest, t);
                 loop.localScale = Vector3.Lerp(loopRestScale * 0.7f, loopRestScale, t);
                 loop.localRotation = Quaternion.Slerp(loop.localRotation, loopRestRotation, t);
+                SetCounterweightDrop(1f - t);
                 if (t >= 1f)
                 {
+                    SetArmedLook(true);
                     UpdateRope();
                     return true;
                 }
@@ -182,6 +226,8 @@ public class SnareMotion : TrapMotion
         loop.localPosition = loopRestPosition;
         loop.localScale = loopRestScale;
         loop.localRotation = loopRestRotation;
+        SetCounterweightDrop(0f);
+        SetArmedLook(true);
         UpdateRope();
     }
 
@@ -202,15 +248,60 @@ public class SnareMotion : TrapMotion
     {
         loop.position = worldPosition;
         loop.localScale = Vector3.Lerp(loopRestScale, loopRestScale * tightLoopScale, tighten);
+        loop.rotation = Quaternion.Slerp(loopRestWorldRotation, loopHangRotation, tighten);
     }
 
     private void SetSaplingAngle(float angle)
     {
+        if (sapling == null)
+        {
+            return; // 숲 나무 방식: 가지는 움직이지 않는다
+        }
         sapling.localRotation = Quaternion.Euler(0f, 0f, angle);
+    }
+
+    // 0 = 갈래 위에 얹힘, 1 = 땅에 떨어짐
+    private void SetCounterweightDrop(float amount)
+    {
+        if (counterweight == null)
+        {
+            return;
+        }
+        counterweight.localPosition = counterweightRest + counterweight.parent.InverseTransformVector(Vector3.down * (counterweightDrop * amount));
+        if (counterweightAnchor != null && counterweightRope != null)
+        {
+            StretchBetween(counterweightRope, counterweightAnchor.position, counterweight.position + Vector3.up * 0.25f, ropeThickness);
+        }
+    }
+
+    // 장전된 모습(땅을 따라 놓인 밧줄)과 발동한 모습(곧게 당겨진 밧줄)을 바꾼다
+    private void SetArmedLook(bool armed)
+    {
+        SetActiveAll(armedOnlyParts, armed);
+        SetActiveAll(sprungOnlyParts, !armed);
+    }
+
+    private static void SetActiveAll(GameObject[] parts, bool isActive)
+    {
+        if (parts == null)
+        {
+            return;
+        }
+        for (int i = 0; i < parts.Length; i++)
+        {
+            if (parts[i] != null)
+            {
+                parts[i].SetActive(isActive);
+            }
+        }
     }
 
     private void UpdateRope()
     {
+        if (!rope.gameObject.activeSelf)
+        {
+            return; // 장전된 동안 곧은 밧줄은 숨어 있다
+        }
         StretchBetween(rope, saplingTip.position, loop.position, ropeThickness);
     }
 }

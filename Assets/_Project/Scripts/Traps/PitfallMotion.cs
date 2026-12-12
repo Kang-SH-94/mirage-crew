@@ -45,8 +45,9 @@ public class PitfallMotion : TrapMotion
     {
         // EaseIn: 처음엔 천천히, 점점 빨라진다 (떨어지는 물체처럼).
         float t = EaseIn(time / fallTime);
-        // 바닥에 닿으면 조금 기운 채로 놓인다. (덮개가 바닥보다 약간 위에 있도록 90%만 떨어뜨린다)
-        cover.localPosition = coverRestPosition + Vector3.down * (pitDepth * 0.9f * t);
+        // 깊이의 60%까지만 떨어지며 구겨지다가 사라진다 (말뚝 끝에 걸려 부서진 것처럼).
+        // 바닥까지 떨어뜨리면 그 순간 덮개가 말뚝을 덮어 "가시가 안 보인다"고 느껴졌다 (테스트 지적).
+        cover.localPosition = coverRestPosition + Vector3.down * (pitDepth * 0.6f * t);
         cover.localRotation = coverRestRotation * Quaternion.Euler(14f * t, 0f, -9f * t);
         cover.localScale = Vector3.Lerp(coverRestScale, coverRestScale * crumpledScale, t);
         if (time >= fallTime)

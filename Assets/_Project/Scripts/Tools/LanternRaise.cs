@@ -116,6 +116,10 @@ public class LanternRaise : MonoBehaviour
     private bool hiddenByStow;      // 다 내려 두어서 그리지 않는지
     private float snuffedUntil;
     private bool wasLit = true;
+    private bool wasShownLit = true;
+
+    // 불꽃이 보여야 하는지: 빛먹이에게 꺼지지 않았고, 랜턴 스위치(L 키)도 켜져 있다
+    private bool ShowsFlame => IsLit && (regionLantern == null || regionLantern.IsPlayerOn);
 
     private void Awake()
     {
@@ -163,7 +167,7 @@ public class LanternRaise : MonoBehaviour
         {
             Renderer part = viewModelRenderers[i];
             // 불꽃은 불이 꺼졌을 때 따로 숨기므로, 다시 보일 때는 지금 불 상태를 따른다
-            part.enabled = !hidden && (part != flameRenderer || IsLit);
+            part.enabled = !hidden && (part != flameRenderer || ShowsFlame);
         }
     }
 
@@ -229,24 +233,30 @@ public class LanternRaise : MonoBehaviour
         if (lit != wasLit)
         {
             wasLit = lit;
-            if (flameRenderer != null)
-            {
-                flameRenderer.enabled = lit && !viewModelHidden;
-            }
-            if (glassRenderer != null && litGlass != null && unlitGlass != null)
-            {
-                // 불이 꺼지면 유리도 어둡게 (sharedMaterial 바꾸기라 새 메모리를 만들지 않는다)
-                glassRenderer.sharedMaterial = lit ? litGlass : unlitGlass;
-            }
             if (regionLantern != null)
             {
                 regionLantern.SetSnuffed(!lit);
             }
             LitChanged?.Invoke(lit);
         }
+        // 화면 앞 랜턴이 "불 켜진 모양"인지: 빛먹이에게 안 꺼졌고, 스위치(L 키, CrewLantern)도 켜져 있을 때
+        bool shownLit = ShowsFlame;
+        if (shownLit != wasShownLit)
+        {
+            wasShownLit = shownLit;
+            if (flameRenderer != null)
+            {
+                flameRenderer.enabled = shownLit && !viewModelHidden;
+            }
+            if (glassRenderer != null && litGlass != null && unlitGlass != null)
+            {
+                // 불이 꺼지면 유리도 어둡게 (sharedMaterial 바꾸기라 새 메모리를 만들지 않는다)
+                glassRenderer.sharedMaterial = shownLit ? litGlass : unlitGlass;
+            }
+        }
         if (lanternLight != null)
         {
-            float targetIntensity = lit && !hiddenByDeath ? Mathf.Lerp(baseIntensity, raisedIntensity, raise01) : 0f;
+            float targetIntensity = shownLit && !hiddenByDeath ? Mathf.Lerp(baseIntensity, raisedIntensity, raise01) : 0f;
             // 세기는 천천히 바뀐다 (번쩍 켜지거나 꺼지지 않게)
             lanternLight.intensity = Mathf.MoveTowards(lanternLight.intensity, targetIntensity, 6f * Time.deltaTime);
             lanternLight.range = Mathf.Lerp(baseRange, raisedRange, raise01);

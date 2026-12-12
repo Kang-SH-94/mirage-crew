@@ -7,6 +7,15 @@
 //   랜턴 기름: 가방에서 하나 빼서 랜턴 연료를 채운다. 연료가 이미 가득이면 아끼도록 쓰지 않는다.
 //   돌: 던지는 도구다. 던지기는 몬스터 기능(StoneThrower)이 맡아서, 여기서는 안내만 한다.
 //   나무 조각: 모닥불에서 쉴 때 자동으로 불에 들어간다 (CampfireRest). 여기서는 안내만 한다.
+//   큰 기름통: 랜턴 연료를 가득 채운다.
+//   붕대: 체력을 채운다 (체력이 가득이면 아끼도록 쓰지 않는다).
+//
+//   신호탄(G): 바라보는 곳에 모두가 보는 신호 기둥을 세운다. 누가 쐈는지는 아무도 모른다.
+//   위조 표식(T): 발치에 길표식 화살을 세운다. 누가 세웠는지는 아무도 모른다.
+//   진실의 가루(V): 지금 내가 환각 중인지 서버에 묻는다. 답은 나에게만 온다.
+//   (게임의 본질인 속이기·확인을 위한 도구다. 거리·쿨다운은 서버가 판정한다 — RewardAuthority 참고.)
+//
+// 랜턴 스위치: L 키로 켜고 끈다. 끄면 어두운 지역에서도 불빛이 없는 대신 연료가 줄지 않는다.
 //
 // 단축키 F는 입력 설정 파일이 아니라 코드에 적었다 (옵션의 키 바꾸기에는 아직 없음: LATER.md에 적어 둠).
 // =============================================================================
@@ -22,8 +31,23 @@ public class ItemUser : MonoBehaviour
     [SerializeField, Tooltip("랜턴 연료")]
     private LanternFuel lanternFuel;
 
-    [SerializeField, Tooltip("쓰러졌는지 보려고 읽는 체력")]
+    [SerializeField, Tooltip("쓰러졌는지 보려고 읽고, 붕대로 채울 체력")]
     private PlayerHealth health;
+
+    [SerializeField, Tooltip("심리전 도구(신호탄·위조 표식·진실의 가루)를 처리하는 보상 서버 역할")]
+    private RewardAuthority rewards;
+
+    [SerializeField, Min(1f), Tooltip("신호탄을 겨냥할 수 있는 최대 거리 (미터). 서버의 한도보다 조금 작게")]
+    private float flareAimDistance = 40f;
+
+    [SerializeField, Min(0f), Tooltip("심리전 도구를 연달아 못 쓰게 하는 화면 쪽 대기 시간 (초). 서버 쿨다운보다 약간 길게 해서 도구가 헛되이 사라지지 않게 한다")]
+    private float signalCooldownSeconds = 4.5f;
+
+    [SerializeField, Min(1), Tooltip("붕대 하나가 채우는 체력")]
+    private int bandageHeal = 35;
+
+    // 다음에 심리전 도구를 쓸 수 있는 시각 (화면 쪽 대기)
+    private float nextSignalTime;
 
     private void Update()
     {
@@ -37,6 +61,45 @@ public class ItemUser : MonoBehaviour
         {
             TryUse(ItemKind.LanternOil);
         }
+        if (keyboard != null && keyboard.lKey.wasPressedThisFrame)
+        {
+            ToggleLantern();
+        }
+        if (keyboard != null && keyboard.hKey.wasPressedThisFrame)
+        {
+            TryUse(ItemKind.Bandage);
+        }
+        if (keyboard != null && keyboard.gKey.wasPressedThisFrame)
+        {
+            TryUse(ItemKind.Flare);
+        }
+        if (keyboard != null && keyboard.tKey.wasPressedThisFrame)
+        {
+            TryUse(ItemKind.ForgedMarker);
+        }
+        if (keyboard != null && keyboard.vKey.wasPressedThisFrame)
+        {
+            TryUse(ItemKind.TruthPowder);
+        }
+    }
+
+    /// <summary>랜턴 스위치를 켜고 끈다. 가방 창의 버튼도 여기를 부른다.</summary>
+    public void ToggleLantern()
+    {
+        CrewLantern lantern = lanternFuel != null ? lanternFuel.Lantern : null;
+        if (lantern == null || (health != null && health.IsDead))
+        {
+            return;
+        }
+        lantern.SetPlayerOn(!lantern.IsPlayerOn);
+        inventory.ShowNotice(lantern.IsPlayerOn ? "lantern.on" : "lantern.off");
+    }
+
+    /// <summary>랜턴 스위치가 켜져 있는지 (가방 창 표시용).</summary>
+    public bool IsLanternOn()
+    {
+        CrewLantern lantern = lanternFuel != null ? lanternFuel.Lantern : null;
+        return lantern == null || lantern.IsPlayerOn;
     }
 
     /// <summary>아이템을 쓴다. 쓴 일이 있으면 true.</summary>
@@ -51,6 +114,16 @@ public class ItemUser : MonoBehaviour
         {
             case ItemKind.LanternOil:
                 return UseLanternOil();
+            case ItemKind.OilCan:
+                return UseOilCan();
+            case ItemKind.Bandage:
+                return UseBandage();
+            case ItemKind.Flare:
+                return UseFlare();
+            case ItemKind.ForgedMarker:
+                return UseForgedMarker();
+            case ItemKind.TruthPowder:
+                return UseTruthPowder();
             case ItemKind.Stone:
                 inventory.ShowNotice("item.stoneHint");
                 return false;
@@ -81,6 +154,142 @@ public class ItemUser : MonoBehaviour
         }
         lanternFuel.TryRefill();
         inventory.ShowNotice("item.oilUsed", lanternFuel.FuelPercent);
+        return true;
+    }
+
+    private bool UseOilCan()
+    {
+        if (inventory.Data.GetCount(ItemKind.OilCan) <= 0)
+        {
+            return false;
+        }
+        if (lanternFuel == null || lanternFuel.IsFull)
+        {
+            inventory.ShowNotice("item.fuelFull"); // 가득인데 쓰면 낭비라서 막는다
+            return false;
+        }
+        if (!inventory.Data.TryRemove(ItemKind.OilCan, 1))
+        {
+            return false;
+        }
+        lanternFuel.TryRefillFull();
+        inventory.ShowNotice("item.canUsed", lanternFuel.FuelPercent);
+        return true;
+    }
+
+    private bool UseBandage()
+    {
+        if (inventory.Data.GetCount(ItemKind.Bandage) <= 0)
+        {
+            inventory.ShowNotice("item.noBandage");
+            return false;
+        }
+        if (health == null || health.CurrentHealth >= health.MaxHealth)
+        {
+            inventory.ShowNotice("item.healthFull"); // 멀쩡한데 쓰면 낭비라서 막는다
+            return false;
+        }
+        if (!inventory.Data.TryRemove(ItemKind.Bandage, 1))
+        {
+            return false;
+        }
+        int healed = health.Heal(bandageHeal);
+        inventory.ShowNotice("item.bandageUsed", healed);
+        return true;
+    }
+
+    // ---- 심리전 도구 ----
+
+    // 쓸 수 있는 상태인지 확인하고 (가방에 있는지, 대기 시간이 지났는지), 안 되면 이유를 안내한다.
+    private bool CanUseSignalItem(ItemKind kind)
+    {
+        if (inventory.Data.GetCount(kind) <= 0)
+        {
+            inventory.ShowNotice("item.none", PlayerInventory.GetItemName(kind));
+            return false;
+        }
+        if (rewards == null)
+        {
+            return false;
+        }
+        if (Time.time < nextSignalTime)
+        {
+            inventory.ShowNotice("signal.wait");
+            return false;
+        }
+        return true;
+    }
+
+    private bool UseFlare()
+    {
+        if (!CanUseSignalItem(ItemKind.Flare))
+        {
+            return false;
+        }
+        Camera view = Camera.main; // 쓸 때 한 번만 찾는다 (매 프레임이 아니다)
+        if (view == null)
+        {
+            return false;
+        }
+        // 화면 가운데로 겨냥: 부딪힌 곳이 있으면 거기, 없으면 정해진 거리에서 땅으로 내린 자리
+        Vector3 target;
+        if (Physics.Raycast(view.transform.position, view.transform.forward, out RaycastHit hit, flareAimDistance, ~0, QueryTriggerInteraction.Ignore))
+        {
+            target = hit.point;
+        }
+        else
+        {
+            Vector3 far = view.transform.position + view.transform.forward * flareAimDistance;
+            target = Physics.Raycast(far + Vector3.up * 30f, Vector3.down, out RaycastHit ground, 80f, ~0, QueryTriggerInteraction.Ignore)
+                ? ground.point
+                : far;
+        }
+        if (!rewards.TryUseSignal(SignalKind.Flare, target, view.transform.eulerAngles.y, transform.position))
+        {
+            return false;
+        }
+        inventory.Data.TryRemove(ItemKind.Flare, 1);
+        nextSignalTime = Time.time + signalCooldownSeconds;
+        inventory.ShowNotice("signal.flareFired");
+        return true;
+    }
+
+    private bool UseForgedMarker()
+    {
+        if (!CanUseSignalItem(ItemKind.ForgedMarker))
+        {
+            return false;
+        }
+        Camera view = Camera.main;
+        float yaw = view != null ? view.transform.eulerAngles.y : transform.eulerAngles.y;
+        // 발 앞 1m 지점의 땅 위
+        Vector3 ahead = transform.position + Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+        Vector3 spot = Physics.Raycast(ahead + Vector3.up * 3f, Vector3.down, out RaycastHit ground, 8f, ~0, QueryTriggerInteraction.Ignore)
+            ? ground.point
+            : ahead;
+        if (!rewards.TryUseSignal(SignalKind.Marker, spot, yaw, transform.position))
+        {
+            return false;
+        }
+        inventory.Data.TryRemove(ItemKind.ForgedMarker, 1);
+        nextSignalTime = Time.time + signalCooldownSeconds;
+        inventory.ShowNotice("signal.markerPlaced");
+        return true;
+    }
+
+    private bool UseTruthPowder()
+    {
+        if (!CanUseSignalItem(ItemKind.TruthPowder))
+        {
+            return false;
+        }
+        if (!rewards.TryUseTruthPowder())
+        {
+            return false;
+        }
+        inventory.Data.TryRemove(ItemKind.TruthPowder, 1);
+        nextSignalTime = Time.time + signalCooldownSeconds;
+        inventory.ShowNotice("powder.used"); // 답("지금 환각 중이다/아니다")은 서버가 정해 곧 따로 알려 준다
         return true;
     }
 }

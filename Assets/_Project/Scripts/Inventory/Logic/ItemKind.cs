@@ -20,12 +20,21 @@ public enum ItemKind
     ExplorerPouch = 5,   // 탐험가 주머니
     RoughGem = 6,        // 원석
     IdolFragment = 7,    // 금빛 우상 조각
+
+    // ---- 도구 (8~): 쓰면 바로 효과가 나는 것. 보물 번호(4~7) 뒤에 이어 붙인다 ----
+    Bandage = 8,         // 붕대: 쓰면 체력이 찬다 (H 키)
+    OilCan = 9,          // 큰 기름통: 쓰면 랜턴 연료가 가득 찬다 (기름 한 병은 일부만 채운다)
+
+    // ---- 심리전 도구 (10~): 게임의 본질(속이기·확인)을 위한 것. 쓴 사람은 남에게 드러나지 않는다 ----
+    Flare = 10,          // 신호탄: 겨냥한 곳에 모두가 보는 신호 기둥을 세운다. 누가 쐈는지는 아무도 모른다 (진짜 구조 신호일 수도, 유인일 수도)
+    ForgedMarker = 11,   // 위조 표식: 발치에 길표식 화살을 세운다. 누가 세웠는지 모른다 (믿고 따라갈지는 각자 판단)
+    TruthPowder = 12,    // 진실의 가루: 지금 내가 환각 중인지 서버에 한 번 물어본다. 답은 나에게만 온다
 }
 
 public static class ItemKindInfo
 {
     /// <summary>종류 개수 (None 포함). 배열 크기로 쓴다.</summary>
-    public const int Count = 8;
+    public const int Count = 13;
 
     /// <summary>보물 종류 번호의 시작과 끝 (ItemKind.OldCoins ~ ItemKind.IdolFragment).</summary>
     public const int FirstLoot = 4;

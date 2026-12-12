@@ -181,8 +181,8 @@ public class RewardChest : Interactable
         who.BeginAction(true, standPoint.position, transform.position);
         if (who.Pose != null)
         {
-            // 상자 폭에 맞춰 두 손을 뚜껑 양쪽에
-            who.Pose.SetPose(ActionPoseKind.TwoHandGrip, grip, 0.28f);
+            // 상자 폭에 맞춰 두 손을 뚜껑 양쪽에. 상자 크기(뚜껑의 실제 배율)만큼 벌리되 어깨 너비를 넘지 않게
+            who.Pose.SetPose(ActionPoseKind.TwoHandGrip, grip, HandHalfWidth(0.28f, 0.42f));
         }
     }
 
@@ -284,8 +284,15 @@ public class RewardChest : Interactable
         // 뚜껑은 뒤로 젖혀지고, 손은 상자 안으로 넣는다 (꺼내는 자세)
         if (opener.Pose != null)
         {
-            opener.Pose.SetPose(ActionPoseKind.TwoHandGrip, inside, 0.18f);
+            opener.Pose.SetPose(ActionPoseKind.TwoHandGrip, inside, HandHalfWidth(0.18f, 0.3f));
         }
+    }
+
+    // 0.8m 기본 상자 기준 손 간격(절반)에 상자 배율을 곱한다. 큰 상자에서 손이 뚜껑 가운데로 몰려 엇갈려 보이지 않게.
+    // (행동을 시작할 때 한 번만 부른다. lossyScale은 부모 배율까지 곱한 실제 배율)
+    private float HandHalfWidth(float baseHalfWidth, float maxHalfWidth)
+    {
+        return Mathf.Min(maxHalfWidth, baseHalfWidth * grip.lossyScale.x);
     }
 
     private void ReleaseOpener()
