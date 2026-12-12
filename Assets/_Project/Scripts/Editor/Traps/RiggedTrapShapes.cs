@@ -25,15 +25,23 @@ public static class RiggedTrapShapes
     public static void BuildSwingingLog(GameObject root, Transform visual, TestMapMaterials materials)
     {
         // 길을 가로지른 가는 줄과 양 끝의 작은 말뚝. 줄만 끊어지고 말뚝은 남는다.
+        // 숨기기 (테스트 지적: 밝은 줄이 너무 티 났다): 흙색의 아주 가는 줄을 발목보다 낮게(9cm),
+        // 말뚝은 땅 위로 8cm만 나오고 돌과 풀 포기 옆에 숨긴다. 줄이 지나가는 자리에도 풀을 몇 포기 둔다.
         float wireHalf = 1.7f;
         Transform tripwire = TrapShapeBuilder.CreateStick("Tripwire", visual, materials.trapTripwire,
-            new Vector3(-wireHalf, 0.16f, 0f), new Vector3(wireHalf, 0.16f, 0f), 0.012f, false);
+            new Vector3(-wireHalf, 0.09f, 0f), new Vector3(wireHalf, 0.085f, 0f), 0.006f, false);
+        Mesh pegStone = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);
         for (int side = -1; side <= 1; side += 2)
         {
             Transform peg = TrapShapeBuilder.CreateCylinder("WirePeg", visual, materials.trapStick, false);
-            peg.localPosition = new Vector3(side * (wireHalf + 0.03f), 0.07f, 0f);
-            peg.localScale = new Vector3(0.035f, 0.13f, 0.035f); // 높이 0.26m 중 0.06m는 땅속
+            peg.localPosition = new Vector3(side * (wireHalf + 0.03f), 0.02f, 0f);
+            peg.localScale = new Vector3(0.025f, 0.07f, 0.025f); // 높이 0.14m 중 0.06m는 땅속
+            TrapShapeBuilder.CreatePart("PegStone", visual, pegStone, materials.boulder,
+                new Vector3(side * (wireHalf + 0.2f), 0.02f, 0.12f), Quaternion.Euler(0f, side * 35f, 0f), new Vector3(0.22f, 0.14f, 0.18f));
+            TrapShapeBuilder.AddGrassRing(TrapShapeBuilder.CreateGroup("PegGrass", visual, new Vector3(side * wireHalf, 0f, 0f)),
+                materials, 4, 0.2f, 0.8f, 410 + side);
         }
+        TrapShapeBuilder.AddGrassRing(TrapShapeBuilder.CreateGroup("WireGrass", visual, Vector3.zero), materials, 3, 0.9f, 0.7f, 413);
 
         // 흔들리는 중심(들보에 묶인 곳). 자식: 밧줄 두 줄과 통나무.
         Transform pivot = TrapShapeBuilder.CreateGroup("Pivot", visual, new Vector3(0f, BeamHeight, 0f));
