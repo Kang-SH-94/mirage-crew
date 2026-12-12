@@ -183,6 +183,8 @@ public static class ExpeditionMapBuilder
         // 모든 배치가 끝났으니 단단한 물체끼리 겹친 곳을 찾아 장식(바위·나무·통나무)을 치운다 (OverlapCheck).
         // 보물 자리 검사(PlacementCheck)보다 먼저 해야, 치운 바위 자리를 보물이 다시 쓸 수 있다.
         OverlapCheck.Run(world);
+        // 실내 지역(동굴·던전)에 야외 풀·낙엽 재질이 남았는지 확인하고 장식이면 치운다 (RegionMaterialCheck)
+        RegionMaterialCheck.Run(undergroundRoot);
 
         // 줍는 보물과 환각 보물 자리가 바위·상자·구조물 속에 묻혀 있으면 가까운 빈 땅으로 옮긴다 (PlacementCheck).
         List<Transform> lootSpots = new List<Transform>();

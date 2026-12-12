@@ -269,7 +269,7 @@ public static class PassageMouthBuilder
         int count = inner.Count;
         float innerTop = InnerWallHeight + InnerArchHeight;
 
-        // 바깥 단면: 안쪽 점을 언덕 크기만큼 키우고 흔든다. 바닥 두 점은 땅속(-0.6m)까지 내려 떠 보이지 않게.
+        // 바깥 단면: 안쪽 점을 언덕 크기만큼 키우고 흔든다. 바닥 두 점은 땅속(-1.5m)까지 내려, 옆 땅이 낮은 비탈에서도 밑이 떠 보이지 않게.
         Vector2[,] outer = new Vector2[DepthSlices + 1, count];
         for (int k = 0; k <= DepthSlices; k++)
         {
@@ -284,7 +284,7 @@ public static class PassageMouthBuilder
                 Vector2 o = new Vector2(p.x * sx * taper * wobble, p.y * sy * taper * wobble);
                 if (i == 0 || i == count - 1)
                 {
-                    o.y = -0.6f;
+                    o.y = -1.5f;
                 }
                 outer[k, i] = o;
             }
@@ -352,8 +352,8 @@ public static class PassageMouthBuilder
             AddTriangleFacing(vertices, uvs, darkTriangles, innerBackCenter, ia, ib, Vector3.back);
         }
         // 바깥 바닥 두 점 사이(굴 바닥 아래)도 막아 둔다: 땅이 낮은 쪽에서 틈이 보이지 않게
-        Vector3 leftBottom = new Vector3(outer[DepthSlices, count - 1].x, -0.6f, depth);
-        Vector3 rightBottom = new Vector3(outer[DepthSlices, 0].x, -0.6f, depth);
+        Vector3 leftBottom = new Vector3(outer[DepthSlices, count - 1].x, -1.5f, depth);
+        Vector3 rightBottom = new Vector3(outer[DepthSlices, 0].x, -1.5f, depth);
         AddTriangleFacing(vertices, uvs, rockTriangles, backCenter, leftBottom, rightBottom, Vector3.forward);
 
         // 떠나는 굴: 안쪽으로 갈수록 바닥·벽·천장을 같이 내린다 (모양은 그대로, 굴 전체가 땅속으로 기울어 들어간다)

@@ -17,12 +17,36 @@ public static class GroundTrapShapes
 {
     // ------------------------------------------------------------------ 가시 발판
 
-    public static void BuildSpikePlate(GameObject root, Transform visual, TestMapMaterials materials)
+    /// <param name="indoor">
+    /// true = 동굴·던전 같은 실내 바닥용. 흙·풀·낙엽 대신 바닥과 같은 재질의 금 간 돌판 한 장으로 덮는다.
+    /// (CLAUDE.md 11번: 모든 배치물은 지역 재질에 맞춘다. 던전 돌바닥 위 풀 덮개가 테스트에서 바로 티가 났다)
+    /// </param>
+    public static void BuildSpikePlate(GameObject root, Transform visual, TestMapMaterials materials, bool indoor = false)
     {
-        // 덮개 묶음: 거의 평평한 흙 덮개 + 낙엽 + 반쯤 묻힌 가지 두 개. 밟으면 같이 꺼지도록 한 그룹에 넣는다.
-        // 예전엔 지름 1.9m, 높이 14cm 흙더미라 멀리서도 "여기 함정"이 보였다 (테스트 지적).
-        // 지금은 땅 위로 2cm만 나오고 크기도 발판만 하다. 단서는 "그 자리만 낙엽이 몰려 있고, 가지가 엇갈려 묻힘".
         Transform cover = TrapShapeBuilder.CreateGroup("Cover", visual, Vector3.zero);
+        if (indoor)
+        {
+            BuildIndoorCover(cover, materials.path, materials.trapHole);
+        }
+        else
+        {
+            BuildOutdoorCover(cover, materials);
+            TrapShapeBuilder.AddGrassRing(visual, materials, 4, 0.6f, 0.7f, 102); // 둘레 풀 몇 포기가 경계를 흐린다
+        }
+
+        Transform spikes = BuildSpikes(visual, materials);
+        TrapShapeBuilder.AddTrigger(root, new Vector3(1.2f, 1f, 1.1f), new Vector3(0f, 0.5f, 0f)); // 덮개보다 조금 넓게 (가시판 크기)
+
+        SpikePlateMotion motion = root.AddComponent<SpikePlateMotion>();
+        EditorAssetUtility.SetReference(motion, "spikes", spikes);
+        EditorAssetUtility.SetReference(motion, "cover", cover);
+    }
+
+    // 야외 덮개: 거의 평평한 흙 덮개 + 낙엽 + 반쯤 묻힌 가지 두 개. 밟으면 같이 꺼지도록 한 그룹(cover)에 넣는다.
+    // 예전엔 지름 1.9m, 높이 14cm 흙더미라 멀리서도 "여기 함정"이 보였다 (테스트 지적).
+    // 지금은 땅 위로 2cm만 나오고 크기도 발판만 하다. 단서는 "그 자리만 낙엽이 몰려 있고, 가지가 엇갈려 묻힘".
+    private static void BuildOutdoorCover(Transform cover, TestMapMaterials materials)
+    {
         Mesh coverMesh = NatureMeshLibrary.GetLumpySphere("Lumpy_TrapCover", 1, 0.1f, 61);
         TrapShapeBuilder.CreatePart("Mound", cover, coverMesh, materials.trapCover,
             new Vector3(0f, -0.012f, 0f), Quaternion.identity, new Vector3(0.62f, 0.032f, 0.56f));
@@ -35,9 +59,50 @@ public static class GroundTrapShapes
             Vector3 half = yaw * new Vector3(0.26f, 0f, 0f);
             TrapShapeBuilder.CreateStick("Stick", cover, materials.trapStick, center - half, center + half, 0.018f, false);
         }
+    }
 
-        // 가시 묶음: 판 하나에 깎은 나무 가시 9개. 평소에는 땅속에 있다 (SpikePlateMotion이 내려 둔다).
+    /// <summary>
+    /// 실내 덮개: 바닥과 같은 재질의 얇은 돌판 한 장 + 가장자리 줄눈 + 가는 금.
+    /// 돌판 윗면은 바닥보다 6mm 높다 (실내 바닥은 속이 꽉 찬 돌판이라 아래로 묻으면 바닥에 가려 안 보인다).
+    /// 단서는 "타일 하나만 줄눈이 진하고 금이 가 있다" 정도. 풀·흙·낙엽은 쓰지 않는다.
+    /// 가짜 함정(환각)도 이 함수로 실내용 겉모습을 만든다. 그래서 바닥 재질을 따로 받는다.
+    /// </summary>
+    public static MeshRenderer BuildIndoorCover(Transform cover, Material floor, Material seamDark)
+    {
+        const float top = 0.006f;           // 돌판 윗면 높이 (바닥 위 6mm)
+        const float thickness = 0.03f;      // 나머지 2.4cm는 바닥 속에 묻혀 옆면이 안 보인다
+        Vector3 slabSize = new Vector3(1.0f, thickness, 0.9f);
+        Mesh slabMesh = ProceduralMeshLibrary.GetRoundedBox("Trap_FloorSlab", slabSize, 0.008f, 1);
+        GameObject slab = TrapShapeBuilder.CreatePart("Slab", cover, slabMesh, floor,
+            new Vector3(0f, top - thickness * 0.5f, 0f), Quaternion.identity, Vector3.one);
+
+        // 줄눈: 돌판 네 변을 따라 진한 띠. 다른 바닥 타일 사이 줄눈보다 조금 넓어서 자세히 보면 "이 판만 따로 놓였다"가 보인다.
+        Mesh strip = ProceduralMeshLibrary.GetRoundedBox("Trap_SeamStrip", new Vector3(1f, 0.004f, 0.014f), 0.001f, 1);
+        float seamY = top + 0.0015f;
+        TrapShapeBuilder.CreatePart("Seam", cover, strip, seamDark, new Vector3(0f, seamY, slabSize.z * 0.5f), Quaternion.identity, new Vector3(slabSize.x, 1f, 1f));
+        TrapShapeBuilder.CreatePart("Seam", cover, strip, seamDark, new Vector3(0f, seamY, -slabSize.z * 0.5f), Quaternion.identity, new Vector3(slabSize.x, 1f, 1f));
+        TrapShapeBuilder.CreatePart("Seam", cover, strip, seamDark, new Vector3(slabSize.x * 0.5f, seamY, 0f), Quaternion.Euler(0f, 90f, 0f), new Vector3(slabSize.z, 1f, 1f));
+        TrapShapeBuilder.CreatePart("Seam", cover, strip, seamDark, new Vector3(-slabSize.x * 0.5f, seamY, 0f), Quaternion.Euler(0f, 90f, 0f), new Vector3(slabSize.z, 1f, 1f));
+
+        // 금: 한쪽 모서리에서 가운데로 꺾이며 들어오는 가는 선 세 토막 (판 위에 납작하게 붙는다)
+        Vector3[] crack = { new Vector3(0.46f, 0f, 0.3f), new Vector3(0.18f, 0f, 0.12f), new Vector3(0.05f, 0f, -0.1f), new Vector3(-0.22f, 0f, -0.18f) };
+        for (int i = 0; i < crack.Length - 1; i++)
+        {
+            Vector3 from = crack[i];
+            Vector3 to = crack[i + 1];
+            Vector3 middle = (from + to) * 0.5f + Vector3.up * seamY;
+            float length = Vector3.Distance(from, to);
+            float yaw = Mathf.Atan2(to.z - from.z, to.x - from.x) * -Mathf.Rad2Deg; // 띠의 긴 축(x)을 금 방향으로 돌린다
+            TrapShapeBuilder.CreatePart("Crack", cover, strip, seamDark, middle, Quaternion.Euler(0f, yaw, 0f),
+                new Vector3(length, 1f, i == 0 ? 0.7f : 0.5f)); // 모서리 쪽이 조금 더 벌어져 있다
+        }
+        return slab.GetComponent<MeshRenderer>();
+    }
+
+    // 가시 묶음: 판 하나에 깎은 나무 가시 9개. 평소에는 땅속에 있다 (SpikePlateMotion이 내려 둔다).
         // 에디터 화면에서도 숨은 모습으로 보이게 처음부터 땅속에 둔다 (SpikePlateMotion의 hiddenHeight와 같은 값).
+    private static Transform BuildSpikes(Transform visual, TestMapMaterials materials)
+    {
         Transform spikes = TrapShapeBuilder.CreateGroup("Spikes", visual, new Vector3(0f, -0.62f, 0f));
         Mesh board = ProceduralMeshLibrary.GetRoundedBox("Trap_SpikeBoard", new Vector3(1.1f, 0.06f, 0.95f), 0.02f, 1);
         TrapShapeBuilder.CreatePart("Board", spikes, board, materials.trapSpikeWood,
@@ -54,12 +119,10 @@ public static class GroundTrapShapes
             }
         }
 
-        TrapShapeBuilder.AddGrassRing(visual, materials, 4, 0.6f, 0.7f, 102); // 둘레 풀 몇 포기가 경계를 흐린다
-        TrapShapeBuilder.AddTrigger(root, new Vector3(1.2f, 1f, 1.1f), new Vector3(0f, 0.5f, 0f)); // 덮개보다 조금 넓게 (가시판 크기)
-
-        SpikePlateMotion motion = root.AddComponent<SpikePlateMotion>();
-        EditorAssetUtility.SetReference(motion, "spikes", spikes);
-        EditorAssetUtility.SetReference(motion, "cover", cover);
+        // 숨은 동안에는 꺼 둔다. 던전 바닥은 두께 0.4m라 땅속 0.62m에 둔 가시가 바닥 아래로 삐져나와 "다리"처럼 보였다 (테스트 지적).
+        // SpikePlateMotion이 솟을 때만 켠다.
+        spikes.gameObject.SetActive(false);
+        return spikes;
     }
 
     // ------------------------------------------------------------------ 올가미

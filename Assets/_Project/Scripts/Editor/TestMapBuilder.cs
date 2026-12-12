@@ -563,6 +563,7 @@ public static class TestMapBuilder
             SerializedObject phantomData = new SerializedObject(trapPool[i]);
             phantomData.FindProperty("alignToGround").boolValue = true; // 가짜 함정도 나타나는 자리의 비탈에 맞춘다
             phantomData.ApplyModifiedPropertiesWithoutUndo();
+            TrapShapeBuilder.AddIndoorPhantomLook(trapPool[i], materials); // 동굴·던전에선 풀 덮개 대신 바닥 돌판으로 보인다
             // 가짜 보물도 네 종류를 돌아가며 쓴다 (진짜와 같은 함수로 만든다)
             treasurePool[i] = CreatePhantom(CreateTreasureShape("TreasureShape_" + (i + 1), viewObject.transform, materials, (LootKind)(i % 4)));
             // 가짜 보석도 E키로 "줍는" 시늉이 되게: 잡는 순간 환각 화면에 "만졌다"고 알린다
