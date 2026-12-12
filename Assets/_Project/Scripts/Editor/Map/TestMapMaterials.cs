@@ -130,6 +130,12 @@ public class TestMapMaterials
 
         // 풀잎은 얇은 판이라 뒷면도 그려야 한다. URP Lit의 Render Face(렌더 면): 0 = 양면
         m.grassTuft.SetFloat("_Cull", 0f);
+        // 잎·솔잎 덩어리도 양면: 나무 밑에서 올려다보거나 머리가 잎 속에 들어가도 잎이 사라지지 않게
+        // (한쪽 면만 그리면 잎 안쪽에서는 하늘이 그대로 보였다 → 테스트 지적)
+        m.leavesSage.SetFloat("_Cull", 0f);
+        m.leavesTeal.SetFloat("_Cull", 0f);
+        m.leavesOlive.SetFloat("_Cull", 0f);
+        m.pineNeedles.SetFloat("_Cull", 0f);
 
         // 모닥불 불씨는 스스로 빛나게 (Emission)
         m.ember.EnableKeyword("_EMISSION");

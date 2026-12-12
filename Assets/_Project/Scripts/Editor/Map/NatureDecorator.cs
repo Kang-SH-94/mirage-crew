@@ -323,21 +323,25 @@ public class NatureDecorator
                 // 가지는 줄기 위쪽 두 곳에서 갈라진다 (한 점에서 모두 나오면 우산처럼 보인다)
                 float forkHeight = top - (i == 0 ? 1.1f : 0.7f);
                 Vector3 branchStart = trunkDirection * forkHeight;
-                Vector3 branchEnd = topShift + outward * reach + Vector3.up * (top + NextRange(-0.1f, 0.3f));
+                float size = NextRange(0.8f, RoundLeafMaxSize) * crownScale * (1f + 0.2f * Mathf.Min(0f, toward) * leanAmount);
+                // 잎 덩어리 아랫면이 사람 머리 위(땅에서 2.4m)보다 높게: 나무 밑을 지나도 머리가 잎 속에 들어가지 않는다.
+                // 나무 기준점은 땅 0.3m 아래라 2.7. 덩어리 아랫면 = 가운데 - 0.8 × size.
+                float leafY = Mathf.Max(top + NextRange(-0.1f, 0.3f) + size * 0.3f, 2.7f + size * 0.8f);
+                Vector3 leafCenter = topShift + outward * reach + Vector3.up * leafY;
+                Vector3 branchEnd = leafCenter - Vector3.up * (size * 0.3f);
                 Vector3 along = branchEnd - branchStart;
                 // 가지: 줄기와 같은 나무껍질 원기둥. 메시는 위(+Y)로 1m라서 길이만큼 늘리고 가지 방향으로 돌린다.
                 CreateMeshObject("Branch_" + i, tree.transform, trunkMesh, materials.bark,
                     branchStart, Quaternion.FromToRotation(Vector3.up, along.normalized),
                     new Vector3(trunkScale * 0.35f, along.magnitude, trunkScale * 0.35f), local: true);
 
-                float size = NextRange(0.8f, RoundLeafMaxSize) * crownScale * (1f + 0.2f * Mathf.Min(0f, toward) * leanAmount);
                 CreateMeshObject("Leaves_" + i, tree.transform, canopyMeshes[random.Next(canopyMeshes.Length)], leaves,
-                    branchEnd + Vector3.up * (size * 0.3f), Quaternion.Euler(NextRange(-10f, 10f), NextRange(0f, 360f), 0f),
+                    leafCenter, Quaternion.Euler(NextRange(-10f, 10f), NextRange(0f, 360f), 0f),
                     new Vector3(size, size * 0.8f, size * NextRange(0.85f, 1f)), local: true);
             }
             float crownSize = NextRange(0.85f, RoundLeafMaxSize) * crownScale;
             CreateMeshObject("Leaves_Top", tree.transform, canopyMeshes[random.Next(canopyMeshes.Length)], leaves,
-                topShift + lean * 0.4f + new Vector3(0f, top + 0.75f * fit.scale, 0f), Quaternion.Euler(0f, NextRange(0f, 360f), 0f),
+                topShift + lean * 0.4f + new Vector3(0f, Mathf.Max(top + 0.75f * fit.scale, 2.7f + crownSize * 0.85f), 0f), Quaternion.Euler(0f, NextRange(0f, 360f), 0f),
                 new Vector3(crownSize, crownSize * 0.85f, crownSize), local: true);
         }
 
