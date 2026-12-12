@@ -37,7 +37,13 @@ public static class OverlapCheck
             }
         }
         // "검사 목록에 있나?"를 빨리 찾으려고 HashSet에도 넣는다 (List.Contains는 하나씩 다 훑어서 느리다)
-        HashSet<Collider> solidSet = new HashSet<Collider>(solids);
+        // 목록 순서 번호도 같이 기억한다: 같은 짝(a,b)과 (b,a)를 두 번 세지 않으려고 "앞 번호가 먼저 본다"로 정한다.
+        // (예전엔 GetInstanceID로 순서를 정했는데 Unity 6.7에서 GetInstanceID가 막혀 컴파일 오류가 났다)
+        Dictionary<Collider, int> solidIndex = new Dictionary<Collider, int>(solids.Count);
+        for (int i = 0; i < solids.Count; i++)
+        {
+            solidIndex[solids[i]] = i;
+        }
 
         int removed = 0;
         int remaining = 0;
@@ -60,7 +66,7 @@ public static class OverlapCheck
                 {
                     continue;
                 }
-                if (b.GetInstanceID() < a.GetInstanceID() && solidSet.Contains(b))
+                if (solidIndex.TryGetValue(b, out int bIndex) && bIndex < i)
                 {
                     continue; // 같은 짝을 두 번 세지 않게 (b 차례에 이미 봤다)
                 }

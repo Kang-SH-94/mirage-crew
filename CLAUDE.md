@@ -102,6 +102,7 @@ PR을 올리거나 합치기 전에 확인한다.
 - [ ] 화면 글자(HUD, 안내, 개발용 표시)가 서로 겹치지 않는다. 글자를 넣거나 옮기면 위치 띠를 다시 확인한다
 - [ ] 옵션·버튼은 눌렀을 때 실제로 바뀐다. 바꿀 수 없는 항목은 흐리게 두고 이유를 이름표에 적는다. 장치·값은 "시스템 기본값" 같은 일반 이름보다 실제 이름을 보여 준다
 - [ ] "테스트 준비 끝"이라고 하기 전에 실제 Unity와 같은 조건(모든 어셈블리, Network·Steam 포함)으로 컴파일을 확인했다
+- [ ] Unity 6.7에서 폐기·금지된 API를 쓰지 않았다 (예: `GetInstanceID` → 쓰지 않거나 `GetEntityId`, `FindObjectOfType` → `FindAnyObjectByType`, `Rigidbody.velocity` → `linearVelocity`). 예전 Unity로 하는 컴파일 확인은 이런 오류를 못 잡으므로, 폐기 API 목록 검색을 따로 돌린다
 
 ## 10. 저장 데이터
 
