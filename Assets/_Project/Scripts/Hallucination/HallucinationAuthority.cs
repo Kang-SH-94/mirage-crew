@@ -62,7 +62,12 @@ public class HallucinationAuthority : MonoBehaviour
         public Transform[] fakeTrapSpots;
         [Tooltip("가짜 보물 후보 자리")]
         public Transform[] fakeTreasureSpots;
+        [Tooltip("가짜 울타리 후보 자리 (길을 가로질러 서는 방향으로 회전). 비워 두면 이 지역엔 가짜 울타리가 없다")]
+        public Transform[] fakeFenceSpots;
     }
+
+    [SerializeField, Range(0f, 1f), Tooltip("환각에 걸렸을 때 가짜 울타리가 하나 보일 확률")]
+    private float fakeFenceChance = 0.6f;
 
     [Header("가짜 보물 = 신기루 함정")]
     [SerializeField, Tooltip("가짜 보물을 만졌을 때 받는 피해 (체력 100 기준). 진짜 함정(25)보다 약하게")]
@@ -99,8 +104,10 @@ public class HallucinationAuthority : MonoBehaviour
         public readonly Dictionary<int, MaskedSighting> phantoms = new Dictionary<int, MaskedSighting>(8);
         // 디버그(F7/F8)용 정답표. 내 몫만 들고, 남의 몫은 보내고 나면 버린다 (메모리에 덜 남기려고).
         public HallucinationPlan plan = HallucinationPlan.None;
-        // 이번 지역에 환각에 걸렸는지 (서버만 안다). 몬스터 서버 역할이 가짜 몬스터를 정할 때 묻는다.
-        public bool isHallucinating;
+        // 야영지 지도 탁자를 이 지역에서 이미 썼는지. 새 지역이 시작되면(PlanAndSend) 다시 false가 된다.
+        public bool campRevealUsed;
+        // 이 지역에서 환각에 걸렸는지 (유물의 속삭임이 알려 줄 수 있다). 남의 정답표는 버리므로 따로 기억한다.
+        public bool hallucinatedThisRegion;
     }
 
     // 섞어 둔 신기루 정보. kind는 HiddenValueMask로 섞은 값이다.
@@ -132,6 +139,7 @@ public class HallucinationAuthority : MonoBehaviour
     // 지금 지역의 후보 자리. 여러 지역 맵이 아니면 위의 한 지역 목록.
     private Transform[] CurrentFakeTrapSpots => HasRegions ? regionSpots[currentRegionIndex].fakeTrapSpots : fakeTrapSpots;
     private Transform[] CurrentFakeTreasureSpots => HasRegions ? regionSpots[currentRegionIndex].fakeTreasureSpots : fakeTreasureSpots;
+    private Transform[] CurrentFakeFenceSpots => HasRegions ? regionSpots[currentRegionIndex].fakeFenceSpots : null;
 
     /// <summary>참가자 PC면 true. 이때는 이 스크립트가 정답을 만들지 않는다 (방장 PC가 만든다).</summary>
     public bool IsClientOnly => launcher != null
@@ -314,6 +322,119 @@ public class HallucinationAuthority : MonoBehaviour
         }
     }
 
+    // ---------------------------------------------------------------- 야영지 지도 탁자
+
+    /// <summary>
+    /// 야영지 지도 탁자: 이 사람이 지나온 지역에서 본 가짜(신기루) 중 하나를 알려 준다. 한 지역에 한 번만.
+    /// 판정과 정답(무엇이 가짜인가)은 서버 역할만 안다. 알려 줄 때는 그 번호를 이 사람 목록에서 지워서,
+    /// 나중에 그 물체를 만져도 피해가 없게 한다 (가짜인 줄 알게 됐으니 이제 속지 않는다).
+    /// 가짜가 없거나 다 처리된 사람도 "비교해 봤지만 다른 곳이 없었다"를 똑같이 받고, 그 지역의 한 번을 쓴 것으로 친다.
+    /// </summary>
+    public CampRevealOutcome ResolveCampReveal(ulong playerKey, out int sightingId, out SightingKind kind)
+    {
+        sightingId = -1;
+        kind = SightingKind.Trap;
+        if (IsClientOnly || !players.TryGetValue(playerKey, out PlayerHallucination player))
+        {
+            return CampRevealOutcome.NothingFound;
+        }
+
+        CampRevealOutcome outcome = CampRevealDecision.Decide(player.campRevealUsed, player.phantoms.Count,
+            UnityEngine.Random.Range(0, int.MaxValue), out int pickedIndex);
+        if (outcome == CampRevealOutcome.AlreadyUsed)
+        {
+            return outcome;
+        }
+        player.campRevealUsed = true;
+        if (outcome != CampRevealOutcome.Revealed)
+        {
+            return outcome;
+        }
+
+        // 몇 번째 가짜인지 찾는다. 가짜는 많아야 몇 개라서 순서대로 세어도 비용이 거의 없다.
+        // (foreach는 Dictionary 안을 도는 일반적인 방법이다)
+        int index = 0;
+        foreach (KeyValuePair<int, MaskedSighting> pair in player.phantoms)
+        {
+            if (index == pickedIndex)
+            {
+                sightingId = pair.Key;
+                kind = (SightingKind)kindMask.Unmask(pair.Value.maskedKind, pair.Key);
+                break;
+            }
+            index++;
+        }
+        player.phantoms.Remove(sightingId);
+        return outcome;
+    }
+
+    /// <summary>
+    /// 유물의 속삭임: 유물을 바친 사람(askerKey)에게만 숨겨진 정보 하나를 알려 준다. 서버 역할(보상)만 부른다.
+    /// 결과는 숫자 두 개(a, b)로 돌려주고, 글자로 만드는 일은 받는 사람 화면이 번역표로 한다.
+    ///   WhoIsHallucinating: a = 0이면 바친 사람 자신, 아니면 (대원 접속 번호 + 1). b = 1이면 환각 중, 0이면 아님.
+    ///   FakeCount:          a = 이 사람 화면에 남은 가짜 개수.
+    ///   FakeBreakdown:      a = 남은 가짜 함정 개수, b = 남은 가짜 보물 개수.
+    /// 속삭임은 사실만 말한다. 누구에게 어떤 속삭임이 갔는지는 바친 사람 말고는 모른다.
+    /// </summary>
+    public void ResolveWhisper(ulong askerKey, WhisperKind kind, out int a, out int b)
+    {
+        a = 0;
+        b = 0;
+        if (IsClientOnly || !players.TryGetValue(askerKey, out PlayerHallucination asker))
+        {
+            return;
+        }
+        switch (kind)
+        {
+            case WhisperKind.FakeCount:
+                a = asker.phantoms.Count;
+                break;
+            case WhisperKind.FakeBreakdown:
+                foreach (KeyValuePair<int, MaskedSighting> pair in asker.phantoms)
+                {
+                    if ((SightingKind)kindMask.Unmask(pair.Value.maskedKind, pair.Key) == SightingKind.Trap)
+                    {
+                        a++;
+                    }
+                    else
+                    {
+                        b++;
+                    }
+                }
+                break;
+            default: // WhoIsHallucinating: 다른 대원 중 한 명을 무작위로 (없으면 나 자신)
+                int others = 0;
+                foreach (KeyValuePair<ulong, PlayerHallucination> pair in players)
+                {
+                    if (pair.Key != askerKey)
+                    {
+                        others++;
+                    }
+                }
+                if (others == 0)
+                {
+                    a = 0;
+                    b = asker.hallucinatedThisRegion ? 1 : 0;
+                    break;
+                }
+                int pick = UnityEngine.Random.Range(0, others);
+                foreach (KeyValuePair<ulong, PlayerHallucination> pair in players)
+                {
+                    if (pair.Key == askerKey)
+                    {
+                        continue;
+                    }
+                    if (pick-- == 0)
+                    {
+                        a = (int)pair.Key + 1;
+                        b = pair.Value.hallucinatedThisRegion ? 1 : 0;
+                        break;
+                    }
+                }
+                break;
+        }
+    }
+
     // ---------------------------------------------------------------- 배정과 보내기
 
     // 한 사람의 정답표를 만들고, 그 사람에게만 "보여 줄 목록"을 보낸다.
@@ -324,6 +445,8 @@ public class HallucinationAuthority : MonoBehaviour
             rules, forceMode, hideableTrapIds.Count, Count(CurrentFakeTrapSpots), Count(CurrentFakeTreasureSpots));
 
         player.phantoms.Clear();
+        player.campRevealUsed = false; // 새 지역: 지도 탁자를 다시 한 번 쓸 수 있다
+        player.hallucinatedThisRegion = plan.IsHallucinating;
         viewData.Clear();
         for (int i = 0; i < plan.HiddenRealTrapIndices.Count; i++)
         {
@@ -332,11 +455,17 @@ public class HallucinationAuthority : MonoBehaviour
         }
         AddSightings(player, plan.FakeTrapSpotIndices, CurrentFakeTrapSpots, SightingKind.Trap);
         AddSightings(player, plan.FakeTreasureSpotIndices, CurrentFakeTreasureSpots, SightingKind.Treasure);
+        if (plan.IsHallucinating)
+        {
+            // 가짜 울타리: 환각자 눈에만 길을 막는다. 다른 사람은 그냥 지나간다 (그걸 보고 눈치챌 수 있다).
+            int[] fences = HallucinationPlanner.PickFakeFenceSpots(HallucinationSeeds.ForPlayer(currentSeed, playerKey),
+                Count(CurrentFakeFenceSpots), fakeFenceChance);
+            AddSightings(player, fences, CurrentFakeFenceSpots, SightingKind.Fence);
+        }
 
         bool isLocal = player.sender == null;
         // 남의 정답표는 보내고 나면 들고 있지 않는다. 내 몫만 디버그용으로 남긴다.
         player.plan = isLocal ? plan : HallucinationPlan.None;
-        player.isHallucinating = plan.IsHallucinating;
 
         if (isLocal)
         {
@@ -359,7 +488,7 @@ public class HallucinationAuthority : MonoBehaviour
     /// </summary>
     public bool ServerIsHallucinating(ulong playerKey)
     {
-        return !IsClientOnly && players.TryGetValue(playerKey, out PlayerHallucination player) && player.isHallucinating;
+        return !IsClientOnly && players.TryGetValue(playerKey, out PlayerHallucination player) && player.hallucinatedThisRegion;
     }
 
     // 정답표에서 고른 후보 자리마다 번호를 새로 붙여 "보여 줄 목록"에 넣는다.

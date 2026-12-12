@@ -34,6 +34,9 @@ public class StoneThrower : MonoBehaviour
     [SerializeField, Tooltip("붙잡혔는지(흉내 상자) 보려고 읽는 이동")]
     private PlayerMovement movement;
 
+    [SerializeField, Tooltip("가방 (있으면 돌 개수를 가방의 돌 칸으로 센다. 없으면 이 스크립트가 직접 센다)")]
+    private PlayerInventory inventory;
+
     [Header("던지기")]
     [SerializeField, Tooltip("한 번 던진 뒤 다음 돌까지 기다리는 시간 (초)")]
     private float throwCooldown = 0.45f;
@@ -44,8 +47,13 @@ public class StoneThrower : MonoBehaviour
     /// <summary>돌 개수가 바뀔 때. (지금 개수, 최대 개수). HUD가 듣는다.</summary>
     public event Action<int, int> StonesChanged;
 
-    public int StoneCount { get; private set; }
-    public int MaxStones => director != null ? director.Rules.stone.maxStones : 3;
+    // 가방이 있으면 가방의 돌 칸이 진짜 개수다 (가방 창·상점과 같은 숫자를 쓰려고). 없으면 아래 값으로 센다.
+    private int ownStoneCount;
+
+    public int StoneCount => inventory != null && inventory.Data != null ? inventory.Data.GetCount(ItemKind.Stone) : ownStoneCount;
+    public int MaxStones => inventory != null && inventory.Data != null
+        ? inventory.Data.GetMax(ItemKind.Stone)
+        : (director != null ? director.Rules.stone.maxStones : 3);
     public bool IsFull => StoneCount >= MaxStones;
 
     private InputAction throwAction;
@@ -62,7 +70,25 @@ public class StoneThrower : MonoBehaviour
 
     private void Start()
     {
+        // 가방은 Awake에서 내용물(Data)을 만들므로 Start에서 듣기 시작한다 (상점에서 산 돌도 HUD에 바로 보이게)
+        if (inventory != null && inventory.Data != null)
+        {
+            inventory.Data.Changed += OnInventoryChanged;
+        }
         StonesChanged?.Invoke(StoneCount, MaxStones); // HUD 처음 값
+    }
+
+    private void OnDestroy()
+    {
+        if (inventory != null && inventory.Data != null)
+        {
+            inventory.Data.Changed -= OnInventoryChanged;
+        }
+    }
+
+    private void OnInventoryChanged()
+    {
+        StonesChanged?.Invoke(StoneCount, MaxStones);
     }
 
     private void Update()
@@ -95,8 +121,15 @@ public class StoneThrower : MonoBehaviour
         Vector3 velocity = direction * rules.throwSpeed;
 
         nextThrowTime = Time.time + throwCooldown;
-        StoneCount--;
-        StonesChanged?.Invoke(StoneCount, MaxStones);
+        if (inventory != null && inventory.Data != null)
+        {
+            inventory.Data.TryRemove(ItemKind.Stone, 1); // 가방이 바뀌면 OnInventoryChanged가 HUD를 고친다
+        }
+        else
+        {
+            ownStoneCount--;
+            StonesChanged?.Invoke(StoneCount, MaxStones);
+        }
 
         if (projectiles != null)
         {
@@ -112,7 +145,12 @@ public class StoneThrower : MonoBehaviour
         {
             return false;
         }
-        StoneCount = MaxStones;
+        if (inventory != null && inventory.Data != null)
+        {
+            inventory.Data.TryAdd(ItemKind.Stone, inventory.Data.GetFreeSpace(ItemKind.Stone), out _);
+            return true;
+        }
+        ownStoneCount = MaxStones;
         StonesChanged?.Invoke(StoneCount, MaxStones);
         return true;
     }

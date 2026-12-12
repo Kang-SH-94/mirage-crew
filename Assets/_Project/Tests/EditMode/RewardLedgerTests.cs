@@ -23,35 +23,40 @@ public class RewardLedgerTests
     // ---------------------------------------------------------------- 줍는 보물
 
     [Test]
-    public void Pickup_GoesToPocket_Once()
+    public void FieldMoney_GoesStraightToPocket_Once()
     {
-        RewardLedger ledger = CreateLedger();
+        RewardLedger ledger = CreateLedger(); // 보물 종류가 모두 옛 동전 = 떨어진 돈
 
-        Assert.IsTrue(ledger.TryClaimPickup(PlayerA, 0, out int amount));
-        Assert.AreEqual(10, amount);
-        Assert.AreEqual(10, ledger.GetPocket(PlayerA));
-        Assert.AreEqual(0, ledger.GetContribution(PlayerA), "보물 줍기는 기여도가 아니다");
+        Assert.IsTrue(ledger.TryClaimPickup(PlayerA, 0, out LootKind kind));
+        Assert.AreEqual(LootKind.OldCoins, kind);
+        Assert.AreEqual(10, ledger.GetPocket(PlayerA), "떨어진 돈은 줍는 순간 골드가 된다");
+        Assert.AreEqual(0, ledger.GetLootHeldTotal(PlayerA), "가방 자리를 쓰지 않는다");
+        Assert.AreEqual(0, ledger.GetContribution(PlayerA), "줍기는 기여도가 아니다");
 
-        Assert.IsFalse(ledger.TryClaimPickup(PlayerB, 0, out _), "이미 주운 보물은 다시 못 줍는다");
+        Assert.IsFalse(ledger.TryClaimPickup(PlayerB, 0, out _), "이미 주운 것은 다시 못 줍는다");
         Assert.AreEqual(0, ledger.GetPocket(PlayerB));
     }
 
     [Test]
-    public void Pickup_ValueDependsOnKind()
+    public void Treasure_GoesToBag_AndPaysOnlyWhenSold()
     {
         RewardRules rules = new RewardRules();   // 기본값: 동전 8, 주머니 15, 원석 22, 우상 조각 35
         LootKind[] kinds = { LootKind.OldCoins, LootKind.ExplorerPouch, LootKind.RoughGem, LootKind.IdolFragment };
         RewardLedger ledger = new RewardLedger(rules, 1, kinds, 0, 0, 1);
 
-        int total = 0;
         for (int i = 0; i < kinds.Length; i++)
         {
-            Assert.IsTrue(ledger.TryClaimPickup(0, i, out int amount));
-            Assert.AreEqual(rules.GetLootValue(kinds[i]), amount, kinds[i].ToString());
-            total += amount;
+            Assert.IsTrue(ledger.TryClaimPickup(0, i, out _));
         }
-        Assert.AreEqual(total, ledger.GetPocket(0));
-        Assert.Less(rules.GetLootValue(LootKind.OldCoins), rules.GetLootValue(LootKind.IdolFragment), "동전이 우상 조각보다 싸다");
+        int moneyNow = rules.GetLootValue(LootKind.OldCoins) + rules.GetLootValue(LootKind.ExplorerPouch);
+        Assert.AreEqual(moneyNow, ledger.GetPocket(0), "동전과 주머니만 바로 골드");
+        Assert.AreEqual(2, ledger.GetLootHeldTotal(0), "원석과 우상 조각은 가방에");
+
+        Assert.IsTrue(ledger.TrySellAllLoot(0, out int soldCount, out int gold));
+        Assert.AreEqual(2, soldCount);
+        Assert.AreEqual(rules.GetLootValue(LootKind.RoughGem) + rules.GetLootValue(LootKind.IdolFragment), gold);
+        Assert.AreEqual(moneyNow + gold, ledger.GetPocket(0));
+        Assert.Less(rules.GetLootValue(LootKind.RoughGem), rules.GetLootValue(LootKind.IdolFragment), "원석이 우상 조각보다 싸다");
     }
 
     [Test]
@@ -176,11 +181,11 @@ public class RewardLedgerTests
         // 0번: 기여도 5, 돈 0 / 1번: 기여도 5, 돈 20 / 2번: 기여도 0, 돈 30
         ledger.AddContribution(0, 5);
         ledger.AddContribution(1, 5);
-        ledger.TryClaimPickup(1, 0, out _);
-        ledger.TryClaimPickup(1, 1, out _);
-        ledger.TryClaimPickup(2, 2, out _);
-        ledger.TryClaimPickup(2, 3, out _);
-        ledger.TryClaimPickup(2, 4, out _);
+        LedgerTestHelper.Earn(ledger, 1, 0);
+        LedgerTestHelper.Earn(ledger, 1, 1);
+        LedgerTestHelper.Earn(ledger, 2, 2);
+        LedgerTestHelper.Earn(ledger, 2, 3);
+        LedgerTestHelper.Earn(ledger, 2, 4);
 
         int[] ranking = new int[3];
         ledger.FillRanking(ranking);
@@ -203,8 +208,8 @@ public class RewardLedgerTests
     {
         RewardRules rules = new RewardRules(10, 30, 30, 60, 10, 30, 1f);
         RewardLedger ledger = new RewardLedger(rules, playerCount: 4, pickupKinds: new LootKind[2], chestCount: 0, relicCount: 0, seed: 1);
-        ledger.TryClaimPickup(3, 0, out _);
-        ledger.TryClaimPickup(3, 1, out _);
+        LedgerTestHelper.Earn(ledger, 3, 0);
+        LedgerTestHelper.Earn(ledger, 3, 1);
 
         int[] ranking = new int[4];
         bool[] active = { true, false, false, true };
@@ -245,7 +250,7 @@ public class RewardLedgerTests
     public void ResetPlayer_ClearsMoneyAndContribution()
     {
         RewardLedger ledger = CreateLedger();
-        ledger.TryClaimPickup(PlayerB, 0, out _);
+        LedgerTestHelper.Earn(ledger, PlayerB, 0);
         ledger.AddContribution(PlayerB, 5);
         ledger.ResetPlayer(PlayerB);
         Assert.AreEqual(0, ledger.GetPocket(PlayerB), "새로 들어온 사람은 앞사람 돈을 물려받지 않는다");

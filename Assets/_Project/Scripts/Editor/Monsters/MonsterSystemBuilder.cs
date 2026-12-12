@@ -338,6 +338,11 @@ public static class MonsterSystemBuilder
         EditorAssetUtility.SetReference(thrower, "health", player.GetComponent<PlayerHealth>());
         EditorAssetUtility.SetReference(thrower, "interactor", player.GetComponent<PlayerInteractor>());
         EditorAssetUtility.SetReference(thrower, "movement", player.GetComponent<PlayerMovement>());
+        PlayerInventory inventory = player.GetComponent<PlayerInventory>();
+        if (inventory != null)
+        {
+            EditorAssetUtility.SetReference(thrower, "inventory", inventory); // 돌은 가방의 돌 칸을 쓴다
+        }
 
         MonsterEffectReceiver receiver = player.AddComponent<MonsterEffectReceiver>();
         EditorAssetUtility.SetReference(receiver, "health", player.GetComponent<PlayerHealth>());
@@ -428,6 +433,11 @@ public static class MonsterSystemBuilder
         EditorAssetUtility.SetReference(lantern, "movement", player.GetComponent<PlayerMovement>());
         EditorAssetUtility.SetReference(lantern, "health", player.GetComponent<PlayerHealth>());
         // 지역 랜턴(동굴·던전에서 켜지는 불빛)이 이미 붙어 있으면 연결한다. 빛먹이가 불을 끄면 그 불빛도 같이 꺼진다.
+        FirstPersonHands hands = Object.FindFirstObjectByType<FirstPersonHands>(FindObjectsInactive.Include);
+        if (hands != null)
+        {
+            EditorAssetUtility.SetReference(lantern, "hands", hands);
+        }
         CrewLantern regionLantern = player.GetComponentInChildren<CrewLantern>(true);
         if (regionLantern != null)
         {

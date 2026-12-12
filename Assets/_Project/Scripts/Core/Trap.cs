@@ -60,8 +60,8 @@ public class Trap : MonoBehaviour
     [SerializeField, Tooltip("발목을 낚아채 매달아 두는 함정인지 (올가미). 매달리는 위치와 시간은 TrapMotion이 정한다")]
     private bool holdsVictim = false;
 
-    [SerializeField, Tooltip("구덩이에서 빠져나오는 통나무 경사로의 충돌체. 함정이 숨어 있을 때는 꺼 둔다 (켜 두면 덮개 밑 경사로를 걸어 내려가게 된다)")]
-    private Collider escapeRamp;
+    [SerializeField, Tooltip("구덩이 벽의 바위 턱 충돌체 묶음. 함정이 숨어 있을 때는 꺼 둔다 (켜 두면 덮개 위를 걷다 턱에 걸린다)")]
+    private GameObject escapeRamp;
 
     [Header("다시 장전")]
     [SerializeField, Tooltip("켜면 밟은 사람이 떠나고 시간이 지난 뒤 다시 숨은 상태로 돌아간다. 끄면 한 번만 발동한다")]
@@ -179,7 +179,14 @@ public class Trap : MonoBehaviour
         {
             motion.Play(victimPosition);
         }
-        PlaySound(triggerSound, transform.position);
+        if (triggerSound != null)
+        {
+            PlaySound(triggerSound, transform.position);
+        }
+        else
+        {
+            PlayDefaultSound(false, transform.position);
+        }
         Triggered?.Invoke(this, victimPosition);
 
         float delay = motion != null ? motion.ImpactDelay : 0f;
@@ -320,7 +327,7 @@ public class Trap : MonoBehaviour
     {
         if (escapeRamp != null)
         {
-            escapeRamp.enabled = isActive;
+            escapeRamp.SetActive(isActive);
         }
     }
     // 밟은 사람의 발 위치. 플레이어 오브젝트의 기준점은 몸 한가운데라서, 충돌체의 가장 아래(발바닥)를 쓴다.
@@ -395,7 +402,14 @@ public class Trap : MonoBehaviour
                 effects.PlayDebris(impactPoint, debrisColor, debrisCount);
             }
         }
-        PlaySound(impactSound, impactPoint);
+        if (impactSound != null)
+        {
+            PlaySound(impactSound, impactPoint);
+        }
+        else
+        {
+            PlayDefaultSound(true, impactPoint);
+        }
         CameraShake.Shake(impactPoint, cameraShakeStrength);
     }
 
@@ -405,6 +419,29 @@ public class Trap : MonoBehaviour
         {
             TrapImpactEffects.Instance.PlaySound(clip, position, soundVolume);
         }
+    }
+
+    // Inspector에 소리를 따로 넣지 않았을 때 쓰는 기본 소리 (Resources/Audio/Sfx).
+    // 발동 소리는 종류마다 다르고, 맞는 소리는 모두 "쿵" 하나를 쓴다.
+    private void PlayDefaultSound(bool isImpact, Vector3 position)
+    {
+        string name;
+        if (isImpact)
+        {
+            name = SfxNames.TrapHit;
+        }
+        else
+        {
+            switch (kind)
+            {
+                case TrapKind.SpikePlate: name = SfxNames.TrapSpike; break;
+                case TrapKind.Snare: name = SfxNames.TrapSnare; break;
+                case TrapKind.SwingingLog: name = SfxNames.TrapLog; break;
+                case TrapKind.DartRock: name = SfxNames.TrapDart; break;
+                default: name = SfxNames.TrapPitfall; break;
+            }
+        }
+        AudioDirector.PlaySfx(name, position, soundVolume);
     }
 
     // 밟은 사람이 아직 함정 근처에 있으면 다시 장전하지 않는다 (발밑에서 덮개가 다시 생기는 일을 막는다).
@@ -453,6 +490,7 @@ public class Trap : MonoBehaviour
         slowDuration = 0f;
         damageOnLanding = false;
         holdsVictim = false;
+        rearms = true;   // 기본은 다시 장전 (가시 발판, 독침, 흔들 통나무: 장치가 제자리로 돌아가는 함정)
         rearmDelay = 8f;
         debrisCount = 10;
 
@@ -475,6 +513,7 @@ public class Trap : MonoBehaviour
                 damage = 8;
                 holdsVictim = true;
                 damageOnLanding = true;
+                rearms = false; // 한 번 튕긴 가지는 선 채로, 풀린 고리는 매달린 채로 남는다 (다시 휘어 숨지 않는다)
                 immobilizeDuration = 0.5f; // 떨어진 뒤 정신 차리는 시간
                 rearmDelay = 6f;
                 dustSize = 0.5f;
@@ -511,9 +550,11 @@ public class Trap : MonoBehaviour
 
             case TrapKind.Pitfall:
                 // 2.4m 깊이 구덩이 바닥의 뾰족한 말뚝에 떨어지는 충격 + 잠깐 못 움직임.
-                // 벽이 가팔라 점프로는 못 나오고, 한쪽에 걸쳐 둔 통나무 경사로로 걸어 나와야 한다 (시간 손해).
+                // 벽이 가팔라 한 번에 못 나오고, 한쪽 벽의 바위 턱을 한 칸씩 뛰어올라야 한다 (시간 손해).
+                // 한 번 꺼진 땅은 그대로 구멍으로 남는다 (지형이 크게 바뀌는 함정은 되돌리지 않는다).
                 damage = 20;
                 damageOnLanding = true;
+                rearms = false;
                 immobilizeDuration = 0.8f;
                 hitRadius = 2.2f; // 구덩이 안에 떨어졌으면 맞는다 (가운데 기준 수평 거리)
                 dustSize = 1f;

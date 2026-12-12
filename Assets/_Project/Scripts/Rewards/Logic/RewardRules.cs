@@ -34,8 +34,9 @@ public class RewardRules
     [SerializeField, Min(0), Tooltip("상자 안 금액의 최댓값. 상자마다 최솟값~최댓값 사이에서 무작위로 정해진다")]
     private int chestMaxValue = 70;
 
-    [SerializeField, Min(0), Tooltip("무거운 유물을 캠프에 내려놓았을 때 나른 사람이 받는 돈")]
-    private int relicValue = 60;
+    [SerializeField, Min(0), Tooltip("무거운 유물을 캠프에 내려놓았을 때 나른 사람이 바로 받는 돈. 유물은 보물과 달라야 해서 기본 0 " +
+                                     "(유물만의 야영지 보상은 따로 정한다). 기여도는 그대로 받는다")]
+    private int relicValue = 0;
 
     [Header("기여도 (행동 점수)")]
     [SerializeField, Min(0), Tooltip("상자를 끝까지 열었을 때 얻는 기여도. 무방비로 버틴 위험의 대가")]
@@ -48,7 +49,32 @@ public class RewardRules
     [SerializeField, Min(0.1f), Tooltip("상자를 열 때 E를 누르고 있어야 하는 시간 (초). 그동안은 무방비다")]
     private float chestOpenSeconds = 2.5f;
 
-    /// <summary>줍는 보물 종류별 금액.</summary>
+    [Header("보물 가방")]
+    [SerializeField, Min(1), Tooltip("보물(동전, 주머니, 원석, 우상 조각)을 종류 상관없이 합쳐서 들 수 있는 개수. 가득이면 더 못 줍는다")]
+    private int lootBagCapacity = 6;
+
+    [Header("야영지 보급 상자 (돈을 내고 사는 값)")]
+    [SerializeField, Min(0), Tooltip("랜턴 기름 한 병의 값. 0이면 팔지 않는다")]
+    private int lanternOilPrice = 20;
+
+    [SerializeField, Min(0), Tooltip("던질 돌 하나의 값. 0이면 팔지 않는다")]
+    private int stonePrice = 6;
+
+    /// <summary>
+    /// 보급 상자에서 파는 아이템 한 개의 값. 팔지 않는 것(나무 조각 등)은 0이다.
+    /// 값은 서버만 믿는다: 참가자가 보낸 값이 아니라 방장 PC의 이 숫자로 계산한다.
+    /// </summary>
+    public int GetSupplyPrice(ItemKind kind)
+    {
+        switch (kind)
+        {
+            case ItemKind.LanternOil: return lanternOilPrice;
+            case ItemKind.Stone: return stonePrice;
+            default: return 0;
+        }
+    }
+
+    /// <summary>줍는 보물 종류별 금액. 줍는 순간이 아니라 야영지 상자에 "팔 때" 주머니에 들어간다.</summary>
     public int GetLootValue(LootKind kind)
     {
         switch (kind)
@@ -60,6 +86,7 @@ public class RewardRules
             default: return 0;
         }
     }
+    public int LootBagCapacity => lootBagCapacity;
     public int ChestMinValue => chestMinValue;
     public int ChestMaxValue => chestMaxValue;
     public int RelicValue => relicValue;

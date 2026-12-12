@@ -1,10 +1,12 @@
 // =============================================================================
 // HeavyRelic.cs
-// 역할: 두 팔로 안고 날라야 하는 무거운 유물 (흙 항아리). 캠프 안에 내려놓으면 나른 사람 주머니에 돈이 들어가고,
-//       나른 사람의 기여도가 오른다.
+// 역할: 두 팔로 안고 날라야 하는 무거운 유물 (고대 유적에서 나온 가면 조각, 석판, 우상 머리, 별자리 원반 중 하나).
+//       캠프 안에 내려놓으면 나른 사람의 기여도가 오르고, 다음 지역의 길잡이가 밝아지며, 바친 사람만 속삭임을 받는다.
+//       (보상 계산은 서버 역할 RewardAuthority가 한다. 바로 받는 골드는 없다)
 // 붙이는 곳: 유물 오브젝트 (맵 빌더가 만든다). 자식으로 Visual(겉모습), Grip(두 손이 잡는 곳)이 있다.
 //
 // 들고 있는 동안:
+//   - 진실의 유물: 환각 중이면 가짜가 평소보다 또렷이 흔들려 보인다 (RelicCarryState → HallucinationWobble).
 //   - 느리게 걷고(기본 55%) 점프를 못 한다. 뒤에서 봐도 "저 사람 뭘 안고 간다"가 보인다.
 //   - 맞으면 그 자리에 떨어뜨린다. 떨어진 유물은 누구나 다시 들 수 있다 (남이 가로채 캠프에 가져가면 기여도는 그 사람 것).
 //   - 낭떠러지 아래로 떨어뜨리면 처음 자리로 돌아간다 (영영 잃어버리지 않게).
@@ -232,6 +234,7 @@ public class HeavyRelic : Interactable
         carrier = who;
         who.CarriedRelic = this;
         phase = Phase.Lifting;
+        AudioDirector.PlaySfx(SfxNames.RelicLift, transform.position);
         phaseTime = 0f;
         enabled = true;
         solidCollider.enabled = false; // 안고 있는 동안 내 몸과 부딪히지 않게
@@ -295,6 +298,7 @@ public class HeavyRelic : Interactable
         transform.localRotation = Quaternion.identity;
 
         carrier.Movement.SetCarryLimits(carrySpeedMultiplier, true);
+        RelicCarryState.SetLocalCarrying(true); // 진실의 유물: 환각의 가짜가 더 또렷이 흔들려 보인다
         if (carrier.Pose != null)
         {
             carrier.Pose.SetPose(ActionPoseKind.TwoHandCarry, grip, gripHalfWidth);
@@ -388,6 +392,7 @@ public class HeavyRelic : Interactable
         carrier = null;
         who.CarriedRelic = null;
         who.Movement.SetCarryLimits(1f, false);
+        RelicCarryState.SetLocalCarrying(false);
         if (who.Pose != null)
         {
             who.Pose.ClearPose();
@@ -405,6 +410,7 @@ public class HeavyRelic : Interactable
         carrier = null;
         who.CarriedRelic = null;
         who.Movement.SetCarryLimits(1f, false);
+        RelicCarryState.SetLocalCarrying(false);
         if (who.Pose != null)
         {
             who.Pose.ClearPose();

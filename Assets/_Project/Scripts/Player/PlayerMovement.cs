@@ -1,6 +1,7 @@
 // =============================================================================
 // PlayerMovement.cs
 // 역할: 플레이어 캐릭터를 걷기/달리기/점프로 움직이고, 함정에 맞았을 때 밀려나게 한다.
+//       가파른 비탈에서는 느려지고 미끄러진다 (경사 측정은 GroundSlopeSensor가 한다).
 // 붙이는 곳: 플레이어 오브젝트 (CharacterController가 같이 붙어 있어야 한다).
 //
 // 왜 Rigidbody가 아니라 CharacterController인가:
@@ -12,6 +13,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 [RequireComponent(typeof(CharacterController))]
+[RequireComponent(typeof(GroundSlopeSensor))] // 없으면 Unity가 자동으로 붙인다
 // ICrewMotionSource: 팔다리 움직임 코드가 속도·땅 여부를 읽어 가는 약속 (아래 HorizontalSpeed 등)
 public class PlayerMovement : MonoBehaviour, ICrewMotionSource
 {
@@ -45,6 +47,22 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
     [SerializeField, Tooltip("사다리에 붙어 있을 때 앞뒤좌우로 움직이는 속도 배율. 꼭대기에서 발판으로 넘어가거나 옆으로 내릴 때 쓴다")]
     private float climbHorizontalMultiplier = 0.5f;
 
+    [Header("가파른 비탈 (각도 기준은 GroundSlopeSensor)")]
+    [SerializeField, Tooltip("벽 직전(50도 근처) 비탈을 오를 때 속도 배율. 35도부터 점점 이 값까지 느려진다")]
+    private float steepUphillSpeedMultiplier = 0.45f;
+
+    [SerializeField, Tooltip("35~50도 비탈에서 저절로 아래로 밀리는 최대 속도 (초당 미터). 가파를수록 이 값에 가까워진다")]
+    private float slopeCreepSpeed = 1.2f;
+
+    [SerializeField, Tooltip("50도 이상 벽에서 미끄러져 내려오는 최고 속도 (초당 미터)")]
+    private float wallSlideSpeed = 9f;
+
+    [SerializeField, Tooltip("미끄러지는 속도가 붙는 빠르기. 클수록 벽에 닿자마자 빨리 미끄러진다")]
+    private float slideAcceleration = 14f;
+
+    [SerializeField, Tooltip("평지에 내려선 뒤 미끄러지던 힘이 멈추는 빠르기. 작을수록 비탈 아래에서 더 밀려 나간다")]
+    private float slideStopDeceleration = 10f;
+
     [Header("넉백(밀려남)")]
     [SerializeField, Tooltip("함정에 맞고 밀려난 힘이 줄어드는 빠르기. 클수록 빨리 멈춘다")]
     private float knockbackDamping = 8f;
@@ -58,6 +76,7 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
     private const float GroundStickVelocity = -2f;
 
     private CharacterController controller;
+    private GroundSlopeSensor slopeSensor;
 
     // 입력 액션은 Awake에서 한 번만 찾아 둔다. (매 프레임 FindAction을 하면 느리다)
     private InputAction moveAction;
@@ -68,6 +87,8 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
     private Vector3 horizontalVelocity;
     private float verticalVelocity;
     private Vector3 knockbackVelocity;
+    // 비탈에서 미끄러지는 속도 (아래쪽 성분 포함). 키 입력 속도와 따로 둬야 "걸으려 해도 밀리는" 느낌이 난다.
+    private Vector3 slideVelocity;
 
     // false면 키 입력을 무시한다 (쓰러졌을 때 등). 중력과 넉백은 계속 받는다.
     private bool controlEnabled = true;
@@ -132,6 +153,7 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
     private void Awake()
     {
         controller = GetComponent<CharacterController>();
+        slopeSensor = GetComponent<GroundSlopeSensor>();
 
         if (cameraTransform == null && Camera.main != null)
         {
@@ -162,15 +184,22 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
             return;
         }
 
+        // 발밑 경사를 먼저 잰다. 사다리에 붙어 있을 때는 벽에 붙은 게 정상이라 재지 않는다.
+        if (!IsClimbing)
+        {
+            slopeSensor.Probe();
+        }
+
         UpdateHorizontalVelocity(deltaTime);
         UpdateVerticalVelocity(deltaTime);
+        UpdateSlideVelocity(deltaTime);
 
         // 넉백은 시간이 지나면서 0으로 줄어든다.
         knockbackVelocity = Vector3.MoveTowards(knockbackVelocity, Vector3.zero, knockbackDamping * deltaTime);
 
         // Vector3는 struct(값 타입)라서 new를 써도 힙 메모리 할당(가비지)이 생기지 않는다.
-        Vector3 finalVelocity = horizontalVelocity + knockbackVelocity;
-        finalVelocity.y = verticalVelocity;
+        Vector3 finalVelocity = horizontalVelocity + knockbackVelocity + slideVelocity;
+        finalVelocity.y = verticalVelocity + slideVelocity.y;
         controller.Move(finalVelocity * deltaTime);
     }
 
@@ -192,6 +221,10 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
         if (IsClimbing)
         {
             targetSpeed *= climbHorizontalMultiplier; // 사다리 위에서는 천천히 (꼭대기에서 발판으로 넘어가는 정도)
+        }
+        else
+        {
+            ApplySlopeToInput(ref moveDirection, ref targetSpeed);
         }
         targetSpeed *= toolSpeedMultiplier;
         Vector3 targetVelocity = moveDirection * targetSpeed;
@@ -215,6 +248,74 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
             Quaternion targetRotation = Quaternion.LookRotation(moveDirection);
             transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, turnSpeed * deltaTime);
         }
+    }
+
+    // 가파른 비탈에서 오르막 쪽 입력을 줄인다.
+    //   35~50도: 오르막으로 갈수록, 가파를수록 느려진다 (옆이나 내리막으로는 보통 속도).
+    //   50도 이상(벽): 오르막 쪽 입력을 아예 지운다. 옆으로 비켜 가거나 내려가는 것만 된다.
+    private void ApplySlopeToInput(ref Vector3 moveDirection, ref float targetSpeed)
+    {
+        float steepness = slopeSensor.HasGround ? slopeSensor.Steepness : 0f;
+        if (steepness <= 0f)
+        {
+            return;
+        }
+
+        // 오르막 방향을 땅과 평행하게 눕힌다 (키 입력은 수평이라서).
+        Vector3 uphill = -slopeSensor.DownhillDirection;
+        uphill.y = 0f;
+        if (uphill.sqrMagnitude < 0.0001f)
+        {
+            return;
+        }
+        uphill.Normalize();
+
+        // dot: 정면으로 오르면 1, 옆으로 걸으면 0, 내려가면 음수
+        float uphillAmount = Vector3.Dot(moveDirection, uphill);
+        if (uphillAmount <= 0f)
+        {
+            return;
+        }
+
+        if (slopeSensor.IsOnWall)
+        {
+            moveDirection -= uphill * uphillAmount;
+        }
+        else
+        {
+            float slowest = Mathf.Lerp(1f, steepUphillSpeedMultiplier, steepness);
+            targetSpeed *= Mathf.Lerp(1f, slowest, uphillAmount);
+        }
+    }
+
+    // 비탈에서 저절로 아래로 밀리는 속도를 정한다.
+    private void UpdateSlideVelocity(float deltaTime)
+    {
+        Vector3 targetSlide = Vector3.zero;
+        float rate = slideStopDeceleration;
+
+        if (!IsClimbing && slopeSensor.HasGround)
+        {
+            if (slopeSensor.IsOnWall)
+            {
+                // 벽: 서 있을 수 없다. 점점 빨라지며 미끄러져 내려온다.
+                targetSlide = slopeSensor.DownhillDirection * wallSlideSpeed;
+                rate = slideAcceleration;
+            }
+            else if (slopeSensor.Steepness > 0f)
+            {
+                // 가파른 비탈: 가만히 서 있어도 조금씩 밀린다. 가파를수록 빠르게.
+                targetSlide = slopeSensor.DownhillDirection * (slopeCreepSpeed * slopeSensor.Steepness);
+                rate = slideAcceleration;
+            }
+        }
+        else if (!slopeSensor.HasGround)
+        {
+            // 공중: 아래로 떨어지는 건 중력이 맡는다. 미끄럼의 아래쪽 성분을 남기면 두 번 빨라진다.
+            slideVelocity.y = 0f;
+        }
+
+        slideVelocity = Vector3.MoveTowards(slideVelocity, targetSlide, rate * deltaTime);
     }
 
     // W를 누르면 "카메라가 보는 쪽"으로 가야 자연스럽다. 그래서 카메라의 앞/오른쪽 방향을 기준으로 바꾼다.
@@ -246,10 +347,15 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
     // 점프와 중력으로 위아래 속도를 정한다.
     private void UpdateVerticalVelocity(float deltaTime)
     {
-        bool isGrounded = controller.isGrounded;
+        // 발이 어딘가에 닿았어도 그곳이 벽(50도 이상)이면 "서 있는" 것이 아니다.
+        // 그래서 벽의 울퉁불퉁한 곳을 디딤판 삼아 점프로 타고 오르지 못한다.
+        bool touchingGround = controller.isGrounded;
+        bool onWall = touchingGround && !IsClimbing && slopeSensor.IsOnWall;
+        bool isGrounded = touchingGround && !onWall;
         IsGrounded = isGrounded;
 
-        if (isGrounded && verticalVelocity < 0f)
+        // 벽에 닿아 있을 때도 아래로 누르는 속도를 리셋한다. 내려가는 건 미끄럼 속도가 맡는다 (중력이 계속 쌓이면 바닥에서 튄다).
+        if (touchingGround && verticalVelocity < 0f)
         {
             verticalVelocity = GroundStickVelocity;
         }
@@ -377,6 +483,7 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
         horizontalVelocity = Vector3.zero;
         verticalVelocity = 0f;
         knockbackVelocity = Vector3.zero;
+        slideVelocity = Vector3.zero;
     }
 
     /// <summary>
@@ -424,6 +531,7 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
         horizontalVelocity = Vector3.zero;
         verticalVelocity = 0f;
         knockbackVelocity = Vector3.zero;
+        slideVelocity = Vector3.zero;
 
         // 부활하면 함정 효과도 풀린다. 사다리에서도 떨어진다 (순간이동하면 구역 "나감"이 오지 않을 수 있다).
         isHeld = false;

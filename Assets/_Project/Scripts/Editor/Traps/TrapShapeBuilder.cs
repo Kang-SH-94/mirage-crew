@@ -52,6 +52,23 @@ public static class TrapShapeBuilder
     }
 
     /// <summary>
+    /// 땅에 깔리는 함정 판을 놓인 자리의 비탈에 맞춰 눕힌다 (GroundAlign). 판 가장자리가 땅에서 2cm 넘게 뜨면 Console에 경고한다.
+    /// </summary>
+    public static void FitToGround(Transform trap)
+    {
+        Physics.SyncTransforms(); // 방금 만든 지형·바위 충돌체를 광선 검사에 반영
+        float gap = GroundAlign.Align(trap, 0.5f, 0.012f);
+        if (gap < 0f)
+        {
+            Debug.LogWarning("[TrapShapeBuilder] " + trap.name + " 아래에서 땅을 찾지 못했습니다 " + trap.position);
+        }
+        else if (gap > 0.02f)
+        {
+            Debug.LogWarning("[TrapShapeBuilder] " + trap.name + " 판 가장자리가 땅에서 " + gap.ToString("F2") + "m 떠 있습니다. 더 평평한 자리로 옮겨 주세요 " + trap.position);
+        }
+    }
+
+    /// <summary>
     /// 진짜 함정으로 만든다: Trap을 붙이고 종류별 기본 숫자를 채운다.
     /// </summary>
     public static Trap AddRealTrap(GameObject trapShape, TrapKind kind)
@@ -84,7 +101,7 @@ public static class TrapShapeBuilder
 
     /// <summary>
     /// 받침 안에 함정이 켜고 끌 것이 있으면 진짜 함정(Trap)에 연결한다.
-    /// 지금은 꺼지는 땅의 탈출 경사로("EscapeRamp") 하나뿐이다.
+    /// 지금은 꺼지는 땅의 바위 턱 묶음("EscapeRamp") 하나뿐이다.
     /// </summary>
     public static void LinkSupport(Trap trap, Transform support)
     {
@@ -95,7 +112,7 @@ public static class TrapShapeBuilder
         Transform ramp = support.Find("EscapeRamp");
         if (ramp != null)
         {
-            EditorAssetUtility.SetReference(trap, "escapeRamp", ramp.GetComponent<Collider>());
+            EditorAssetUtility.SetReference(trap, "escapeRamp", ramp.gameObject);
         }
     }
 

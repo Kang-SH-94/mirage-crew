@@ -27,8 +27,11 @@ public class CrewLantern : MonoBehaviour
     // 빛먹이 떼가 불을 꺼뜨린 동안 true. 지역이 어두워도 불을 켜지 않는다 (LanternRaise가 알려 준다).
     private bool isSnuffed;
 
-    // 지금 다가가야 할 밝기: 꺼뜨려졌으면 0, 아니면 지역이 정한 값
-    private float EffectiveTarget => isSnuffed ? 0f : targetIntensity;
+    // 연료 배율 (0~1). 연료가 있으면 1. LanternFuel이 SetFuelFactor로 바꾼다.
+    private float fuelFactor = 1f;
+
+    // 지금 다가가야 할 밝기: 꺼뜨려졌으면 0, 아니면 지역이 정한 밝기 x 연료 배율
+    private float EffectiveTarget => isSnuffed ? 0f : targetIntensity * fuelFactor;
 
     private void Awake()
     {
@@ -56,6 +59,7 @@ public class CrewLantern : MonoBehaviour
     private void OnLanternNeedChanged(bool needed)
     {
         targetIntensity = needed ? litIntensity : 0f;
+        AudioDirector.PlaySfx(SfxNames.LanternToggle, transform.position, 0.6f);
         enabled = true; // 바뀌는 동안만 Update를 돌린다
     }
 
@@ -78,6 +82,20 @@ public class CrewLantern : MonoBehaviour
     {
         isSnuffed = snuffed;
         enabled = true; // 바뀌는 동안만 Update를 돌린다
+    }
+
+    /// <summary>
+    /// 연료에 따른 밝기 배율 (0~1). 연료가 떨어지면 LanternFuel이 1보다 작게 해서 불빛이 약해진다.
+    /// 지역이 정한 밝기에 곱해진다. 꺼진 불은 0이라 곱해도 0이다.
+    /// </summary>
+    public void SetFuelFactor(float factor)
+    {
+        fuelFactor = Mathf.Clamp01(factor);
+        if (lanternLight != null)
+        {
+            // 깜빡이지 않게 천천히 맞춘다. 켜져 있을 때만 Update를 다시 돌린다.
+            enabled = true;
+        }
     }
 
     private void SetIntensity(float intensity)

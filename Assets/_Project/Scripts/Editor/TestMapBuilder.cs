@@ -57,9 +57,9 @@ public static class TestMapBuilder
     // 가시 발판 1번 자리. 바로 옆에 보물을 둔다 (욕심 테스트).
     private static readonly Vector2 SpikePlatePosition = new Vector2(3.2f, -18f);
 
-    // 함정 자리 (종류마다 어울리는 곳):
-    //   가시 발판 = 길 옆 풀밭, 지름길로 가로지르는 사람이 밟기 쉬운 곳
-    //   올가미     = 언덕 가는 풀밭 (어린나무가 자랄 만한 곳)
+    // 함정 자리 (CLAUDE.md 11번: 함정은 사람이 실제로 밟을 자리에만 둔다. 아무 데나 흩어 두지 않는다):
+    //   가시 발판 = 보물 바로 옆(욕심 테스트), 첫 상자로 걸어가는 길목
+    //   올가미     = 언덕 위 상자 앞 비탈 (어린나무가 자랄 만한 풀밭)
     //   흔들 통나무 = 다리를 건넌 뒤 숲길 위. 줄이 길을 가로지른다
     //   독침 바위   = 캠프와 다리 사이 길 위. 큰 바위가 길 서쪽에 있다
     //   꺼지는 땅   = 다리 건너 북쪽, 길에서 조금 떨어진 풀밭 (보물로 꾄다). 지형도 같이 파인다 (TestMapLayout)
@@ -75,12 +75,52 @@ public static class TestMapBuilder
         return new[]
         {
             new TrapPlacement(TrapKind.SpikePlate, SpikePlatePosition, 0f),
-            new TrapPlacement(TrapKind.SpikePlate, new Vector2(-3.6f, -7f), 40f),
-            new TrapPlacement(TrapKind.Snare, new Vector2(5f, -6f), 0f),
+            // 첫 상자(7, -21.5) 바로 앞, 길에서 상자로 걸어가는 자리. 상자 열 때 서는 곳(0.95m 앞)은 비켜 둔다
+            new TrapPlacement(TrapKind.SpikePlate, new Vector2(5.0f, -21.3f), 90f),
+            // 언덕 위 상자(21.5, -6) 앞 비탈길. 어린나무는 서쪽(-X)으로 뻗어 상자와 겹치지 않는다
+            new TrapPlacement(TrapKind.Snare, new Vector2(20.0f, -7.4f), 180f),
             new TrapPlacement(TrapKind.SwingingLog, logPosition, logYaw),
             new TrapPlacement(TrapKind.DartRock, dartPosition, dartYaw),
+            // 꺼지는 땅: 구덩이마다 깊이가 다르다 (TestMapLayout.PitfallDepths)
             new TrapPlacement(TrapKind.Pitfall, TestMapLayout.PitfallCenters[0], 15f),
+            new TrapPlacement(TrapKind.Pitfall, TestMapLayout.PitfallCenters[1], 70f),
+            new TrapPlacement(TrapKind.Pitfall, TestMapLayout.PitfallCenters[2], 200f),
         };
+    }
+
+    // 길가 덤불 자리. 일부는 함정(가시 발판·올가미) 바로 옆이라 함정을 가리고, 나머지는 그냥 덤불이다.
+    // 그래서 "덤불 옆 = 함정"으로 외울 수 없다. 길 가운데(폭 2.6m)는 비우고 길 가장자리 2.4~3m에 둔다.
+    // 협곡 틈 근처(z -4 ~ 16)와 캠프 안은 비운다.
+    private static readonly Vector2[] TrailBushPositions =
+    {
+        new Vector2(2.6f, -24.2f),   // 캠프 앞 길가
+        new Vector2(-2.9f, -19.6f),
+        new Vector2(2.1f, -16.6f),   // 보물 옆 가시 발판을 반쯤 가린다
+        new Vector2(5.4f, -19.9f),   // 첫 상자 앞 가시 발판 옆
+        new Vector2(4.2f, -22.9f),
+        new Vector2(-3.9f, -11.2f),
+        new Vector2(1.9f, -8.6f),
+        new Vector2(-2.7f, -5.4f),   // 다리 가기 전 마지막 덤불
+        new Vector2(19.0f, -5.6f),   // 언덕 위 상자 옆 (올가미 덤불과 같은 모양)
+        new Vector2(14.5f, -9.5f),
+        new Vector2(2.7f, 17.8f),    // 다리 건너 숲길
+        new Vector2(-5.2f, 20.2f),
+        new Vector2(-2.6f, 27.4f),
+        new Vector2(-11.6f, 28.6f),
+    };
+
+    private static void BuildTrailBushes(Transform world, TestMapMaterials materials)
+    {
+        Transform parent = new GameObject("TrailBushes").transform;
+        parent.SetParent(world, false);
+        for (int i = 0; i < TrailBushPositions.Length; i++)
+        {
+            Vector2 p = TrailBushPositions[i];
+            // 땅 높이보다 3cm 아래에 심어 밑동이 떠 보이지 않게
+            Vector3 position = new Vector3(p.x, TestMapLayout.GetSurfaceHeight(p.x, p.y) - 0.03f, p.y);
+            float size = 0.85f + (i % 3) * 0.15f; // 크기를 조금씩 다르게
+            BushBuilder.CreateBush(parent, "TrailBush_" + (i + 1), position, size, materials, 300 + i * 17);
+        }
     }
 
     // 방향 (x, z)을 바라보는 각도 (도). 0도 = +Z(북쪽), 90도 = +X(동쪽).
@@ -214,6 +254,8 @@ public static class TestMapBuilder
 
         // 1) 땅과 경계
         TerrainMeshBuilder.Build(world, materials.grass, materials.path, materials.cliffRock);
+        DistantLandBuilder.Build(world, materials.grass, materials.cliffRock); // 경계 너머 능선과 먼 산 (배경)
+        BuildChasmRubble(world, materials);                                    // 협곡 바닥의 무너진 바위, 벽에 박힌 바위
         BuildBoundaryWalls(world);
 
         // 2) 사람이 만든 것: 다리와 캠프
@@ -250,6 +292,10 @@ public static class TestMapBuilder
             clearSpots.Add(new NatureDecorator.ClearSpot(new Vector2(treasurePositions[i].x, treasurePositions[i].z), 1f));
         }
 
+        for (int i = 0; i < TrailBushPositions.Length; i++)
+        {
+            clearSpots.Add(new NatureDecorator.ClearSpot(TrailBushPositions[i], 1.0f)); // 덤불 자리엔 나무를 세우지 않는다
+        }
         clearSpots.AddRange(RewardSystemBuilder.GetClearSpots()); // 상자·유물 자리
         clearSpots.AddRange(MonsterSystemBuilder.GetTestMapClearSpots()); // 몬스터·돌무더기·가짜 몬스터 자리
         if (extraClearSpots != null)
@@ -270,6 +316,7 @@ public static class TestMapBuilder
             }
         }
         nature.Build(world);
+        BuildTrailBushes(world, materials);
 
         // 5) 함정, 보물, 환각 후보 자리
         OutdoorRegionParts parts = new OutdoorRegionParts();
@@ -281,14 +328,66 @@ public static class TestMapBuilder
 
     }
 
+    // ---------------------------------------------------------------- 협곡 바위
+
+    // 협곡 바닥에 무너져 내린 바위와, 벽 중간에 반쯤 박힌 바위 덩어리를 놓는다.
+    // 높이 공식만으로 만든 벽은 회반죽을 바른 것처럼 매끈해 보여서 (art-mock 교훈) 바위 덩어리로 깨 준다.
+    // 같은 seed라 매번 같은 자리에 놓인다. 바위끼리 겹치지 않게 x를 3m 넘게 띄운다.
+    private static void BuildChasmRubble(Transform world, TestMapMaterials materials)
+    {
+        Transform parent = new GameObject("ChasmRubble").transform;
+        parent.SetParent(world, false);
+        System.Random random = new System.Random(9137);
+        Mesh rockA = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_A", 1, 0.16f, 21);
+        Mesh rockB = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);
+        float limit = TestMapLayout.MapHalfSize - 4f; // 맵 끝(협곡을 메운 곳)은 비운다
+        int index = 0;
+        for (float x = -limit; x <= limit; x += 3.2f + (float)random.NextDouble() * 2.5f)
+        {
+            float center = TestMapLayout.ChasmCenterZ(x);
+            float floorHalf = TestMapLayout.ChasmFloorHalfWidthAt(x);
+            float topHalf = TestMapLayout.ChasmTopHalfWidthAt(x);
+
+            // 바닥 바위: 벽 밑에 몰리게 (가운데보다 벽 가까이에 무너진 돌이 쌓인다)
+            float side = random.NextDouble() < 0.5 ? -1f : 1f;
+            float floorZ = center + side * floorHalf * (0.35f + 0.5f * (float)random.NextDouble());
+            float size = 0.9f + (float)random.NextDouble() * 1.6f;
+            PlaceRubble(parent, "FloorRock_" + index, index % 2 == 0 ? rockA : rockB, materials.cliffRock,
+                x, floorZ, size, 0.3f, random);
+
+            // 벽에 박힌 바위: 두 칸에 하나씩, 벽 중간 높이. 반 넘게 벽 속에 묻는다.
+            if (index % 2 == 0)
+            {
+                float wallSide = -side;
+                float wallZ = center + wallSide * (floorHalf + (topHalf - floorHalf) * 0.55f);
+                PlaceRubble(parent, "WallRock_" + index, rockB, materials.cliffRock, x + 0.8f, wallZ, 1.2f + (float)random.NextDouble(), 0.5f, random);
+            }
+            index++;
+        }
+        GameObjectUtility.SetStaticEditorFlags(parent.gameObject, StaticEditorFlags.BatchingStatic);
+    }
+
+    // 바위 하나: 땅 높이에 놓고 크기의 sinkRatio만큼 땅에 묻는다 (떠 보이지 않게).
+    private static void PlaceRubble(Transform parent, string name, Mesh mesh, Material material, float x, float z, float size, float sinkRatio, System.Random random)
+    {
+        float ground = TestMapLayout.GetSurfaceHeight(x, z);
+        Vector3 scale = new Vector3(size, size * (0.55f + 0.3f * (float)random.NextDouble()), size * (0.8f + 0.3f * (float)random.NextDouble()));
+        GameObject rock = NatureDecorator.CreateMeshObject(name, parent, mesh, material,
+            new Vector3(x, ground - scale.y * sinkRatio, z), Quaternion.Euler(0f, (float)random.NextDouble() * 360f, (float)random.NextDouble() * 12f), scale);
+        NatureDecorator.AddSolidCollider(rock); // 협곡 바닥·벽의 바위는 단단하다 (떨어진 사람이 바위를 뚫고 서 있지 않게)
+        GameObjectUtility.SetStaticEditorFlags(rock, StaticEditorFlags.BatchingStatic);
+    }
+
     // ---------------------------------------------------------------- 경계
 
-    // 가장자리 언덕이 가팔라서 보통은 못 넘어가지만, 혹시 몰라 맵 끝에 보이지 않는 벽을 세운다.
+    // 가장자리 언덕 중턱(맵 끝에서 3.5m 안쪽, 높이 약 2~3m)에 보이지 않는 벽을 세운다.
+    // 예전엔 맵 맨 끝(언덕 꼭대기)에 있어서 언덕을 다 올라가 맵 밖 배경을 내려다볼 수 있었다 (테스트 지적: 너무 쉽게 올라온다).
+    // 중턱에서 막히면 "비탈이 너무 가팔라 더 못 오른다"로 느껴진다.
     private static void BuildBoundaryWalls(Transform parent)
     {
         Transform walls = new GameObject("BoundaryWalls").transform;
         walls.SetParent(parent, false);
-        float half = TestMapLayout.MapHalfSize;
+        float half = TestMapLayout.MapHalfSize - 3.5f;
         const float height = 40f;
         CreateInvisibleWall(walls, new Vector3(0f, 0f, half), new Vector3(half * 2f, height, 1f));
         CreateInvisibleWall(walls, new Vector3(0f, 0f, -half), new Vector3(half * 2f, height, 1f));
@@ -327,9 +426,22 @@ public static class TestMapBuilder
 
             GameObject trap = TrapShapeBuilder.CreateTrapShape(placement.kind, "Trap_" + (i + 1) + "_" + placement.kind, parent, materials);
             trap.transform.SetPositionAndRotation(new Vector3(p.x, ground, p.y), Quaternion.Euler(0f, placement.yaw, 0f));
+            if (placement.kind == TrapKind.SpikePlate || placement.kind == TrapKind.Snare)
+            {
+                // 땅에 깔리는 판은 비탈에 맞춰 눕힌다 (평평하면 한쪽이 튀어나와 보인다)
+                TrapShapeBuilder.FitToGround(trap.transform);
+            }
             Transform support = TrapShapeBuilder.CreateSupport(placement.kind, trap, supports, materials);
             traps[i] = TrapShapeBuilder.AddRealTrap(trap, placement.kind);
             TrapShapeBuilder.LinkSupport(traps[i], support);
+            if (placement.kind == TrapKind.Pitfall)
+            {
+                // 구덩이가 깊을수록 더 아프다: 1m = 10, 1.8m = 15, 3m = 25 (깊이 × 8, 최소 10)
+                float depth = TestMapLayout.PitfallDepths[TestMapLayout.FindPitfallIndex(p)];
+                SerializedObject trapData = new SerializedObject(traps[i]);
+                trapData.FindProperty("damage").intValue = Mathf.Max(10, Mathf.RoundToInt(depth * 8f));
+                trapData.ApplyModifiedPropertiesWithoutUndo();
+            }
             // 함정은 움직이는 부품(가시, 통나무 등)이 있어서 Static으로 표시하지 않는다.
         }
         return traps;
@@ -448,6 +560,9 @@ public static class TestMapBuilder
             // 가짜 함정은 받침(나무·바위)이 필요 없는 종류만 쓴다: 가시 발판, 올가미를 번갈아.
             TrapKind phantomKind = i % 2 == 0 ? TrapKind.SpikePlate : TrapKind.Snare;
             trapPool[i] = CreatePhantom(TrapShapeBuilder.CreateTrapShape(phantomKind, "TrapShape_" + (i + 1), viewObject.transform, materials));
+            SerializedObject phantomData = new SerializedObject(trapPool[i]);
+            phantomData.FindProperty("alignToGround").boolValue = true; // 가짜 함정도 나타나는 자리의 비탈에 맞춘다
+            phantomData.ApplyModifiedPropertiesWithoutUndo();
             // 가짜 보물도 네 종류를 돌아가며 쓴다 (진짜와 같은 함수로 만든다)
             treasurePool[i] = CreatePhantom(CreateTreasureShape("TreasureShape_" + (i + 1), viewObject.transform, materials, (LootKind)(i % 4)));
             // 가짜 보석도 E키로 "줍는" 시늉이 되게: 잡는 순간 환각 화면에 "만졌다"고 알린다
@@ -484,7 +599,7 @@ public static class TestMapBuilder
         return spot;
     }
 
-    private static PhantomObject CreatePhantom(GameObject shape)
+    internal static PhantomObject CreatePhantom(GameObject shape)
     {
         PhantomObject phantom = shape.AddComponent<PhantomObject>();
         EditorAssetUtility.SetReference(phantom, "visual", shape.transform.Find("Visual"));
@@ -503,16 +618,16 @@ public static class TestMapBuilder
 
     internal static GameObject CreatePlayer(Transform spawnPoint)
     {
-        // 빈 오브젝트에 CharacterController(높이 2m)를 붙이고, 겉모습은 자식 "Visual"로 따로 만든다.
+        // 빈 오브젝트에 CharacterController(높이 2.2m)를 붙이고, 겉모습은 자식 "Visual"로 따로 만든다.
         // 이렇게 나누면 겉모습을 바꿔도 이동/충돌 코드는 그대로 둘 수 있다.
         GameObject player = new GameObject("Player");
         player.transform.position = spawnPoint.position;
 
         CharacterController controller = player.AddComponent<CharacterController>();
-        controller.height = 2f;
-        // 반지름 0.45m: 몸과 나무 프레임 배낭까지 감싸는 크기 (예전 통통한 몸은 0.55m).
+        controller.height = 2.2f; // 후드 꼭대기 높이 (2026-12 덩치를 키우며 2m에서 올림)
+        // 반지름 0.5m: 통통한 몸통과 큰 배낭을 감싸는 크기.
         // CharacterController끼리는 서로 밀고 들어갈 수 없어서, 캐릭터 몸이 겹치지 않고 좁은 길에서는 서로 길을 막는다.
-        controller.radius = 0.45f;
+        controller.radius = 0.5f;
         controller.center = Vector3.zero;
 
         player.AddComponent<PlayerMovement>();
@@ -523,25 +638,24 @@ public static class TestMapBuilder
         player.layer = IgnoreRaycastLayer;
 
         // 가면 원정대 캐릭터 겉모습 + 팔다리 움직임 스크립트를 붙인다.
-        // 컨트롤러 중심이 몸 한가운데(높이 2m의 절반)이므로 발바닥은 -1m 위치다.
-        MaskCrewCharacterBuilder.Build(player.transform, MaskCrewCharacterBuilder.CoralCrew(), -1f);
+        // 컨트롤러 중심이 몸 한가운데(높이 2.2m의 절반)이므로 발바닥은 -1.1m 위치다.
+        MaskCrewCharacterBuilder.Build(player.transform, MaskCrewCharacterBuilder.CoralCrew(), -1.1f);
         AddFirstPersonBodyHider(player.transform);
         return player;
     }
 
-    // 1인칭: 내 눈 앞을 가리는 조각(머리·모자·가면, 배낭, 어깨 망토, 목도리)은 내 화면에서만 숨긴다 (그림자는 남김).
+    // 1인칭: 윗몸 전체(몸통, 머리, 배낭, 목도리, 팔)를 내 화면에서만 숨긴다 (그림자는 남김).
+    // 왜 윗몸 전체를 숨기나: 상자 열기처럼 몸을 숙이는 동작에서 몸통·배낭이 카메라 앞으로 튀어나와 시야를 가렸다.
+    //   조각을 골라 숨기면 새 동작이 생길 때마다 또 튀어나올 수 있어서, 눈 높이 근처의 윗몸은 통째로 숨긴다.
+    //   손은 카메라에 붙은 손(FirstPersonHands)이 대신 보이고, 아래를 보면 다리와 장화는 그대로 보인다.
     // 다른 사람에게 보이는 내 모습은 네트워크 대원 프리팹이라 영향이 없다.
     private static void AddFirstPersonBodyHider(Transform player)
     {
         Transform visual = player.Find("Visual");
-        Transform upperBody = visual.Find("UpperBody");
         FirstPersonBodyHider hider = visual.gameObject.AddComponent<FirstPersonBodyHider>();
         EditorAssetUtility.SetReferenceArray(hider, "hiddenParts", new[]
         {
-            upperBody.Find("Head"),
-            upperBody.Find("Backpack"),
-            upperBody.Find("ShoulderCape"),
-            upperBody.Find("Scarf"),
+            visual.Find("UpperBody"),
         });
     }
 
@@ -551,8 +665,11 @@ public static class TestMapBuilder
         camera.transform.position = player.position + new Vector3(0f, 0.7f, 0f);
         camera.transform.rotation = player.rotation;
 
-        // 멀리까지 그릴수록 느려진다. 안개가 140m에서 끝나므로 그 뒤는 그릴 필요가 없다.
-        camera.farClipPlane = 150f;
+        // 멀리까지 그릴수록 느려진다. 안개는 지역마다 130~190m에서 끝나므로 그보다 조금 멀리까지만 그린다.
+        // (맵 밖 먼 산 메시가 안개 속으로 사라져야 하늘과 맞닿는 잘린 선이 안 보인다. 먼 산은 점 3,700개짜리 한 장이라 싸다)
+        // 먼 산(DistantLandBuilder, 맵 가운데에서 150m)의 모서리까지 다 그려지게. 220이면 맵 끝에서 볼 때 먼 산이 잘려
+        // 하늘에 뜬 띠처럼 보였다 (테스트 지적). 먼 산은 점이 적어서 거리를 늘려도 부담이 작다.
+        camera.farClipPlane = 330f;
 
         // 1인칭 카메라: 눈 높이에 두고, 쓰러짐·매달림 때는 머리 피벗을 따라간다.
         PlayerCameraController cameraController = camera.gameObject.AddComponent<PlayerCameraController>();
@@ -563,6 +680,9 @@ public static class TestMapBuilder
 
         PlayerMovement movement = player.GetComponent<PlayerMovement>();
         EditorAssetUtility.SetReference(movement, "cameraTransform", camera.transform);
+
+        // 1인칭 손: 줍기·상자 열기·사다리·랜턴 들기 때 화면 아래에서 손이 올라온다
+        MaskCrewCharacterBuilder.BuildFirstPersonHands(camera.transform, player, MaskCrewCharacterBuilder.CoralCrew());
     }
 
     // ---------------------------------------------------------------- HUD
@@ -577,6 +697,9 @@ public static class TestMapBuilder
         CanvasScaler scaler = canvasObject.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1920f, 1080f);
+        // 높이 기준으로 크기를 맞춘다(match = 1). 개발용 글자(OnGUI)들도 "화면 높이 / 1080" 비율로 자리를 잡아서,
+        // 가로 기준이면 21:9 같은 넓은 화면에서 HUD만 커져 개발용 글자와 겹친다. 둘의 기준을 같게 맞춘 것.
+        scaler.matchWidthOrHeight = 1f;
         // GraphicRaycaster(클릭 감지)는 누를 버튼이 없어서 붙이지 않는다. 그만큼 가볍다.
 
         // 체력은 숫자가 들어간 체력 막대(DamageFeedbackBuilder)가 왼쪽 위에 보여 준다.
@@ -679,6 +802,26 @@ public static class TestMapBuilder
             "  userData: \n" +
             "  assetBundleName: \n" +
             "  assetBundleVariant: \n");
+    }
+
+    /// <summary>
+    /// 씬을 빌드 설정 맨 뒤에 넣는다 (이미 있으면 그대로). 멀티플레이(Netcode)는 빌드 설정에 있는 씬만 쓸 수 있어서,
+    /// 없으면 Play 때 "Add Scene to Scenes in Build" 창이 뜬다. 원정 맵이 쓴다.
+    /// </summary>
+    internal static void AppendSceneToBuildSettings(string path)
+    {
+        EditorBuildSettingsScene[] scenes = EditorBuildSettings.scenes;
+        for (int i = 0; i < scenes.Length; i++)
+        {
+            if (scenes[i].path == path)
+            {
+                return; // 이미 등록됨 (저장소의 ProjectSettings에 미리 넣어 두어서 보통 여기서 끝난다)
+            }
+        }
+        EditorBuildSettingsScene[] updated = new EditorBuildSettingsScene[scenes.Length + 1];
+        System.Array.Copy(scenes, updated, scenes.Length);
+        updated[scenes.Length] = new EditorBuildSettingsScene(path, true);
+        EditorBuildSettings.scenes = updated;
     }
 
     private static void AddSceneToBuildSettings(string path)

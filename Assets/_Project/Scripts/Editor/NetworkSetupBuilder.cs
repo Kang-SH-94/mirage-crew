@@ -25,8 +25,8 @@ public static class NetworkSetupBuilder
     private const int IgnoreRaycastLayer = 2;
 
     // 내 Player의 CharacterController와 같은 크기. 남의 몸도 같은 크기로 길을 막아야 공평하다.
-    private const float BodyHeight = 2f;
-    private const float BodyRadius = 0.45f; // 플레이어 CharacterController와 같게 (몸 + 배낭)
+    private const float BodyHeight = 2.2f;
+    private const float BodyRadius = 0.5f; // 플레이어 CharacterController와 같게 (몸 + 배낭)
 
     // 1초에 몇 번 상태를 주고받을지. 30이면 움직임이 충분히 부드럽고 통신량도 작다.
     private const uint NetworkTickRate = 30;
@@ -75,8 +75,10 @@ public static class NetworkSetupBuilder
         root.AddComponent<MonsterNetworkChannel>();
         // 판 진행(캠프 모이기·출발·탈출)을 주고받는 통로. 원정 맵이 아닌 씬에서는 아무 일도 하지 않는다
         root.AddComponent<RunNetworkChannel>();
+        // 울타리 기믹(매듭 풀기·같이 들기·부수기)을 주고받는 통로. 울타리가 없는 씬에서는 아무 일도 하지 않는다
+        root.AddComponent<FenceNetworkChannel>();
 
-        // 겉모습은 내 캐릭터와 같은 가면 대원. 발바닥이 -1m (몸 가운데가 기준이므로 키 2m의 절반 아래).
+        // 겉모습은 내 캐릭터와 같은 가면 대원. 발바닥이 -1.1m (몸 가운데가 기준이므로 키 2.2m의 절반 아래).
         // 생김새(가면 모양 4종 + 옷 색)를 모두 넣어 두고, 들어온 순서대로 다른 대원이 보이게 한다 (CrewAppearance).
         MaskCrewCharacterBuilder.BuildWithLooks(root.transform, MaskCrewCharacterBuilder.AllLooks(), -BodyHeight * 0.5f);
         GameObject visual = root.transform.Find("Visual").gameObject;
@@ -132,18 +134,25 @@ public static class NetworkSetupBuilder
         GameObject textObject = new GameObject("NetworkStatusText", typeof(RectTransform));
         textObject.transform.SetParent(hud, false);
 
-        // 화면 위쪽 가운데. 왼쪽 위(체력)와 오른쪽 위(골드)를 가리지 않는다.
+        // 화면 위쪽 가운데의 두 번째 줄 (y 48~76). 첫 줄(y 12~44)은 원정 맵의 목표 안내가 쓴다.
+        // 왼쪽 위(체력 막대, x 30~450), 오른쪽 위(골드), 그 아래 개발용 상자(y 80부터)와 겹치지 않는 자리.
         RectTransform rect = textObject.GetComponent<RectTransform>();
         rect.anchorMin = new Vector2(0.5f, 1f);
         rect.anchorMax = new Vector2(0.5f, 1f);
         rect.pivot = new Vector2(0.5f, 1f);
-        rect.anchoredPosition = new Vector2(0f, -24f);
-        rect.sizeDelta = new Vector2(900f, 40f);
+        rect.anchoredPosition = new Vector2(0f, -48f);
+        rect.sizeDelta = new Vector2(860f, 28f);
 
         Text text = textObject.AddComponent<Text>();
         text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); // HudStyle이 나중에 게임 글꼴로 바꾼다
-        text.fontSize = 24;
+        text.fontSize = 22;
         text.alignment = TextAnchor.UpperCenter;
+        // 글자가 길어도 칸 밖으로 넘쳐 다른 글자와 겹치지 않게, 칸에 맞춰 줄여 쓴다 (14~22)
+        text.horizontalOverflow = HorizontalWrapMode.Wrap;
+        text.verticalOverflow = VerticalWrapMode.Truncate;
+        text.resizeTextForBestFit = true;
+        text.resizeTextMinSize = 14;
+        text.resizeTextMaxSize = 22;
         // 눈이 피로하지 않게 흰색보다 조금 누른 색, 살짝 투명하게 (게임 화면을 가리지 않는 안내 글자)
         text.color = new Color(1f, 0.96f, 0.9f, 0.85f);
         text.raycastTarget = false; // 클릭을 받지 않는 글자는 꺼야 UI 검사 비용이 줄어든다

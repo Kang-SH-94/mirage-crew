@@ -15,6 +15,9 @@ public class HallucinationWobble : MonoBehaviour
     [SerializeField, Range(0f, 0.1f), Tooltip("흔들림 크기. 0.03 = 크기가 3%만큼 늘었다 줄었다 한다")]
     private float amplitude = 0.03f;
 
+    [SerializeField, Range(1f, 4f), Tooltip("유물(진실의 유물)을 안고 있을 때 흔들림 크기를 몇 배로 할지. 가짜를 알아채기 쉬워지는 대신 유물은 무겁다. 1이면 효과 없음")]
+    private float relicCarryBoost = 2.5f;
+
     [SerializeField, Tooltip("1초에 몇 번 흔들리는지. 느릴수록 눈이 편하다")]
     private float frequency = 0.7f;
 
@@ -84,9 +87,11 @@ public class HallucinationWobble : MonoBehaviour
         }
 
         float time = Time.time * frequency * 2f * Mathf.PI;
+        // 유물을 안고 있으면 흔들림이 커진다. 편안함 설정으로 흔들림을 껐다면 위에서 이미 멈췄으므로 그 설정이 우선이다.
+        float currentAmplitude = RelicCarryState.LocalCarrying ? amplitude * relicCarryBoost : amplitude;
         for (int i = 0; i < count; i++)
         {
-            float wave = Mathf.Sin(time + phases[i]) * amplitude;
+            float wave = Mathf.Sin(time + phases[i]) * currentAmplitude;
             Vector3 b = baseScales[i];
             // 옆으로 늘어나면 위로는 살짝 줄어든다 (숨 쉬듯). Vector3는 struct라 new를 해도 가비지가 생기지 않는다.
             targets[i].localScale = new Vector3(b.x * (1f + wave), b.y * (1f - wave * 0.5f), b.z * (1f + wave));

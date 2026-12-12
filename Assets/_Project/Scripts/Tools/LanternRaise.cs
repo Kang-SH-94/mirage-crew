@@ -29,6 +29,9 @@ public class LanternRaise : MonoBehaviour
     [SerializeField, Tooltip("동굴·던전에서 켜지는 지역 랜턴 불빛 (있으면). 불이 꺼질 때 같이 끈다")]
     private CrewLantern regionLantern;
 
+    [SerializeField, Tooltip("1인칭 손 (있으면). 어두운 지역에서는 왼손에 든 랜턴이 보이므로, 이 랜턴 모양은 숨기고 왼손을 들어 올린다")]
+    private FirstPersonHands hands;
+
     [SerializeField, Tooltip("느려지게 할 이동 스크립트")]
     private PlayerMovement movement;
 
@@ -110,8 +113,18 @@ public class LanternRaise : MonoBehaviour
 
         float blend = 1f - Mathf.Exp(-raiseSharpness * Time.deltaTime);
         raise01 = Mathf.Lerp(raise01, IsRaised ? 1f : 0f, blend);
+        // 어두운 지역에서는 1인칭 왼손이 랜턴을 든다. 랜턴이 두 개로 보이지 않게 이 모양은 숨기고 왼손을 올린다.
+        bool handsHoldLantern = hands != null && RegionLookSwitcher.LanternNeeded;
+        if (hands != null)
+        {
+            hands.SetLanternRaise(raise01);
+        }
         if (heldLantern != null)
         {
+            if (heldLantern.gameObject.activeSelf == handsHoldLantern)
+            {
+                heldLantern.gameObject.SetActive(!handsHoldLantern);
+            }
             heldLantern.localPosition = Vector3.Lerp(loweredOffset, raisedOffset, raise01);
         }
 

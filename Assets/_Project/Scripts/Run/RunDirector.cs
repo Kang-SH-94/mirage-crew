@@ -76,6 +76,10 @@ public class RunDirector : MonoBehaviour
     public string TargetNameKey =>
         waypoints != null && TargetWaypoint < waypoints.Length ? waypoints[TargetWaypoint].DisplayNameKey : string.Empty;
 
+    /// <summary>지금 향하는 곳의 세계 위치. 유물 길잡이(화살표)가 가리킨다. 목표가 없으면 (0,0,0).</summary>
+    public Vector3 TargetPosition =>
+        waypoints != null && waypoints.Length > 0 ? waypoints[Mathf.Clamp(TargetWaypoint, 0, waypoints.Length - 1)].transform.position : Vector3.zero;
+
     /// <summary>초 세기가 끝나는 시각 (이 PC의 Time.time 기준). Gathering일 때만 뜻이 있다.</summary>
     public float CountdownEndTime { get; private set; }
 
@@ -222,6 +226,10 @@ public class RunDirector : MonoBehaviour
         {
             hallucination.BeginRegion(0, HallucinationAuthority.NewRandomSeed());
         }
+        if (movePlayer && rewards != null && !rewards.IsClientMode)
+        {
+            rewards.ServerBeginRegion(); // 새 판의 첫 지역: 유물 길잡이 칸은 0에서 시작
+        }
         if (movePlayer)
         {
             ApplyRegionLook(0); // 처음 지역 분위기로 되돌린다
@@ -244,6 +252,24 @@ public class RunDirector : MonoBehaviour
             return;
         }
         nextCheckTime = Time.time + checkInterval;
+
+        // 모두가 지금 목표를 지나쳐 다음 모이는 곳(다음 캠프)에 와 있으면, 지금 목표에서 출발한 것으로 치고 넘어간다.
+        // (예: 시작 깃발에서 10초를 기다리지 않고 바로 떠나면, 다음 캠프 문이 안 열려 막혔다)
+        if (Phase == RunPhase.Exploring && TargetWaypoint + 1 < WaypointCount)
+        {
+            CountPlayers(waypoints[TargetWaypoint + 1], out int aheadInside, out int aheadTotal);
+            if (aheadTotal > 0 && aheadInside >= aheadTotal && progress.SkipAhead(Time.time))
+            {
+                if (runStartTime < 0f)
+                {
+                    runStartTime = progress.RunStartTime;
+                }
+                ApplyDepartures(progress.TargetWaypoint, true);
+                BroadcastState();
+                StateChanged?.Invoke();
+                return; // 다음 확인(0.25초 뒤)부터 새 목표에서 초 세기가 시작된다
+            }
+        }
 
         CountPlayers(waypoints[TargetWaypoint], out int inside, out int total);
         bool countsChanged = inside != PlayersInside || total != PlayersTotal;
@@ -342,6 +368,10 @@ public class RunDirector : MonoBehaviour
             if (isServer && from > 0 && hallucination != null)
             {
                 hallucination.BeginRegion(from, HallucinationAuthority.NewRandomSeed());
+            }
+            if (isServer && from > 0 && rewards != null)
+            {
+                rewards.ServerBeginRegion(); // 지난 야영지에서 바친 유물이 이 지역의 길잡이를 밝힌다
             }
             appliedDepartures++;
         }

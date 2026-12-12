@@ -185,6 +185,22 @@ public class PlayerHealth : MonoBehaviour, ICrewHealthEvents
     }
 
     /// <summary>
+    /// 체력을 채운다 (야영지 모닥불 쉬기 등). 최대 체력을 넘지 않고, 쓰러져 있으면 채워지지 않는다
+    /// (쓰러진 사람은 부활 시간이 되면 일어난다). 실제로 채워진 양을 돌려준다.
+    /// </summary>
+    public int Heal(int amount)
+    {
+        if (isDead || amount <= 0 || currentHealth >= maxHealth)
+        {
+            return 0;
+        }
+        int before = currentHealth;
+        currentHealth = Mathf.Min(maxHealth, currentHealth + amount);
+        HealthChanged?.Invoke(currentHealth, maxHealth);
+        return currentHealth - before;
+    }
+
+    /// <summary>
     /// 부활 위치를 바꾼다. 15분 원정 맵에서 새 지역으로 출발할 때 판 진행(RunDirector)이 부른다
     /// (지나간 지역은 꺼지므로 그쪽에서 일어나면 안 된다).
     /// </summary>

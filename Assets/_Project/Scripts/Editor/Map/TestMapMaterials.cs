@@ -119,8 +119,9 @@ public class TestMapMaterials
             trapStick = Photo(folder, "M_Map_TrapStick", "weathered-wood", Hex("#9C8A7A"), 0.05f, 1f, 1f),
             trapSpikeWood = Photo(folder, "M_Map_TrapSpikeWood", "weathered-wood", Hex("#C7B49C"), 0.08f, 1f, 1f),
             trapLeafLitter = Photo(folder, "M_Map_TrapLeafLitter", c.litterSet, c.litterTint, 0.03f, 1f, 1f),
-            // 줄은 밧줄보다 가늘고 조금 더 매끈해서, 노을빛을 받으면 살짝 반짝인다 (자세히 보면 보이는 단서).
-            trapTripwire = Plain(folder, "M_Map_TrapTripwire", Hex("#BDB2A0"), 0.55f),
+            // 줄은 마른 흙색의 가는 끈. 밝고 매끈하던 예전 줄은 멀리서도 보였다 (테스트 지적).
+            // 이름을 바꾼 이유: 같은 이름의 머티리얼이 이미 있으면 다시 만들지 않아 예전 밝은 색이 남는다.
+            trapTripwire = Plain(folder, "M_Map_TrapTripwireDark", Hex("#5C4A3A"), 0.15f),
             trapDart = Plain(folder, "M_Map_TrapDart", Hex("#5E5046"), 0.1f),
             trapHole = Plain(folder, "M_Map_TrapHole", c.deepShadow, 0f),
             // 보물은 낡은 금빛: 사진 없이 금속처럼 (번쩍이지 않게 광택 중간)
@@ -129,6 +130,12 @@ public class TestMapMaterials
 
         // 풀잎은 얇은 판이라 뒷면도 그려야 한다. URP Lit의 Render Face(렌더 면): 0 = 양면
         m.grassTuft.SetFloat("_Cull", 0f);
+        // 잎·솔잎 덩어리도 양면: 나무 밑에서 올려다보거나 머리가 잎 속에 들어가도 잎이 사라지지 않게
+        // (한쪽 면만 그리면 잎 안쪽에서는 하늘이 그대로 보였다 → 테스트 지적)
+        m.leavesSage.SetFloat("_Cull", 0f);
+        m.leavesTeal.SetFloat("_Cull", 0f);
+        m.leavesOlive.SetFloat("_Cull", 0f);
+        m.pineNeedles.SetFloat("_Cull", 0f);
 
         // 모닥불 불씨는 스스로 빛나게 (Emission)
         m.ember.EnableKeyword("_EMISSION");

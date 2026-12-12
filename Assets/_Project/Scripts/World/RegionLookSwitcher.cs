@@ -66,12 +66,20 @@ public class RegionLookSwitcher : MonoBehaviour
     /// <summary>랜턴 필요 여부가 바뀔 때 알린다 (지역이 바뀔 때만, 매 프레임 아님).</summary>
     public static event Action<bool> LanternNeedChanged;
 
+    /// <summary>지금 입혀진 지역 번호 (static). 소리 담당(SoundscapeController)이 어느 씬에서든 읽는다. 아직 없으면 -1.</summary>
+    public static int ActiveRegion { get; private set; } = -1;
+
+    /// <summary>지역 분위기가 바뀔 때 새 지역 번호를 알린다. 음악·환경음·발소리 바닥이 따라 바뀐다.</summary>
+    public static event Action<int> RegionChanged;
+
     // Play를 다시 누를 때 지난 판의 값과 등록 목록을 비운다. (에디터에서 "도메인 다시 불러오기"를 끈 경우에도 안전하게)
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatics()
     {
         LanternNeeded = false;
         LanternNeedChanged = null;
+        ActiveRegion = -1;
+        RegionChanged = null;
     }
 
     [SerializeField, Tooltip("지역 분위기 목록 (0 = 협곡, 1 = 고원, 2 = 산악)")]
@@ -167,6 +175,8 @@ public class RegionLookSwitcher : MonoBehaviour
         }
         RegionLook look = regions[regionIndex];
         currentRegion = regionIndex;
+        ActiveRegion = regionIndex;
+        RegionChanged?.Invoke(regionIndex);
 
         SwapMaterials(look.slotMaterials);
         ApplyLighting(look);
@@ -242,6 +252,11 @@ public class RegionLookSwitcher : MonoBehaviour
 
     private void OnGUI()
     {
+        // 옵션 메뉴가 열려 있으면 그리지 않는다. OnGUI 글자는 어떤 UI보다도 위에 그려져서 메뉴를 덮기 때문.
+        if (GameplayInputGate.IsMenuOpen)
+        {
+            return;
+        }
         if (!showDebugLabel || string.IsNullOrEmpty(debugLabel))
         {
             return;
