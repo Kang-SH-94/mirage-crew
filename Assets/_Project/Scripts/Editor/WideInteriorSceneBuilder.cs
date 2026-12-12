@@ -215,11 +215,63 @@ public static class WideInteriorSceneBuilder
         if (wide.indoor)
         {
             RegionMaterialCheck.Run(region.root);
+            ApplyIndoorPerformance(region);
         }
 
         AssetDatabase.SaveAssets();
         TestMapBuilder.EnsureSceneMetaWithFixedGuid(scenePath, sceneGuid);
         EditorSceneManager.SaveScene(scene, scenePath);
         Debug.Log("[넓은 지역] 씬을 만들었습니다 (씨앗 " + seed + "): " + scenePath + "  Play 버튼을 눌러 보세요.");
+    }
+
+    // ------------------------------------------------------------------ 실내 성능 (CLAUDE.md 1번)
+
+    // 움직이지 않는 실내 장식 묶음 이름의 앞부분. 이 묶음 아래만 정적 배칭(Static)으로 표시한다.
+    // 함정·상자·보물·사다리 구역·무너지는 돌처럼 움직이거나 켜졌다 꺼지는 것은 넣지 않는다
+    // (정적 배칭된 물체는 Play 중에 옮길 수 없기 때문).
+    private static readonly string[] StaticGroupPrefixes =
+    {
+        "CaveTube_", "EndRockfall_", "HoleRim", "ShaftMoss", "Stalactites_",
+        "WallBaseRocks", "GlowMushrooms", "WayMarkers", "HidingBoulders", // 넓은 동굴
+        "Structure", "Props",                                              // 넓은 던전
+    };
+
+    /// <summary>
+    /// 동굴·던전처럼 천장이 있는 넓은 지역의 그리기 비용을 줄인다.
+    /// 1) 카메라 그리는 거리를 줄인다. 굴 300m를 다 그릴 필요가 없다 (벽 뒤 굴도 카메라 앞이면 그려지기 때문).
+    ///    던전: 안개가 다 덮는 거리 + 40m. 던전 하늘은 안개와 거의 같은 검은색이라 잘린 너머가 티 나지 않는다.
+    ///    동굴: 하늘 지평선 색이 밝아서, 곧게 뻗은 굴 끝이 잘리면 밝은 하늘이 비친다. 그래서 120m로 넉넉히 둔다
+    ///    (굴이 15m마다 굽어 120m 넘게 곧게 보이는 곳이 없다).
+    ///    옵션의 "보는 거리"는 GraphicsSettingsApplier가 이 값에 배율을 곱해 그대로 쓴다.
+    /// 2) 장식 묶음을 정적 배칭으로 표시: 같은 재질의 작은 돌·종유석·버섯을 묶어 한 번에 그린다 (드로우콜 감소).
+    /// </summary>
+    private static void ApplyIndoorPerformance(RegionBuildResult region)
+    {
+        Camera camera = Camera.main;
+        if (camera != null && region.look != null)
+        {
+            camera.farClipPlane = region.style == RegionStyle.Cave ? 120f : region.look.fogEnd + 40f;
+        }
+
+        int marked = 0;
+        Transform[] all = region.root.GetComponentsInChildren<Transform>(true);
+        for (int i = 0; i < all.Length; i++)
+        {
+            if (all[i].parent != region.root && all[i].parent != null && all[i].parent.parent != region.root)
+            {
+                continue; // 지역 루트 바로 아래(또는 한 단계 아래) 묶음만 본다
+            }
+            string name = all[i].name;
+            for (int k = 0; k < StaticGroupPrefixes.Length; k++)
+            {
+                if (name.StartsWith(StaticGroupPrefixes[k]))
+                {
+                    NatureDecorator.MarkStatic(all[i].gameObject);
+                    marked++;
+                    break;
+                }
+            }
+        }
+        Debug.Log("[넓은 지역 성능] 그리는 거리 " + (camera != null ? camera.farClipPlane.ToString("0") : "-") + "m, 정적 배칭 묶음 " + marked + "개");
     }
 }
