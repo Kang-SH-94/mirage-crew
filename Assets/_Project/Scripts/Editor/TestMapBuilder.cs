@@ -376,12 +376,14 @@ public static class TestMapBuilder
 
     // ---------------------------------------------------------------- 경계
 
-    // 가장자리 언덕이 가팔라서 보통은 못 넘어가지만, 혹시 몰라 맵 끝에 보이지 않는 벽을 세운다.
+    // 가장자리 언덕 중턱(맵 끝에서 3.5m 안쪽, 높이 약 2~3m)에 보이지 않는 벽을 세운다.
+    // 예전엔 맵 맨 끝(언덕 꼭대기)에 있어서 언덕을 다 올라가 맵 밖 배경을 내려다볼 수 있었다 (테스트 지적: 너무 쉽게 올라온다).
+    // 중턱에서 막히면 "비탈이 너무 가팔라 더 못 오른다"로 느껴진다.
     private static void BuildBoundaryWalls(Transform parent)
     {
         Transform walls = new GameObject("BoundaryWalls").transform;
         walls.SetParent(parent, false);
-        float half = TestMapLayout.MapHalfSize;
+        float half = TestMapLayout.MapHalfSize - 3.5f;
         const float height = 40f;
         CreateInvisibleWall(walls, new Vector3(0f, 0f, half), new Vector3(half * 2f, height, 1f));
         CreateInvisibleWall(walls, new Vector3(0f, 0f, -half), new Vector3(half * 2f, height, 1f));
@@ -420,6 +422,11 @@ public static class TestMapBuilder
 
             GameObject trap = TrapShapeBuilder.CreateTrapShape(placement.kind, "Trap_" + (i + 1) + "_" + placement.kind, parent, materials);
             trap.transform.SetPositionAndRotation(new Vector3(p.x, ground, p.y), Quaternion.Euler(0f, placement.yaw, 0f));
+            if (placement.kind == TrapKind.SpikePlate || placement.kind == TrapKind.Snare)
+            {
+                // 땅에 깔리는 판은 비탈에 맞춰 눕힌다 (평평하면 한쪽이 튀어나와 보인다)
+                TrapShapeBuilder.FitToGround(trap.transform);
+            }
             Transform support = TrapShapeBuilder.CreateSupport(placement.kind, trap, supports, materials);
             traps[i] = TrapShapeBuilder.AddRealTrap(trap, placement.kind);
             TrapShapeBuilder.LinkSupport(traps[i], support);
@@ -549,6 +556,9 @@ public static class TestMapBuilder
             // 가짜 함정은 받침(나무·바위)이 필요 없는 종류만 쓴다: 가시 발판, 올가미를 번갈아.
             TrapKind phantomKind = i % 2 == 0 ? TrapKind.SpikePlate : TrapKind.Snare;
             trapPool[i] = CreatePhantom(TrapShapeBuilder.CreateTrapShape(phantomKind, "TrapShape_" + (i + 1), viewObject.transform, materials));
+            SerializedObject phantomData = new SerializedObject(trapPool[i]);
+            phantomData.FindProperty("alignToGround").boolValue = true; // 가짜 함정도 나타나는 자리의 비탈에 맞춘다
+            phantomData.ApplyModifiedPropertiesWithoutUndo();
             // 가짜 보물도 네 종류를 돌아가며 쓴다 (진짜와 같은 함수로 만든다)
             treasurePool[i] = CreatePhantom(CreateTreasureShape("TreasureShape_" + (i + 1), viewObject.transform, materials, (LootKind)(i % 4)));
             // 가짜 보석도 E키로 "줍는" 시늉이 되게: 잡는 순간 환각 화면에 "만졌다"고 알린다
@@ -653,7 +663,9 @@ public static class TestMapBuilder
 
         // 멀리까지 그릴수록 느려진다. 안개는 지역마다 130~190m에서 끝나므로 그보다 조금 멀리까지만 그린다.
         // (맵 밖 먼 산 메시가 안개 속으로 사라져야 하늘과 맞닿는 잘린 선이 안 보인다. 먼 산은 점 3,700개짜리 한 장이라 싸다)
-        camera.farClipPlane = 220f;
+        // 먼 산(DistantLandBuilder, 맵 가운데에서 150m)의 모서리까지 다 그려지게. 220이면 맵 끝에서 볼 때 먼 산이 잘려
+        // 하늘에 뜬 띠처럼 보였다 (테스트 지적). 먼 산은 점이 적어서 거리를 늘려도 부담이 작다.
+        camera.farClipPlane = 330f;
 
         // 1인칭 카메라: 눈 높이에 두고, 쓰러짐·매달림 때는 머리 피벗을 따라간다.
         PlayerCameraController cameraController = camera.gameObject.AddComponent<PlayerCameraController>();
