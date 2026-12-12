@@ -18,6 +18,9 @@
 //   - 꺼지는 땅: 밟음 → 덮개와 함께 깊은 구덩이로 떨어짐 → 바닥(말뚝)에 "착지하는 순간" 피해.
 //   - 올가미:    밟음 → 발목이 낚여 거꾸로 매달림(피해 없음) → 밧줄이 풀려 머리부터 떨어짐 → 착지하는 순간 피해.
 //
+// "맞는 구역" 함정 (벽 창, 굴러오는 바위, 포자 버섯): TrapMotion.UsesStrikeZone이 true면, 맞는 순간 밟은 사람 대신
+//   구역(상자) 안에 있는 사람 모두가 맞는다. 뒤에서 누가 밟으면 앞사람이 다친다 → 실수인지 일부러인지 의심 (심리전).
+//
 // 성능: 기다릴 일이 있을 때만 Update를 켠다. 가만히 있는 함정은 Update가 돌지 않는다.
 // =============================================================================
 using System;
@@ -233,6 +236,15 @@ public class Trap : MonoBehaviour
         Vector3 victimPosition = GetVictimFeetPosition();
         Vector3 impactPoint = motion != null ? motion.GetImpactPoint(victimPosition) : transform.position;
 
+        // 맞는 구역을 쓰는 함정(벽 창, 굴러오는 바위, 포자 버섯): 밟은 사람이 아니라 구역 안 사람 모두가 맞는다.
+        if (motion != null && motion.UsesStrikeZone)
+        {
+            HitEveryoneInStrikeZone(impactPoint);
+            PlayImpactEffects(impactPoint);
+            FinishSprung();
+            return;
+        }
+
         // 올가미: 발목을 낚아채 매달기 시작. 이때는 피해가 없다 (떨어질 때 아프다).
         if (holdsVictim && motion != null && victimMovement != null && victimHealth != null && !victimHealth.IsDead)
         {
@@ -356,9 +368,44 @@ public class Trap : MonoBehaviour
 
     private void HitVictim(Vector3 victimPosition, Vector3 impactPoint)
     {
+        HitPlayer(victimHealth, victimMovement, victimPosition, impactPoint);
+    }
+
+    // 맞는 구역 검사에 쓰는 칸. 미리 만들어 두고 돌려 쓴다 (발동할 때마다 새 배열을 만들지 않게).
+    private static readonly Collider[] ZoneHits = new Collider[16];
+    private static readonly PlayerHealth[] ZoneVictims = new PlayerHealth[16];
+
+    // 구역(상자) 안의 살아 있는 플레이어 모두에게 피해. 한 사람이 충돌체를 여러 개 가져도 한 번만 맞는다.
+    // 나중에 멀티플레이에서는 이 판단을 서버(방장 PC)만 한다 (Trap = 서버가 판단할 부분).
+    private void HitEveryoneInStrikeZone(Vector3 impactPoint)
+    {
+        motion.GetStrikeZone(out Vector3 center, out Vector3 halfExtents, out Quaternion rotation);
+        int count = Physics.OverlapBoxNonAlloc(center, halfExtents, ZoneHits, rotation,
+            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        int victimCount = 0;
+        for (int i = 0; i < count; i++)
+        {
+            if (!ZoneHits[i].TryGetComponent(out PlayerHealth health) || health.IsDead
+                || System.Array.IndexOf(ZoneVictims, health, 0, victimCount) >= 0)
+            {
+                continue;
+            }
+            ZoneVictims[victimCount++] = health;
+            ZoneHits[i].TryGetComponent(out PlayerMovement movement);
+            Bounds bounds = ZoneHits[i].bounds;
+            HitPlayer(health, movement, new Vector3(bounds.center.x, bounds.min.y, bounds.center.z), impactPoint);
+        }
+        // 다음 검사 때 지난 사람이 남아 있지 않게 비운다 (참조를 쥐고 있지 않게)
+        System.Array.Clear(ZoneHits, 0, count);
+        System.Array.Clear(ZoneVictims, 0, victimCount);
+    }
+
+    // 매개변수 이름이 필드(victimHealth 등)와 같으면 이 함수 안에서는 매개변수가 우선한다. 구역 함정은 여러 명을 차례로 넘긴다.
+    private void HitPlayer(PlayerHealth health, PlayerMovement victimMovement, Vector3 victimPosition, Vector3 impactPoint)
+    {
         // 무적 시간이거나 이미 쓰러졌으면 피해가 안 들어가고, 그러면 넉백·발 묶기도 하지 않는다.
         // 맞은 위치(impactPoint)를 넘겨서 몸이 맞은 쪽으로 젖혀지게 한다.
-        if (!victimHealth.TakeDamage(damage, impactPoint, HitStyleUtility.FromTrapKind(kind)))
+        if (!health.TakeDamage(damage, impactPoint, HitStyleUtility.FromTrapKind(kind)))
         {
             return;
         }
@@ -438,6 +485,10 @@ public class Trap : MonoBehaviour
                 case TrapKind.Snare: name = SfxNames.TrapSnare; break;
                 case TrapKind.SwingingLog: name = SfxNames.TrapLog; break;
                 case TrapKind.DartRock: name = SfxNames.TrapDart; break;
+                case TrapKind.JawTrap: name = SfxNames.TrapJaw; break;
+                case TrapKind.RollingBoulder: name = SfxNames.TrapBoulder; break;
+                case TrapKind.SporePuff: name = SfxNames.TrapSpore; break;
+                case TrapKind.SpearWall: name = SfxNames.TrapSpear; break;
                 default: name = SfxNames.TrapPitfall; break;
             }
         }
@@ -562,6 +613,60 @@ public class Trap : MonoBehaviour
                 debrisColor = new Color(0.60f, 0.52f, 0.42f, 1f); // 무너진 흙과 가지
                 debrisCount = 14;
                 cameraShakeStrength = 0.4f;
+                break;
+
+            case TrapKind.JawTrap:
+                // 아픔은 작고, 오래 묶인다. 동료가 기다려 줄지 떠날지가 갈리는 함정 (심리전).
+                // 닫힌 덫은 그대로 남는다 (누가 여기서 물렸다는 흔적).
+                damage = 12;
+                immobilizeDuration = 3.5f;
+                rearms = false;
+                dustSize = 0.4f;
+                dustCount = 4;
+                debrisColor = new Color(0.55f, 0.47f, 0.38f, 1f); // 낙엽
+                debrisCount = 8;
+                cameraShakeStrength = 0.2f;
+                break;
+
+            case TrapKind.RollingBoulder:
+                // 크게 밀려나고 꽤 아프다. 대신 "우지끈" 소리 뒤 약 1초가 있어 멈추거나 물러서면 피한다.
+                // 굴러간 바위는 그 자리에 남는다.
+                damage = 30;
+                knockbackForce = 9f;
+                knockbackUpwardForce = 3.5f;
+                rearms = false;
+                dustSize = 1.1f;
+                dustCount = 10;
+                debrisColor = new Color(0.63f, 0.52f, 0.43f, 1f); // 흙과 돌가루
+                debrisCount = 12;
+                cameraShakeStrength = 0.5f;
+                break;
+
+            case TrapKind.SporePuff:
+                // 기침 조금(피해 4) + 오래 느려짐. 피해가 0이면 느려짐도 안 걸리므로(TakeDamage 규칙) 아주 조금 준다.
+                // 버섯은 한참 뒤 다시 부푼다 (자라는 것이라 되돌아오는 함정).
+                damage = 4;
+                slowDuration = 5f;
+                slowMultiplier = 0.55f;
+                rearmDelay = 15f; // 쪼그라든 채 9초 + 다시 부푸는 4초보다 길게
+                dustSize = 0.6f;
+                dustCount = 4;
+                debrisColor = new Color(0.72f, 0.68f, 0.74f, 1f); // 연보라 잿빛 포자
+                debrisCount = 6;
+                cameraShakeStrength = 0f; // 연기일 뿐이라 흔들지 않는다
+                break;
+
+            case TrapKind.SpearWall:
+                // 벽 앞에 있던 사람이 길 쪽으로 밀려난다. 장치라서 다시 장전된다.
+                damage = 22;
+                knockbackForce = 5f;
+                knockbackUpwardForce = 1.5f;
+                rearmDelay = 6f;
+                dustSize = 0.6f;
+                dustCount = 5;
+                debrisColor = new Color(0.60f, 0.56f, 0.50f, 1f); // 돌가루
+                debrisCount = 6;
+                cameraShakeStrength = 0.3f;
                 break;
         }
     }

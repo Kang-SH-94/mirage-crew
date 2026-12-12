@@ -161,6 +161,7 @@ def make_sfx():
     snare += band(noise(0.4), 300, 1800) * env_swell(0.4, 0.2) * 0.3
     s["trap_snare"] = fade(norm(snare, 0.45))
     s["trap_hit"] = fade(norm(thud(75, 0.3, 0.09) + band(noise(0.3), 100, 900) * env_exp(0.3, 0.05) * 0.5, 0.55))
+    s.update(make_trap_sfx_v2())
 
     # 대원
     s["hurt"] = fade(norm(thud(95, 0.4, 0.1) + band(noise(0.4), 200, 1400) * env_exp(0.4, 0.07) * 0.4, 0.45))
@@ -229,6 +230,45 @@ def make_sfx():
         d = np.sin(2 * np.pi * f * (1 + 0.5 * np.exp(-t / 0.02)) * t) * env_exp(0.5, 0.05, 0.002)
         s["drip_%d" % i] = fade(norm(echo(d, 0.19, 0.4, 3), 0.22))
     s.update(make_monster_sfx())
+    return s
+
+
+def make_trap_sfx_v2():
+    """2차 함정 4종 (2026-12-13). 자기 난수(seed)를 따로 써서, 이 소리를 고쳐도 다른 소리가 바뀌지 않는다."""
+    r = np.random.default_rng(20261213)
+
+    def nz(sec):
+        return r.standard_normal(int(SR * sec)) * 0.3
+
+    s = {}
+    # 이빨 덫: 낮은 쇠 "철컥" (높은 쇳소리는 귀가 피곤해서 2.5kHz 아래로) + 사슬 짤랑 조금
+    jaw = band(nz(0.4), 400, 2500) * env_exp(0.4, 0.018) * 0.8
+    jaw += bell(310, 0.4, 0.06, ((1, 1), (2.4, 0.25))) * 0.35 + thud(140, 0.4, 0.04)
+    for k in range(3):
+        place(jaw, band(nz(0.05), 900, 2600) * env_exp(0.05, 0.012), 0.12 + k * 0.07, 0.25)
+    s["trap_jaw"] = fade(norm(jaw, 0.5))
+    # 굴러오는 바위: 쐐기 "우지끈" + 낮게 굴러오는 우르릉 (점점 커진다)
+    boulder = np.zeros(int(SR * 1.6))
+    place(boulder, band(nz(0.25), 250, 2200) * env_exp(0.25, 0.05), 0.0, 0.8)
+    t = t_axis(1.3)
+    rumble = band(nz(1.3), 35, 260) * np.linspace(0.3, 1.0, len(t)) * env_swell(1.3, 0.85)
+    rumble *= 1 + 0.35 * np.sin(2 * np.pi * 5.5 * t)  # 구를 때마다 쿵쿵 (반지름 0.65m, 초속 7m 근처)
+    place(boulder, rumble, 0.25, 1.0)
+    s["trap_boulder"] = fade(norm(boulder, 0.5), 30)
+    # 포자 버섯: 부드러운 "푸슉" 바람 + 작은 기침 두 번 (위치가 드러나는 소리)
+    puff = band(nz(1.1), 200, 1800) * env_exp(1.1, 0.25, 0.02) * 0.9
+    for at in (0.45, 0.72):
+        cough = band(nz(0.12), 300, 1500) * env_exp(0.12, 0.04) * 0.6 + thud(180, 0.12, 0.03) * 0.3
+        place(puff, cough, at, 0.7)
+    s["trap_spore"] = fade(norm(puff, 0.42), 20)
+    # 벽 창: 돌 속 "딸깍" → 0.35초 뒤 나무 창이 바람을 가르는 "슉" + 둔탁한 끝
+    spear = np.zeros(int(SR * 0.8))
+    place(spear, band(nz(0.04), 700, 2600) * env_exp(0.04, 0.008), 0.0, 0.7)
+    place(spear, thud(220, 0.08, 0.02), 0.0, 0.4)
+    whoosh = band(nz(0.18), 300, 2400) * env_swell(0.18, 0.6)
+    place(spear, whoosh, 0.33, 0.9)
+    place(spear, thud(110, 0.25, 0.05), 0.46, 0.8)
+    s["trap_spear"] = fade(norm(spear, 0.5))
     return s
 
 

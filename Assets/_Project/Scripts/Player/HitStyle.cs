@@ -32,6 +32,10 @@ public static class HitStyleUtility
             case TrapKind.SwingingLog: return HitStyle.HeavySwing;
             case TrapKind.DartRock: return HitStyle.Sting;
             case TrapKind.Pitfall: return HitStyle.HardLanding; // 구덩이 바닥에 떨어지는 순간
+            case TrapKind.JawTrap: return HitStyle.Sting;        // 발목을 물림: 움츠리기
+            case TrapKind.RollingBoulder: return HitStyle.HeavySwing; // 옆에서 크게 받힘
+            case TrapKind.SporePuff: return HitStyle.Sting;      // 기침하며 움츠리기
+            case TrapKind.SpearWall: return HitStyle.HeavySwing; // 옆 벽에서 찔림
             default: return HitStyle.Push;
         }
     }

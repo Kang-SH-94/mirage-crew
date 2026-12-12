@@ -101,6 +101,23 @@ public abstract class TrapMotion : MonoBehaviour
         return false;
     }
 
+    /// <summary>
+    /// "맞는 구역"을 쓰는 함정인지. true면 Trap이 맞는 순간 밟은 사람 대신 이 구역 안에 있는 사람 모두에게 피해를 준다.
+    /// 왜: 벽 창·굴러오는 바위·포자 버섯은 밟는 자리와 맞는 자리가 다르다. 뒤에서 누가 밟으면 앞사람이 맞는다.
+    ///     그래서 "방금 일부러 밟은 거야?" 같은 의심과 속이기가 생긴다 (게임의 핵심: 심리전).
+    /// </summary>
+    public virtual bool UsesStrikeZone => false;
+
+    /// <summary>
+    /// 맞는 구역(상자)의 가운데·반 크기·회전 (월드 좌표). UsesStrikeZone이 true인 함정만 채운다.
+    /// </summary>
+    public virtual void GetStrikeZone(out Vector3 center, out Vector3 halfExtents, out Quaternion rotation)
+    {
+        center = transform.position;
+        halfExtents = Vector3.one * 0.5f;
+        rotation = transform.rotation;
+    }
+
     /// <summary>from에서 to로 향하는 수평 방향 (길이 1). 두 점이 겹치면 fallback을 쓴다.</summary>
     protected static Vector3 GetHorizontalDirection(Vector3 from, Vector3 to, Vector3 fallback)
     {
