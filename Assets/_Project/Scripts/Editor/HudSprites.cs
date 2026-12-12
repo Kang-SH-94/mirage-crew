@@ -1,0 +1,261 @@
+// =============================================================================
+// HudSprites.cs  (에디터 전용)
+// 역할: 화면(HUD)에 쓰는 작은 그림들(둥근 틀, 하트, 금화, 깃발, 불꽃, 물방울, 돌, 나무, 보물)을
+//       코드로 그려서 PNG 파일로 저장하고, 불러 준다. 그림 파일을 따로 받아 오지 않아도 되고, 저작권 걱정도 없다.
+// 사용법: HudSprites.Get(HudSprites.Heart) 처럼 부른다. 파일이 없으면 이때 한 번 만든다.
+//
+// 용량: 그림은 64x64 이하라서 파일 하나가 1~3KB 정도다 (CLAUDE.md 1번 용량). 밉맵과 압축은 끈다 (작은 UI 그림은 압축하면 번진다).
+// 눈 피로: 색은 채도를 낮춘 따뜻한 색만 쓴다 (CLAUDE.md 11번).
+// =============================================================================
+using System;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+public static class HudSprites
+{
+    // 그림 이름 (오타를 한곳에서만 고치도록 상수로 둔다)
+    public const string Panel = "hud_panel";        // 둥근 모서리 판 (흰색, Image.color로 물들인다)
+    public const string PanelFrame = "hud_frame";   // 둥근 모서리 테두리 선
+    public const string Bar = "hud_bar";            // 양 끝이 둥근 막대
+    public const string Heart = "hud_heart";
+    public const string Coin = "hud_coin";
+    public const string Flag = "hud_flag";
+    public const string Flame = "hud_flame";
+    public const string Drop = "hud_drop";
+    public const string Stone = "hud_stone";
+    public const string Wood = "hud_wood";
+    public const string Gem = "hud_gem";
+
+    private const string Folder = "Assets/_Project/Art/UI/Hud";
+    private const int IconSize = 64;
+    private const int PanelSize = 32;
+    private const int PanelRadius = 11;   // 판 모서리 둥글기 (픽셀)
+    private const int Samples = 3;        // 가장자리 매끄럽게 하려고 한 픽셀을 3x3으로 나눠 본다
+
+    // 한 지점이 그림 안쪽인지 알려 주는 함수 (x, y는 0~1, 왼쪽 아래가 0,0)
+    private delegate Color ShapeFunction(float x, float y);
+
+    /// <summary>그림을 불러온다. 파일이 없으면 만든다.</summary>
+    public static Sprite Get(string name)
+    {
+        string path = Folder + "/" + name + ".png";
+        Sprite sprite = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+        if (sprite != null)
+        {
+            return sprite;
+        }
+
+        EditorAssetUtility.EnsureFolder(Folder);
+        Texture2D texture = Draw(name, out Vector4 border);
+        File.WriteAllBytes(path, texture.EncodeToPNG());
+        UnityEngine.Object.DestroyImmediate(texture);
+        AssetDatabase.ImportAsset(path);
+
+        TextureImporter importer = (TextureImporter)AssetImporter.GetAtPath(path);
+        importer.textureType = TextureImporterType.Sprite;
+        importer.spriteBorder = border;             // 늘려도 모서리가 안 찌그러지는 9칸 나누기 (판과 막대만)
+        importer.mipmapEnabled = false;
+        importer.textureCompression = TextureImporterCompression.Uncompressed;
+        importer.filterMode = FilterMode.Bilinear;
+        importer.alphaIsTransparency = true;
+        importer.SaveAndReimport();
+        return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+    }
+
+    private static Texture2D Draw(string name, out Vector4 border)
+    {
+        border = Vector4.zero;
+        switch (name)
+        {
+            case Panel:
+                border = new Vector4(PanelRadius, PanelRadius, PanelRadius, PanelRadius);
+                return Render(PanelSize, PanelSize, (x, y) => RoundedRect(x, y, PanelSize, PanelRadius, 0f, Color.white));
+            case PanelFrame:
+                border = new Vector4(PanelRadius, PanelRadius, PanelRadius, PanelRadius);
+                return Render(PanelSize, PanelSize, (x, y) => RoundedRect(x, y, PanelSize, PanelRadius, 1.6f, Color.white));
+            case Bar:
+                border = new Vector4(8, 8, 8, 8);
+                return Render(16, 16, (x, y) => RoundedRect(x, y, 16, 8, 0f, Color.white));
+            case Heart:
+                return Render(IconSize, IconSize, (x, y) => HeartShape(x, y));
+            case Coin:
+                return Render(IconSize, IconSize, (x, y) => CoinShape(x, y));
+            case Flag:
+                return Render(IconSize, IconSize, (x, y) => FlagShape(x, y));
+            case Flame:
+                return Render(IconSize, IconSize, (x, y) => FlameShape(x, y));
+            case Drop:
+                return Render(IconSize, IconSize, (x, y) => DropShape(x, y));
+            case Stone:
+                return Render(IconSize, IconSize, (x, y) => StoneShape(x, y));
+            case Wood:
+                return Render(IconSize, IconSize, (x, y) => WoodShape(x, y));
+            case Gem:
+                return Render(IconSize, IconSize, (x, y) => GemShape(x, y));
+        }
+        throw new ArgumentException("[HudSprites] 알 수 없는 그림 이름: " + name);
+    }
+
+    // 모든 픽셀을 돌며 shape가 알려 주는 색을 칠한다. 한 픽셀을 3x3 점으로 나눠 평균을 내서 가장자리를 매끄럽게 한다.
+    private static Texture2D Render(int width, int height, ShapeFunction shape)
+    {
+        Texture2D texture = new Texture2D(width, height, TextureFormat.RGBA32, false);
+        Color[] pixels = new Color[width * height];
+        for (int py = 0; py < height; py++)
+        {
+            for (int px = 0; px < width; px++)
+            {
+                float r = 0f, g = 0f, b = 0f, a = 0f;
+                for (int sy = 0; sy < Samples; sy++)
+                {
+                    for (int sx = 0; sx < Samples; sx++)
+                    {
+                        Color c = shape((px + (sx + 0.5f) / Samples) / width, (py + (sy + 0.5f) / Samples) / height);
+                        // 투명한 점의 색이 섞이지 않게 투명도를 곱해서 더한다
+                        r += c.r * c.a; g += c.g * c.a; b += c.b * c.a; a += c.a;
+                    }
+                }
+                int count = Samples * Samples;
+                pixels[py * width + px] = a > 0f ? new Color(r / a, g / a, b / a, a / count) : Color.clear;
+            }
+        }
+        texture.SetPixels(pixels);
+        texture.Apply();
+        return texture;
+    }
+
+    // ------------------------------------------------------------ 둥근 판 / 막대
+
+    // 둥근 네모. outline이 0이면 속을 채우고, 0보다 크면 그 두께의 테두리 선만 그린다. size와 radius는 픽셀 단위.
+    // "부호 있는 거리"(sdf)를 쓴다: 바깥이면 양수, 안쪽이면 음수, 경계면 0. 네 변과 네 모서리를 한 식으로 처리할 수 있다.
+    private static Color RoundedRect(float x, float y, int size, float radius, float outline, Color color)
+    {
+        float half = size * 0.5f;
+        float qx = Mathf.Abs(x * size - half) - (half - radius);
+        float qy = Mathf.Abs(y * size - half) - (half - radius);
+        float outsidePart = Mathf.Sqrt(Mathf.Max(qx, 0f) * Mathf.Max(qx, 0f) + Mathf.Max(qy, 0f) * Mathf.Max(qy, 0f));
+        float sdf = outsidePart + Mathf.Min(Mathf.Max(qx, qy), 0f) - radius;
+        bool inside = sdf <= 0f && (outline <= 0f || sdf >= -outline);
+        return inside ? color : Color.clear;
+    }
+
+    // ------------------------------------------------------------ 아이콘들 (바랜 따뜻한 색)
+
+    private static readonly Color HeartColor = new Color(0.82f, 0.45f, 0.40f);
+    private static readonly Color HeartShade = new Color(0.68f, 0.34f, 0.32f);
+    private static readonly Color GoldColor = new Color(0.90f, 0.76f, 0.44f);
+    private static readonly Color GoldShade = new Color(0.72f, 0.56f, 0.28f);
+    private static readonly Color FlameColor = new Color(0.94f, 0.68f, 0.38f);
+    private static readonly Color FlameCore = new Color(0.98f, 0.88f, 0.62f);
+    private static readonly Color OilColor = new Color(0.86f, 0.70f, 0.40f);
+    private static readonly Color StoneColor = new Color(0.66f, 0.64f, 0.62f);
+    private static readonly Color StoneShade = new Color(0.50f, 0.48f, 0.48f);
+    private static readonly Color WoodColor = new Color(0.62f, 0.44f, 0.30f);
+    private static readonly Color WoodRing = new Color(0.80f, 0.62f, 0.44f);
+    private static readonly Color GemColor = new Color(0.58f, 0.76f, 0.78f);
+    private static readonly Color GemShade = new Color(0.40f, 0.58f, 0.62f);
+    private static readonly Color FlagColor = new Color(0.86f, 0.58f, 0.44f);
+    private static readonly Color PoleColor = new Color(0.82f, 0.76f, 0.66f);
+
+    private static Color HeartShape(float x, float y)
+    {
+        // 하트 곡선 (x²+y²-1)³ - x²y³ < 0 이 하트 안쪽. 그림 칸 0~1을 -1.3~1.3 범위로 늘려서 쓴다.
+        float u = (x - 0.5f) * 2.7f;
+        float v = (y - 0.45f) * 2.7f;
+        float a = u * u + v * v - 1f;
+        bool inside = a * a * a - u * u * v * v * v < 0f;
+        if (!inside)
+        {
+            return Color.clear;
+        }
+        // 오른쪽 아래를 살짝 어둡게 해서 입체감을 준다
+        return (u - v) > 0.9f ? HeartShade : HeartColor;
+    }
+
+    private static Color CoinShape(float x, float y)
+    {
+        float d = Vector2.Distance(new Vector2(x, y), new Vector2(0.5f, 0.5f));
+        if (d > 0.44f) return Color.clear;
+        if (d > 0.35f) return GoldShade;               // 바깥 테두리
+        // 가운데 "동전 무늬": 세로 막대 하나
+        if (Mathf.Abs(x - 0.5f) < 0.05f && Mathf.Abs(y - 0.5f) < 0.2f) return GoldShade;
+        return GoldColor;
+    }
+
+    private static Color FlagShape(float x, float y)
+    {
+        // 깃대: 왼쪽 세로 막대
+        if (x > 0.26f && x < 0.34f && y > 0.10f && y < 0.90f) return PoleColor;
+        // 깃발: 깃대 위쪽에서 오른쪽으로 뻗는 삼각형
+        if (x >= 0.34f && x < 0.86f && y > 0.50f && y < 0.88f)
+        {
+            float t = (x - 0.34f) / 0.52f;            // 0(깃대)~1(끝)
+            float top = 0.88f - 0.19f * t;
+            float bottom = 0.50f + 0.19f * t;
+            if (y < top && y > bottom) return FlagColor;
+        }
+        // 땅에 박힌 받침 (공중에 떠 보이지 않게)
+        if (x > 0.16f && x < 0.44f && y > 0.06f && y < 0.14f) return StoneShade;
+        return Color.clear;
+    }
+
+    private static Color FlameShape(float x, float y)
+    {
+        // 물방울을 뒤집은 모양 (아래는 둥글고 위는 뾰족)
+        float u = (x - 0.5f) * 2f;
+        float v = (y - 0.12f) * 1.25f;
+        if (v < 0f || v > 1f) return Color.clear;
+        float width = Mathf.Sin(Mathf.Pow(v, 0.75f) * Mathf.PI) * 0.62f * (1f - 0.25f * v);
+        if (Mathf.Abs(u) > width) return Color.clear;
+        // 안쪽 밝은 심지
+        float coreWidth = Mathf.Sin(Mathf.Pow(Mathf.Clamp01((v - 0.05f) / 0.55f), 0.75f) * Mathf.PI) * 0.26f;
+        return v < 0.6f && Mathf.Abs(u) < coreWidth ? FlameCore : FlameColor;
+    }
+
+    private static Color DropShape(float x, float y)
+    {
+        // 기름 한 방울: 아래는 원, 위는 뾰족
+        Vector2 p = new Vector2(x, y);
+        float circle = Vector2.Distance(p, new Vector2(0.5f, 0.36f));
+        bool inCircle = circle < 0.26f;
+        bool inTip = y >= 0.36f && y < 0.84f && Mathf.Abs(x - 0.5f) < 0.26f * (1f - (y - 0.36f) / 0.48f);
+        if (!inCircle && !inTip) return Color.clear;
+        // 왼쪽 위에 작은 반짝임
+        if (Vector2.Distance(p, new Vector2(0.42f, 0.40f)) < 0.05f) return FlameCore;
+        return OilColor;
+    }
+
+    private static Color StoneShape(float x, float y)
+    {
+        // 납작한 둥근 돌 + 오른쪽 아래 그늘
+        float u = (x - 0.5f) / 0.36f;
+        float v = (y - 0.40f) / 0.27f;
+        if (u * u + v * v > 1f) return Color.clear;
+        return (u * 0.6f - v) > 0.55f ? StoneShade : StoneColor;
+    }
+
+    private static Color WoodShape(float x, float y)
+    {
+        // 통나무 한 토막을 비스듬히 본 모습: 몸통(네모)과 잘린 단면(타원)
+        float u = (x - 0.62f) / 0.17f;
+        float v = (y - 0.50f) / 0.30f;
+        bool face = u * u + v * v <= 1f;
+        if (face)
+        {
+            float ring = u * u + v * v;
+            return ring > 0.35f && ring < 0.55f ? WoodColor : WoodRing;  // 나이테
+        }
+        if (x > 0.18f && x <= 0.62f && y > 0.20f && y < 0.80f) return WoodColor;
+        return Color.clear;
+    }
+
+    private static Color GemShape(float x, float y)
+    {
+        // 마름모꼴 보석: 위쪽 절반은 밝게, 아래쪽 절반은 어둡게
+        float u = Mathf.Abs(x - 0.5f) / 0.34f;
+        float v = Mathf.Abs(y - 0.5f) / 0.40f;
+        if (u + v > 1f) return Color.clear;
+        return y > 0.5f ? GemColor : GemShade;
+    }
+}

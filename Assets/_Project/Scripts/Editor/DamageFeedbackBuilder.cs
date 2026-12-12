@@ -16,8 +16,8 @@ public static class DamageFeedbackBuilder
 {
     // 체력 막대 크기와 위치 (기준 해상도 1920x1080). 화면 왼쪽 위 맨 위. 숫자 글자가 막대 안에 들어간다.
     // 막대 아래(약 80 아래)는 개발용 조작키 안내 자리다 (HallucinationDebugTools).
-    private static readonly Vector2 BarTopLeft = new Vector2(30f, -30f);
-    private static readonly Vector2 BarSize = new Vector2(420f, 34f);
+    private static readonly Vector2 BarTopLeft = new Vector2(30f, -26f);
+    private static readonly Vector2 BarSize = new Vector2(430f, 52f);
 
     public static void Build(GameObject player, Camera camera, Transform hudCanvas)
     {
@@ -68,26 +68,40 @@ public static class DamageFeedbackBuilder
 
     private static void CreateHealthBar(Transform canvas, PlayerHealth health)
     {
-        // 바깥 틀 (어두운 반투명 바탕)
-        GameObject barObject = new GameObject("HealthBar", typeof(RectTransform));
-        barObject.transform.SetParent(canvas, false);
-        RectTransform barRect = barObject.GetComponent<RectTransform>();
+        // 바깥 판: 둥근 모서리 + 은은한 테두리 (HudStyle.MakePanel)
+        RectTransform barRect = HudStyle.MakePanel("HealthBar", canvas);
         barRect.anchorMin = new Vector2(0f, 1f);
         barRect.anchorMax = new Vector2(0f, 1f);
         barRect.pivot = new Vector2(0f, 1f);
         barRect.anchoredPosition = BarTopLeft;
         barRect.sizeDelta = BarSize;
-        Image background = barObject.AddComponent<Image>();
-        background.color = new Color(0.14f, 0.11f, 0.09f, 0.6f); // 어둑한 흙빛 (탐험 분위기)
-        background.raycastTarget = false;
+        GameObject barObject = barRect.gameObject;
+
+        // 왼쪽 하트 그림: 글자 "체력" 대신 한눈에 "체력"임을 알린다
+        HudStyle.MakeIcon("HeartIcon", barObject.transform, HudSprites.Heart, new Vector2(10f, -8f), 36f);
+
+        // 막대 홈(트랙): 하트 오른쪽에서 판 끝까지. 비어 있는 부분이 어두운 홈으로 보인다.
+        GameObject track = new GameObject("Track", typeof(RectTransform));
+        track.transform.SetParent(barObject.transform, false);
+        RectTransform trackRect = track.GetComponent<RectTransform>();
+        trackRect.anchorMin = new Vector2(0f, 0.5f);
+        trackRect.anchorMax = new Vector2(1f, 0.5f);
+        trackRect.pivot = new Vector2(0.5f, 0.5f);
+        trackRect.offsetMin = new Vector2(54f, -13f);
+        trackRect.offsetMax = new Vector2(-12f, 13f);
+        Image trackImage = track.AddComponent<Image>();
+        trackImage.sprite = HudSprites.Get(HudSprites.Bar);
+        trackImage.type = Image.Type.Sliced;
+        trackImage.color = new Color(0.06f, 0.05f, 0.04f, 0.75f);
+        trackImage.raycastTarget = false;
 
         // 잔상이 먼저(뒤), 채움이 나중(앞). 잔상은 연한 살구색.
-        Image trail = CreateBarLayer("Trail", barObject.transform, new Color(0.96f, 0.86f, 0.74f, 0.9f));
-        Image fill = CreateBarLayer("Fill", barObject.transform, new Color(0.58f, 0.68f, 0.48f));
+        Image trail = CreateBarLayer("Trail", track.transform, new Color(0.96f, 0.86f, 0.74f, 0.9f));
+        Image fill = CreateBarLayer("Fill", track.transform, new Color(0.58f, 0.68f, 0.48f));
 
         // 막대 위에 겹치는 숫자 (체력 75 / 100). 막대 전체를 덮고 가운데 정렬.
         GameObject valueObject = new GameObject("Value", typeof(RectTransform));
-        valueObject.transform.SetParent(barObject.transform, false);
+        valueObject.transform.SetParent(track.transform, false);
         RectTransform valueRect = valueObject.GetComponent<RectTransform>();
         valueRect.anchorMin = Vector2.zero;
         valueRect.anchorMax = Vector2.one;
@@ -95,7 +109,7 @@ public static class DamageFeedbackBuilder
         valueRect.offsetMax = Vector2.zero;
         Text valueText = valueObject.AddComponent<Text>();
         valueText.font = HudStyle.LoadFont();
-        valueText.fontSize = 24;
+        valueText.fontSize = 20;
         valueText.alignment = TextAnchor.MiddleCenter;
         valueText.color = new Color(0.98f, 0.95f, 0.9f); // 크림색 글자
         valueText.raycastTarget = false;
@@ -111,7 +125,7 @@ public static class DamageFeedbackBuilder
         EditorAssetUtility.SetReference(view, "valueText", valueText);
     }
 
-    // 틀 안쪽을 2픽셀 띄우고 꽉 채우는 막대 한 겹. 오른쪽 끝(anchorMax.x)은 HealthBarView가 체력에 맞춰 바꾼다.
+    // 홈 안쪽을 1픽셀 띄우고 꽉 채우는 둥근 막대 한 겹. 오른쪽 끝(anchorMax.x)은 HealthBarView가 체력에 맞춰 바꾼다.
     private static Image CreateBarLayer(string name, Transform parent, Color color)
     {
         GameObject layer = new GameObject(name, typeof(RectTransform));
@@ -119,9 +133,11 @@ public static class DamageFeedbackBuilder
         RectTransform rect = layer.GetComponent<RectTransform>();
         rect.anchorMin = Vector2.zero;
         rect.anchorMax = Vector2.one;
-        rect.offsetMin = new Vector2(2f, 2f);
-        rect.offsetMax = new Vector2(-2f, -2f);
+        rect.offsetMin = new Vector2(1f, 1f);
+        rect.offsetMax = new Vector2(-1f, -1f);
         Image image = layer.AddComponent<Image>();
+        image.sprite = HudSprites.Get(HudSprites.Bar);
+        image.type = Image.Type.Sliced;
         image.color = color;
         image.raycastTarget = false;
         return image;
