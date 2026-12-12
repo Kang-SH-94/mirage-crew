@@ -194,6 +194,10 @@ public static class FenceBuilder
                 new Vector3(Next(random, -half, half), 0.03f, Next(random, -0.9f, 0.6f)),
                 Quaternion.Euler(90f + Next(random, -6f, 6f), Next(random, 0f, 360f), 0f));
         }
+        // 주울 수 있는 나무 조각 두 개: 길 쪽(+Z, 앞)으로 튀어나온 자리에 놓는다. 흩어진 널빤지보다 밝은 색 묶음이라
+        // "이건 주울 수 있다"가 보인다. 부서지기 전에는 Open 묶음과 같이 꺼져 있다.
+        BuildWoodPiece(open.transform, new Vector3(-half * 0.35f, 0f, 0.85f), 25f, m);
+        BuildWoodPiece(open.transform, new Vector3(half * 0.4f, 0f, 1.05f), -50f, m);
         open.SetActive(false);
         BlockCollider(closed, width);
 
@@ -201,6 +205,31 @@ public static class FenceBuilder
         Wire(fence, closed, open);
         EditorAssetUtility.SetReference(fence, "shakingPanel", panel);
         return fence;
+    }
+
+    // 줍는 나무 조각 하나: 부러진 널빤지 두 토막을 겹쳐 놓은 작은 더미 (쪼개진 끝, 못 하나).
+    // 기준점은 땅 표면. WoodPiecePickup이 붙어 E로 줍는다 (가방 "나무 조각 +1", 줍는 소리).
+    private static void BuildWoodPiece(Transform parent, Vector3 basePoint, float yaw, TestMapMaterials m)
+    {
+        Transform piece = new GameObject("WoodPiece").transform;
+        piece.SetParent(parent, false);
+        piece.localPosition = basePoint;
+        piece.localRotation = Quaternion.Euler(0f, yaw, 0f);
+        // 아래 토막: 땅에 누운 널빤지 (두께 3.5cm라 반만큼 올린다)
+        Place(piece, RegionMeshKit.Box(new Vector3(0.5f, 0.035f, 0.11f)), m.plankLight, new Vector3(0f, 0.018f, 0f), Quaternion.Euler(0f, 0f, 2f));
+        // 위 토막: 아래 토막에 비스듬히 걸쳐 한쪽 끝이 땅에 닿는다
+        Place(piece, RegionMeshKit.Box(new Vector3(0.42f, 0.035f, 0.1f)), m.plankLight, new Vector3(0.04f, 0.05f, 0.03f), Quaternion.Euler(0f, 38f, 6f));
+        // 쪼개진 끝: 널빤지 끝에 뾰족한 나뭇결 조각 세 개
+        Mesh splinter = ProceduralMeshLibrary.GetCone("Cone_WoodSplinter", 0.018f, 0.09f, 4);
+        for (int i = 0; i < 3; i++)
+        {
+            Place(piece, splinter, m.plankLight, new Vector3(0.27f, 0.018f, -0.035f + i * 0.035f), Quaternion.Euler(0f, 0f, -90f + (i - 1) * 8f));
+        }
+        // 박혀 있던 녹슨 못 (널빤지 위로 조금 나옴)
+        Place(piece, RegionMeshKit.Cylinder(0.005f, 0.004f, 0.05f, 5), m.plankDark, new Vector3(-0.18f, 0.02f, 0.02f), Quaternion.Euler(0f, 0f, 12f));
+
+        // 줍기 스크립트. 상호작용 거리는 기본 1.6m (PlayerInteractor가 맵 빌더가 모은 목록에서 찾는다)
+        piece.gameObject.AddComponent<WoodPiecePickup>();
     }
 
     // ---------------------------------------------------------------- 환각 울타리 (풀에 넣는 모양)

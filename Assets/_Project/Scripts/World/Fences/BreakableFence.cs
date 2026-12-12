@@ -78,6 +78,17 @@ public class BreakableFence : FenceGimmick
         RestPanel();
     }
 
+    // 판을 처음부터 다시 할 때: 주워 간 나무 조각을 다시 놓는다 (부서진 모양 안에 들어 있어 울타리가 다시 부서지면 보인다).
+    // 리셋 때 한 번만 도는 코드라 GetComponentsInChildren을 써도 된다 (매 프레임 아님).
+    protected override void OnReset()
+    {
+        WoodPiecePickup[] pieces = GetComponentsInChildren<WoodPiecePickup>(true);
+        for (int i = 0; i < pieces.Length; i++)
+        {
+            pieces[i].gameObject.SetActive(true);
+        }
+    }
+
     private void RestPanel()
     {
         if (shakingPanel != null)
