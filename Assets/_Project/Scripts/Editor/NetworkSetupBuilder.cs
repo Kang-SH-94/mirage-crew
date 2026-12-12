@@ -115,6 +115,18 @@ public static class NetworkSetupBuilder
         // 야영지 추방 투표: 통로, "이 대원에게 한 표"(남의 대원), 추방 표시 천. 유령을 만든 뒤라 천이 유령에 복사되지 않는다
         ExileVoteBuilder.AddToAvatarPrefab(root, visual.transform);
 
+        // 몰래 배낭 뒤지기: 통로 + "이 대원의 배낭 뒤지기"(남의 대원 등 뒤에서). 손 닿는 곳 = 등의 배낭 덮개
+        // (대원 기준점은 몸 한가운데. 배낭은 허리 위 0.9m·뒤 0.47m에 매달려 있어 기준점에서 위 0.15m, 뒤 0.55m쯤이다)
+        root.AddComponent<PickpocketNetworkChannel>();
+        GameObject pocketPoint = new GameObject("PickpocketPoint");
+        pocketPoint.transform.SetParent(root.transform, false);
+        pocketPoint.transform.localPosition = new Vector3(0f, 0.15f, -0.55f);
+        PickpocketTarget pickpocketTarget = root.AddComponent<PickpocketTarget>();
+        EditorAssetUtility.SetReference(pickpocketTarget, "pocketPoint", pocketPoint.transform);
+        SerializedObject pickpocketSettings = new SerializedObject(pickpocketTarget);
+        pickpocketSettings.FindProperty("interactRange").floatValue = 2.2f; // 규칙의 손 닿는 거리와 같게
+        pickpocketSettings.ApplyModifiedPropertiesWithoutUndo();
+
         EditorAssetUtility.EnsureFolder(PrefabFolder);
         GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, AvatarPrefabPath);
         Object.DestroyImmediate(root);

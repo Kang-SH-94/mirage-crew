@@ -45,6 +45,11 @@
 ## 추방 투표 — 2026-12-13
 - Project Winter: 투표로 판에서 빼지 않고 "기지(오두막)에서 내쫓는다". 상자·작업대·무전기를 못 쓰게 될 뿐 판은 계속한다 → 우리 "길 잃은 자": 야영지 시설·유물을 못 쓰고 야영지가 기다려 주지 않지만, 탈출구에 닿으면 보상 (https://www.nme.com/gaming-features/bored-of-among-us-play-project-winter-2846682)
 - Among Us: 투표 뒤 정체 공개를 끌 수 있다(Confirm Ejects off) → 우리는 정체를 판 끝까지 숨겨 "맞게 쫓아냈나?" 의심을 남긴다. 누가 누구를 찍었는지도 숨기되, 손으로 가리키는 모습은 보이게 했다.
+## 몰래 배낭 뒤지기 (소매치기) — 2026-12-13
+- 출처: [Steal It (Steam)](https://store.steampowered.com/app/2329790), [Pick-a-Pocket (Steam)](https://store.steampowered.com/app/2481440), Project Winter의 협동 속 배신
+- 핵심: 소매치기 게임은 "등 뒤로 다가가 길게 누르기 + 상대가 돌아보면 실패"를 긴장의 중심으로 쓴다. 훔친 양은 작고, 들킬 위험이 크다.
+- 우리가 따른 것: 등 뒤 110도·2.2m 안에서 1.6초 길게, 돌아서면 끊긴다. 지역마다 한 번, 20%(5~25 골드)만. 당한 사람은 금액만 알고 누가 했는지는 모른다 → 그때 뒤에 있던 사람을 의심하게 된다. 두 손을 배낭에 대는 큰 자세라 목격자가 생길 수 있다.
+
 ## I 버려진 노천 광산 — 2026-12-13
 - 출처: [Pit Terminology (Penn State MNG 230)](https://courses.ems.psu.edu/mng230/node/877), [Haul road geometry and strip ratio (REM)](https://www.scielo.br/j/remi/a/cXZtjHYqgtSPNDDrtrDPDWz), [Boras headframe (Arizona mining museum)](https://www.ammnre.arizona.edu/news/museum-history-boras-headframe), [Caphouse Colliery 나무 권양 바퀴 (Yorkshire Post)](https://www.yorkshirepost.co.uk/heritage-and-retro/heritage/last-wooden-winding-wheel-hauled-back-place-wakefields-mining-museum-2899570)
 - 핵심: ① 노천 광산은 계단(벤치) 높이 5~15m, 아래 계단은 무너진 돌을 받는 받침 턱이다 ② 운반로는 벽을 따라 나선형으로 돌고 기울기 6~12%로 거의 일정하다 ③ 나무 권양탑은 A자 다리 + 꼭대기 바퀴(시브) + 떨어진 곳의 권양기로 줄을 끈다.
