@@ -1,6 +1,6 @@
 // =============================================================================
 // LadderZone.cs
-// 역할: 사다리 앞의 보이지 않는 구역. 이 PC의 플레이어가 들어오면 "사다리에 붙었다"고 알리고, 나가면 뗀다.
+// 역할: 사다리 앞의 보이지 않는 구역. 이 PC의 플레이어가 안에 있는 동안 "사다리에 붙어 있다"고 알린다.
 //       붙은 동안 PlayerMovement가 중력 대신 W/S로 오르내리게 한다 (점프 키 = 뛰어내리기).
 // 붙이는 곳: 사다리 앞에 세운 Trigger 상자(BoxCollider, Is Trigger 켬). 원정 맵 빌더가 만든다.
 //
@@ -18,20 +18,14 @@ public class LadderZone : MonoBehaviour
         GetComponent<BoxCollider>().isTrigger = true;
     }
 
-    // 들어오고 나갈 때 한 번씩만 불린다 (매 프레임이 아니다). TryGetComponent는 없을 때 가비지를 만들지 않는다.
-    private void OnTriggerEnter(Collider other)
+    // 구역 안에 있는 동안 물리 틱마다 불린다. 들어옴/나감만 세면 부활(순간이동) 뒤 구역 안에 서 있을 때
+    // "들어옴"이 오지 않아 못 오르는 버그가 있었다 (테스트 지적). 사다리 근처에 있을 때만 불리므로 부담이 작고,
+    // TryGetComponent는 없을 때도 가비지를 만들지 않는다.
+    private void OnTriggerStay(Collider other)
     {
         if (other.TryGetComponent(out PlayerMovement movement))
         {
-            movement.EnterLadder();
-        }
-    }
-
-    private void OnTriggerExit(Collider other)
-    {
-        if (other.TryGetComponent(out PlayerMovement movement))
-        {
-            movement.ExitLadder();
+            movement.TouchLadder();
         }
     }
 }
