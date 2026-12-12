@@ -32,6 +32,9 @@ public class HallucinationView : MonoBehaviour
     [SerializeField, Tooltip("보물 모양 추가 물체 풀")]
     private PhantomObject[] treasurePool;
 
+    [SerializeField, Tooltip("울타리 모양 추가 물체 풀 (환각자 눈에만 길을 막는 울타리). 없으면 비워 둔다")]
+    private PhantomObject[] fencePool;
+
     // 함정마다 그림(Renderer) 목록을 미리 찾아 둔다. 숨길 때마다 찾으면 느리다.
     // Renderer[][]: "목록의 목록". 함정 하나에 덮개와 나뭇가지 여러 개가 있어서 이렇게 담는다.
     private Renderer[][] trapRenderers;
@@ -68,6 +71,7 @@ public class HallucinationView : MonoBehaviour
 
         InitPool(trapPool);
         InitPool(treasurePool);
+        InitPool(fencePool);
     }
 
     // 진짜 함정이 발동하는 순간을 듣는다. 숨겨 둔 함정이 발동하면 그 자리에서 드러낸다.
@@ -124,7 +128,7 @@ public class HallucinationView : MonoBehaviour
         for (int i = 0; i < data.sightings.Count; i++)
         {
             Sighting sighting = data.sightings[i];
-            PhantomObject phantom = TakeFreeFromPool(sighting.kind == SightingKind.Trap ? trapPool : treasurePool);
+            PhantomObject phantom = TakeFreeFromPool(PoolFor(sighting.kind));
             if (phantom == null)
             {
                 // 풀이 모자라면 그 물체는 그리지 않는다. 맵 빌더의 풀 개수를 늘리라는 경고.
@@ -133,6 +137,19 @@ public class HallucinationView : MonoBehaviour
             }
             phantom.Show(sighting.id, sighting.position, sighting.yawDegrees);
             wobble.Add(phantom.Visual);
+        }
+    }
+
+    private PhantomObject[] PoolFor(SightingKind kind)
+    {
+        switch (kind)
+        {
+            case SightingKind.Trap:
+                return trapPool;
+            case SightingKind.Fence:
+                return fencePool;
+            default:
+                return treasurePool;
         }
     }
 
@@ -245,6 +262,7 @@ public class HallucinationView : MonoBehaviour
         }
         HideAll(trapPool);
         HideAll(treasurePool);
+        HideAll(fencePool);
     }
 
     private void SetTrapVisible(int trapId, bool visible)
@@ -263,6 +281,10 @@ public class HallucinationView : MonoBehaviour
 
     private void InitPool(PhantomObject[] pool)
     {
+        if (pool == null)
+        {
+            return;
+        }
         for (int i = 0; i < pool.Length; i++)
         {
             pool[i].Init(this);
@@ -272,6 +294,10 @@ public class HallucinationView : MonoBehaviour
 
     private static PhantomObject TakeFreeFromPool(PhantomObject[] pool)
     {
+        if (pool == null)
+        {
+            return null;
+        }
         for (int i = 0; i < pool.Length; i++)
         {
             if (!pool[i].IsInUse)
@@ -284,6 +310,10 @@ public class HallucinationView : MonoBehaviour
 
     private static void HideAll(PhantomObject[] pool)
     {
+        if (pool == null)
+        {
+            return;
+        }
         for (int i = 0; i < pool.Length; i++)
         {
             pool[i].Hide();
