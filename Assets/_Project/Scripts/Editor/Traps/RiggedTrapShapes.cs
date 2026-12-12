@@ -96,26 +96,13 @@ public static class RiggedTrapShapes
             body.height = 7.3f;
             body.center = new Vector3(0f, 3.65f, 0f);
 
-            // 들보 쪽으로 뻗은 굵은 가지 + 뒤쪽(통나무가 숨은 쪽)으로 뻗은 가지
+            // 나무 꼭대기 잎 (들보 위)
             float trunkTop = trunk.transform.localPosition.y + 7f;
-            TrapShapeBuilder.CreateStick("Branch", support, materials.bark,
-                new Vector3(side * TreeSideOffset, BeamHeight - 0.6f, 0f),
-                new Vector3(side * 1.1f, BeamHeight + 0.5f, -3.4f), 0.16f, true);
-
-            // 나무 꼭대기 잎과, 뒤쪽 가지 끝의 잎 (숨은 통나무를 가린다)
             NatureDecorator.CreateMeshObject("Canopy", support, canopy, side < 0 ? materials.leavesTeal : materials.leavesSage,
                 new Vector3(side * TreeSideOffset, trunkTop - 0.4f, 0f), Quaternion.Euler(0f, side * 30f, 0f), new Vector3(2.1f, 1.5f, 2.1f), local: true);
-            NatureDecorator.CreateMeshObject("Canopy", support, canopy, materials.leavesOlive,
-                new Vector3(side * 1.3f, BeamHeight + 0.2f, -3.3f), Quaternion.Euler(0f, side * 50f, 0f), new Vector3(1.6f, 1.2f, 1.7f), local: true);
         }
 
-        // 가운데 잎 덩어리: 뒤로 젖혀 둔 통나무(높이 약 4.2m, 뒤로 3.8m)를 감싼다.
-        float hiddenLogHeight = BeamHeight - LogRopeLength * Mathf.Cos(RestAngle * Mathf.Deg2Rad);
-        float hiddenLogBack = LogRopeLength * Mathf.Sin(RestAngle * Mathf.Deg2Rad);
-        NatureDecorator.CreateMeshObject("Canopy", support, canopy, materials.leavesTeal,
-            new Vector3(0f, hiddenLogHeight + 0.25f, -hiddenLogBack), Quaternion.Euler(0f, 15f, 0f), new Vector3(2.2f, 1.1f, 1.6f), local: true);
-        NatureDecorator.CreateMeshObject("Canopy", support, canopy, materials.leavesSage,
-            new Vector3(0f, BeamHeight + 0.9f, -1.6f), Quaternion.Euler(0f, 70f, 0f), new Vector3(2.4f, 1.1f, 2f), local: true);
+        BuildLogHidingTree(support, trunkMesh, materials);
 
         // 들보: 두 나무에 걸친 통나무 막대. 함정 루트 높이 기준이라 나무 땅 높이가 달라도 두 줄기에 걸린다.
         TrapShapeBuilder.CreateStick("Beam", support, materials.bark,
@@ -130,6 +117,63 @@ public static class RiggedTrapShapes
 
         // 받침은 움직이지 않으므로 묶어서 한 번에 그린다 (정적 배칭).
         TrapShapeBuilder.MarkStatic(support.gameObject);
+    }
+
+    /// <summary>
+    /// 뒤로 젖혀 둔 통나무를 숨기는 뒤쪽 나무 한 그루. 줄기에서 갈라진 가지 끝마다 잎 덩어리가 달려 통나무를 감싼다.
+    /// 예전엔 양쪽 나무에서 뒤로 뻗은 가는 가지 끝에 잎 덩어리만 허공에 떠 있어서,
+    /// 앞에서는 괜찮아도 옆에서 보면 잎이 튀어나와 보였다 (테스트 지적). 지금은 잎을 받치는 줄기가 바로 뒤에 서 있다.
+    /// </summary>
+    private static void BuildLogHidingTree(Transform support, Mesh trunkMesh, TestMapMaterials materials)
+    {
+        float hiddenLogHeight = BeamHeight - LogRopeLength * Mathf.Cos(RestAngle * Mathf.Deg2Rad); // 약 4.2m
+        float hiddenLogBack = LogRopeLength * Mathf.Sin(RestAngle * Mathf.Deg2Rad);                 // 약 3.8m 뒤
+        float treeBack = hiddenLogBack + 1.0f; // 통나무보다 1m 더 뒤에 줄기 (흔들려 나올 때 줄기에 부딪히지 않게)
+
+        GameObject trunk = NatureDecorator.CreateMeshObject("BackTrunk", support, trunkMesh, materials.bark,
+            new Vector3(0f, 0f, -treeBack), Quaternion.identity, new Vector3(0.95f, 0.88f, 0.95f), local: true);
+        TrapShapeBuilder.PlaceOnGround(trunk.transform, -0.3f);
+        CapsuleCollider body = trunk.AddComponent<CapsuleCollider>();
+        body.radius = 0.3f;
+        body.height = 7.3f;
+        body.center = new Vector3(0f, 3.65f, 0f);
+        float trunkTop = trunk.transform.localPosition.y + 7.3f * 0.88f;
+
+        Mesh[] canopies =
+        {
+            NatureMeshLibrary.GetLumpySphere("Lumpy_Canopy_A", 1, 0.12f, 11),
+            NatureMeshLibrary.GetLumpySphere("Lumpy_Canopy_B", 1, 0.12f, 12),
+            NatureMeshLibrary.GetLumpySphere("Lumpy_Canopy_C", 1, 0.12f, 13),
+        };
+        // 잎 덩어리: 통나무 양 끝(x ±0.9)과 가운데 위, 줄기 꼭대기. 통나무(길이 2.6m)가 어느 옆에서도 보이지 않게
+        // 덩어리끼리 조금씩 겹쳐 하나의 수관처럼 만든다. 아랫면은 땅에서 3m 넘게 (사람 머리 위).
+        Vector3[] clumps =
+        {
+            new Vector3(-0.95f, hiddenLogHeight + 0.1f, -hiddenLogBack - 0.1f),
+            new Vector3(0.95f, hiddenLogHeight + 0.15f, -hiddenLogBack + 0.05f),
+            new Vector3(0f, hiddenLogHeight + 0.75f, -hiddenLogBack - 0.4f),
+            new Vector3(0.2f, trunkTop + 0.3f, -treeBack + 0.2f),
+        };
+        Vector3[] sizes =
+        {
+            new Vector3(1.35f, 1.0f, 1.25f),
+            new Vector3(1.3f, 1.05f, 1.2f),
+            new Vector3(1.6f, 1.1f, 1.5f),
+            new Vector3(1.7f, 1.3f, 1.6f),
+        };
+        Material[] leaves = { materials.leavesTeal, materials.leavesSage, materials.leavesTeal, materials.leavesSage };
+        for (int i = 0; i < clumps.Length; i++)
+        {
+            // 가지: 줄기에서 잎 덩어리 아랫부분까지 (잎만 떠 있지 않게)
+            Vector3 branchStart = new Vector3(0f, Mathf.Min(clumps[i].y - 0.9f, trunkTop - 0.6f), -treeBack);
+            Vector3 branchEnd = clumps[i] - Vector3.up * (sizes[i].y * 0.35f);
+            if ((branchEnd - branchStart).sqrMagnitude > 0.04f)
+            {
+                TrapShapeBuilder.CreateStick("Branch", support, materials.bark, branchStart, branchEnd, 0.11f, true);
+            }
+            NatureDecorator.CreateMeshObject("Canopy", support, canopies[i % canopies.Length], leaves[i],
+                clumps[i], Quaternion.Euler(0f, 35f + i * 60f, 0f), sizes[i], local: true);
+        }
     }
 
     // ------------------------------------------------------------------ 독침 바위

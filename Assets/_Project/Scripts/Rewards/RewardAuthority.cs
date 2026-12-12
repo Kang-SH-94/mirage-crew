@@ -47,6 +47,17 @@ public class RewardAuthority : MonoBehaviour
     [SerializeField, Tooltip("환각 서버 역할. 유물의 속삭임(숨겨진 정보)을 물어볼 때 쓴다. 없으면 속삭임이 없다")]
     private HallucinationAuthority hallucination;
 
+    [Header("심리전 도구 (신호탄·위조 표식·진실의 가루)")]
+    [SerializeField, Min(0f), Tooltip("신호탄을 쏠 수 있는 최대 거리 (미터). 방장 PC가 쓴 사람의 실제 위치와 비교해서 이보다 멀면 거절한다")]
+    private float flareMaxDistance = 45f;
+
+    [SerializeField, Min(0f), Tooltip("위조 표식은 쓴 사람의 발치에서 이 거리(미터) 안에만 세울 수 있다")]
+    private float markerMaxDistance = 4f;
+
+    [SerializeField, Min(0f), Tooltip("심리전 도구를 같은 사람이 다시 쓸 수 있을 때까지 걸리는 시간 (초). 신호로 화면을 뒤덮는 것을 막는다")]
+    private float signalCooldownSeconds = 4f;
+
+    [Header("무거운 유물")]
     [SerializeField, Tooltip("무거운 유물 개수")]
     private int relicCount;
 
@@ -104,6 +115,9 @@ public class RewardAuthority : MonoBehaviour
     /// <summary>참가자 PC면 true. 이때는 판정하지 않고 방장 PC에 요청만 보낸다.</summary>
     public bool IsClientMode => clientMode;
 
+    // 심리전 도구 쿨다운 (자리마다). 방장 PC만 쓴다.
+    private SignalCooldown signalCooldown;
+
     // 방장일 때만 "모두에게 알리기"를 한다. 혼자 하기에서는 알릴 사람이 없다.
     private RewardNetworkChannel Broadcaster =>
         launcher != null && launcher.State == NetworkSessionLauncher.SessionState.Host ? localChannel : null;
@@ -148,6 +162,7 @@ public class RewardAuthority : MonoBehaviour
         // 방장의 접속 번호는 Netcode에서 언제나 0이다 (NetworkManager.ServerClientId).
         slots = new RewardPlayerSlots(MaxPlayers, 0);
         relicProgress = new RelicProgress(BuildRelicKinds());
+        signalCooldown = new SignalCooldown(MaxPlayers);
     }
 
     // 유물 번호별 종류. 맵 빌더가 정해 준 값이 있으면 그것을, 모자라는 번호는 순서대로 돌아가며 채운다.
@@ -786,6 +801,105 @@ public class RewardAuthority : MonoBehaviour
     public void ClientReceiveRelicWhisper(byte whisperValue, int a, int b)
     {
         RelicWhisper?.Invoke((WhisperKind)whisperValue, a, b);
+    }
+
+    // ---------------------------------------------------------------- 심리전 도구: 신호탄 · 위조 표식 · 진실의 가루
+    //
+    // 핵심은 "누가 했는지 모른다"와 "서버만 아는 사실"이다.
+    //   신호탄·위조 표식: 모두에게 똑같이 보이는 신호. 보낸 사람 정보는 신호에 담지 않는다 (진짜 구조 신호인지 유인인지는 각자 판단).
+    //   진실의 가루: 지금 내가 환각 중인지는 서버(환각 서버 역할)만 안다. 답은 쓴 사람에게만 간다.
+    // 가방의 개수는 각자 PC에서 줄이고 (자기 가방일 뿐이라 속여 봐야 자기만 이득), 여기서는 거리와 쿨다운만 서버가 판정한다.
+
+    /// <summary>모든 PC: 신호가 세워졌다 (종류, 자리, 방향). 신호 화면(SignalDisplay)이 듣는다.</summary>
+    public event Action<SignalKind, Vector3, float> SignalRaised;
+
+    /// <summary>
+    /// 이 PC의 플레이어가 신호를 세우려 한다. 방장·혼자면 바로 판정하고, 참가자면 방장 PC에 요청을 보낸다.
+    /// 반환값: 요청을 보냈거나 처리했으면 true (거절될 수는 있다). 쓴 사람의 위치는 보낸 값이 아니라 방장 PC가 아는 몸 위치로 확인한다.
+    /// </summary>
+    public bool TryUseSignal(SignalKind kind, Vector3 position, float yaw, Vector3 ownBodyPosition)
+    {
+        if (clientMode)
+        {
+            if (localChannel == null)
+            {
+                return false;
+            }
+            localChannel.RequestSignal((byte)kind, position, yaw);
+            return true;
+        }
+        return ServerPlaceSignal(RewardPlayerSlots.LocalSlot, kind, position, yaw, ownBodyPosition);
+    }
+
+    /// <summary>방장 PC: 참가자의 신호 요청. 보낸 사람의 몸 위치(senderPosition)는 방장 PC가 아는 값이다.</summary>
+    public void ServerHandleSignal(ulong clientId, byte kindValue, Vector3 position, float yaw, Vector3 senderPosition)
+    {
+        int slot = RemoteSlotOf(clientId);
+        if (slot == RewardPlayerSlots.NoSlot || kindValue > (byte)SignalKind.Marker)
+        {
+            return;
+        }
+        ServerPlaceSignal(slot, (SignalKind)kindValue, position, yaw, senderPosition);
+    }
+
+    private bool ServerPlaceSignal(int slot, SignalKind kind, Vector3 position, float yaw, Vector3 senderPosition)
+    {
+        float limit = kind == SignalKind.Flare ? flareMaxDistance : markerMaxDistance;
+        if ((position - senderPosition).sqrMagnitude > limit * limit || !signalCooldown.TryUse(slot, Time.time, signalCooldownSeconds))
+        {
+            return false;
+        }
+        SignalRaised?.Invoke(kind, position, yaw);
+        if (Broadcaster != null)
+        {
+            Broadcaster.BroadcastSignal((byte)kind, position, yaw); // 보낸 사람은 담지 않는다
+        }
+        return true;
+    }
+
+    /// <summary>참가자 PC: 방장 PC가 알려 준 신호.</summary>
+    public void ClientReceiveSignal(byte kindValue, Vector3 position, float yaw)
+    {
+        if (kindValue <= (byte)SignalKind.Marker)
+        {
+            SignalRaised?.Invoke((SignalKind)kindValue, position, yaw);
+        }
+    }
+
+    /// <summary>이 PC의 플레이어가 진실의 가루를 쓴다. 답(RelicWhisper 이벤트, 종류 SelfCheck)은 이 사람에게만 온다.</summary>
+    public bool TryUseTruthPowder()
+    {
+        if (clientMode)
+        {
+            if (localChannel == null)
+            {
+                return false;
+            }
+            localChannel.RequestTruthPowder();
+            return true;
+        }
+        if (hallucination == null || !signalCooldown.TryUse(RewardPlayerSlots.LocalSlot, Time.time, signalCooldownSeconds))
+        {
+            return false;
+        }
+        hallucination.ResolveWhisper(slots.GetClientId(RewardPlayerSlots.LocalSlot), WhisperKind.SelfCheck, out int a, out int b);
+        RelicWhisper?.Invoke(WhisperKind.SelfCheck, a, b);
+        return true;
+    }
+
+    /// <summary>방장 PC: 참가자의 진실의 가루 요청. 답은 요청한 사람에게만 보낸다.</summary>
+    public void ServerHandleTruthPowder(ulong clientId)
+    {
+        int slot = RemoteSlotOf(clientId);
+        if (slot == RewardPlayerSlots.NoSlot || hallucination == null || !signalCooldown.TryUse(slot, Time.time, signalCooldownSeconds))
+        {
+            return;
+        }
+        hallucination.ResolveWhisper(clientId, WhisperKind.SelfCheck, out int a, out int b);
+        if (TryGetChannel(slot, out RewardNetworkChannel channel))
+        {
+            channel.SendRelicWhisper((byte)WhisperKind.SelfCheck, a, b);
+        }
     }
 
     // ---------------------------------------------------------------- 서버: 한 사람에게만 보내기

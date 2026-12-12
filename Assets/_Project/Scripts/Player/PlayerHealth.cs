@@ -61,8 +61,9 @@ public class PlayerHealth : MonoBehaviour, ICrewHealthEvents
     [SerializeField, Tooltip("피해를 받은 뒤 다시 피해를 받지 않는 시간 (초). 함정 위에서 연속으로 맞는 것을 막는다")]
     private float invincibleDuration = 1f;
 
-    [SerializeField, Tooltip("이 높이(y)보다 아래로 떨어지면 쓰러진 것으로 처리한다")]
-    private float fallDeathHeight = -10f;
+    [SerializeField, Tooltip("이 높이(y)보다 아래로 떨어지면 맵 밖으로 떨어진 것으로 처리한다. 모든 지역 바닥(협곡 바닥 -16m 등)보다 훨씬 낮게 둔다. " +
+        "절벽에서 떨어진 피해는 땅에 닿을 때 FallDamage가 준다 (예전 -10은 협곡 중간에서 이유 없이 죽게 했다)")]
+    private float fallDeathHeight = -60f;
 
     [Header("쓰러짐과 유령")]
     [SerializeField, Tooltip("쓰러진 뒤 유령이 되어 다시 움직일 수 있기까지의 시간 (초). 쓰러지는 동작(약 1.2초)을 볼 시간. CrewGhostForm의 같은 값과 맞춘다")]

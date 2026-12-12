@@ -377,4 +377,43 @@ public class RewardNetworkChannel : NetworkBehaviour
             authority.ClientReceiveRelicWhisper(whisper, a, b);
         }
     }
+
+    // =====================================================================================
+    // 심리전 도구: 신호(모두에게, 보낸 사람 없이), 진실의 가루(요청한 사람에게만 답)
+    // =====================================================================================
+
+    public void RequestSignal(byte kind, Vector3 position, float yaw) => SignalRpc(kind, position, yaw);
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void SignalRpc(byte kind, Vector3 position, float yaw)
+    {
+        // 쓰러진 사람은 쓸 수 없다. 쓴 사람의 위치는 메시지가 아니라 방장 PC가 아는 이 대원의 몸 위치를 쓴다.
+        if (authority != null && !IsSenderDowned)
+        {
+            authority.ServerHandleSignal(OwnerClientId, kind, position, yaw, transform.position);
+        }
+    }
+
+    // 방장 PC에서 부른다: 모든 참가자 PC에 신호를 알린다. 보낸 사람은 싣지 않는다 (누가 쐈는지 모르게).
+    public void BroadcastSignal(byte kind, Vector3 position, float yaw) => ReceiveSignalRpc(kind, position, yaw);
+
+    [Rpc(SendTo.NotServer)]
+    private void ReceiveSignalRpc(byte kind, Vector3 position, float yaw)
+    {
+        if (authority != null)
+        {
+            authority.ClientReceiveSignal(kind, position, yaw);
+        }
+    }
+
+    public void RequestTruthPowder() => TruthPowderRpc();
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void TruthPowderRpc()
+    {
+        if (authority != null && !IsSenderDowned)
+        {
+            authority.ServerHandleTruthPowder(OwnerClientId);
+        }
+    }
 }

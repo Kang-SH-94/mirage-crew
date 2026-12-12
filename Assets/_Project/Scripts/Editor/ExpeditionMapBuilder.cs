@@ -53,6 +53,14 @@ public static class ExpeditionMapBuilder
     private static readonly float[] PhantomFenceYaws = { 188f, 151f }; // 길 방향 + 180 (다가오는 쪽을 본다)
     private const int PhantomFencePoolSize = 2;
 
+    // 협동 석상 (둘이 양쪽 막대 끝을 잡아야 들리는 값비싼 석상. 혼자 하기에서는 CoopCarryDirector가 꺼 버린다).
+    //   석상: 북쪽 길 옆 (썩은 울타리 곁, 정리된 자리). 내려놓는 자리: 시작 캠프 옆 빈터. 다리를 건너 날라야 한다.
+    //   (땅 모양은 Unity에서 직접 확인이 필요하다: 석상 자리와 내려놓는 자리가 평평한지)
+    private static readonly Vector2 CoopStatuePosition = new Vector2(-12.5f, 19f);
+    private const float CoopStatueYaw = 70f;
+    private static readonly Vector2 CoopDeliveryPosition = TestMapLayout.CampCenter + new Vector2(-8f, 5f);
+    private const float CoopDeliveryRadius = 3.5f;
+
     // 분위기 번호 (looks 배열 순서)
     private const int LookCanyon = 0;
     private const int LookCave = 1;
@@ -84,6 +92,8 @@ public static class ExpeditionMapBuilder
             new NatureDecorator.ClearSpot(BreakableFencePositions[1], 2.2f),
             new NatureDecorator.ClearSpot(PhantomFencePositions[0], 2f),
             new NatureDecorator.ClearSpot(PhantomFencePositions[1], 2f),
+            new NatureDecorator.ClearSpot(CoopStatuePosition, 3.5f),
+            new NatureDecorator.ClearSpot(CoopDeliveryPosition, CoopDeliveryRadius + 1.5f),
         };
         TestMapBuilder.OutdoorRegionParts canyon = TestMapBuilder.BuildOutdoorRegion(canyonRoot, canyonMaterials, extraClear);
         Vector3 towerTop = LookoutTowerBuilder.Build(canyonRoot, canyonMaterials, TowerPosition,
@@ -93,6 +103,9 @@ public static class ExpeditionMapBuilder
         List<FenceGimmick> fences = new List<FenceGimmick>();
         BuildCanyonFences(canyonRoot, canyonMaterials, fences);
         Transform[] canyonFenceSpots = CreateFenceSpots(canyonRoot);
+        Transform coopGroup = CreateGroup(canyonRoot, "CoopCarry");
+        CoopStatue coopStatue = CoopStatueBuilder.BuildStatue(coopGroup, "CoopStatue", Ground(CoopStatuePosition), CoopStatueYaw, canyonMaterials);
+        Transform coopDelivery = CoopStatueBuilder.BuildDeliverySpot(coopGroup, "CoopDeliverySpot", CoopDeliveryPosition, CoopDeliveryRadius, canyonMaterials);
 
         // ------------------------------------------------ 2) 중간 캠프 1 (협곡 분위기, 북쪽 길 끝 = 동굴 입구)
         ExpeditionCampSiteBuilder camp1 = new ExpeditionCampSiteBuilder(canyonMaterials, Camp1Origin, 101);
@@ -252,6 +265,13 @@ public static class ExpeditionMapBuilder
         FenceDirector fenceDirector = new GameObject("FenceDirector").AddComponent<FenceDirector>();
         EditorAssetUtility.SetReferenceArray(fenceDirector, "fences", fences.ToArray());
         EditorAssetUtility.SetReference(fenceDirector, "run", director);
+
+        // 협동 석상 관리자: 방 인원이 2명 이상일 때만 석상이 생기고, 도착 보상을 서버 장부에 더한다
+        CoopCarryDirector coopDirector = new GameObject("CoopCarryDirector").AddComponent<CoopCarryDirector>();
+        EditorAssetUtility.SetReferenceArray(coopDirector, "statues", new[] { coopStatue });
+        EditorAssetUtility.SetReference(coopDirector, "run", director);
+        EditorAssetUtility.SetReference(coopDirector, "rewards", Object.FindFirstObjectByType<RewardAuthority>());
+        EditorAssetUtility.SetReference(coopDirector, "deliveryCenter", coopDelivery);
 
         // 화면 위 가운데 첫 줄 (y 12~44): "목표: 중간 캠프 1", "모두 모이면 출발 (2/3)", "출발까지 7" ...
         // 둘째 줄(y 48~76)은 네트워크 상태 글자, 그 아래(y 80부터)는 개발용 상자라서 서로 겹치지 않는다.

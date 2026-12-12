@@ -10,10 +10,12 @@
 // RPC: 다른 PC의 함수를 부르는 네트워크 메시지. 함수 이름은 꼭 Rpc로 끝나야 한다 (Netcode 규칙).
 // =============================================================================
 using Unity.Netcode;
+using UnityEngine;
 
 public class FenceNetworkChannel : NetworkBehaviour
 {
     private FenceDirector director;
+    private CoopCarryDirector coopDirector; // 협동 석상 (같은 통로를 함께 쓴다. 석상이 없는 씬에서는 null)
 
     public bool IsLocalOwner => IsSpawned && IsOwner;
 
@@ -21,11 +23,19 @@ public class FenceNetworkChannel : NetworkBehaviour
     {
         // 원정 맵이 아닌 씬(테스트 맵)에는 없어서 아무 일도 하지 않는다.
         director = FindAnyObjectByType<FenceDirector>();
-        if (director == null)
+        coopDirector = FindAnyObjectByType<CoopCarryDirector>();
+        if (director == null && coopDirector == null)
         {
             return;
         }
-        director.RegisterChannel(this);
+        if (director != null)
+        {
+            director.RegisterChannel(this);
+        }
+        if (coopDirector != null)
+        {
+            coopDirector.RegisterChannel(this);
+        }
         if (IsOwner && !IsServer)
         {
             RequestSnapshotRpc();
@@ -37,6 +47,10 @@ public class FenceNetworkChannel : NetworkBehaviour
         if (director != null)
         {
             director.UnregisterChannel(this);
+        }
+        if (coopDirector != null)
+        {
+            coopDirector.UnregisterChannel(this);
         }
     }
 
@@ -76,6 +90,10 @@ public class FenceNetworkChannel : NetworkBehaviour
         if (director != null)
         {
             director.ServerSendSnapshotTo(this);
+        }
+        if (coopDirector != null)
+        {
+            coopDirector.ServerSendSnapshotTo(this);
         }
     }
 
@@ -121,6 +139,67 @@ public class FenceNetworkChannel : NetworkBehaviour
         if (director != null)
         {
             director.ClientApplySnapshot(openedIds);
+        }
+    }
+
+    // ---------------------------------------------------------------- 협동 석상: 참가자 → 방장
+
+    public void RequestCoopGrab(int statueId, bool sideIsB)
+    {
+        CoopGrabRpc(statueId, sideIsB);
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void CoopGrabRpc(int statueId, bool sideIsB)
+    {
+        if (coopDirector != null)
+        {
+            coopDirector.ServerGrab(statueId, OwnerClientId, sideIsB);
+        }
+    }
+
+    public void RequestCoopRelease(int statueId, bool tryDeliver)
+    {
+        CoopReleaseRpc(statueId, tryDeliver);
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void CoopReleaseRpc(int statueId, bool tryDeliver)
+    {
+        if (coopDirector != null)
+        {
+            coopDirector.ServerRelease(statueId, OwnerClientId, tryDeliver);
+        }
+    }
+
+    // ---------------------------------------------------------------- 협동 석상: 방장 → 모두 / 그 사람만
+
+    /// <summary>방장 PC: 석상 상태가 바뀌었다고 모든 참가자에게 알린다.</summary>
+    public void BroadcastCoopState(int statueId, byte code, ulong first, ulong second, bool firstOnB, Vector3 position, float yaw)
+    {
+        CoopStateRpc(statueId, code, first, second, firstOnB, position, yaw);
+    }
+
+    [Rpc(SendTo.NotServer)]
+    private void CoopStateRpc(int statueId, byte code, ulong first, ulong second, bool firstOnB, Vector3 position, float yaw)
+    {
+        if (coopDirector != null)
+        {
+            coopDirector.ClientApplyState(statueId, code, first, second, firstOnB, position, yaw);
+        }
+    }
+
+    public void SendCoopStateToOwner(int statueId, byte code, ulong first, ulong second, bool firstOnB, Vector3 position, float yaw)
+    {
+        CoopStateOwnerRpc(statueId, code, first, second, firstOnB, position, yaw);
+    }
+
+    [Rpc(SendTo.Owner)]
+    private void CoopStateOwnerRpc(int statueId, byte code, ulong first, ulong second, bool firstOnB, Vector3 position, float yaw)
+    {
+        if (coopDirector != null)
+        {
+            coopDirector.ClientApplyState(statueId, code, first, second, firstOnB, position, yaw);
         }
     }
 }
