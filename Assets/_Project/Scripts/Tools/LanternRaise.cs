@@ -74,6 +74,8 @@ public class LanternRaise : MonoBehaviour
     public bool IsLit => Time.time >= snuffedUntil;
 
     private InputAction raiseAction;
+    private Renderer[] viewModelRenderers;   // 랜턴 모양 + 쥔 손 (개발용 3인칭 보기에서 숨긴다)
+    private bool viewModelHidden;
     private float raise01;          // 0 = 내림, 1 = 다 올림 (모양이 부드럽게 따라간다)
     private float snuffedUntil;
     private bool wasLit = true;
@@ -95,6 +97,29 @@ public class LanternRaise : MonoBehaviour
     {
         raiseAction.Disable();
         SetRaised(false);
+    }
+
+    /// <summary>
+    /// 화면 앞 랜턴 모양(쥔 손 포함)을 숨기거나 다시 보인다. 개발용 3인칭 보기(F1)가 부른다.
+    /// 오브젝트를 끄지 않고 그림만 끈다: 불빛(Point Light)은 그대로 비춰서 3인칭에서도 밝기가 같게 보인다.
+    /// </summary>
+    public void SetViewModelHidden(bool hidden)
+    {
+        if (heldLantern == null || hidden == viewModelHidden)
+        {
+            return;
+        }
+        viewModelHidden = hidden;
+        if (viewModelRenderers == null)
+        {
+            viewModelRenderers = heldLantern.GetComponentsInChildren<Renderer>(true);
+        }
+        for (int i = 0; i < viewModelRenderers.Length; i++)
+        {
+            Renderer part = viewModelRenderers[i];
+            // 불꽃은 불이 꺼졌을 때 따로 숨기므로, 다시 보일 때는 지금 불 상태를 따른다
+            part.enabled = !hidden && (part != flameRenderer || IsLit);
+        }
     }
 
     private void OnDestroy()
@@ -134,7 +159,7 @@ public class LanternRaise : MonoBehaviour
             wasLit = lit;
             if (flameRenderer != null)
             {
-                flameRenderer.enabled = lit;
+                flameRenderer.enabled = lit && !viewModelHidden;
             }
             if (regionLantern != null)
             {

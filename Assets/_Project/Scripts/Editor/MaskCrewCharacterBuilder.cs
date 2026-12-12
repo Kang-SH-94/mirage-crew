@@ -279,6 +279,24 @@ public static class MaskCrewCharacterBuilder
         return hands;
     }
 
+    /// <summary>
+    /// 화면 오른쪽 아래에 든 랜턴(LanternRaise)의 손잡이를 쥔 오른손을 만든다. 손잡이 위에서 주먹을 쥐고,
+    /// 소매는 뒤쪽(어깨)으로 뻗어 화면 밖으로 나간다. 1인칭 손과 같은 모양·색이라 같은 사람의 손으로 보인다.
+    /// 테스트 지적: 손 없이 고리와 판만 떠 있어서 무엇인지 알 수 없었다.
+    /// </summary>
+    public static Transform BuildLanternGripHand(Transform lantern, Vector3 handleTop)
+    {
+        Palette p = CreatePalette(CoralCrew());
+        // 손 기준점(손바닥 가운데)을 손잡이 꼭대기 바로 위에 둔다. 손끝은 살짝 왼쪽 앞, 손목은 오른쪽 뒤(어깨 쪽).
+        Transform hand = BuildFirstPersonHand("GripHand", lantern, 1f, p);
+        hand.localPosition = handleTop + new Vector3(0f, 0.02f, -0.01f);
+        hand.localRotation = Quaternion.Euler(8f, -18f, 0f);
+        // 손잡이를 감싸 쥔 손가락: 손등 앞쪽에서 아래로 말려 내려와 손잡이 아래쪽까지 덮는다
+        AddPrimitive(PrimitiveType.Sphere, "GripFingers", hand, new Vector3(0f, -0.04f, 0.055f), new Vector3(-30f, 0f, 0f), new Vector3(0.09f, 0.06f, 0.05f), p.glove, false);
+        SetLayerRecursively(hand.gameObject, IgnoreRaycastLayer);
+        return hand;
+    }
+
     // 1인칭 손 하나. 기준점 = 손바닥 가운데, +Z = 손끝 방향. 소매는 뒤(-Z, 어깨 쪽)로 뻗어 화면 밖으로 나간다.
     private static Transform BuildFirstPersonHand(string name, Transform parent, float side, Palette p)
     {
