@@ -242,7 +242,7 @@ public static class WideMineLayout
             float lower = i == 0 ? Bench1 : i == 1 ? Bench2 : i == 2 ? bench3 : PitFloor;
             // 벽 굴곡 두 겹 (약 5m 굽이 + 약 2m 굽이): 깎아낸 바위 면이 매끈한 띠로 보이지 않게
             float jag = 0.006f * (Mathf.PerlinNoise(x * 0.2f + i * 5f, z * 0.2f + i * 3f) - 0.5f) * 2f
-                + 0.006f * (Mathf.PerlinNoise(x * 0.45f + i * 9f, z * 0.45f + i * 2f) - 0.5f) * 2f;
+                + 0.003f * (Mathf.PerlinNoise(x * 0.3f + i * 9f, z * 0.3f + i * 2f) - 0.5f) * 2f;
             float halfWidth = i == 1 ? Mathf.Lerp(WallHalfWidth, LadderWallHalfWidth, ladderMask) : WallHalfWidth;
             float wall = WallRatios[i] + sway + jag;
             float below = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(wall + halfWidth, wall - halfWidth, ratio));

@@ -139,6 +139,13 @@ public static class WideRegionKit
         return new Vector3(-dx, 2f * d, -dz).normalized;
     }
 
+    /// <summary>세모 면의 위쪽 법선 (점 순서와 상관없이 y가 양수가 되게 뒤집는다).</summary>
+    static Vector3 FaceNormal(Vector3 a, Vector3 b, Vector3 c)
+    {
+        Vector3 n = Vector3.Cross(b - a, c - a).normalized;
+        return n.y < 0f ? -n : n;
+    }
+
     /// <summary>기울기 (1 = 45도). 바위·소품을 비탈 한가운데 두지 않으려고 잰다.</summary>
     public static float Slope(Vector2 p)
     {
@@ -205,19 +212,17 @@ public static class WideRegionKit
                             ax = x + GridStep * 0.667f; az = z + GridStep * 0.333f;
                             bx = x + GridStep * 0.333f; bz = z + GridStep * 0.667f;
                         }
-                        List<int> first = triangles[Mathf.Clamp(surfaceKind(ax, az, NormalAt(ax, az)), 0, materials.Length - 1)];
-                        List<int> second = triangles[Mathf.Clamp(surfaceKind(bx, bz, NormalAt(bx, bz)), 0, materials.Length - 1)];
                         // 위에서 봤을 때 시계 방향 = 앞면이 위를 본다
-                        if (splitOtherWay)
-                        {
-                            first.Add(i00); first.Add(i01); first.Add(i10);
-                            second.Add(i10); second.Add(i01); second.Add(i11);
-                        }
-                        else
-                        {
-                            first.Add(i00); first.Add(i11); first.Add(i10);
-                            second.Add(i00); second.Add(i01); second.Add(i11);
-                        }
+                        int f0 = i00, f1 = splitOtherWay ? i01 : i11, f2 = i10;
+                        int s0 = splitOtherWay ? i10 : i00, s1 = i01, s2 = i11;
+                        // 가파름은 세모 면 자체의 법선으로 잰다. 높이 공식의 법선(0.5m 차분)은 벽 위 가장자리에서
+                        // 평평하게 읽혀, 벽 면 세모에 길 자갈 재질이 톱니처럼 박혀 보였다.
+                        Vector3 firstNormal = FaceNormal(vertices[f0], vertices[f1], vertices[f2]);
+                        Vector3 secondNormal = FaceNormal(vertices[s0], vertices[s1], vertices[s2]);
+                        List<int> first = triangles[Mathf.Clamp(surfaceKind(ax, az, firstNormal), 0, materials.Length - 1)];
+                        List<int> second = triangles[Mathf.Clamp(surfaceKind(bx, bz, secondNormal), 0, materials.Length - 1)];
+                        first.Add(f0); first.Add(f1); first.Add(f2);
+                        second.Add(s0); second.Add(s1); second.Add(s2);
                     }
                 }
                 Mesh mesh = new Mesh { name = meshPrefix + "_Ground_" + cx + "_" + cz };
