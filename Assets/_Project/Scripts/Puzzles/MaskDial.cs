@@ -54,7 +54,7 @@ public class MaskDial : Interactable
         who.BeginAction(standPoint != null, stand, transform.position);
         if (who.Pose != null)
         {
-            who.Pose.SetPose(ActionPoseKind.OneHandReach, transform);
+            who.Pose.SetPose(ActionPoseKind.TurnDial, transform); // 한 손으로 잡고 손목을 비틀어 돌린다
         }
 
         // 원판을 자기 앞쪽 축(z) 기준으로 90도 돌린다.

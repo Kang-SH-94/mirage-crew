@@ -15,6 +15,9 @@ public class HeavyFence : FenceGimmick
 
     private bool coopActive;
 
+    // 누르는 동안: 두 손으로 받쳐 힘주어 밀어 올린다
+    protected override ActionPoseKind HoldPose => ActionPoseKind.LiftHeavy;
+
     public override string GetPromptKey(PlayerInteractor who)
     {
         return "interact.liftTogether";

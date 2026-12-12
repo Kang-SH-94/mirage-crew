@@ -31,6 +31,9 @@ public class BreakableFence : FenceGimmick
         }
     }
 
+    // 누르는 동안: 팔을 벌려 균형을 잡고 발로 걷어찬다
+    protected override ActionPoseKind HoldPose => ActionPoseKind.KickBreak;
+
     public override string GetPromptKey(PlayerInteractor who)
     {
         return "interact.breakFence";

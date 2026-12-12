@@ -614,16 +614,16 @@ public static class TestMapBuilder
 
     internal static GameObject CreatePlayer(Transform spawnPoint)
     {
-        // 빈 오브젝트에 CharacterController(높이 2m)를 붙이고, 겉모습은 자식 "Visual"로 따로 만든다.
+        // 빈 오브젝트에 CharacterController(높이 2.2m)를 붙이고, 겉모습은 자식 "Visual"로 따로 만든다.
         // 이렇게 나누면 겉모습을 바꿔도 이동/충돌 코드는 그대로 둘 수 있다.
         GameObject player = new GameObject("Player");
         player.transform.position = spawnPoint.position;
 
         CharacterController controller = player.AddComponent<CharacterController>();
-        controller.height = 2f;
-        // 반지름 0.45m: 몸과 나무 프레임 배낭까지 감싸는 크기 (예전 통통한 몸은 0.55m).
+        controller.height = 2.2f; // 후드 꼭대기 높이 (2026-12 덩치를 키우며 2m에서 올림)
+        // 반지름 0.5m: 통통한 몸통과 큰 배낭을 감싸는 크기.
         // CharacterController끼리는 서로 밀고 들어갈 수 없어서, 캐릭터 몸이 겹치지 않고 좁은 길에서는 서로 길을 막는다.
-        controller.radius = 0.45f;
+        controller.radius = 0.5f;
         controller.center = Vector3.zero;
 
         player.AddComponent<PlayerMovement>();
@@ -634,25 +634,24 @@ public static class TestMapBuilder
         player.layer = IgnoreRaycastLayer;
 
         // 가면 원정대 캐릭터 겉모습 + 팔다리 움직임 스크립트를 붙인다.
-        // 컨트롤러 중심이 몸 한가운데(높이 2m의 절반)이므로 발바닥은 -1m 위치다.
-        MaskCrewCharacterBuilder.Build(player.transform, MaskCrewCharacterBuilder.CoralCrew(), -1f);
+        // 컨트롤러 중심이 몸 한가운데(높이 2.2m의 절반)이므로 발바닥은 -1.1m 위치다.
+        MaskCrewCharacterBuilder.Build(player.transform, MaskCrewCharacterBuilder.CoralCrew(), -1.1f);
         AddFirstPersonBodyHider(player.transform);
         return player;
     }
 
-    // 1인칭: 내 눈 앞을 가리는 조각(머리·모자·가면, 배낭, 어깨 망토, 목도리)은 내 화면에서만 숨긴다 (그림자는 남김).
+    // 1인칭: 윗몸 전체(몸통, 머리, 배낭, 목도리, 팔)를 내 화면에서만 숨긴다 (그림자는 남김).
+    // 왜 윗몸 전체를 숨기나: 상자 열기처럼 몸을 숙이는 동작에서 몸통·배낭이 카메라 앞으로 튀어나와 시야를 가렸다.
+    //   조각을 골라 숨기면 새 동작이 생길 때마다 또 튀어나올 수 있어서, 눈 높이 근처의 윗몸은 통째로 숨긴다.
+    //   손은 카메라에 붙은 손(FirstPersonHands)이 대신 보이고, 아래를 보면 다리와 장화는 그대로 보인다.
     // 다른 사람에게 보이는 내 모습은 네트워크 대원 프리팹이라 영향이 없다.
     private static void AddFirstPersonBodyHider(Transform player)
     {
         Transform visual = player.Find("Visual");
-        Transform upperBody = visual.Find("UpperBody");
         FirstPersonBodyHider hider = visual.gameObject.AddComponent<FirstPersonBodyHider>();
         EditorAssetUtility.SetReferenceArray(hider, "hiddenParts", new[]
         {
-            upperBody.Find("Head"),
-            upperBody.Find("Backpack"),
-            upperBody.Find("ShoulderCape"),
-            upperBody.Find("Scarf"),
+            visual.Find("UpperBody"),
         });
     }
 
@@ -677,6 +676,9 @@ public static class TestMapBuilder
 
         PlayerMovement movement = player.GetComponent<PlayerMovement>();
         EditorAssetUtility.SetReference(movement, "cameraTransform", camera.transform);
+
+        // 1인칭 손: 줍기·상자 열기·사다리·랜턴 들기 때 화면 아래에서 손이 올라온다
+        MaskCrewCharacterBuilder.BuildFirstPersonHands(camera.transform, player, MaskCrewCharacterBuilder.CoralCrew());
     }
 
     // ---------------------------------------------------------------- HUD
