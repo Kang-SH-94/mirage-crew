@@ -342,6 +342,13 @@ public class HallucinationAuthority : MonoBehaviour
         return UnityEngine.Random.Range(1, int.MaxValue);
     }
 
+    /// <summary>
+    /// 이 PC 플레이어(혼자 하기·방장)가 지금 지역에서 환각에 걸렸는지. 서버 역할끼리만 쓴다
+    /// (예: 유적 퍼즐이 틀린 힌트를 보낼지 정할 때). 화면 표시 코드는 쓰면 안 된다 (CLAUDE.md 7번).
+    /// </summary>
+    public bool IsLocalPlayerHallucinating =>
+        players.TryGetValue(LocalPlayerKey, out PlayerHallucination local) && local.plan.IsHallucinating;
+
     // ---------------------------------------------------------------- 디버그 도구 전용
     // 아래는 HallucinationDebugTools(개발용 치트)만 쓴다. 게임 화면 코드는 쓰면 안 된다.
 

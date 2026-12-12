@@ -13,6 +13,7 @@ interact.open,"[{0}] 길게 눌러 상자 열기","[Hold {0}] Open chest","[{0}�
 interact.carry,"[{0}] 들기","[{0}] Lift","[{0}] 持ち上げる","[{0}] 抬起"
 interact.putdown,"[{0}] 내려놓기","[{0}] Put down","[{0}] 下ろす","[{0}] 放下"
 interact.deliver,"[{0}] 캠프에 내려놓기","[{0}] Put down at camp","[{0}] キャンプに置く","[{0}] 放在营地"
+interact.turnDial,"[{0}] 가면 다이얼 돌리기","[{0}] Turn mask dial","[{0}] 仮面ダイヤルを回す","[{0}] 转动面具转盘"
 chest.loot,"상자에서 {0} 골드 (나만 보임)","{0} gold from the chest (only you can see)","箱から {0} ゴールド（自分だけ見える）","从箱子获得 {0} 金币（仅自己可见）"
 results.title,"탐험 결과","Expedition Results","探検の結果","探险结果"
 results.row,"{0}위   대원 {1}   기여도 {2}   골드 {3}","#{0}   Crew {1}   Contribution {2}   Gold {3}","{0}位   隊員 {1}   貢献度 {2}   ゴールド {3}","第{0}名   队员 {1}   贡献 {2}   金币 {3}"
