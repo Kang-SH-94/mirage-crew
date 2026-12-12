@@ -51,6 +51,26 @@ public static class HallucinationPlanner
     }
 
     /// <summary>
+    /// 환각자에게만 보이는 가짜 울타리 자리를 고른다. 환각에 걸린 사람만 부른다.
+    /// chance 확률로 후보 중 하나를 고르고, 안 나오면 빈 배열.
+    /// 왜 CreatePlan과 따로인가: CreatePlan의 주사위 순서를 바꾸면 같은 seed의 예전 결과(자동 테스트, 버그 재현)가 달라진다.
+    /// 그래서 seed를 조금 바꿔(+7919) 따로 굴린다.
+    /// </summary>
+    public static int[] PickFakeFenceSpots(int seed, int fenceSpotCount, float chance)
+    {
+        if (fenceSpotCount <= 0 || chance <= 0f)
+        {
+            return new int[0];
+        }
+        Random random = new Random(unchecked(seed + 7919));
+        if (random.NextDouble() >= chance)
+        {
+            return new int[0];
+        }
+        return new[] { random.Next(0, fenceSpotCount) };
+    }
+
+    /// <summary>
     /// 숨길 진짜 함정 수. 비율에 함정 수를 곱해 반올림한다 (4개 × 0.25 = 1개).
     /// 비율이 0보다 크고 함정이 있으면 최소 1개는 숨긴다. 함정 수보다 많이 숨기지는 않는다.
     /// </summary>

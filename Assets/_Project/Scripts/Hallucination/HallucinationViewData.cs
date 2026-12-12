@@ -16,6 +16,7 @@ public enum SightingKind
 {
     Trap = 0,
     Treasure = 1,
+    Fence = 2,    // 길을 막는 울타리 (몸으로 밀고 들어가면 신기루처럼 사라진다)
 }
 
 // 화면 쪽에서 물체를 만졌을 때 서버가 돌려주는 결과.

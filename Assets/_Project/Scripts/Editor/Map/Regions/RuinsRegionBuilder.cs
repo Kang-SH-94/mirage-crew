@@ -27,6 +27,8 @@ public static class RuinsRegionBuilder
     internal static readonly Vector2 PitCenter = new Vector2(-18f, 19f);              // 서쪽 구덩이 사당
     private const float PitDepth = 2.5f;
     private const float PitRadius = 8f;
+    private const float ArrivalPadHalfWidth = 5f;   // 도착 굴 앞 평평한 자리의 절반 폭 (굴 바위 폭 4.6m보다 넓게)
+    private const float ArrivalPadEndZ = -12f;      // 이 z보다 남쪽(굴 쪽)은 평평하다. 입구 점(Ground(0, -12))과 같은 높이
 
     // 길 (지역 기준 x, z). 숲길: 남쪽 입구 → 계단 앞. 오솔길: 갈림길 → 구덩이 사당.
     private static readonly Vector2[] MainPath = { new Vector2(0f, -14f), new Vector2(0.5f, -6f), new Vector2(0f, 3.5f) };
@@ -89,6 +91,18 @@ public static class RuinsRegionBuilder
 
     // 지역 기준 땅 높이. 완만한 둔덕 + 신전 둘레가 솟은 언덕 + 서쪽 구덩이.
     internal static float LocalHeight(float x, float z)
+    {
+        // 남쪽 도착 굴 앞은 한 높이로 고른다: 굴 바닥 판과 땅 사이에 턱이 생기거나 땅이 굴 바닥을 뚫지 않게.
+        // (도착 굴은 ExpeditionMapBuilder가 입구 땅 높이(Ground(0, -12))에 놓는다)
+        float padX = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(ArrivalPadHalfWidth, ArrivalPadHalfWidth + 2f, Mathf.Abs(x)));
+        float padZ = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(ArrivalPadEndZ, ArrivalPadEndZ + 3f, z));
+        float pad = padX * padZ;
+        float height = NaturalHeight(x, z);
+        return pad > 0f ? Mathf.Lerp(height, NaturalHeight(0f, ArrivalPadEndZ), pad) : height;
+    }
+
+    // 고르기 전의 자연 땅 높이
+    private static float NaturalHeight(float x, float z)
     {
         float hills = (Mathf.PerlinNoise(x * 0.045f + 3.1f, z * 0.045f + 7.7f) - 0.5f) * 2.4f;
         // 신전 단 둘레: 단에서 멀어질수록 낮아지는 언덕 (단 가장자리에서는 단 윗면보다 0.8m 낮다 → 돌 옹벽이 보인다)
@@ -187,7 +201,11 @@ public static class RuinsRegionBuilder
     {
         // 땅 가장자리 보이지 않는 벽 (숲이 가려서 끝이 잘 안 보인다)
         float midZ = (MinZ + MaxZ) * 0.5f;
-        RegionMeshKit.InvisibleWall(root, W(0f, 5f, MinZ + 1f), new Vector3(HalfWidth * 2f, 30f, 1f));
+        // 남쪽 벽은 가운데(도착 굴 자리)를 비우고 둘로 나눈다. 굴 바위와 무너진 돌이 그 자리를 막는다.
+        // (예전엔 한 장이라 굴 안 도착 자리(z -14.9)가 벽 속이었다 → 지역 전환 점검)
+        float sideWidth = HalfWidth - ArrivalPadHalfWidth;
+        RegionMeshKit.InvisibleWall(root, W(-(ArrivalPadHalfWidth + sideWidth * 0.5f), 5f, MinZ + 1f), new Vector3(sideWidth, 30f, 1f));
+        RegionMeshKit.InvisibleWall(root, W(ArrivalPadHalfWidth + sideWidth * 0.5f, 5f, MinZ + 1f), new Vector3(sideWidth, 30f, 1f));
         RegionMeshKit.InvisibleWall(root, W(0f, 5f, MaxZ - 1f), new Vector3(HalfWidth * 2f, 30f, 1f));
         RegionMeshKit.InvisibleWall(root, W(-HalfWidth + 1f, 5f, midZ), new Vector3(1f, 30f, MaxZ - MinZ));
         RegionMeshKit.InvisibleWall(root, W(HalfWidth - 1f, 5f, midZ), new Vector3(1f, 30f, MaxZ - MinZ));
@@ -321,7 +339,9 @@ public static class RuinsRegionBuilder
     private static bool CanGrowTree(float x, float z)
     {
         Rect keepOut = Rect.MinMaxRect(PlatformArea.xMin - 3f, -1f, PlatformArea.xMax + 3f, TerraceArea.yMax + 2f);
-        if (keepOut.Contains(new Vector2(x, z)) || DistanceToPaths(x, z) < 2.8f || Vector2.Distance(new Vector2(x, z), PitCenter) < 5.5f)
+        // 남쪽 도착 굴 바위(폭 ±4.6m, z -13.5 남쪽) 둘레는 비운다 (나무가 굴 바위를 뚫지 않게)
+        bool nearArrivalMouth = Mathf.Abs(x) < ArrivalPadHalfWidth + 2.5f && z < ArrivalPadEndZ + 3f;
+        if (nearArrivalMouth || keepOut.Contains(new Vector2(x, z)) || DistanceToPaths(x, z) < 2.8f || Vector2.Distance(new Vector2(x, z), PitCenter) < 5.5f)
         {
             return false;
         }
@@ -340,7 +360,9 @@ public static class RuinsRegionBuilder
         Vector2[] groves = { new Vector2(-16f, -8f), new Vector2(14f, -9f), new Vector2(-24f, 8f), new Vector2(18f, 8f),
                              new Vector2(-12f, 32f), new Vector2(14f, 34f), new Vector2(24f, 22f), new Vector2(-26f, 28f) };
         int planted = 0;
-        for (int attempt = 0; attempt < 400 && planted < 44; attempt++)
+        // 심은 나무 (x, z, 아래 가지층 반지름). 가지층끼리 서로 뚫고 들어가지 않게 간격을 잰다 (테스트 지적: 나무 겹침)
+        List<Vector3> placed = new List<Vector3>();
+        for (int attempt = 0; attempt < 600 && planted < 44; attempt++)
         {
             Vector2 g = groves[attempt % groves.Length];
             float x = g.x + ((float)random.NextDouble() - 0.5f) * 11f;
@@ -350,6 +372,15 @@ public static class RuinsRegionBuilder
                 continue;
             }
             float scale = 0.8f + (float)random.NextDouble() * 0.5f;
+            // 이웃 소나무와 가까우면 이 나무를 작게(아래층 나무) 키워 가지층이 이웃 가지 가장자리까지만 닿게 한다.
+            // 간격을 벌리지 않고 크기를 바꿔서, 촘촘한 숲이어도 서로 꿰뚫어 보이지 않는다 (테스트 지적: 나무 겹침)
+            scale = Mathf.Min(scale, FitScale(placed, x, z));
+            if (scale < 0.55f)
+            {
+                continue; // 줄기가 너무 붙었다 (1.8m 안)
+            }
+            float crownRadius = 2.2f * scale; // crownLow 원뿔 밑면 반지름
+            placed.Add(new Vector3(x, z, crownRadius));
             Transform tree = new GameObject("Pine").transform;
             tree.SetParent(nature, false);
             // 줄기는 땅에 0.3m 박힌다 (비탈에서도 뜨지 않게 가장 낮은 쪽 기준)
@@ -366,6 +397,24 @@ public static class RuinsRegionBuilder
             trunkCollider.center = new Vector3(0f, 3f, 0f);
             planted++;
         }
+    }
+
+    // 이웃 가지층 가장자리의 75%까지만 닿는 크기 배율. 줄기 사이가 1.8m보다 가까우면 0 (심지 않는다).
+    private static float FitScale(List<Vector3> placed, float x, float z)
+    {
+        float scale = 1.3f;
+        for (int i = 0; i < placed.Count; i++)
+        {
+            float dx = placed[i].x - x;
+            float dz = placed[i].y - z;
+            float distance = Mathf.Sqrt(dx * dx + dz * dz);
+            if (distance < 1.8f)
+            {
+                return 0f;
+            }
+            scale = Mathf.Min(scale, (distance - placed[i].z * 0.75f) / 2.2f);
+        }
+        return scale;
     }
 
     private static void AddTreePart(Transform tree, string name, Mesh mesh, Material material, float height)

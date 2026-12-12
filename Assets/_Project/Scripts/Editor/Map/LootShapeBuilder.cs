@@ -3,7 +3,7 @@
 // 역할: 땅에서 줍는 보물 네 종류의 모양을 만든다. 진짜 보물과 환각 속 가짜 보물이 이 함수 하나로 만들어진다.
 //         옛 동전       : 작은 흙더미에 반쯤 묻힌 동전 몇 닢
 //         탐험가 주머니 : 부러진 지팡이 옆에 떨어진 가죽 주머니, 동전 두 닢이 흘러나옴
-//         원석          : 바위 옆구리 틈에 박힌 연한 청록 원석 조각
+//         원석          : 단단한 바위 윗면 틈에서 삐져나온 연한 청록 원석 조각
 //         우상 조각     : 땅에 반쯤 묻혀 기울어진 금빛 우상 머리
 // 붙이는 곳: 어디에도 붙이지 않는다. TestMapBuilder가 불러 쓴다.
 //
@@ -44,6 +44,11 @@ public static class LootShapeBuilder
         trigger.isTrigger = true;
         trigger.center = new Vector3(0f, 0.25f, 0f);
         trigger.radius = 0.45f;
+        if (kind == LootKind.RoughGem)
+        {
+            // 원석은 단단한 바위(반지름 약 0.45m)에 박혀 있어 몸이 그 안까지 못 들어간다. 바위 둘레에 서면 닿게 넓힌다.
+            trigger.radius = 0.8f;
+        }
 
         TreasurePickup pickup = root.AddComponent<TreasurePickup>();
         EditorAssetUtility.SetReference(pickup, "visual", visual);
@@ -105,19 +110,25 @@ public static class LootShapeBuilder
 
     private static void BuildRoughGem(Transform visual, Transform setting, TestMapMaterials m)
     {
-        // 무릎 높이 바위 (지름 약 0.9m). 아래쪽 1/3은 땅에 묻혀 있다.
+        // 무릎 높이 바위 (지름 약 0.9m). 아래쪽 1/3은 땅에 묻혀 있다. 단단한 바위라 몸이 뚫고 지나가지 않는다.
         Mesh rock = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);
-        Place(setting, "Rock", rock, m.boulder, new Vector3(0f, 0.12f, 0f), new Vector3(0f, 15f, 0f), new Vector3(0.45f, 0.32f, 0.4f));
+        GameObject rockObject = Place(setting, "Rock", rock, m.boulder, new Vector3(0f, 0.12f, 0f), new Vector3(0f, 15f, 0f), new Vector3(0.45f, 0.32f, 0.4f));
+        NatureDecorator.AddSolidCollider(rockObject);
 
-        // 바위 앞쪽 옆구리 틈에서 원석 조각 세 개가 비스듬히 삐져나와 있다.
+        // 바위 윗면 앞쪽의 갈라진 틈: 어두운 홈 (원석이 "바위에서 자라 나왔다"로 읽히게, 바위 속에 파묻혀 보이지 않게)
+        Mesh crack = NatureMeshLibrary.GetLumpySphere("Lumpy_DirtMound", 1, 0.12f, 31);
+        Place(setting, "Crack", crack, m.trapHole, new Vector3(0.04f, 0.37f, 0.2f), new Vector3(-35f, 10f, 0f), new Vector3(0.13f, 0.02f, 0.09f));
+
+        // 틈에서 원석 조각 세 개가 바깥(앞·위)으로 확실히 삐져나와 있다. 반 이상이 바위 밖에 보인다.
+        // (예전엔 옆구리 표면에 붙어 대부분 바위 속에 묻혀, 돌과 겹친 것처럼 보였다 → 테스트 지적)
         // 색은 채도를 낮춘 청록 (오래 봐도 눈이 편하게). 광택은 은은하게.
         Material gem = EditorAssetUtility.CreateOrLoadLitMaterial(MaterialFolder, "M_Map_RoughGem",
             TestMapMaterials.HexColor("#7FA39C"), 0.6f, null);
         Mesh shard = NatureMeshLibrary.GetLumpySphere("Lumpy_Gem", 0, 0f, 1);
-        visual.localPosition = new Vector3(0.05f, 0.24f, 0.36f);
-        Place(visual, "Shard", shard, gem, Vector3.zero, new Vector3(40f, 0f, -15f), new Vector3(0.05f, 0.12f, 0.05f));
-        Place(visual, "Shard", shard, gem, new Vector3(0.06f, -0.03f, -0.02f), new Vector3(55f, 30f, 25f), new Vector3(0.035f, 0.08f, 0.035f));
-        Place(visual, "Shard", shard, gem, new Vector3(-0.05f, -0.04f, -0.01f), new Vector3(30f, -20f, -40f), new Vector3(0.03f, 0.07f, 0.03f));
+        visual.localPosition = new Vector3(0.04f, 0.39f, 0.2f);
+        Place(visual, "Shard", shard, gem, new Vector3(0f, 0.06f, 0.02f), new Vector3(35f, 0f, -12f), new Vector3(0.06f, 0.14f, 0.06f));
+        Place(visual, "Shard", shard, gem, new Vector3(0.07f, 0.035f, 0f), new Vector3(30f, 30f, -40f), new Vector3(0.04f, 0.1f, 0.04f));
+        Place(visual, "Shard", shard, gem, new Vector3(-0.06f, 0.03f, 0.01f), new Vector3(25f, -20f, 35f), new Vector3(0.035f, 0.085f, 0.035f));
     }
 
     // ---------------------------------------------------------------- 우상 조각
@@ -149,8 +160,8 @@ public static class LootShapeBuilder
         return group;
     }
 
-    private static void Place(Transform parent, string name, Mesh mesh, Material material, Vector3 localPosition, Vector3 localEuler, Vector3 scale)
+    private static GameObject Place(Transform parent, string name, Mesh mesh, Material material, Vector3 localPosition, Vector3 localEuler, Vector3 scale)
     {
-        NatureDecorator.CreateMeshObject(name, parent, mesh, material, localPosition, Quaternion.Euler(localEuler), scale, local: true);
+        return NatureDecorator.CreateMeshObject(name, parent, mesh, material, localPosition, Quaternion.Euler(localEuler), scale, local: true);
     }
 }
