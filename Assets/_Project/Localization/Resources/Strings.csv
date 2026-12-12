@@ -80,7 +80,7 @@ options.masterVolume,"전체 볼륨","Master Volume","マスター音量","主�
 options.sfxVolume,"효과음","Sound Effects","効果音","音效"
 options.musicVolume,"음악","Music","音楽","音乐"
 options.microphone,"마이크","Microphone","マイク","麦克风"
-options.output,"스피커","Output Device","出力デバイス","输出设备"
+options.output,"스피커 (Windows 설정을 따름)","Speaker (uses Windows setting)","スピーカー（Windows設定に従う）","扬声器（跟随Windows设置）"
 options.device.default,"시스템 기본값","System Default","システムのデフォルト","系统默认"
 options.device.missing,"{0} (연결 안 됨)","{0} (not connected)","{0}（未接続）","{0}（未连接）"
 options.voiceChat,"음성 채팅","Voice Chat","ボイスチャット","语音聊天"
