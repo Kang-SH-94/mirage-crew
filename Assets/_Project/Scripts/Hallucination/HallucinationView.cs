@@ -153,9 +153,25 @@ public class HallucinationView : MonoBehaviour
     /// <summary>
     /// 서버가 보낸 "보여 줄 목록"을 화면에 적용한다. 지난 지역의 환각은 먼저 모두 지운다.
     /// </summary>
+    /// <summary>신기루가 한 단계 짙어졌다는 소식이 왔을 때 (단계 1~). 안내 글자(RegionLingerPressure)가 듣는다.</summary>
+    public event System.Action<int> MirageDeepened;
+
     public void ApplyView(HallucinationViewData data)
     {
-        ClearView();
+        // 덧붙이기 소식(오래 머문 지역)이면 지금 보이는 것을 그대로 두고 더하거나 가라앉히기만 한다.
+        if (!data.additive)
+        {
+            ClearView();
+        }
+        for (int i = 0; i < data.removedSightingIds.Count; i++)
+        {
+            PhantomObject sinking = FindInUse(data.removedSightingIds[i]);
+            if (sinking != null)
+            {
+                wobble.Remove(sinking.Visual); // 흔들림이 크기를 덮어쓰지 않게 먼저 뺀다
+                sinking.BeginSinkLikeTreasure();
+            }
+        }
 
         for (int i = 0; i < data.hiddenTrapIds.Count; i++)
         {
@@ -179,6 +195,10 @@ public class HallucinationView : MonoBehaviour
             {
                 wobble.Add(phantom.Visual);
             }
+        }
+        if (data.deepenLevel > 0)
+        {
+            MirageDeepened?.Invoke(data.deepenLevel);
         }
     }
 
@@ -235,6 +255,38 @@ public class HallucinationView : MonoBehaviour
             authority.ApplyMirageTrapEffect(lastToucherHealth, lastToucherMovement, phantom.Visual.position);
         }
         PlayTouchResult(phantom, result);
+    }
+
+    // ---------------------------------------------------------------- 랜턴으로 비춰 보기
+
+    /// <summary>랜턴으로 비춘 결과가 도착했을 때 (0 없음, 1~3 가짜, 4 진짜 숨은 보물). 안내 글을 띄우는 쪽(ItemUser)이 듣는다.</summary>
+    public event System.Action<byte> InspectResolved;
+
+    /// <summary>랜턴 불빛을 이 물체에 비췄다고 판정을 요청한다 (닿지 않고 확인만 하므로 피해가 없다).</summary>
+    public void RequestInspect(PhantomObject phantom)
+    {
+        if (networkChannel != null && networkChannel.IsRemoteClient)
+        {
+            networkChannel.RequestInspect(phantom.SightingId);
+            return;
+        }
+        ApplyInspectResult(phantom.SightingId, authority.ResolveInspect(LocalPlayerKeyForInspect, phantom.SightingId));
+    }
+
+    private const ulong LocalPlayerKeyForInspect = HallucinationAuthority.LocalPlayerKey;
+
+    /// <summary>판정 결과대로 연출한다: 가짜는 불빛 속에서 흩어지고, 진짜는 그대로 남는다.</summary>
+    public void ApplyInspectResult(int sightingId, byte result)
+    {
+        if (result >= 1 && result <= 3)
+        {
+            PhantomObject phantom = FindInUse(sightingId);
+            if (phantom != null)
+            {
+                phantom.BeginDispel();
+            }
+        }
+        InspectResolved?.Invoke(result);
     }
 
     // ---------------------------------------------------------------- 야영지 지도 탁자

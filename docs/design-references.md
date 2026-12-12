@@ -13,6 +13,20 @@
 - 핵심: ① Spelunky 화살 함정은 "생김새로 방향을 알 수 있고(입이 화살 방향)" 즉사가 아니며, 물건을 던져 미리 터뜨릴 수 있다 ② 밟는 곳과 터지는 곳이 떨어진 장치(화살·통나무·굴러오는 바위)가 많다 ③ 협동 게임 함정은 "누가 걸렸나"보다 "무리에게 어떤 일이 생기나"가 재미.
 - 우리가 따른 것: 벽 창 = 벽의 틈 줄이 방향 단서, 딸깍 뒤 0.35초 예고, 즉사 없음. 굴러오는 바위·벽 창은 밟는 곳과 맞는 곳을 3m 넘게 떨어뜨려 "뒤사람이 밟으면 앞사람이 맞는" 의심을 만든다(게임 본질 = 심리전). 포자 버섯은 연막(구름 속 행동이 안 보임), 이빨 덫은 한 사람을 묶어 "기다려 줄까"를 고르게 한다. 맞는 장치는 환각으로 숨지 않는다(보이지 않는 것에 이유 없이 맞지 않게).
 
+## 넓은 던전·동굴·유적 (지역당 약 15분) — 2026-12-13
+- 출처: [Spelunky 레벨 생성 해설 (Tiny Subversions, Darius Kazemi)](https://tinysubversions.com/spelunkyGen/), [미로 생성 "자라는 나무" 방식 (Jamis Buck)](https://weblog.jamisbuck.com/2011/1/27/maze-generation-growing-tree-algorithm), Deep Rock Galactic 동굴(큰 방을 굴로 잇고 곁굴은 막다른 보상), Valheim 지하 묘지(방·복도·막다른 방의 보물)
+- 핵심: ① 격자 칸마다 방을 두고 "반드시 이어지는 본길"을 먼저 판 뒤 곁가지를 붙이면 늘 끝까지 갈 수 있다 ② 깊이 우선만 쓰면 한 줄 길, 무작위 선택을 섞으면 갈림길·막다른 방이 생긴다 ③ 막다른 곳에 보상을 두면 "갈지 말지"를 고르게 된다.
+- 우리가 따른 것: 던전 = 5×6 칸 "자라는 나무"(절반은 최근 방, 절반은 아무 방) + 고리 길 3개, 막다른 방 = 상자·비싼 보물 + 그 앞 함정. 같은 맵 씨앗이면 같은 던전(버그 재현). 심리전: 막다른 방은 본길에서 안 보여서 "누가 혼자 상자를 열고 왔나"를 아무도 모른다.
+- 넓은 동굴: Deep Rock Galactic(큰 방을 좁은 굴로 잇고, 방마다 다른 표지: 빛 구멍·빛나는 버섯), Spelunky 2의 "돌아오는 굴"(표시 없는 지름길). 따른 것: 큰 방 둘(천장 빛 구멍) + 버섯 동굴(청록 빛 무리) = 랜드마크 셋, 막다른 곁굴 셋에 상자, 표시 없는 돌아오는 굴 하나. 심리전: 돌아오는 굴은 아는 사람만 써서 몰래 앞질러 상자를 먼저 열 수 있다.
+- 넓은 유적: Breath of the Wild 레벨 디자인 해설(GDC 2017 "Breaking Conventions", 멀리서 보이는 높은 표지 + 언덕이 시야를 가려 다음 표지를 감추는 "삼각형 규칙"), Valheim 숲속 돌 고리·무너진 탑(보상 있는 작은 유적 터가 흩어진 숲). 따른 것: 숲 위로 보이는 오벨리스크·망루·수로 기둥 줄을 길잡이로, 둥근 언덕으로 다음 장소를 가리고, 막다른 유적 터(돌 고리·숨은 공터·언덕 사당)에 보상. 심리전: 숲과 기둥이 시야를 끊어서 누가 어느 갈림길에서 무엇을 챙겼는지 모른다.
+- 1인칭 손·조준점 (2026-12-12): PEAK는 E로 상호작용하고 조준점이 화면 UI라 상황에 따라 바뀐다(조준점 모드 사례: thunderstore.io/c/peak/p/Nixi/RescueClawCrosshairMod). 사용자 설명대로 손은 평소 화면 밖, 손이 닿는 물건을 보면 조준점이 손 모양으로 바뀐다(AimHandIcon). 랜턴은 장비라 기본 맨손.
+- 랜턴·어둠 (2026-12-12): Phasmophobia는 어둠 속에서 정신력이 빨리 닳고 밝은 곳에서는 느리게 닳는다 ([ScreenRant](https://screenrant.com/phasmophobia-sanity-effect-guide/)). 따라서 어둠 불안(DarkUnease): 불 없이 어두운 곳에 오래 있으면 시야 가장자리가 어두워지고, 불을 들면 빨리 가라앉는다. Colina: Legacy는 손전등으로 숨은 글자·단서를 드러낸다 → 랜턴 불빛으로 가짜 확인(LATER).
+
+## 수호 석상 모양·흉내 상자 (2026-12-12)
+- 출처: [Remnant 2 Stalking Statue](https://remnant2.wiki.fextralife.com/Stalking+Statue)(안 볼 때만 다가오고 공격 예고 동작이 약점), [TV Tropes: Living Motion Detector](https://tvtropes.org/pmwiki/pmwiki.php/Main/LivingMotionDetector), 수·당 무덤 문지기상([대만 중앙연구원 박물관](https://museum.sinica.edu.tw/en/collection/34/item/414/): 넓은 소매 옷에 갑옷, 칼을 몸 앞에 세워 두 손으로 잡음), 왕릉 무인석([Google Arts & Culture 장군석](https://artsandculture.google.com/asset/장군석/DwEn639ALZdnPA)).
+- 핵심: 움직이는 석상이 무섭게 읽히려면 먼저 "진짜 조각상"으로 보여야 한다. 실제 문지기상은 사람 비율에 곧게 서서 칼자루에 두 손을 얹는다. 팔을 앞으로 뻗은 자세는 조각상이 아니라 좀비로 읽힌다.
+- 우리가 따른 것: 투구·넓은 소매 옷·칼을 세운 문지기 자세, 한 덩어리로 깎은 돌(작은 이음 폭으로 또렷한 주름). 심리전: 똑같은 장식 석상 사이에 섞여서 "어느 것이 움직였나"를 모른다. 흉내 상자는 곁의 진짜 상자와 크기까지 같다.
+
 ## G 소금 사막 (신기루 호수) — 2026-12-13
 - 출처: [Salar de Uyuni (Wikipedia)](https://en.wikipedia.org/wiki/Salar_de_Uyuni), [Incahuasi Island (Wikipedia)](https://en.wikipedia.org/wiki/Incahuasi_Island), [Mirage (Wikipedia)](https://en.wikipedia.org/wiki/Mirage), [Bonneville Salt Flats (Wikipedia)](https://en.wikipedia.org/wiki/Bonneville_Salt_Flats)
 - 핵심: ① 소금 평원 바닥은 다각형(육각형에 가까운) 소금 껍질 무늬 ② 평원 한가운데 바위섬(인카와시 섬)이 유일한 높은 땅이라 멀리서 길잡이가 된다 ③ 소금 캐는 사람들이 소금 덩어리를 쌓아 두고 썰매로 나른다 ④ 더운 날 아래쪽 신기루는 멀리서 물웅덩이처럼 보이고 가까이 가면 사라진다.

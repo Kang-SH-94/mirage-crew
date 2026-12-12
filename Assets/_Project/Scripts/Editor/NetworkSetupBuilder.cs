@@ -79,8 +79,11 @@ public static class NetworkSetupBuilder
         root.AddComponent<FenceNetworkChannel>();
         // 비밀 의뢰(내 의뢰는 나에게만, 판 끝 결과는 모두에게)를 주고받는 통로
         root.AddComponent<ContractNetworkChannel>();
+        root.AddComponent<MirageRoleNetworkChannel>();
         // 유적 퍼즐(발판 돌문·가면 다이얼·미는 돌·사람마다 다른 힌트)을 주고받는 통로. 유적이 없는 씬에서는 아무 일도 하지 않는다
         root.AddComponent<PuzzleNetworkChannel>();
+        // 행동 자세(상자 열기·줍기 등)를 남의 화면에도 보여 주는 통로. 행동 종류와 손 닿을 곳만 보낸다 (내용물·금액은 없다)
+        root.AddComponent<ActionPoseNetworkChannel>();
 
         // 겉모습은 내 캐릭터와 같은 가면 대원. 발바닥이 -1.1m (몸 가운데가 기준이므로 키 2.2m의 절반 아래).
         // 생김새(가면 모양 4종 + 옷 색)를 모두 넣어 두고, 들어온 순서대로 다른 대원이 보이게 한다 (CrewAppearance).
@@ -89,6 +92,15 @@ public static class NetworkSetupBuilder
         // 남의 캐릭터도 맞으면 움찔하고 쓰러지게 한다. 소식은 NetworkCrewAvatar가 그 사람 PC에서 받아 전해 준다.
         visual.AddComponent<CharacterHitReaction>();
         visual.AddComponent<CharacterDeathMotion>();
+        AddRemoteLantern(visual.transform);
+        // 남의 대원도 상자 열기·줍기 같은 행동 자세를 보여 준다 (ActionPoseNetworkChannel이 자세를 받아 건다).
+        // 이름은 캐릭터 만들기 도구가 지은 것 (RewardSystemBuilder가 내 캐릭터에 붙이는 것과 같은 연결).
+        CharacterActionPose remotePose = visual.AddComponent<CharacterActionPose>();
+        EditorAssetUtility.SetReference(remotePose, "upperBody", visual.transform.Find("UpperBody"));
+        EditorAssetUtility.SetReference(remotePose, "leftArm", visual.transform.Find("UpperBody/LeftArm"));
+        EditorAssetUtility.SetReference(remotePose, "rightArm", visual.transform.Find("UpperBody/RightArm"));
+        EditorAssetUtility.SetReference(remotePose, "leftLeg", visual.transform.Find("LeftLeg"));
+        EditorAssetUtility.SetReference(remotePose, "rightLeg", visual.transform.Find("RightLeg"));
 
         EditorAssetUtility.SetReference(avatar, "visualRoot", visual);
         EditorAssetUtility.SetReference(avatar, "bodyCollider", body);
@@ -173,5 +185,33 @@ public static class NetworkSetupBuilder
 
         NetworkStatusView view = textObject.AddComponent<NetworkStatusView>();
         EditorAssetUtility.SetReference(view, "launcher", launcher);
+    }
+
+    // 남의 대원 랜턴: 그 사람이 랜턴을 손에 들면 배낭 고리의 랜턴을 왼손으로 옮기고, 어두운 지역이면 작은 불빛을 켠다 (RemoteLanternView).
+    // 불빛은 그림자 없는 점 조명 (저사양 PC에서도 가볍게). 세기는 내 1인칭 랜턴(LanternRaise 기본 1.6)보다 조금 약하게.
+    private static void AddRemoteLantern(Transform visual)
+    {
+        Transform hook = visual.Find("UpperBody/Backpack/LanternHook");
+        Transform arm = visual.Find("UpperBody/LeftArm");
+        if (hook == null || arm == null)
+        {
+            Debug.LogWarning("[NetworkSetupBuilder] 대원 랜턴 고리나 왼팔을 찾지 못해 남의 랜턴 보이기를 건너뜁니다.");
+            return;
+        }
+        GameObject lightObject = new GameObject("RemoteLanternLight");
+        lightObject.transform.SetParent(hook, false);
+        lightObject.transform.localPosition = new Vector3(0f, -0.11f, 0f); // 랜턴 유리 한가운데 (Lantern 피벗과 같은 자리)
+        Light light = lightObject.AddComponent<Light>();
+        light.type = LightType.Point;
+        light.shadows = LightShadows.None;
+        light.range = 6f;
+        light.intensity = 1.3f;
+        light.color = new Color(1f, 0.78f, 0.5f); // 따뜻한 등불색 (채도 낮게)
+        light.enabled = false;
+
+        RemoteLanternView view = visual.gameObject.AddComponent<RemoteLanternView>();
+        EditorAssetUtility.SetReference(view, "lanternHook", hook);
+        EditorAssetUtility.SetReference(view, "holdingArm", arm);
+        EditorAssetUtility.SetReference(view, "lanternLight", light);
     }
 }

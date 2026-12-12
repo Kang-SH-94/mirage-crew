@@ -51,10 +51,21 @@ public class HallucinationViewData
     public readonly List<int> hiddenTrapIds = new List<int>(8);
     public readonly List<Sighting> sightings = new List<Sighting>(8);
 
+    // 오래 머문 지역(RegionLingerPressure)에서 쓰는 "덧붙이기" 소식:
+    //   additive = true면 지금 화면을 지우지 않고 sightings를 더하고, removedSightingIds를 땅속으로 가라앉힌다.
+    //   deepenLevel > 0이면 "신기루가 짙어졌다" 안내를 띄운다. 모두에게 같은 때 오므로(가짜가 안 늘어난 사람에게도)
+    //   이 소식만으로는 내 눈에 무엇이 늘었는지 알 수 없다.
+    public bool additive;
+    public byte deepenLevel;
+    public readonly List<int> removedSightingIds = new List<int>(4);
+
     // 지역마다 새로 만들지 않고 비워서 다시 쓴다.
     public void Clear()
     {
         hiddenTrapIds.Clear();
         sightings.Clear();
+        removedSightingIds.Clear();
+        additive = false;
+        deepenLevel = 0;
     }
 }
