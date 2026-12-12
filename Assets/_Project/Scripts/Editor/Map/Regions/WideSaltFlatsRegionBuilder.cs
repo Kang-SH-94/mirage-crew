@@ -183,7 +183,7 @@ public static class WideSaltFlatsRegionBuilder
         {
             return 2;
         }
-        if (WideSaltFlatsLayout.DistanceFromPaths(x, z) < WideRegionKit.PathHalfWidth)
+        if (WideSaltFlatsLayout.DistanceFromPaths(x, z) < WideRegionKit.PathPaintHalfWidth(x, z))
         {
             return 1;
         }

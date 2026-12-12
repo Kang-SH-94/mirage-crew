@@ -215,7 +215,7 @@ public static class WideSporeBogRegionBuilder
         {
             return 2;
         }
-        if (WideSporeBogLayout.DistanceFromPaths(x, z) < WideRegionKit.PathHalfWidth)
+        if (WideSporeBogLayout.DistanceFromPaths(x, z) < WideRegionKit.PathPaintHalfWidth(x, z))
         {
             return 1;
         }

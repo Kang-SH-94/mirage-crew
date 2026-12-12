@@ -185,7 +185,7 @@ public static class WideMineRegionBuilder
         {
             return IsStrataWall(x, z) ? 5 : 2;
         }
-        if (WideMineLayout.DistanceFromPaths(x, z) < WideRegionKit.PathHalfWidth)
+        if (WideMineLayout.DistanceFromPaths(x, z) < WideRegionKit.PathPaintHalfWidth(x, z))
         {
             return 1;
         }
