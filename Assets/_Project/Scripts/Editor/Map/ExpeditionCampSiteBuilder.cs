@@ -41,7 +41,7 @@ public class ExpeditionCampSiteBuilder
     public Vector2 CampCenter { get; private set; }     // CampBuilder 기준점 (월드 x, z)
     public Vector3 GatherCenter { get; private set; }   // 모이는 곳 중심 = 모닥불 (월드)
     public Transform ArrivalPoint { get; private set; } // 앞 지역에서 건너와 서는 자리 (남쪽 굴 안, 북쪽을 본다)
-    public GameObject ForwardGate { get; private set; } // 출발하면 꺼지는 나무 문
+    public KnotFence ForwardFence { get; private set; }  // 출구 매듭 울타리. 모두 모여 출발하면 매듭을 풀 수 있다
     public Transform PassageTrigger { get; private set; } // 북쪽 굴 안 통로 (RegionPassage를 붙일 Trigger 상자)
 
     public ExpeditionCampSiteBuilder(TestMapMaterials materials, Vector3 origin, int seed)
@@ -356,30 +356,13 @@ public class ExpeditionCampSiteBuilder
 
     // ---------------------------------------------------------------- 출발 문과 길 끝 입구
 
-    // 통나무 문: 기둥 두 개는 땅에 박고 돌로 받친다. 가로대 두 개. 사람이 못 지나가게 상자 충돌체 하나로 막는다.
+    // 출구 문: 밧줄 매듭으로 묶은 나무 울타리 문 (FenceBuilder.BuildKnot). 예전 통나무 문은 저절로 사라져서
+    // 사용자가 "못 넘는 나무"로만 느꼈다. 이제 모두 모여 출발한 뒤 누군가 E를 길게 눌러 매듭을 풀어야 열린다.
+    // 사람은 남쪽(모닥불)에서 다가오므로 울타리 앞(+Z)이 남쪽을 보게 180도 돌린다. 문은 북쪽으로 젖혀진다.
     private void BuildGate(Transform site)
     {
-        ForwardGate = new GameObject("ForwardGate");
-        ForwardGate.transform.SetParent(site, false);
-        ForwardGate.transform.position = origin + new Vector3(0f, 0f, GateZ);
-
-        float postX = TrailHalfWidth + 0.3f;
-        for (int side = -1; side <= 1; side += 2)
-        {
-            CreateCylinder(ForwardGate.transform, "GatePost", new Vector3(side * postX, 0.85f, 0f), new Vector3(0.18f, 1.05f, 0.18f),
-                Quaternion.identity, materials.bark);
-            NatureDecorator.CreateMeshObject("PostStone", ForwardGate.transform, rockMesh, materials.boulder,
-                new Vector3(side * (postX + 0.2f), 0.05f, -0.15f), Quaternion.Euler(0f, side * 40f, 0f), new Vector3(0.3f, 0.22f, 0.26f), local: true);
-        }
-        for (int i = 0; i < 2; i++)
-        {
-            float height = 0.55f + i * 0.5f;
-            CreateCylinder(ForwardGate.transform, "GateBar", new Vector3(0f, height, 0f), new Vector3(0.14f, postX + 0.1f, 0.14f),
-                Quaternion.Euler(0f, 0f, 90f + (i == 0 ? 2f : -1.5f)), materials.bark);
-        }
-        BoxCollider block = ForwardGate.AddComponent<BoxCollider>();
-        block.center = new Vector3(0f, 1.2f, 0f);
-        block.size = new Vector3(postX * 2f + 0.4f, 2.4f, 0.4f); // 점프(1.2m)로도 못 넘는 높이
+        float width = (TrailHalfWidth + 0.3f) * 2f;
+        ForwardFence = FenceBuilder.BuildKnot(site, "ForwardFence", origin + new Vector3(0f, 0f, GateZ), 180f, width, materials, random.Next());
     }
 
     // ---------------------------------------------------------------- 도움 함수

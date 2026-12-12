@@ -573,7 +573,7 @@ public static class TestMapBuilder
         return spot;
     }
 
-    private static PhantomObject CreatePhantom(GameObject shape)
+    internal static PhantomObject CreatePhantom(GameObject shape)
     {
         PhantomObject phantom = shape.AddComponent<PhantomObject>();
         EditorAssetUtility.SetReference(phantom, "visual", shape.transform.Find("Visual"));

@@ -42,6 +42,17 @@ public static class ExpeditionMapBuilder
     private static readonly Vector2 TowerPosition = new Vector2(-25f, -3f);   // 망루: 협곡 절벽 가까이, 서쪽 들판
     private static readonly Vector2 CanyonExitPosition = new Vector2(-9f, 31f); // 길 끝 (북서쪽 숲 너머 바위 틈)
 
+    // 울타리 기믹 자리 (협곡). CLAUDE.md 11번: 막는 물체는 여는 법이 보여야 하고, 협동 기믹은 혼자 하기에선 생기지 않는다.
+    //   무거운 울타리: 밧줄 다리 남쪽 머리 바로 앞. 양옆이 협곡이라 돌아갈 수 없다. 둘이 같이 들어야 열린다 (혼자면 쓰러져 있음)
+    //   썩은 울타리: 길에서 조금 떨어진 낡은 울타리 두 개. 부수면 나무 조각(모닥불 땔감)을 얻는다. 길을 막지 않는다
+    //   환각 울타리 자리: 길 위. 환각에 걸린 사람에게만 매듭 울타리가 보인다 (몸이 닿으면 사라진다)
+    private static readonly Vector2 HeavyFencePosition = new Vector2(0f, 0.9f);
+    private static readonly Vector2[] BreakableFencePositions = { new Vector2(6f, -12f), new Vector2(-7.5f, 16.5f) };
+    private static readonly float[] BreakableFenceYaws = { 90f, 20f };
+    private static readonly Vector2[] PhantomFencePositions = { new Vector2(-0.8f, -8.6f), new Vector2(-2.5f, 19.5f) };
+    private static readonly float[] PhantomFenceYaws = { 188f, 151f }; // 길 방향 + 180 (다가오는 쪽을 본다)
+    private const int PhantomFencePoolSize = 2;
+
     // 분위기 번호 (looks 배열 순서)
     private const int LookCanyon = 0;
     private const int LookCave = 1;
@@ -66,12 +77,20 @@ public static class ExpeditionMapBuilder
         {
             new NatureDecorator.ClearSpot(TowerPosition, 3.5f),
             new NatureDecorator.ClearSpot(CanyonExitPosition, 9f),
+            new NatureDecorator.ClearSpot(HeavyFencePosition, 3f),
+            new NatureDecorator.ClearSpot(BreakableFencePositions[0], 2.2f),
+            new NatureDecorator.ClearSpot(BreakableFencePositions[1], 2.2f),
+            new NatureDecorator.ClearSpot(PhantomFencePositions[0], 2f),
+            new NatureDecorator.ClearSpot(PhantomFencePositions[1], 2f),
         };
         TestMapBuilder.OutdoorRegionParts canyon = TestMapBuilder.BuildOutdoorRegion(canyonRoot, canyonMaterials, extraClear);
         Vector3 towerTop = LookoutTowerBuilder.Build(canyonRoot, canyonMaterials, TowerPosition,
             TestMapLayout.GetSurfaceHeight(TowerPosition.x, TowerPosition.y), 0f);
         TreasurePickup towerTreasure = CreateTreasure(canyonRoot, canyonMaterials, LootKind.IdolFragment, "Treasure_Tower", towerTop);
         Transform canyonExitTrigger = BuildCanyonExit(canyonRoot, canyonMaterials);
+        List<FenceGimmick> fences = new List<FenceGimmick>();
+        BuildCanyonFences(canyonRoot, canyonMaterials, fences);
+        Transform[] canyonFenceSpots = CreateFenceSpots(canyonRoot);
 
         // ------------------------------------------------ 2) 중간 캠프 1 (협곡 분위기, 북쪽 길 끝 = 동굴 입구)
         ExpeditionCampSiteBuilder camp1 = new ExpeditionCampSiteBuilder(canyonMaterials, Camp1Origin, 101);
@@ -86,6 +105,8 @@ public static class ExpeditionMapBuilder
         TestMapMaterials ruinsMaterials = TestMapMaterials.CreateOrLoad(RegionStyle.Ruins);
         ExpeditionCampSiteBuilder camp2 = new ExpeditionCampSiteBuilder(ruinsMaterials, Camp2Origin, 202);
         camp2.Build(world, "Camp2");
+        fences.Add(camp1.ForwardFence);
+        fences.Add(camp2.ForwardFence);
         Transform ruinsRoot = CreateGroup(world, "Region3_Ruins");
         RegionBuildResult ruins = RegionContentBuilder.Build(RegionStyle.Ruins, ruinsRoot, RuinsOrigin);
         if (cave == null || dungeon == null || ruins == null)
@@ -107,7 +128,9 @@ public static class ExpeditionMapBuilder
         HallucinationAuthority hallucination = Object.FindFirstObjectByType<HallucinationAuthority>();
         SetRegionHallucinationData(hallucination, trapRegions,
             new[] { canyon.fakeTrapSpots, Concat(cave.fakeTrapSpots, dungeon.fakeTrapSpots), ruins.fakeTrapSpots },
-            new[] { canyon.fakeTreasureSpots, Concat(cave.fakeTreasureSpots, dungeon.fakeTreasureSpots), ruins.fakeTreasureSpots });
+            new[] { canyon.fakeTreasureSpots, Concat(cave.fakeTreasureSpots, dungeon.fakeTreasureSpots), ruins.fakeTreasureSpots },
+            new[] { canyonFenceSpots, new Transform[0], new Transform[0] }); // 환각 울타리는 지금 협곡에만 (지하·유적은 길이 좁아 LATER)
+        BuildPhantomFencePool(canyonMaterials);
         ConnectRuinsPuzzles(hallucination);
 
         // ------------------------------------------------ 6) 플레이어 (1인칭), 랜턴, 분위기 네 벌
@@ -169,8 +192,8 @@ public static class ExpeditionMapBuilder
         {
             CreateWaypoint(world, "Waypoint0_StartCamp",
                 new Vector3(startFire.x, TestMapLayout.GetSurfaceHeight(startFire.x, startFire.y), startFire.y), null, spawnPoint, "run.place.start"),
-            CreateWaypoint(world, "Waypoint1_Camp1", camp1.GatherCenter, camp1.ForwardGate, caveArrival, "run.place.camp1"),
-            CreateWaypoint(world, "Waypoint2_Camp2", camp2.GatherCenter, camp2.ForwardGate, ruinsArrival, "run.place.camp2"),
+            CreateWaypoint(world, "Waypoint1_Camp1", camp1.GatherCenter, null, caveArrival, "run.place.camp1"),
+            CreateWaypoint(world, "Waypoint2_Camp2", camp2.GatherCenter, null, ruinsArrival, "run.place.camp2"),
             CreateWaypoint(world, "Waypoint3_Exit", ruins.exit, null, ruinsArrival, "run.place.exit"),
         };
         BuildExitBeacon(ruinsRoot, ruinsMaterials, ruins.exit);
@@ -186,6 +209,13 @@ public static class ExpeditionMapBuilder
         EditorAssetUtility.SetReference(director, "hallucination", hallucination);
         EditorAssetUtility.SetReference(director, "rewards", Object.FindFirstObjectByType<RewardAuthority>());
         EditorAssetUtility.SetReference(director, "lookSwitcher", lookSwitcher);
+
+        // 캠프 출구 매듭 울타리는 그 캠프에서 출발해야 풀 수 있다
+        EditorAssetUtility.SetReference(camp1.ForwardFence, "lockedByWaypoint", waypoints[1]);
+        EditorAssetUtility.SetReference(camp2.ForwardFence, "lockedByWaypoint", waypoints[2]);
+        FenceDirector fenceDirector = new GameObject("FenceDirector").AddComponent<FenceDirector>();
+        EditorAssetUtility.SetReferenceArray(fenceDirector, "fences", fences.ToArray());
+        EditorAssetUtility.SetReference(fenceDirector, "run", director);
 
         // 화면 위 가운데 첫 줄 (y 12~44): "목표: 중간 캠프 1", "모두 모이면 출발 (2/3)", "출발까지 7" ...
         // 둘째 줄(y 48~76)은 네트워크 상태 글자, 그 아래(y 80부터)는 개발용 상자라서 서로 겹치지 않는다.
@@ -285,6 +315,53 @@ public static class ExpeditionMapBuilder
 
         NatureDecorator.MarkStatic(exit.gameObject);
         return mouth.passageTrigger;
+    }
+
+    // ---------------------------------------------------------------- 울타리 기믹 (협곡)
+
+    private static void BuildCanyonFences(Transform parent, TestMapMaterials materials, List<FenceGimmick> fences)
+    {
+        Transform group = CreateGroup(parent, "Fences");
+        // 무거운 울타리: 사람이 남쪽에서 다가오므로 앞(+Z)이 남쪽을 보게 180도. 폭 5m로 다리 머리 양옆 절벽 끝까지 막는다
+        fences.Add(FenceBuilder.BuildHeavy(group, "Fence_HeavyBridge", Ground(HeavyFencePosition), 180f, 5f, materials, 511));
+        for (int i = 0; i < BreakableFencePositions.Length; i++)
+        {
+            fences.Add(FenceBuilder.BuildBreakable(group, "Fence_Rotten_" + (i + 1), Ground(BreakableFencePositions[i]),
+                BreakableFenceYaws[i], 2.4f, materials, 521 + i));
+        }
+    }
+
+    // 환각 울타리 후보 자리 (위치·방향만 있는 빈 오브젝트). 진짜 울타리와 똑같은 모양이 환각자 눈에만 선다.
+    private static Transform[] CreateFenceSpots(Transform parent)
+    {
+        Transform group = CreateGroup(parent, "FakeFenceSpots");
+        Transform[] spots = new Transform[PhantomFencePositions.Length];
+        for (int i = 0; i < spots.Length; i++)
+        {
+            spots[i] = new GameObject("FenceSpot_" + (i + 1)).transform;
+            spots[i].SetParent(group, false);
+            spots[i].SetPositionAndRotation(Ground(PhantomFencePositions[i]), Quaternion.Euler(0f, PhantomFenceYaws[i], 0f));
+        }
+        return spots;
+    }
+
+    // 환각 울타리 풀: 이 PC의 환각 화면(LocalHallucinationView) 아래에 꺼 둔 울타리 모양 두 개.
+    private static void BuildPhantomFencePool(TestMapMaterials materials)
+    {
+        HallucinationView view = Object.FindFirstObjectByType<HallucinationView>();
+        PhantomObject[] pool = new PhantomObject[PhantomFencePoolSize];
+        for (int i = 0; i < pool.Length; i++)
+        {
+            // 이름에 "Phantom"을 넣지 않는다 (멀티에서 이름이 힌트가 되지 않게)
+            GameObject shape = FenceBuilder.BuildPhantomShape(view.transform, "FenceShape_" + (i + 1), 3.2f, materials, 531 + i);
+            pool[i] = TestMapBuilder.CreatePhantom(shape);
+        }
+        EditorAssetUtility.SetReferenceArray(view, "fencePool", pool);
+    }
+
+    private static Vector3 Ground(Vector2 p)
+    {
+        return new Vector3(p.x, TestMapLayout.GetSurfaceHeight(p.x, p.y), p.y);
     }
 
     // ---------------------------------------------------------------- 탈출구 표시
@@ -430,7 +507,7 @@ public static class ExpeditionMapBuilder
 
     // 환각 서버 역할에 "함정마다 어느 지역인지"와 "지역마다의 가짜 후보 자리"를 넣는다.
     private static void SetRegionHallucinationData(HallucinationAuthority authority, List<int> trapRegions,
-        Transform[][] fakeTrapSpots, Transform[][] fakeTreasureSpots)
+        Transform[][] fakeTrapSpots, Transform[][] fakeTreasureSpots, Transform[][] fakeFenceSpots)
     {
         SetIntArray(authority, "trapRegionIndices", trapRegions.ToArray());
         SerializedObject serialized = new SerializedObject(authority);
@@ -441,6 +518,7 @@ public static class ExpeditionMapBuilder
             SerializedProperty element = regionSpots.GetArrayElementAtIndex(r);
             FillReferences(element.FindPropertyRelative("fakeTrapSpots"), fakeTrapSpots[r]);
             FillReferences(element.FindPropertyRelative("fakeTreasureSpots"), fakeTreasureSpots[r]);
+            FillReferences(element.FindPropertyRelative("fakeFenceSpots"), fakeFenceSpots[r]);
         }
         serialized.ApplyModifiedPropertiesWithoutUndo();
     }
