@@ -289,3 +289,5 @@ mirage.win.3,"야영지로 옮긴 유물 {0}개 미만","Fewer than {0} relics r
 mirage.win.4,"탈출할 때 내 골드가 혼자 1등","Escape with the most gold, alone","脱出時に自分のゴールドが単独1位","逃出时我的金币单独第一"
 mirage.result.won,"  · 신기루 승리","  · Mirage won","  · 蜃気楼の勝利","  · 海市蜃楼胜利"
 mirage.result.lost,"  · 신기루 패배","  · Mirage lost","  · 蜃気楼の敗北","  · 海市蜃楼失败"
+dark.unease1,"어둠 때문에 눈이 흐려져요. 랜턴을 드세요 (L)","The dark blurs your sight. Hold your lantern (L)","暗闇で視界がぼやける。ランタンを持とう (L)","黑暗让视线模糊。拿出灯笼 (L)"
+dark.unease2,"불안이 극에 달했어요! 빨리 불을 밝히세요","Panic is peaking! Light a lantern now","不安が限界だ！すぐに明かりを","恐慌到顶了！快点亮灯"
