@@ -112,6 +112,9 @@ public static class NetworkSetupBuilder
         EditorAssetUtility.SetReference(ghostForm, "ghostVisual", ghost);
         EditorAssetUtility.SetReference(ghostForm, "blockingCollider", body);
 
+        // 야영지 추방 투표: 통로, "이 대원에게 한 표"(남의 대원), 추방 표시 천. 유령을 만든 뒤라 천이 유령에 복사되지 않는다
+        ExileVoteBuilder.AddToAvatarPrefab(root, visual.transform);
+
         EditorAssetUtility.EnsureFolder(PrefabFolder);
         GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, AvatarPrefabPath);
         Object.DestroyImmediate(root);

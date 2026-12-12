@@ -684,9 +684,16 @@ public class RewardAuthority : MonoBehaviour
         return true;
     }
 
+    /// <summary>
+    /// 방장·혼자 PC: 이 장부 칸 사람이 유물을 들 수 없는지 묻는 함수. 추방 투표(ExileVoteAuthority)가 채운다
+    /// (추방된 "길 잃은 자"는 태양의 가면 조각을 들 수 없다). 비어 있으면 아무도 막지 않는다.
+    /// 보상 쪽이 추방 코드를 직접 몰라도 되게 함수 하나만 받는다.
+    /// </summary>
+    public Func<int, bool> ServerRelicBlocked;
+
     private bool ServerTakeRelic(int slot, int relicId)
     {
-        if (!ledger.TryTakeRelic(slot, relicId))
+        if ((ServerRelicBlocked != null && ServerRelicBlocked(slot)) || !ledger.TryTakeRelic(slot, relicId))
         {
             if (slot != RewardPlayerSlots.LocalSlot && TryGetChannel(slot, out RewardNetworkChannel channel))
             {
@@ -1344,6 +1351,15 @@ public class RewardAuthority : MonoBehaviour
     }
 
     /// <summary>판 끝 결과 화면 줄 끝 두 번째 글자 (신기루 정체 공개). 장부 칸 번호 순서.</summary>
+    /// <summary>결과 화면 셋째 줄 끝 글자 (추방 결과 "· 추방됨"). 추방 투표가 판 끝에 부른다.</summary>
+    public void SetExileResultSuffixes(string[] suffixBySlot)
+    {
+        if (resultsView != null)
+        {
+            resultsView.SetExileSuffixes(suffixBySlot);
+        }
+    }
+
     public void SetRoleResultSuffixes(string[] suffixBySlot)
     {
         if (resultsView != null)
