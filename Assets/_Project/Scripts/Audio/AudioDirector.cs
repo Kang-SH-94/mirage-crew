@@ -33,10 +33,10 @@ public class AudioDirector : MonoBehaviour
     private int spatialSourceCount = 20;
 
     [SerializeField, Tooltip("3D 소리가 또렷이 들리는 거리 (미터). 이 안에서는 소리가 줄지 않는다")]
-    private float minDistance = 2f;
+    private float minDistance = 1.5f;
 
     [SerializeField, Tooltip("이 거리(미터)보다 멀면 소리가 들리지 않는다")]
-    private float maxDistance = 40f;
+    private float maxDistance = 30f;
 
     [Header("2D 효과음")]
     [SerializeField, Tooltip("동시에 낼 수 있는 2D 소리 개수 (메뉴 소리, 내 보상 소리 등)")]
@@ -44,6 +44,27 @@ public class AudioDirector : MonoBehaviour
 
     [SerializeField, Range(0f, 0.3f), Tooltip("효과음을 낼 때마다 높낮이를 이만큼 랜덤으로 흔든다. 같은 소리가 반복돼도 귀가 덜 피곤하다")]
     private float pitchVariation = 0.06f;
+
+    /// <summary>
+    /// 3D 소리를 현실처럼 줄어들게 한다: minDistance 안에서는 그대로, 그 밖에서는 거리에 반비례하게 빠르게 작아져
+    /// maxDistance에서 0이 된다 (Unity 기본 Linear는 멀어도 오래 크게 들려서 어색했다).
+    /// 곡선은 "거리 / maxDistance"를 가로축으로 하는 모양이라 min·max가 달라도 같은 식으로 쓴다.
+    /// </summary>
+    public static void ApplyRealisticFalloff(AudioSource source, float minDistance, float maxDistance)
+    {
+        float edge = Mathf.Clamp01(minDistance / maxDistance);
+        // 1/거리 곡선을 몇 점으로 따라간다 (거리가 2배 → 소리 절반 근처), 끝에서 0으로 마무리
+        AnimationCurve curve = new AnimationCurve(
+            new Keyframe(0f, 1f),
+            new Keyframe(edge, 1f),
+            new Keyframe(Mathf.Min(edge * 2f, 0.9f), 0.4f),
+            new Keyframe(Mathf.Min(edge * 4f, 0.95f), 0.12f),
+            new Keyframe(1f, 0f));
+        source.rolloffMode = AudioRolloffMode.Custom;
+        source.minDistance = minDistance;
+        source.maxDistance = maxDistance;
+        source.SetCustomCurve(AudioSourceCurveType.CustomRolloff, curve);
+    }
 
     /// <summary>씬에 하나뿐인 디렉터. 없으면 null.</summary>
     public static AudioDirector Instance { get; private set; }
@@ -123,10 +144,7 @@ public class AudioDirector : MonoBehaviour
             source.spatialBlend = spatialBlend;
             if (spatialBlend > 0f)
             {
-                // Linear: 가까우면 크고 멀어질수록 일정하게 작아진다. 로그 곡선보다 멀리서도 방향이 잘 들린다.
-                source.rolloffMode = AudioRolloffMode.Linear;
-                source.minDistance = minDistance;
-                source.maxDistance = maxDistance;
+                ApplyRealisticFalloff(source, minDistance, maxDistance);
                 source.dopplerLevel = 0f; // 빠르게 지나가는 소리의 높낮이 변화는 어지러워서 끈다
             }
             sources[i] = source;

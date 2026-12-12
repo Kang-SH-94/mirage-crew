@@ -53,8 +53,7 @@ public class TrapImpactEffects : MonoBehaviour
             AudioSource source = child.AddComponent<AudioSource>();
             source.playOnAwake = false;
             source.spatialBlend = 1f; // 1 = 3D 소리 (가까울수록 크게, 왼쪽에서 나면 왼쪽에서 들린다)
-            source.rolloffMode = AudioRolloffMode.Linear;
-            source.maxDistance = soundMaxDistance;
+            AudioDirector.ApplyRealisticFalloff(source, 1.5f, soundMaxDistance); // 현실처럼 거리에 따라 줄어든다
             audioSources[i] = source;
         }
     }

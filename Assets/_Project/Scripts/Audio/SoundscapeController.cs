@@ -18,7 +18,7 @@ public class SoundscapeController : MonoBehaviour
 {
     [Header("음악")]
     [SerializeField, Range(0f, 1f), Tooltip("배경음악 기본 크기. 옵션의 '음악' 슬라이더가 여기에 곱해진다. 음악은 배경이라 작게 깐다")]
-    private float musicVolume = 0.35f;
+    private float musicVolume = 0.2f;
 
     [SerializeField, Tooltip("음악이 바뀔 때 걸리는 시간 (초). 길수록 부드럽다")]
     private float musicFadeSeconds = 3f;

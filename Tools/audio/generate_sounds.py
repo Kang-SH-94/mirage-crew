@@ -295,20 +295,21 @@ def make_music(name, bpm, chords, pad_gain, pluck_pattern, pluck_scale, pluck_de
             f0 = round(midi(note) * total) / total  # 루프 길이에 정확히 맞는 주파수
             for ch, detune in ((0, -0.0012), (1, 0.0012)):
                 f = round(f0 * (1 + detune) * total) / total
-                tone = np.sin(2 * np.pi * f * t) + 0.3 * np.sin(2 * np.pi * 2 * f * t + 1.0) * 0.6
+                tone = np.sin(2 * np.pi * f * t) + 0.1 * np.sin(2 * np.pi * 2 * f * t + 1.0)  # 윗배음은 아주 작게 (날카로움 방지)
                 out[ch] += tone * w * pad_gain / len(chord)
     # 드문 플럭(종/현): 정해진 박자에 음계에서 골라 친다
     for k, (beat_pos, deg) in enumerate(pluck_pattern):
-        f = midi(pluck_scale[deg % len(pluck_scale)])
-        clip = bell(f, 3.2, pluck_decay, ((1, 1), (2.0, 0.18), (3.0, 0.06)))
+        f = midi(pluck_scale[deg % len(pluck_scale) ] - 12)  # 한 옥타브 낮게: 날카로운 고음 금지
+        # 종 대신 천천히 열리는 부드러운 사인파 (공격음 없음, 길게 사라짐)
+        clip = sine(f, 3.2) * env_exp(3.2, pluck_decay * 1.4, 0.15)
         pan = 0.35 + 0.3 * ((k * 7) % 5) / 4
         idx = (np.arange(len(clip)) + int(beat_pos * beat * SR)) % n
         out[0][idx] += clip * pluck_gain * (1 - pan)
         out[1][idx] += clip * pluck_gain * pan
     out = reverb_circular(out, 3.0, 0.4)
     # 아주 낮은 소리를 조금 다듬어 스피커가 울리지 않게
-    out = np.stack([band(out[0], 40, 9000), band(out[1], 40, 9000)])
-    return norm(out, 0.5)
+    out = np.stack([band(out[0], 40, 2800), band(out[1], 40, 2800)])  # 2.8kHz 위는 잘라서 귀가 편하게
+    return norm(out, 0.4)
 
 
 def make_all_music():
@@ -334,6 +335,8 @@ def make_all_music():
 # ------------------------------------------------------------------ 저장
 def save(folder, name, data, quality):
     data = np.asarray(data)
+    if folder == "Sfx":
+        data = band(data, None, 7000)  # 효과음도 7kHz 위는 잘라 날카로움을 줄인다
     pcm = np.clip(data, -1, 1)
     pcm = (pcm.T if pcm.ndim == 2 else pcm) * 32767
     channels = 2 if data.ndim == 2 else 1
