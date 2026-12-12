@@ -1,64 +1,132 @@
 // =============================================================================
 // FirstPersonBodyHider.cs
-// 역할: 1인칭에서 내 눈 앞을 가릴 수 있는 내 캐릭터 조각(윗몸 전체: 몸통, 머리, 배낭, 목도리, 팔)을 화면에서 숨긴다.
-//       숨긴 조각도 그림자는 계속 드리운다. 그래서 땅에 비친 내 그림자는 온전한 대원 모양이다.
-//       다리는 그대로 두어 아래를 내려다보면 장화가 보이고, 손은 카메라에 붙은 FirstPersonHands가 보여 준다.
-//       (상자 열기처럼 몸을 숙이는 동작에서 몸통·배낭이 카메라 앞으로 튀어나와서 윗몸을 통째로 숨기게 바꿨다.)
+// 역할: 1인칭에서 내 눈 앞을 가릴 수 있는 내 캐릭터 조각을 화면에서 숨긴다. 숨긴 조각도 그림자는 계속 드리운다.
+//       두 무리로 나눠 다룬다.
+//         1) 늘 숨기는 조각 (hiddenParts): 머리·가면, 팔, 배낭, 목도리. 카메라가 머리 속에 있어서 보이면 화면을 가린다.
+//            손은 카메라에 붙은 FirstPersonHands가 대신 보여 준다.
+//         2) 몸통 (torsoRoot 아래 나머지: 몸통, 허리띠, 주머니, 어깨끈, 덧댄 천): 평소에는 보인다.
+//            아래를 내려다보면 배·허리띠·다리·장화가 이어져 "내 몸"으로 보인다.
+//            몸을 숙이는 동작(상자 열기, 줍기 등), 사다리, 올가미 매달림, 쓰러지는 중에만 숨긴다.
+//            이때는 몸통이 카메라 앞으로 튀어나와 시야를 가리기 때문이다.
+//       테스트 지적 (2026-12-12): "다시 살아난 뒤 내 모습을 보면 다리밖에 없다". 예전에는 윗몸을 통째로 숨겨서
+//       아래를 보면 장화와 다리만 허공에 떠 보였다. 그래서 몸통은 평소에 보이게 바꿨다.
 // 붙이는 곳: 내가 조종하는 플레이어 아래 "Visual" 오브젝트. (TestMapBuilder가 붙인다)
 //            다른 사람 캐릭터(NetworkCrewAvatar 프리팹)에는 붙이지 않는다. 남에게는 전체 모습이 보여야 하니까.
 //
-// 왜 시작할 때 한 번만 하나:
-//   조각을 숨기는 설정은 한 번 바꾸면 계속 유지된다. 매 프레임 할 일이 없어서 Update를 쓰지 않는다 (성능).
-//   개발용 3인칭 보기(F1, PlayerCameraController)를 켜고 끌 때, 그리고 쓰러져 몸이 땅에 남을 때(CrewGhostForm)
-//   SetHidden을 다시 부른다.
+// 성능: 조각 목록은 시작할 때 한 번만 모은다. 매 프레임은 bool 몇 개만 보고, 상태가 바뀐 프레임에만 렌더러를 바꾼다.
+//       개발용 3인칭 보기(F1, PlayerCameraController)와 쓰러져 몸이 땅에 남을 때(CrewGhostForm) SetHidden을 부른다.
 // =============================================================================
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
 public class FirstPersonBodyHider : MonoBehaviour
 {
-    [SerializeField, Tooltip("1인칭에서 숨길 조각들 (자식까지 모두 숨긴다). 예: UpperBody")]
+    [SerializeField, Tooltip("1인칭에서 늘 숨길 조각들 (자식까지 모두). 예: Head, LeftArm, RightArm, Backpack, Scarf")]
     private Transform[] hiddenParts;
 
-    // 숨긴 조각과 원래 그림자 설정. 개발용 3인칭 보기(F1)에서 잠깐 되돌릴 때 쓴다.
-    private Renderer[] hiddenRenderers;
-    private ShadowCastingMode[] originalModes;
-    private bool isHidden;
+    [SerializeField, Tooltip("몸통 묶음 (UpperBody). 위 조각을 뺀 나머지(몸통·허리띠·주머니·끈)는 평소에 보이고, 몸을 숙일 때만 숨긴다")]
+    private Transform torsoRoot;
+
+    // 늘 숨기는 조각과 원래 그림자 설정
+    private Renderer[] alwaysRenderers;
+    private ShadowCastingMode[] alwaysModes;
+    // 몸을 숙일 때만 숨기는 몸통 조각과 원래 그림자 설정
+    private Renderer[] torsoRenderers;
+    private ShadowCastingMode[] torsoModes;
+
+    private bool isHidden;        // 1인칭 숨김이 켜져 있는지 (false = 3인칭 보기·땅에 남은 몸처럼 다 보임)
+    private bool torsoHidden;     // 몸통을 지금 숨기고 있는지
+
+    // 몸을 숙이는지 알아보려고 읽는 상태 (시작할 때 한 번 찾는다. 없으면 null)
+    private PlayerMovement movement;
+    private PlayerHealth health;
+    private CharacterActionPose actionPose;
 
     private void Start()
     {
-        // 시작할 때 한 번만 모은다. GetComponentsInChildren과 List의 메모리 할당은 이때 한 번뿐이라 괜찮다.
-        System.Collections.Generic.List<Renderer> found = new System.Collections.Generic.List<Renderer>();
+        // 시작할 때 한 번만 모은다. 여기서의 List·배열 할당은 한 번뿐이라 괜찮다.
+        List<Renderer> always = new List<Renderer>();
         for (int i = 0; i < hiddenParts.Length; i++)
         {
             if (hiddenParts[i] != null)
             {
-                found.AddRange(hiddenParts[i].GetComponentsInChildren<Renderer>(true));
+                always.AddRange(hiddenParts[i].GetComponentsInChildren<Renderer>(true));
             }
         }
-        hiddenRenderers = found.ToArray();
-        originalModes = new ShadowCastingMode[hiddenRenderers.Length];
-        for (int r = 0; r < hiddenRenderers.Length; r++)
+        List<Renderer> torso = new List<Renderer>();
+        if (torsoRoot != null)
         {
-            originalModes[r] = hiddenRenderers[r].shadowCastingMode;
+            Renderer[] all = torsoRoot.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (!always.Contains(all[i]))
+                {
+                    torso.Add(all[i]);
+                }
+            }
         }
+        alwaysRenderers = always.ToArray();
+        torsoRenderers = torso.ToArray();
+        alwaysModes = ReadModes(alwaysRenderers);
+        torsoModes = ReadModes(torsoRenderers);
+
+        movement = GetComponentInParent<PlayerMovement>();
+        health = GetComponentInParent<PlayerHealth>();
+        // 행동 자세는 보상 시스템 만들기 도구가 Visual에 붙인다 (없을 수도 있다)
+        actionPose = movement != null ? movement.GetComponentInChildren<CharacterActionPose>(true) : null;
+
         SetHidden(true);
     }
 
+    private void LateUpdate()
+    {
+        if (!isHidden)
+        {
+            return; // 다 보이는 중 (3인칭 보기, 땅에 남은 몸)
+        }
+        bool bending = (actionPose != null && actionPose.Weight > 0.01f)
+                       || (movement != null && (movement.IsHeld || movement.IsClimbing))
+                       || (health != null && health.IsDead);
+        if (bending != torsoHidden)
+        {
+            torsoHidden = bending;
+            Apply(torsoRenderers, torsoModes, bending);
+        }
+    }
+
     /// <summary>
-    /// true: 1인칭처럼 숨기고 그림자만 남긴다. false: 원래대로 다 보인다 (개발용 3인칭 보기).
+    /// true: 1인칭처럼 숨기고 그림자만 남긴다. false: 원래대로 다 보인다 (개발용 3인칭 보기, 땅에 남은 몸).
     /// </summary>
     public void SetHidden(bool hide)
     {
-        if (hiddenRenderers == null || hide == isHidden)
+        if (alwaysRenderers == null || hide == isHidden)
         {
             return;
         }
         isHidden = hide;
-        for (int r = 0; r < hiddenRenderers.Length; r++)
+        Apply(alwaysRenderers, alwaysModes, hide);
+        // 1인칭으로 돌아올 때 몸통은 일단 보이게 두고, 숙이는 중이면 다음 LateUpdate가 다시 숨긴다.
+        torsoHidden = false;
+        Apply(torsoRenderers, torsoModes, false);
+    }
+
+    private static ShadowCastingMode[] ReadModes(Renderer[] renderers)
+    {
+        ShadowCastingMode[] modes = new ShadowCastingMode[renderers.Length];
+        for (int r = 0; r < renderers.Length; r++)
         {
-            Renderer renderer = hiddenRenderers[r];
-            if (originalModes[r] == ShadowCastingMode.Off)
+            modes[r] = renderers[r].shadowCastingMode;
+        }
+        return modes;
+    }
+
+    private static void Apply(Renderer[] renderers, ShadowCastingMode[] modes, bool hide)
+    {
+        for (int r = 0; r < renderers.Length; r++)
+        {
+            Renderer renderer = renderers[r];
+            if (modes[r] == ShadowCastingMode.Off)
             {
                 // 원래 그림자도 안 그리던 작은 조각(끈, 무늬)은 아예 끈다. 그리는 비용이 0이 된다.
                 renderer.enabled = !hide;
@@ -66,7 +134,7 @@ public class FirstPersonBodyHider : MonoBehaviour
             else
             {
                 // ShadowsOnly: 화면에는 안 보이고 그림자만 그린다.
-                renderer.shadowCastingMode = hide ? ShadowCastingMode.ShadowsOnly : originalModes[r];
+                renderer.shadowCastingMode = hide ? ShadowCastingMode.ShadowsOnly : modes[r];
             }
         }
     }

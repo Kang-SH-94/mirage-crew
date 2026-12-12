@@ -22,6 +22,9 @@ public class MaskDial : Interactable
     [SerializeField, Tooltip("돌리는 사람이 서는 곳 (다이얼 앞)")]
     private Transform standPoint;
 
+    [SerializeField, Tooltip("여럿이 할 때 다이얼 값을 방장과 맞추는 동기화 (없으면 이 PC만 돈다)")]
+    private RuinsPuzzleSync sync;
+
     private int symbol;          // 지금 맨 위에 있는 무늬 번호 (0~3)
     private float turnProgress;  // 0~1, 돌아가는 중
     private Quaternion fromRotation;
@@ -59,7 +62,31 @@ public class MaskDial : Interactable
 
         // 원판을 자기 앞쪽 축(z) 기준으로 90도 돌린다.
         // 무늬 i는 원판 위에서 "위에서 시계 방향 i*90도" 자리에 붙어 있어서, 90도씩 돌리면 0→1→2→3 순서로 맨 위에 온다.
-        symbol = MaskDialRules.NextSymbol(symbol);
+        StartTurnTo(MaskDialRules.NextSymbol(symbol));
+        if (sync != null)
+        {
+            // 여럿이 할 때: 방장에게 알린다. 참가자 PC는 내 화면을 먼저 돌리고(기다리지 않게) 방장 결과로 맞춘다.
+            sync.ReportDialTurned(slotIndex, symbol);
+        }
+    }
+
+    /// <summary>
+    /// 방장이 정한 무늬로 맞춘다 (사람 손 없이 원판만 돈다). 이미 그 무늬면 아무 일도 없다.
+    /// 참가자 PC가 남이 돌린 다이얼을 보거나, 방장 PC가 참가자의 부탁으로 돌릴 때 쓴다.
+    /// </summary>
+    public void ApplySymbol(int newSymbol)
+    {
+        if (newSymbol == symbol || newSymbol < 0 || newSymbol >= MaskDialRules.SymbolCount)
+        {
+            return;
+        }
+        StartTurnTo(newSymbol);
+    }
+
+    // 원판을 newSymbol 자리까지 돌리기 시작한다. 돌아가는 중에 또 불려도 지금 각도에서 이어서 돈다.
+    private void StartTurnTo(int newSymbol)
+    {
+        symbol = newSymbol;
         AudioDirector.PlaySfx(SfxNames.DialTurn, transform.position);
         fromRotation = transform.localRotation;
         toRotation = Quaternion.Euler(0f, 0f, symbol * 90f);

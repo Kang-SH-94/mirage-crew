@@ -71,6 +71,78 @@ public static class HallucinationPlanner
     }
 
     /// <summary>
+    /// 환각자 눈에만 보이는 "진짜 숨은 보물" 자리를 고른다. 환각에 걸린 사람만 부른다 (기획서 "환각자가 쓸모 있다").
+    /// 가짜 보물이 쓰지 않은 후보 자리 중에서 chance 확률로 하나. 없으면 -1.
+    /// usedSpots: 이미 가짜 보물이 서는 후보 번호 (같은 자리에 둘이 겹치지 않게)
+    /// 씨앗을 따로 바꿔(+15485863) 굴린다: CreatePlan의 예전 결과가 달라지지 않게.
+    /// </summary>
+    public static int PickSecretTreasureSpot(int seed, int treasureSpotCount, System.Collections.Generic.IReadOnlyList<int> usedSpots, float chance)
+    {
+        if (treasureSpotCount <= 0 || chance <= 0f)
+        {
+            return -1;
+        }
+        Random random = new Random(unchecked(seed + 15485863));
+        if (random.NextDouble() >= chance)
+        {
+            return -1;
+        }
+        int freeCount = treasureSpotCount - (usedSpots != null ? usedSpots.Count : 0);
+        if (freeCount <= 0)
+        {
+            return -1;
+        }
+        // 빈 자리 중 몇 번째를 쓸지 뽑고, 앞에서부터 빈 자리를 세어 그 자리를 찾는다
+        int pick = random.Next(0, freeCount);
+        for (int spot = 0; spot < treasureSpotCount; spot++)
+        {
+            if (Contains(usedSpots, spot))
+            {
+                continue;
+            }
+            if (pick-- == 0)
+            {
+                return spot;
+            }
+        }
+        return -1;
+    }
+
+    /// <summary>
+    /// 환각에 걸리지 않은 사람의 "착시": chance 확률로 가짜 함정 하나만 보인다 (만지면 그냥 사라지는 무해한 가짜).
+    /// 기획서 "정상인 사람도 안개나 착시로 가끔 잘못 본다. 실수 하나로는 확정할 수 없다". 없으면 -1.
+    /// </summary>
+    public static int PickMisperceptionSpot(int seed, int trapSpotCount, float chance)
+    {
+        if (trapSpotCount <= 0 || chance <= 0f)
+        {
+            return -1;
+        }
+        Random random = new Random(unchecked(seed + 32452843));
+        if (random.NextDouble() >= chance)
+        {
+            return -1;
+        }
+        return random.Next(0, trapSpotCount);
+    }
+
+    private static bool Contains(System.Collections.Generic.IReadOnlyList<int> list, int value)
+    {
+        if (list == null)
+        {
+            return false;
+        }
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (list[i] == value)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
     /// 숨길 진짜 함정 수. 비율에 함정 수를 곱해 반올림한다 (4개 × 0.25 = 1개).
     /// 비율이 0보다 크고 함정이 있으면 최소 1개는 숨긴다. 함정 수보다 많이 숨기지는 않는다.
     /// </summary>

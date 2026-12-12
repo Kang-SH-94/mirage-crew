@@ -272,6 +272,10 @@ public static class MonsterSystemBuilder
                 EditorAssetUtility.SetReference(interaction, "director", director);
                 EditorAssetUtility.SetReference(interaction, "view", view);
                 SetInt(interaction, "monsterId", i);
+                // 진짜 보통 상자와 같은 크기라 상호작용 거리도 같게 (RewardSystemBuilder: 1.6 + (배율-1) x 0.6)
+                SetFloat(interaction, "interactRange", 1.6f + (RewardSystemBuilder.MediumChestScale - 1f) * 0.6f);
+                // 진짜 상자 옆에 있는 작은 돌을 흉내 상자 옆 땅에도 둔다 (몬스터에 붙이지 않는 땅 장식)
+                MonsterShapeBuilder.CreateMimicGroundStones(placement.parent != null ? placement.parent : world, placement.position, placement.yaw, materials, i * 7 + 3);
             }
         }
 
@@ -384,19 +388,37 @@ public static class MonsterSystemBuilder
 
     // ---------------------------------------------------------------- 손에 든 랜턴
 
-    // 카메라 자식으로 작은 랜턴(나무 손잡이·유리·불꽃)과 그림자 없는 점 조명을 만든다.
-    // 1인칭 화면 오른쪽 아래에 보이고, 우클릭하면 머리 위 앞으로 올라간다 (LanternRaise).
+    // 카메라 자식으로 랜턴(손잡이 고리·유리·불꽃·철 기둥)과 그것을 쥔 왼손, 그림자 없는 점 조명을 만든다.
+    // 1인칭 화면 왼쪽 아래에 몸통까지 보이고, 우클릭하면 머리 위 앞으로 올라간다 (LanternRaise).
+    // 짜임:  HeldLantern (손잡이 자리, 카메라 기준으로 움직임)
+    //          ├ GripHand (왼손, 손잡이 꼭대기를 쥠. LanternRaise가 어깨 쪽으로 돌림)
+    //          └ LanternBody (기준점 = 손잡이 꼭대기. HeldLanternSwing이 늘 아래로 매달리게 돌림)
+    //               └ 손잡이 고리, 위·아래 판, 유리, 기둥 4개, 불꽃, 불빛
+    private const float LanternHandleTop = 0.155f; // 랜턴 가운데에서 손잡이 고리 꼭대기까지 (고리 가운데 0.11 + 반지름 0.045)
+
     private static LanternRaise BuildHeldLantern(GameObject player)
     {
         Transform cameraTransform = Camera.main.transform;
         Transform lanternRoot = new GameObject("HeldLantern").transform;
         lanternRoot.SetParent(cameraTransform, false);
-        lanternRoot.localPosition = new Vector3(0.25f, -0.33f, 0.6f);
+        lanternRoot.localPosition = new Vector3(-0.2f, -0.26f, 0.62f); // LanternRaise.loweredOffset과 같게
+
+        Transform body = new GameObject("LanternBody").transform;
+        body.SetParent(lanternRoot, false);
+        body.localPosition = new Vector3(0f, LanternHandleTop, 0f);
+        body.gameObject.AddComponent<HeldLanternSwing>();
+        // 몸통 조각은 "랜턴 가운데" 기준으로 적고, 기준점(손잡이 꼭대기)만큼 내려서 붙인다
+        Vector3 down = new Vector3(0f, -LanternHandleTop, 0f);
 
         Material metal = EditorAssetUtility.CreateOrLoadLitMaterial("Assets/_Project/Art/Materials/Map/Monsters", "LanternMetal",
             TestMapMaterials.HexColor("#3E3832"), 0.35f, null);
         Material glass = EditorAssetUtility.CreateOrLoadLitMaterial("Assets/_Project/Art/Materials/Map/Monsters", "LanternGlass",
             TestMapMaterials.HexColor("#C9B79A"), 0.6f, null);
+        // 불 켜진 유리: 안쪽 불빛이 은은하게 비친 따뜻한 색. 빛남은 약하게 (번쩍임·블룸이 생기지 않을 만큼)
+        Material litGlass = EditorAssetUtility.CreateOrLoadLitMaterial("Assets/_Project/Art/Materials/Map/Monsters", "LanternGlassLit",
+            TestMapMaterials.HexColor("#E3C28E"), 0.6f, null);
+        litGlass.EnableKeyword("_EMISSION");
+        litGlass.SetColor("_EmissionColor", TestMapMaterials.HexColor("#5C3A18"));
         Material flame = EditorAssetUtility.CreateOrLoadLitMaterial("Assets/_Project/Art/Materials/Map/Monsters", "LanternFlame",
             TestMapMaterials.HexColor("#F2C27A"), 0f, null);
         // 불꽃은 스스로 빛나 보이게 (고정 밝기, 일렁임 없음)
@@ -407,29 +429,30 @@ public static class MonsterSystemBuilder
         Mesh cage = ProceduralMeshLibrary.GetRoundedBox("RBox_LanternGlass", new Vector3(0.08f, 0.12f, 0.08f), 0.015f, 2);
         Mesh lump = NatureMeshLibrary.GetLumpySphere("Lumpy_Moth", 0, 0.08f, 57);
         Mesh handle = ProceduralMeshLibrary.GetTorus("Torus_LanternHandle", 0.045f, 0.006f, 12, 6);
-        Part("Base", lanternRoot, frame, metal, new Vector3(0f, -0.07f, 0f), Vector3.zero, Vector3.one);
-        Part("Top", lanternRoot, frame, metal, new Vector3(0f, 0.07f, 0f), Vector3.zero, Vector3.one);
-        Part("Glass", lanternRoot, cage, glass, Vector3.zero, Vector3.zero, Vector3.one);
-        Part("Handle", lanternRoot, handle, metal, new Vector3(0f, 0.11f, 0f), new Vector3(90f, 0f, 0f), Vector3.one);
-        GameObject flameObject = Part("Flame", lanternRoot, lump, flame, new Vector3(0f, -0.01f, 0f), Vector3.zero, new Vector3(0.018f, 0.035f, 0.018f));
+        Part("Base", body, frame, metal, down + new Vector3(0f, -0.07f, 0f), Vector3.zero, Vector3.one);
+        Part("Top", body, frame, metal, down + new Vector3(0f, 0.07f, 0f), Vector3.zero, Vector3.one);
+        GameObject glassObject = Part("Glass", body, cage, litGlass, down, Vector3.zero, Vector3.one);
+        Part("Handle", body, handle, metal, down + new Vector3(0f, 0.11f, 0f), new Vector3(90f, 0f, 0f), Vector3.one);
+        GameObject flameObject = Part("Flame", body, lump, flame, down + new Vector3(0f, -0.01f, 0f), Vector3.zero, new Vector3(0.018f, 0.035f, 0.018f));
         // 네 모서리 철 기둥: 유리 상자 둘레에 세워 "등잔 틀"로 읽히게 한다 (기둥이 없으면 위아래 판만 떠 보였다)
         Mesh post = ProceduralMeshLibrary.GetRoundedBox("RBox_LanternPost", new Vector3(0.012f, 0.14f, 0.012f), 0.004f, 1);
         for (int x = -1; x <= 1; x += 2)
         {
             for (int z = -1; z <= 1; z += 2)
             {
-                Part("Post", lanternRoot, post, metal, new Vector3(x * 0.043f, 0f, z * 0.043f), Vector3.zero, Vector3.one);
+                Part("Post", body, post, metal, down + new Vector3(x * 0.043f, 0f, z * 0.043f), Vector3.zero, Vector3.one);
             }
         }
-        // 손잡이를 쥔 오른손 (1인칭 손과 같은 모양). 손잡이 고리 꼭대기 = 0.11 + 고리 반지름 0.045
-        MaskCrewCharacterBuilder.BuildLanternGripHand(lanternRoot, new Vector3(0f, 0.155f, 0f));
+        // 손잡이를 쥔 왼손 (1인칭 손과 같은 모양). 자리와 방향은 LanternRaise가 매 프레임 정한다.
+        Transform gripHand = MaskCrewCharacterBuilder.BuildLanternGripHand(lanternRoot, new Vector3(0f, LanternHandleTop, 0f), -1f);
         foreach (MeshRenderer renderer in lanternRoot.GetComponentsInChildren<MeshRenderer>())
         {
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; // 내 화면 앞 소품: 그림자는 비용만 든다
         }
 
         GameObject lightObject = new GameObject("LanternLight");
-        lightObject.transform.SetParent(lanternRoot, false);
+        lightObject.transform.SetParent(body, false);
+        lightObject.transform.localPosition = down; // 불빛은 유리 가운데에서
         Light light = lightObject.AddComponent<Light>();
         light.type = LightType.Point;
         light.color = TestMapMaterials.HexColor("#FFC27A"); // 따뜻한 등유 불빛 (동굴 지역의 랜턴 색과 같게)
@@ -441,6 +464,10 @@ public static class MonsterSystemBuilder
         EditorAssetUtility.SetReference(lantern, "heldLantern", lanternRoot);
         EditorAssetUtility.SetReference(lantern, "lanternLight", light);
         EditorAssetUtility.SetReference(lantern, "flameRenderer", flameObject.GetComponent<MeshRenderer>());
+        EditorAssetUtility.SetReference(lantern, "gripHand", gripHand);
+        EditorAssetUtility.SetReference(lantern, "glassRenderer", glassObject.GetComponent<MeshRenderer>());
+        EditorAssetUtility.SetReference(lantern, "litGlass", litGlass);
+        EditorAssetUtility.SetReference(lantern, "unlitGlass", glass);
         EditorAssetUtility.SetReference(lantern, "movement", player.GetComponent<PlayerMovement>());
         EditorAssetUtility.SetReference(lantern, "health", player.GetComponent<PlayerHealth>());
         // 지역 랜턴(동굴·던전에서 켜지는 불빛)이 이미 붙어 있으면 연결한다. 빛먹이가 불을 끄면 그 불빛도 같이 꺼진다.
@@ -538,6 +565,13 @@ public static class MonsterSystemBuilder
         {
             property.GetArrayElementAtIndex(i).intValue = values[i];
         }
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    private static void SetFloat(Object component, string fieldName, float value)
+    {
+        UnityEditor.SerializedObject serialized = new UnityEditor.SerializedObject(component);
+        serialized.FindProperty(fieldName).floatValue = value;
         serialized.ApplyModifiedPropertiesWithoutUndo();
     }
 
