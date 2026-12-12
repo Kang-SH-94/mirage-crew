@@ -29,6 +29,9 @@ public class MonsterNoticeView : MonoBehaviour
     [SerializeField, Tooltip("돌 개수 글자 (오른쪽 아래)")]
     private Text stoneText;
 
+    [SerializeField, Tooltip("골드 숫자 강조 (털렸을 때 붉게 깜빡이고 \"-N 골드\"). 없으면 글자 안내만")]
+    private MoneyGainFeedback moneyFeedback;
+
     [SerializeField, Tooltip("안내가 떠 있는 시간 (초)")]
     private float showSeconds = 4f;
 
@@ -87,6 +90,10 @@ public class MonsterNoticeView : MonoBehaviour
 
     private void OnStolen(int amount)
     {
+        if (moneyFeedback != null)
+        {
+            moneyFeedback.ShowLoss(amount);
+        }
         Show(amount > 0 ? string.Format(Localization.Get("monster.stolen"), amount) : Localization.Get("monster.stolen.empty"));
     }
 

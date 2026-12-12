@@ -50,15 +50,15 @@ public class FoxRules
     [Tooltip("한 번에 가져가는 최대 금액")]
     public int stealMax = 40;
     [Tooltip("훔친 뒤 전속력으로 달리는 시간. 달리기(7)보다 조금 빠르다")]
-    public float fleeBurstSeconds = 3.5f;
+    public float fleeBurstSeconds = 2.5f;
     [Tooltip("전속력 달리기 속도")]
     public float fleeSpeed = 7.6f;
     [Tooltip("헐떡이며 느려지는 시간. 이때 따라잡아 붙잡을 수 있다")]
-    public float tiredSeconds = 2.2f;
+    public float tiredSeconds = 3f;
     [Tooltip("헐떡일 때 속도")]
-    public float tiredSpeed = 2.2f;
+    public float tiredSpeed = 1.6f;
     [Tooltip("훔친 뒤 이만큼 지나면 굴로 숨어 돈과 함께 사라진다")]
-    public float escapeSeconds = 22f;
+    public float escapeSeconds = 12f;
     [Tooltip("사람 몸이 이 거리 안에 닿으면 붙잡힌다")]
     public float catchRadius = 1.2f;
     [Tooltip("돌에 맞거나 붙잡힌 뒤 어지러운 시간")]

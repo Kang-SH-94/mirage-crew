@@ -4,7 +4,9 @@
 //       주머니를 털고 달아난다. 돌에 맞거나 붙잡히면 돈 주머니를 떨어뜨린다. 주운 사람이 갖는다.
 // 붙이는 곳: 어디에도 붙이지 않는다. MonsterDirector가 만든다.
 //
-// 흐름:  쉬기(Idle) → 살금살금(Act) → 털기 → 전속력 도망(Flee) ⇄ 헐떡임(Tired) → 굴로 숨기(Gone) → 다시 나타남
+// 흐름:  쉬기(Idle) ⇄ 어슬렁(Wander) → 살금살금(Act) → 덮치기 예고(Alert) → 털기 → 전속력 도망(Flee) ⇄ 헐떡임(Tired)
+//        → 굴로 숨기(Gone, 돈도 사라짐) → 잠시 뒤 집 근처 다른 자리에서 다시 나타남
+//        어떤 상태도 멍하니 멈춰 있지 않는다: 도망길이 막혀 1초 넘게 못 움직이면 그 자리에서 땅을 파고 숨는다.
 //        도망·헐떡임 중 돌에 맞거나 붙잡히면 → 주머니 떨어뜨림 → 어지러움(Stunned) → 굴로 돌아감(Return)
 // 도망은 달리기(7)보다 조금 빠르고, 헐떡일 때 따라잡을 수 있다. 끝까지 쫓으면 되찾는 재미, 놓치면 돈이 사라진다.
 // =============================================================================
@@ -18,6 +20,8 @@ public class SandFoxBrain : MonsterBrain
     private float cooldownUntil;          // 이 시각까지는 다시 노리지 않는다
     private float stealTime;              // 턴 시각 (굴로 숨는 시간 계산)
     private Vector3 fleeDirection;
+    private Vector3 wanderPoint;          // 어슬렁거릴 목표 자리
+    private float stuckSeconds;           // 도망길이 막혀 못 움직인 시간
 
     public SandFoxBrain(int id, Vector3 home, float homeYaw, IMonsterWorld world, bool isPhantom, ulong viewerId)
         : base(id, MonsterKind.SandFox, home, homeYaw, world, isPhantom, viewerId)
@@ -35,6 +39,22 @@ public class SandFoxBrain : MonsterBrain
         {
             case MonsterState.Idle:
                 LookForTarget();
+                if (State == MonsterState.Idle && StateTime > 4f)
+                {
+                    // 4초 두리번거리고 나서 집 둘레(4m 안)를 몇 걸음 어슬렁거린다. 가만히 서 있는 인형처럼 안 보이게.
+                    float angle = Random.Range(0f, 360f) * Mathf.Deg2Rad;
+                    wanderPoint = home + new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle)) * Random.Range(1f, 4f);
+                    SetState(MonsterState.Wander);
+                }
+                break;
+            case MonsterState.Wander:
+                LookForTarget();
+                if (State == MonsterState.Wander
+                    && (!MoveToward(wanderPoint, Rules.tiredSpeed * 1.4f, deltaTime)
+                        || FlatSqrDistance(position, wanderPoint) < 0.04f || StateTime > 5f))
+                {
+                    SetState(MonsterState.Idle);
+                }
                 break;
             case MonsterState.Act:
                 SneakToTarget(deltaTime);
@@ -43,8 +63,9 @@ public class SandFoxBrain : MonsterBrain
                 Pounce(deltaTime);
                 break;
             case MonsterState.Flee:
+                // 전력 질주 중에는 잡을 수 없다. 털린 사람이 바로 옆에 있어서, 예전에는 털자마자 "잡힘"이 되어
+                // 그 자리에 주머니를 버리는 것처럼 보였다 (테스트 지적). 잡기는 지쳐서 헐떡일 때(Tired)만 된다.
                 RunAway(Rules.fleeSpeed, deltaTime);
-                CheckCaught();
                 if (StateTime >= Rules.fleeBurstSeconds)
                 {
                     SetState(MonsterState.Tired);
@@ -65,21 +86,26 @@ public class SandFoxBrain : MonsterBrain
                 }
                 break;
             case MonsterState.Return:
-                if (MoveToward(home, Rules.sneakSpeed, deltaTime) && FlatSqrDistance(position, home) < 0.25f)
+            {
+                bool moved = MoveToward(home, Rules.sneakSpeed, deltaTime);
+                stuckSeconds = moved ? 0f : stuckSeconds + deltaTime;
+                if (moved && FlatSqrDistance(position, home) < 0.25f)
                 {
                     yaw = homeYaw;
                     SetState(MonsterState.Idle);
                 }
-                else if (StateTime > 20f)
+                else if (StateTime > 12f || stuckSeconds > 1f)
                 {
-                    BurrowAway(); // 길이 막혀 못 돌아가면 굴로 숨었다가 집에서 다시 나타난다
+                    BurrowAway(); // 길이 막혀 못 돌아가면 그 자리에서 굴을 파고 숨었다가, 나중에 집 근처에서 다시 나타난다
                 }
                 break;
+            }
             case MonsterState.Gone:
                 if (StateTime >= Rules.respawnSeconds)
                 {
-                    position = home;
-                    yaw = homeYaw;
+                    // 같은 자리에서 튀어나오면 기다렸다 잡으면 된다: 집 둘레의 다른 자리(걸을 수 있는 땅)에서 나타난다.
+                    position = PickRespawnPoint();
+                    yaw = Random.Range(0f, 360f);
                     SetState(MonsterState.Idle);
                 }
                 break;
@@ -204,12 +230,36 @@ public class SandFoxBrain : MonsterBrain
             if (StepInDirection(fleeDirection, step))
             {
                 FaceDirection(fleeDirection);
+                stuckSeconds = 0f;
                 return;
             }
             // 막혔다: 오른쪽·왼쪽 번갈아 점점 크게 꺾는다 (40°, -80°, 120°, -160°…)
             float turn = (attempt % 2 == 0 ? 1f : -1f) * 40f * (attempt + 1);
             fleeDirection = Quaternion.Euler(0f, turn, 0f) * fleeDirection;
         }
+        // 사방이 막혔다 (벽·낭떠러지 구석). 1초 넘게 못 움직이면 그 자리에서 땅을 파고 숨는다 — 멍하니 서 있지 않게.
+        stuckSeconds += deltaTime;
+        if (stuckSeconds > 1f)
+        {
+            BurrowAway();
+        }
+    }
+
+    // 다시 나타날 자리: 집 둘레 3~9m에서 걸을 수 있는 땅을 몇 번 찾아보고, 없으면 집.
+    private Vector3 PickRespawnPoint()
+    {
+        for (int attempt = 0; attempt < 6; attempt++)
+        {
+            float angle = Random.Range(0f, 360f) * Mathf.Deg2Rad;
+            Vector3 candidate = home + new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle)) * Random.Range(3f, 9f);
+            candidate.y = home.y + 2f; // 위에서 찾아 내려온다 (언덕 위 자리도 찾게)
+            if (world.TryGetWalkableGround(candidate, out float groundY) && Mathf.Abs(groundY - home.y) < 3f)
+            {
+                candidate.y = groundY;
+                return candidate;
+            }
+        }
+        return home;
     }
 
     private void CheckCaught()
@@ -257,6 +307,7 @@ public class SandFoxBrain : MonsterBrain
 
     private void BurrowAway()
     {
+        stuckSeconds = 0f;
         carriedAmount = 0; // 놓친 돈은 사라진다
         target = null;
         cooldownUntil = world.Now + Rules.cooldownSeconds;
