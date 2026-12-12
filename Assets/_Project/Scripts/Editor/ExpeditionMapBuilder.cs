@@ -252,13 +252,22 @@ public static class ExpeditionMapBuilder
         // 화면 위 가운데 첫 줄 (y 12~44): "목표: 중간 캠프 1", "모두 모이면 출발 (2/3)", "출발까지 7" ...
         // 둘째 줄(y 48~76)은 네트워크 상태 글자, 그 아래(y 80부터)는 개발용 상자라서 서로 겹치지 않는다.
         // 왼쪽 체력 막대(x 30~450)와 오른쪽 골드를 피해 가운데 860 폭 안에만 쓰고, 길면 칸에 맞춰 줄인다.
+        // 글자 뒤에 둥근 판과 깃발 그림을 깐다 (판이 먼저 만들어져야 글자 뒤에 깔린다)
+        RectTransform statusPanel = HudStyle.MakePanel("RunStatusPanel", hud);
+        statusPanel.anchorMin = new Vector2(0.5f, 1f);
+        statusPanel.anchorMax = new Vector2(0.5f, 1f);
+        statusPanel.pivot = new Vector2(0.5f, 1f);
+        statusPanel.anchoredPosition = new Vector2(0f, -8f);
+        statusPanel.sizeDelta = new Vector2(760f, 40f);
+        HudStyle.MakeIcon("FlagIcon", statusPanel, HudSprites.Flag, new Vector2(10f, -4f), 32f);
+
         Text statusText = TestMapBuilder.CreateHudText("RunStatusText", hud, Vector2.zero);
         RectTransform statusRect = statusText.rectTransform;
         statusRect.anchorMin = new Vector2(0.5f, 1f);
         statusRect.anchorMax = new Vector2(0.5f, 1f);
         statusRect.pivot = new Vector2(0.5f, 1f);
-        statusRect.anchoredPosition = new Vector2(0f, -12f);
-        statusRect.sizeDelta = new Vector2(860f, 32f);
+        statusRect.anchoredPosition = new Vector2(20f, -12f);
+        statusRect.sizeDelta = new Vector2(680f, 32f);
         statusText.alignment = TextAnchor.MiddleCenter;
         statusText.fontSize = 28;
         statusText.horizontalOverflow = HorizontalWrapMode.Wrap;

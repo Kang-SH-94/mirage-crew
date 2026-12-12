@@ -705,12 +705,28 @@ public static class TestMapBuilder
 
         // 체력은 숫자가 들어간 체력 막대(DamageFeedbackBuilder)가 왼쪽 위에 보여 준다.
         // 돈(내 골드)은 체력 막대를 가리지 않게 오른쪽 위에 둔다.
-        Text moneyText = CreateHudText("MoneyText", canvasObject.transform, new Vector2(-30f, -30f));
+        // 둥근 판 + 금화 그림 + 금액 글자 (글자만 덩그러니 있던 것을 판으로 감싼다)
+        RectTransform moneyPanel = HudStyle.MakePanel("MoneyPanel", canvasObject.transform);
+        moneyPanel.anchorMin = new Vector2(1f, 1f);
+        moneyPanel.anchorMax = new Vector2(1f, 1f);
+        moneyPanel.pivot = new Vector2(1f, 1f);
+        moneyPanel.anchoredPosition = new Vector2(-30f, -26f);
+        moneyPanel.sizeDelta = new Vector2(250f, 52f);
+        HudStyle.MakeIcon("CoinIcon", moneyPanel, HudSprites.Coin, new Vector2(10f, -8f), 36f);
+
+        Text moneyText = CreateHudText("MoneyText", moneyPanel, Vector2.zero);
         RectTransform moneyRect = moneyText.rectTransform;
         moneyRect.anchorMin = new Vector2(1f, 1f);
         moneyRect.anchorMax = new Vector2(1f, 1f);
         moneyRect.pivot = new Vector2(1f, 1f);
-        moneyText.alignment = TextAnchor.UpperRight;
+        moneyRect.anchoredPosition = new Vector2(-16f, -4f);
+        moneyRect.sizeDelta = new Vector2(180f, 44f);
+        moneyText.alignment = TextAnchor.MiddleRight;
+        moneyText.fontSize = 30;
+        moneyText.resizeTextForBestFit = true; // 큰 금액도 칸을 넘지 않게 줄여 쓴다
+        moneyText.resizeTextMinSize = 16;
+        moneyText.resizeTextMaxSize = 30;
+        moneyText.color = new Color(0.98f, 0.93f, 0.82f);
 
         PlayerHud hud = canvasObject.AddComponent<PlayerHud>();
         EditorAssetUtility.SetReference(hud, "playerHealth", player.GetComponent<PlayerHealth>());
