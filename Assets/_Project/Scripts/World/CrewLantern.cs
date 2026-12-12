@@ -50,6 +50,7 @@ public class CrewLantern : MonoBehaviour
     private void OnLanternNeedChanged(bool needed)
     {
         targetIntensity = needed ? litIntensity : 0f;
+        AudioDirector.PlaySfx(SfxNames.LanternToggle, transform.position, 0.6f);
         enabled = true; // 바뀌는 동안만 Update를 돌린다
     }
 

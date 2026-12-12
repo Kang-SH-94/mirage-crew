@@ -102,6 +102,7 @@ public class CharacterLimbAnimator : MonoBehaviour
     private void Awake()
     {
         movement = GetComponentInParent<ICrewMotionSource>();
+        AttachCrewAudio();
         if (movement == null || upperBody == null || head == null ||
             leftArm == null || rightArm == null || leftLeg == null || rightLeg == null)
         {
@@ -111,6 +112,16 @@ public class CharacterLimbAnimator : MonoBehaviour
         }
         upperBodyBasePosition = upperBody.localPosition;
         baseScale = transform.localScale;
+    }
+
+    // 발소리·점프·맞는 소리를 내는 CrewAudio를 대원 몸(속도를 알려 주는 오브젝트)에 붙인다.
+    // 내 캐릭터와 다른 사람 캐릭터가 모두 이 팔다리 스크립트를 쓰므로, 여기서 붙이면 모두의 소리가 한 번에 해결된다.
+    private void AttachCrewAudio()
+    {
+        if (movement is Component body && !body.TryGetComponent(out CrewAudio _))
+        {
+            body.gameObject.AddComponent<CrewAudio>();
+        }
     }
 
     // LateUpdate: 이동(Update)이 끝난 뒤에 이번 프레임의 상태로 자세를 만든다.

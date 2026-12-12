@@ -232,6 +232,7 @@ public class HeavyRelic : Interactable
         carrier = who;
         who.CarriedRelic = this;
         phase = Phase.Lifting;
+        AudioDirector.PlaySfx(SfxNames.RelicLift, transform.position);
         phaseTime = 0f;
         enabled = true;
         solidCollider.enabled = false; // 안고 있는 동안 내 몸과 부딪히지 않게
