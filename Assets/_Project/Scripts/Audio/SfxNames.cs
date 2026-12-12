@@ -26,6 +26,10 @@ public static class SfxNames
     public const string TrapPitfall = "trap_pitfall";
     public const string TrapSnare = "trap_snare";
     public const string TrapHit = "trap_hit";
+    public const string TrapJaw = "trap_jaw";         // 이빨 덫: 철컥
+    public const string TrapBoulder = "trap_boulder"; // 굴러오는 바위: 쐐기 우지끈 + 구르는 우르릉
+    public const string TrapSpore = "trap_spore";     // 포자 버섯: 푸슉 + 기침
+    public const string TrapSpear = "trap_spear";     // 벽 창: 딸깍 ... 슉
 
     public const string Hurt = "hurt";
     public const string Death = "death";

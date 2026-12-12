@@ -34,6 +34,9 @@ public class RunResultsView : MonoBehaviour
 
     public bool IsShown => panel != null && panel.activeSelf;
 
+    // 결과 화면이 뜰 때마다 알린다 (판 사이에 남는 재화 기록 ExpeditionProgressRecorder가 듣는다)
+    public event System.Action Shown;
+
     private void Awake()
     {
         Hide();
@@ -66,6 +69,7 @@ public class RunResultsView : MonoBehaviour
         titleText.text = Localization.Get("results.title");
         rowsText.text = builder.ToString();
         panel.SetActive(true);
+        Shown?.Invoke();
     }
 
     /// <summary>

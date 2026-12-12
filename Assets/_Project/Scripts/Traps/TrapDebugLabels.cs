@@ -102,6 +102,10 @@ public class TrapDebugLabels : MonoBehaviour
             case TrapKind.Snare: return "trap.name.snare";
             case TrapKind.SwingingLog: return "trap.name.swingingLog";
             case TrapKind.DartRock: return "trap.name.dartRock";
+            case TrapKind.JawTrap: return "trap.name.jawTrap";
+            case TrapKind.RollingBoulder: return "trap.name.rollingBoulder";
+            case TrapKind.SporePuff: return "trap.name.sporePuff";
+            case TrapKind.SpearWall: return "trap.name.spearWall";
             default: return "trap.name.pitfall";
         }
     }

@@ -19,6 +19,7 @@ public static class RewardSystemBuilder
 {
     private const string MaterialFolder = "Assets/_Project/Art/Materials/Map/Props"; // 지역과 상관없는 소품 (예전 파스텔 색이 다시 쓰이지 않게 새 폴더)
     private const int IgnoreRaycastLayer = 2;
+    private const int ResultsSortingOrder = 30; // HUD(0)·안내 글자보다 위, 가방 창(40)·옵션(100)보다 아래
 
     // 상자 자리와 방향(앞면이 보는 쪽, 도). 앞면은 사람이 오는 길 쪽을 본다.
     private static readonly Vector2[] ChestPositions =
@@ -489,9 +490,13 @@ public static class RewardSystemBuilder
         EditorAssetUtility.SetReference(component, "authority", authority);
         EditorAssetUtility.SetReference(component, "grip", grip);
         EditorAssetUtility.SetReference(component, "solidCollider", solid);
+        EditorAssetUtility.SetReference(component, "restPose", shape.restPose);
         // 두 손 사이 절반 = 유물 반 폭 + 장갑 두께 절반. 손바닥이 유물 옆면에 딱 닿는다
         // (예전 고정값 0.27은 유물보다 넓어서 손이 허공을 쥐었다).
-        SetFloat(component, "gripHalfWidth", shape.colliderSize.x * 0.5f + 0.03f);
+        SetFloat(component, "gripHalfWidth", shape.heldWidth * 0.5f + 0.03f);
+
+        // 발견되는 자리 (흙더미 / 제단 / 배낭 / 벽감). 유물과 따로 만들어 유물을 들어도 남고, 떠난 흔적을 보인다.
+        RelicSpotBuilder.Build(parent, relicId, relic.transform.position, yaw, relic.transform, shape.restPose, materials, relicMaterials);
     }
 
     // 캠프 안 깔개: 유물을 여기 두면 된다는 표시. 네 귀퉁이를 돌로 눌러 둔다.
@@ -600,7 +605,27 @@ public static class RewardSystemBuilder
         EditorAssetUtility.SetReference(lootPopup, "lootText", lootText);
 
         // 판 끝 결과 화면: 가운데. 차분한 어두운 바탕 (눈부시지 않게)
-        RectTransform panel = CreatePanel("RunResultsPanel", hud, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(760f, 420f),
+        // 높이 480: 아래쪽에 "기억 조각" 한 줄 자리 (화면 가운데 ±240px라 위·아래 안내 띠와 겹치지 않는다)
+        // 결과 화면은 자기 캔버스(그리는 순서 30)에 화면 전체를 거의 가리는 어두운 바탕을 깔고 그 위에 창을 둔다.
+        // 왜: 판 끝에 아래쪽 획득 카드·한 줄 알림, 가운데 몬스터·열기 안내가 떠 있어도 결과 글자와 겹쳐 보이지 않게
+        // (CLAUDE.md: 화면 글자는 겹치면 안 된다). 가방 창(40)과 Esc 옵션(100)은 그보다 위라 결과 중에도 열 수 있다.
+        GameObject resultsLayer = new GameObject("RunResultsLayer", typeof(RectTransform));
+        resultsLayer.transform.SetParent(hud, false);
+        RectTransform layerRect = resultsLayer.GetComponent<RectTransform>();
+        layerRect.anchorMin = Vector2.zero;
+        layerRect.anchorMax = Vector2.one;
+        layerRect.offsetMin = Vector2.zero;
+        layerRect.offsetMax = Vector2.zero;
+        Canvas resultsCanvas = resultsLayer.AddComponent<Canvas>();
+        resultsCanvas.overrideSorting = true;
+        resultsCanvas.sortingOrder = ResultsSortingOrder;
+        RectTransform backdrop = CreatePanel("Backdrop", resultsLayer.transform, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero,
+            new Color(0.06f, 0.05f, 0.04f, 0.93f)); // 눈부시지 않은 짙은 흙빛. 뒤 HUD 글자가 비쳐 보이지 않을 만큼 진하게
+        backdrop.anchorMin = Vector2.zero;
+        backdrop.anchorMax = Vector2.one;
+        backdrop.offsetMin = Vector2.zero;
+        backdrop.offsetMax = Vector2.zero;
+        RectTransform panel = CreatePanel("RunResultsPanel", resultsLayer.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(760f, 480f),
             new Color(0.16f, 0.12f, 0.10f, 0.85f));
         Text title = CreateText("Title", panel, new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(700f, 56f), 42, TextAnchor.MiddleCenter);
         Text rows = CreateText("Rows", panel, new Vector2(0.5f, 1f), new Vector2(0f, -100f), new Vector2(700f, 300f), 30, TextAnchor.UpperCenter);
@@ -609,11 +634,26 @@ public static class RewardSystemBuilder
         rows.resizeTextMinSize = 18;
         rows.resizeTextMaxSize = 30;
 
+        Text carry = CreateText("CarryText", panel, new Vector2(0.5f, 1f), new Vector2(0f, -420f), new Vector2(700f, 40f), 24, TextAnchor.MiddleCenter);
+        carry.resizeTextForBestFit = true;
+        carry.resizeTextMinSize = 16;
+        carry.resizeTextMaxSize = 24;
+        carry.color = TestMapMaterials.HexColor("#D9C7A6");
+
         RunResultsView resultsView = hud.gameObject.AddComponent<RunResultsView>();
-        EditorAssetUtility.SetReference(resultsView, "panel", panel.gameObject);
+        EditorAssetUtility.SetReference(resultsView, "panel", resultsLayer); // 바탕과 창을 함께 켜고 끈다
+        // 판 사이에 남는 재화(기억 조각) 기록
+        ExpeditionProgressRecorder recorder = hud.gameObject.AddComponent<ExpeditionProgressRecorder>();
+        EditorAssetUtility.SetReference(recorder, "resultsView", resultsView);
+        EditorAssetUtility.SetReference(recorder, "carryText", carry);
+        PlayerWallet wallet = Object.FindFirstObjectByType<PlayerWallet>();
+        if (wallet != null)
+        {
+            EditorAssetUtility.SetReference(recorder, "wallet", wallet);
+        }
         EditorAssetUtility.SetReference(resultsView, "titleText", title);
         EditorAssetUtility.SetReference(resultsView, "rowsText", rows);
-        panel.gameObject.SetActive(false);
+        resultsLayer.SetActive(false);
         return resultsView;
     }
 
