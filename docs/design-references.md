@@ -36,3 +36,8 @@
 - 출처: [PC Gamer: 사람들이 건너뛰는 튜토리얼은 어떻게 만드나](https://www.pcgamer.com/how-developers-build-the-tutorials-you-skip), [TV Tropes: Instructive Level Design](https://tvtropes.org/pmwiki/pmwiki.php/Main/InstructiveLevelDesign)(Super Mario Bros. 1-1), [Puzzledorf 튜토리얼 회고 (Game Developer)](https://www.gamedeveloper.com/blogs/tutorial-design-in-puzzledorf-reflections), [Outer Wilds의 "보여 주기" 이야기 (Game Developer)](https://gamedeveloper.com/business/explaining-the-value-of-show-don-t-tell-storytelling-in-i-outer-wilds-i-)
 - 핵심: ① 글은 대부분 건너뛴다 — 처음 장면은 보여 주고, 설명은 그 일이 처음 생길 때 숨은 조건으로 띄운다 ② 첫 구간은 실패하기 어려운 길 하나로 "해 보며" 배우게 ③ 이야기는 정해진 순서 없이 흩어진 기록·흔적을 모아 맞추는 방식이 탐험과 어울린다.
 - 우리가 따른 것: 시작은 글 없이(가면 쓰는 장면은 다음 PR), 탐험가 기록 6장을 길가에 흩어 두고 E로 읽기(움직이면 닫힘, 몸이 묶이지 않아 친구를 기다리게 하지 않음), 얼굴 없는 탐험가·깊어질수록 금이 는 가면으로 "가면을 벗으면 어떻게 되나"를 글 없이 보여 준다. 심리전: 기록이 "넷 중 하나는 처음부터 넷이었나", "몫을 숨겨라", "믿어라, 아니면 믿지 마라"로 의심을 부추긴다.
+
+## H 포자 버섯 늪 — 2026-12-13
+- 출처: [Orono Bog Walk FAQ](https://umaine.edu/oronobogwalk/bog-faqs/), [Acton Quaking Bog](https://trails.actonma.gov/?p=376), [Valheim Mistlands 시야 불만 (Steam 토론)](https://steamcommunity.com/app/892970/discussions/0/3781373213480276753), [Mistlands 미리보기 (GamesRadar)](https://gamesradar.com/valheims-mistlands-update-is-spellbindingly-pretty-and-utterly-deadly)
+- 핵심: ① 실제 늪 판자 길은 물 먹은 이탄 위에 짧은 구간을 이어 붙이고 말뚝·부표로 받친다, 낮은 난간으로 이끼 매트를 밟지 않게 한다 ② 흔들리는 이끼 매트(떠 있는 늪)는 땅처럼 보이지만 밑이 물이다 ③ Valheim 안개 지역은 "5m 앞도 안 보이는 안개 + 가파른 지형"이 길 찾기를 망친다는 불만이 많았다.
+- 우리가 따른 것: 판자 길은 짧은 판자·장선·말뚝으로 물길 위에만 놓고, 이끼 늪(땅처럼 보이지만 빠지고 느려짐)을 함정 미끼 자리로 썼다(보물이 늪 건너에 보이면 건널지 돌아갈지 고르는 순간). 안개는 6~90m로 두어 15m 넘는 거대 버섯이 늘 길잡이로 보이게 했고, 땅은 완만하게(가파른 곳 없음) 두었다.
