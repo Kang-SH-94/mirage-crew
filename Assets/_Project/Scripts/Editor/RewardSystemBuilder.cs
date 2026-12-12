@@ -510,7 +510,8 @@ public static class RewardSystemBuilder
         EditorAssetUtility.SetReference(lootPopup, "lootText", lootText);
 
         // 판 끝 결과 화면: 가운데. 차분한 어두운 바탕 (눈부시지 않게)
-        RectTransform panel = CreatePanel("RunResultsPanel", hud, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(760f, 420f),
+        // 높이 480: 아래쪽에 "기억 조각" 한 줄 자리 (화면 가운데 ±240px라 위·아래 안내 띠와 겹치지 않는다)
+        RectTransform panel = CreatePanel("RunResultsPanel", hud, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(760f, 480f),
             new Color(0.16f, 0.12f, 0.10f, 0.85f));
         Text title = CreateText("Title", panel, new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(700f, 56f), 42, TextAnchor.MiddleCenter);
         Text rows = CreateText("Rows", panel, new Vector2(0.5f, 1f), new Vector2(0f, -100f), new Vector2(700f, 300f), 30, TextAnchor.UpperCenter);
@@ -519,8 +520,23 @@ public static class RewardSystemBuilder
         rows.resizeTextMinSize = 18;
         rows.resizeTextMaxSize = 30;
 
+        Text carry = CreateText("CarryText", panel, new Vector2(0.5f, 1f), new Vector2(0f, -420f), new Vector2(700f, 40f), 24, TextAnchor.MiddleCenter);
+        carry.resizeTextForBestFit = true;
+        carry.resizeTextMinSize = 16;
+        carry.resizeTextMaxSize = 24;
+        carry.color = TestMapMaterials.HexColor("#D9C7A6");
+
         RunResultsView resultsView = hud.gameObject.AddComponent<RunResultsView>();
         EditorAssetUtility.SetReference(resultsView, "panel", panel.gameObject);
+        // 판 사이에 남는 재화(기억 조각) 기록
+        ExpeditionProgressRecorder recorder = hud.gameObject.AddComponent<ExpeditionProgressRecorder>();
+        EditorAssetUtility.SetReference(recorder, "resultsView", resultsView);
+        EditorAssetUtility.SetReference(recorder, "carryText", carry);
+        PlayerWallet wallet = Object.FindFirstObjectByType<PlayerWallet>();
+        if (wallet != null)
+        {
+            EditorAssetUtility.SetReference(recorder, "wallet", wallet);
+        }
         EditorAssetUtility.SetReference(resultsView, "titleText", title);
         EditorAssetUtility.SetReference(resultsView, "rowsText", rows);
         panel.gameObject.SetActive(false);
