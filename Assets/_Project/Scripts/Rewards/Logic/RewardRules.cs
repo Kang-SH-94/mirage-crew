@@ -34,8 +34,9 @@ public class RewardRules
     [SerializeField, Min(0), Tooltip("상자 안 금액의 최댓값. 상자마다 최솟값~최댓값 사이에서 무작위로 정해진다")]
     private int chestMaxValue = 70;
 
-    [SerializeField, Min(0), Tooltip("무거운 유물을 캠프에 내려놓았을 때 나른 사람이 받는 돈")]
-    private int relicValue = 60;
+    [SerializeField, Min(0), Tooltip("무거운 유물을 캠프에 내려놓았을 때 나른 사람이 바로 받는 돈. 유물은 보물과 달라야 해서 기본 0 " +
+                                     "(유물만의 야영지 보상은 따로 정한다). 기여도는 그대로 받는다")]
+    private int relicValue = 0;
 
     [Header("기여도 (행동 점수)")]
     [SerializeField, Min(0), Tooltip("상자를 끝까지 열었을 때 얻는 기여도. 무방비로 버틴 위험의 대가")]
@@ -47,6 +48,10 @@ public class RewardRules
     [Header("시간")]
     [SerializeField, Min(0.1f), Tooltip("상자를 열 때 E를 누르고 있어야 하는 시간 (초). 그동안은 무방비다")]
     private float chestOpenSeconds = 2.5f;
+
+    [Header("보물 가방")]
+    [SerializeField, Min(1), Tooltip("보물(동전, 주머니, 원석, 우상 조각)을 종류 상관없이 합쳐서 들 수 있는 개수. 가득이면 더 못 줍는다")]
+    private int lootBagCapacity = 6;
 
     [Header("야영지 보급 상자 (돈을 내고 사는 값)")]
     [SerializeField, Min(0), Tooltip("랜턴 기름 한 병의 값. 0이면 팔지 않는다")]
@@ -69,7 +74,7 @@ public class RewardRules
         }
     }
 
-    /// <summary>줍는 보물 종류별 금액.</summary>
+    /// <summary>줍는 보물 종류별 금액. 줍는 순간이 아니라 야영지 상자에 "팔 때" 주머니에 들어간다.</summary>
     public int GetLootValue(LootKind kind)
     {
         switch (kind)
@@ -81,6 +86,7 @@ public class RewardRules
             default: return 0;
         }
     }
+    public int LootBagCapacity => lootBagCapacity;
     public int ChestMinValue => chestMinValue;
     public int ChestMaxValue => chestMaxValue;
     public int RelicValue => relicValue;

@@ -36,6 +36,11 @@ public class RewardLedger
     private readonly int[] pocketByPlayer;
     private readonly int[] contributionByPlayer;
 
+    // 사람별로 "팔기 전에 들고 있는 보물" 개수. [사람 * 4 + 보물 종류]. 서버만 믿는 값이라, 이상한 클라이언트가
+    // 가방에 없는 보물을 팔겠다고 해도 여기 기록만큼만 팔린다 (가방 화면은 이 장부를 따라 보여 줄 뿐이다).
+    private const int LootKindCount = 4;
+    private readonly int[] lootHeld;
+
     private readonly bool[] pickupTaken;
     private readonly LootKind[] pickupKinds;  // 번호별 보물 종류 (금액을 정한다)
 
@@ -53,6 +58,7 @@ public class RewardLedger
         this.rules = rules;
         pocketByPlayer = new int[playerCount];
         contributionByPlayer = new int[playerCount];
+        lootHeld = new int[playerCount * LootKindCount];
 
         this.pickupKinds = pickupKinds ?? new LootKind[0]; // ?? : 비어 있으면(null) 오른쪽 값을 쓴다
         pickupTaken = new bool[this.pickupKinds.Length];
@@ -115,19 +121,77 @@ public class RewardLedger
     // ---------------------------------------------------------------- 보물 줍기
 
     /// <summary>
-    /// 보물을 줍는다. 아직 아무도 안 주웠으면 종류에 맞는 돈을 주운 사람 주머니에 넣고 true.
+    /// 땅의 것을 줍는다. 아직 아무도 안 주웠을 때만 된다.
+    ///   - 떨어진 돈(옛 동전, 탐험가 주머니): 바로 이 사람 주머니에 골드가 들어간다. 가방 자리는 필요 없다.
+    ///   - 보물(원석, 우상 조각): 이 사람의 보물 가방에 자리가 있으면 가방에 들어간다. 돈은 아직 안 들어간다:
+    ///     야영지 상자에서 팔아야(TrySellAllLoot) 주머니에 들어간다. 가방이 가득이면 false이고 줍지 않은 상태로 남는다.
     /// </summary>
-    public bool TryClaimPickup(int playerId, int pickupId, out int amount)
+    public bool TryClaimPickup(int playerId, int pickupId, out LootKind kind)
     {
-        amount = 0;
+        kind = LootKind.OldCoins;
         if (!IsValid(playerId, pocketByPlayer.Length) || !IsValid(pickupId, pickupTaken.Length) || pickupTaken[pickupId])
         {
             return false;
         }
+        kind = pickupKinds[pickupId];
+        if (LootKindInfo.PaysGoldImmediately(kind))
+        {
+            pickupTaken[pickupId] = true;
+            pocketByPlayer[playerId] += rules.GetLootValue(kind);
+            return true;
+        }
+        if (GetLootHeldTotal(playerId) >= rules.LootBagCapacity)
+        {
+            return false;
+        }
         pickupTaken[pickupId] = true;
-        amount = rules.GetLootValue(pickupKinds[pickupId]);
-        pocketByPlayer[playerId] += amount;
+        lootHeld[playerId * LootKindCount + (int)kind]++;
         return true;
+    }
+
+    /// <summary>이 사람이 팔기 전에 들고 있는 보물 개수 (종류 합계).</summary>
+    public int GetLootHeldTotal(int playerId)
+    {
+        if (!IsValid(playerId, pocketByPlayer.Length))
+        {
+            return 0;
+        }
+        int total = 0;
+        for (int i = 0; i < LootKindCount; i++)
+        {
+            total += lootHeld[playerId * LootKindCount + i];
+        }
+        return total;
+    }
+
+    /// <summary>이 사람이 들고 있는 보물 가운데 한 종류의 개수.</summary>
+    public int GetLootHeld(int playerId, LootKind kind)
+    {
+        int index = (int)kind;
+        return IsValid(playerId, pocketByPlayer.Length) && index >= 0 && index < LootKindCount ? lootHeld[playerId * LootKindCount + index] : 0;
+    }
+
+    /// <summary>
+    /// 들고 있는 보물을 전부 판다. 값은 종류별 금액(RewardRules)의 합이고, 돈은 이 사람 주머니로만 들어간다.
+    /// 팔 것이 없으면 아무것도 바꾸지 않고 false. 기여도는 오르지 않는다 (팔기는 행동 점수가 아니다).
+    /// </summary>
+    public bool TrySellAllLoot(int playerId, out int soldCount, out int gold)
+    {
+        soldCount = 0;
+        gold = 0;
+        if (!IsValid(playerId, pocketByPlayer.Length))
+        {
+            return false;
+        }
+        for (int i = 0; i < LootKindCount; i++)
+        {
+            int count = lootHeld[playerId * LootKindCount + i];
+            soldCount += count;
+            gold += count * rules.GetLootValue((LootKind)i);
+            lootHeld[playerId * LootKindCount + i] = 0;
+        }
+        pocketByPlayer[playerId] += gold;
+        return soldCount > 0;
     }
 
     // ---------------------------------------------------------------- 상자
@@ -337,6 +401,10 @@ public class RewardLedger
         {
             pocketByPlayer[playerId] = 0;
             contributionByPlayer[playerId] = 0;
+            for (int i = 0; i < LootKindCount; i++)
+            {
+                lootHeld[playerId * LootKindCount + i] = 0;
+            }
         }
     }
 

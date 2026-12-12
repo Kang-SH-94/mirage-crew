@@ -31,8 +31,8 @@ public class SupplyPurchaseTests
     public void Spend_TakesFromThatPlayerOnly()
     {
         RewardLedger ledger = CreateLedger();
-        ledger.TryClaimPickup(0, 0, out _); // 0번 +10
-        ledger.TryClaimPickup(1, 1, out _); // 1번 +10
+        LedgerTestHelper.Earn(ledger, 0, 0); // 0번 +10
+        LedgerTestHelper.Earn(ledger, 1, 1); // 1번 +10
 
         Assert.IsTrue(ledger.TrySpend(0, 4));
         Assert.AreEqual(6, ledger.GetPocket(0));
@@ -43,7 +43,7 @@ public class SupplyPurchaseTests
     public void Spend_WithTooLittleMoney_TakesNothing()
     {
         RewardLedger ledger = CreateLedger();
-        ledger.TryClaimPickup(0, 0, out _); // 10
+        LedgerTestHelper.Earn(ledger, 0, 0); // 10
 
         Assert.IsFalse(ledger.TrySpend(0, 11));
         Assert.AreEqual(10, ledger.GetPocket(0), "모자라면 한 푼도 빠지지 않는다");
@@ -56,7 +56,7 @@ public class SupplyPurchaseTests
     public void Spend_RejectsBadInput()
     {
         RewardLedger ledger = CreateLedger();
-        ledger.TryClaimPickup(0, 0, out _);
+        LedgerTestHelper.Earn(ledger, 0, 0);
 
         Assert.IsFalse(ledger.TrySpend(0, 0));
         Assert.IsFalse(ledger.TrySpend(0, -5), "음수로 돈을 늘리는 일은 없다");
@@ -69,7 +69,7 @@ public class SupplyPurchaseTests
     public void Spend_DoesNotChangeContribution()
     {
         RewardLedger ledger = CreateLedger();
-        ledger.TryClaimPickup(0, 0, out _);
+        LedgerTestHelper.Earn(ledger, 0, 0);
         ledger.AddContribution(0, 5);
 
         ledger.TrySpend(0, 3);

@@ -32,10 +32,57 @@ public class InventoryData
         return rules.GetMaxCount(kind);
     }
 
-    /// <summary>더 들 수 있는 개수.</summary>
+    /// <summary>
+    /// 더 들 수 있는 개수. 보물은 종류별 한도와 "보물 전체 칸 수" 중 더 빡빡한 쪽을 따른다.
+    /// </summary>
     public int GetFreeSpace(ItemKind kind)
     {
-        return IsKnown(kind) ? Math.Max(0, rules.GetMaxCount(kind) - counts[(int)kind]) : 0;
+        if (!IsKnown(kind))
+        {
+            return 0;
+        }
+        int free = Math.Max(0, rules.GetMaxCount(kind) - counts[(int)kind]);
+        if (ItemKindInfo.IsLoot(kind))
+        {
+            free = Math.Min(free, GetLootFreeSpace());
+        }
+        return free;
+    }
+
+    /// <summary>들고 있는 보물 개수 (종류 합계).</summary>
+    public int GetLootTotal()
+    {
+        int total = 0;
+        for (int i = ItemKindInfo.FirstLoot; i <= ItemKindInfo.LastLoot; i++)
+        {
+            total += counts[i];
+        }
+        return total;
+    }
+
+    /// <summary>보물을 더 담을 수 있는 칸 수.</summary>
+    public int GetLootFreeSpace()
+    {
+        return Math.Max(0, rules.LootCapacity - GetLootTotal());
+    }
+
+    /// <summary>보물 전체 칸 수.</summary>
+    public int LootCapacity => rules.LootCapacity;
+
+    /// <summary>보물을 모두 비운다 (팔았을 때). 비운 개수를 돌려준다. 기름·돌·나무는 그대로.</summary>
+    public int ClearLoot()
+    {
+        int removed = GetLootTotal();
+        if (removed <= 0)
+        {
+            return 0;
+        }
+        for (int i = ItemKindInfo.FirstLoot; i <= ItemKindInfo.LastLoot; i++)
+        {
+            counts[i] = 0;
+        }
+        Changed?.Invoke();
+        return removed;
     }
 
     /// <summary>

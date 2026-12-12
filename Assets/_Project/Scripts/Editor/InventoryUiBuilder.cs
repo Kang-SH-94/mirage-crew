@@ -74,7 +74,7 @@ public static class InventoryUiBuilder
 
     private static void BuildStrip(Transform hud, PlayerInventory inventory, LanternFuel fuel)
     {
-        Text strip = MakeText("InventoryStrip", hud, new Vector2(0f, 0f), new Vector2(30f, 30f), new Vector2(560f, 190f), 24,
+        Text strip = MakeText("InventoryStrip", hud, new Vector2(0f, 0f), new Vector2(30f, 30f), new Vector2(560f, 230f), 24,
             TextAnchor.LowerLeft, TextColor, new Vector2(0f, 0f), true);
         InventoryStripView view = hud.gameObject.AddComponent<InventoryStripView>();
         EditorAssetUtility.SetReference(view, "inventory", inventory);
@@ -99,7 +99,7 @@ public static class InventoryUiBuilder
 
     private static void BuildInventoryWindow(Transform hud, PlayerInventory inventory, ItemUser itemUser, LanternFuel fuel)
     {
-        GameObject root = CreateWindowCanvas("InventoryWindow", hud, 40, out GameObject panel, out GameObject window, new Vector2(1000f, 600f));
+        GameObject root = CreateWindowCanvas("InventoryWindow", hud, 40, out GameObject panel, out GameObject window, new Vector2(1000f, 690f));
         InventoryWindow component = root.AddComponent<InventoryWindow>();
 
         Text title = MakeLabel("Title", window.transform, "inventory.title", new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(900f, 56f), 42,
@@ -145,6 +145,14 @@ public static class InventoryUiBuilder
         }
         serialized.ApplyModifiedPropertiesWithoutUndo();
 
+        // 보물 줄: 세 줄(기름·돌·나무) 아래. 목록이 길면 두 줄까지 글자 크기를 줄여 맞춘다.
+        Text lootText = MakeText("LootText", window.transform, new Vector2(0.5f, 1f), new Vector2(0f, -496f), new Vector2(920f, 84f), 28,
+            TextAnchor.MiddleLeft, TextColor, new Vector2(0.5f, 1f), false);
+        lootText.resizeTextForBestFit = true;
+        lootText.resizeTextMinSize = 18;
+        lootText.resizeTextMaxSize = 28;
+        EditorAssetUtility.SetReference(component, "lootText", lootText);
+
         Text fuelText = MakeText("FuelText", window.transform, new Vector2(0f, 0f), new Vector2(40f, 28f), new Vector2(520f, 44f), 28,
             TextAnchor.MiddleLeft, TextColor, new Vector2(0f, 0f), false);
         Button close = MakeButton("Close", window.transform, "inventory.close", ButtonColor, new Vector2(1f, 0f), new Vector2(-40f, 28f), new Vector2(200f, 56f));
@@ -162,7 +170,7 @@ public static class InventoryUiBuilder
 
     private static SupplyBoxMenu BuildSupplyMenu(Transform hud, PlayerInventory inventory, RewardAuthority rewards, PlayerWallet wallet)
     {
-        GameObject root = CreateWindowCanvas("SupplyBoxMenu", hud, 41, out GameObject panel, out GameObject window, new Vector2(900f, 470f));
+        GameObject root = CreateWindowCanvas("SupplyBoxMenu", hud, 41, out GameObject panel, out GameObject window, new Vector2(900f, 640f));
         SupplyBoxMenu component = root.AddComponent<SupplyBoxMenu>();
 
         MakeLabel("Title", window.transform, "supply.title", new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(800f, 56f), 42,
@@ -199,6 +207,26 @@ public static class InventoryUiBuilder
             element.FindPropertyRelative("buyButton").objectReferenceValue = buy;
         }
         serialized.ApplyModifiedPropertiesWithoutUndo();
+
+        // ---- 판매 구역: 구매 줄 두 개(-100, -220, 높이 104) 아래 ----
+        GameObject sellArea = MakeImage("SellArea", window.transform, RowColor, false);
+        RectTransform sellRect = sellArea.GetComponent<RectTransform>();
+        sellRect.anchorMin = new Vector2(0.5f, 1f);
+        sellRect.anchorMax = new Vector2(0.5f, 1f);
+        sellRect.pivot = new Vector2(0.5f, 1f);
+        sellRect.anchoredPosition = new Vector2(0f, -350f);
+        sellRect.sizeDelta = new Vector2(820f, 170f);
+        Text lootList = MakeText("LootList", sellArea.transform, new Vector2(0f, 1f), new Vector2(24f, -10f), new Vector2(770f, 80f), 26,
+            TextAnchor.UpperLeft, TextColor, new Vector2(0f, 1f), false);
+        lootList.resizeTextForBestFit = true; // 긴 번역은 줄여서 두 줄 안에 맞춘다
+        lootList.resizeTextMinSize = 16;
+        lootList.resizeTextMaxSize = 26;
+        Text lootValue = MakeText("LootValue", sellArea.transform, new Vector2(0f, 0f), new Vector2(24f, 16f), new Vector2(520f, 50f), 30,
+            TextAnchor.MiddleLeft, TextColor, new Vector2(0f, 0f), false);
+        Button sell = MakeButton("Sell", sellArea.transform, "loot.sellAll", AccentButtonColor, new Vector2(1f, 0f), new Vector2(-24f, 16f), new Vector2(210f, 60f));
+        EditorAssetUtility.SetReference(component, "lootListText", lootList);
+        EditorAssetUtility.SetReference(component, "lootValueText", lootValue);
+        EditorAssetUtility.SetReference(component, "sellButton", sell);
 
         Text moneyText = MakeText("MoneyText", window.transform, new Vector2(0f, 0f), new Vector2(40f, 28f), new Vector2(420f, 44f), 30,
             TextAnchor.MiddleLeft, TextColor, new Vector2(0f, 0f), false);

@@ -1,6 +1,6 @@
 // =============================================================================
 // PlayerInventory.cs
-// 역할: 내 가방. 랜턴 기름·돌·나무 조각의 개수를 들고 있고, 넣고 빼기와 화면 알림(토스트)을 맡는다.
+// 역할: 내 가방. 랜턴 기름·돌·나무 조각과 주운 보물의 개수를 들고 있고, 넣고 빼기와 화면 알림(토스트)을 맡는다.
 //       보급 상자에서 산 것이 인정되면(서버 역할의 결과) 여기로 들어온다.
 // 붙이는 곳: 플레이어 오브젝트 (야영지 활동 만들기 도구가 붙인다).
 //
@@ -41,7 +41,9 @@ public class PlayerInventory : MonoBehaviour
 
     private void Awake()
     {
-        Data = new InventoryData(new ItemRules(maxLanternOil, maxStones, maxWoodPieces));
+        // 보물 가방 칸 수는 서버 규칙(RewardRules)이 정한다. 여기서 따로 정하면 서버와 어긋날 수 있어서 그대로 가져온다.
+        int lootCapacity = rewards != null ? rewards.LootBagCapacity : 6;
+        Data = new InventoryData(new ItemRules(maxLanternOil, maxStones, maxWoodPieces, lootCapacity));
     }
 
     private void OnEnable()
@@ -51,6 +53,8 @@ public class PlayerInventory : MonoBehaviour
         {
             rewards.SupplyPurchased += OnSupplyPurchased;
             rewards.SupplyDenied += OnSupplyDenied;
+            rewards.LootGranted += OnLootGranted;
+            rewards.LootSold += OnLootSold;
         }
     }
 
@@ -64,6 +68,8 @@ public class PlayerInventory : MonoBehaviour
         {
             rewards.SupplyPurchased -= OnSupplyPurchased;
             rewards.SupplyDenied -= OnSupplyDenied;
+            rewards.LootGranted -= OnLootGranted;
+            rewards.LootSold -= OnLootSold;
         }
     }
 
@@ -106,5 +112,30 @@ public class PlayerInventory : MonoBehaviour
     private void OnSupplyDenied(ItemKind kind)
     {
         ShowNotice("item.buyFailed", GetItemName(kind));
+    }
+
+    // 서버가 "이 보물 네 거야"라고 인정했다. 줍기 전에 화면이 가방 자리를 미리 확인하므로 보통 들어간다.
+    private void OnLootGranted(ItemKind kind)
+    {
+        if (Data.TryAdd(kind, 1, out int added))
+        {
+            ShowNotice("item.picked", GetItemName(kind), added);
+        }
+        else
+        {
+            ShowNotice("item.bagFull", GetItemName(kind));
+        }
+    }
+
+    // 서버가 보물을 팔았다고 알렸다. 판 개수가 0이면 팔 것이 없었다.
+    private void OnLootSold(int soldCount, int gold)
+    {
+        if (soldCount <= 0)
+        {
+            ShowNotice("loot.nothingToSell");
+            return;
+        }
+        Data.ClearLoot();
+        ShowNotice("loot.sold", soldCount, gold);
     }
 }

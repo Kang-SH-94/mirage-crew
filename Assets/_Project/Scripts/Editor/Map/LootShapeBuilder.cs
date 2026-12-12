@@ -18,6 +18,7 @@
 // 그래픽 규칙 (CLAUDE.md 11번): 공중에 뜨지 않고 땅·바위에 박혀 있다. 크기는 2m 캐릭터 손에 맞춘다.
 // 반짝임은 금빛 재질의 은은한 광택뿐이다 (깜빡임, 번쩍임 없음). 탐험하다 "어? 저기 뭐 있다" 정도로 보이게.
 // =============================================================================
+using UnityEditor;
 using UnityEngine;
 
 public static class LootShapeBuilder
@@ -55,6 +56,10 @@ public static class LootShapeBuilder
 
         TreasurePickup pickup = root.AddComponent<TreasurePickup>();
         EditorAssetUtility.SetReference(pickup, "visual", visual);
+        // 원석·우상 조각은 가방에 들어가는 보물, 동전·주머니는 바로 골드 (진짜·가짜 모두 모양 기준으로 똑같이)
+        SerializedObject serializedPickup = new SerializedObject(pickup);
+        serializedPickup.FindProperty("goesToBag").boolValue = !LootKindInfo.PaysGoldImmediately(kind);
+        serializedPickup.ApplyModifiedPropertiesWithoutUndo();
         return root;
     }
 
