@@ -236,7 +236,7 @@ public static class RiggedTrapShapes
 
         // 바위 자리의 땅이 발판 자리보다 높거나 낮을 수 있다. 그 차이만큼 바위와 구멍을 같이 올리고 내린다.
         Vector3 boulderWorld = trapRoot.TransformPoint(new Vector3(2.85f, 0f, 0f));
-        float groundDelta = TestMapLayout.GetSurfaceHeight(boulderWorld.x, boulderWorld.z) - trapRoot.position.y;
+        float groundDelta = TrapGround.HeightAt(boulderWorld.x, boulderWorld.z) - trapRoot.position.y;
         support.position += Vector3.up * groundDelta;
         Transform holeGroup = trapRoot.Find("DartHoles");
         if (holeGroup != null)
