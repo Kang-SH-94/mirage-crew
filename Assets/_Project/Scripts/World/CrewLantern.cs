@@ -24,11 +24,14 @@ public class CrewLantern : MonoBehaviour
 
     private float targetIntensity;
 
+    // 빛먹이 떼가 불을 꺼뜨린 동안 true. 지역이 어두워도 불을 켜지 않는다 (LanternRaise가 알려 준다).
+    private bool isSnuffed;
+
     // 연료 배율 (0~1). 연료가 있으면 1. LanternFuel이 SetFuelFactor로 바꾼다.
     private float fuelFactor = 1f;
 
-    // 지금 다가가야 할 밝기: 지역이 정한 밝기 x 연료 배율
-    private float EffectiveTarget => targetIntensity * fuelFactor;
+    // 지금 다가가야 할 밝기: 꺼뜨려졌으면 0, 아니면 지역이 정한 밝기 x 연료 배율
+    private float EffectiveTarget => isSnuffed ? 0f : targetIntensity * fuelFactor;
 
     private void Awake()
     {
@@ -69,6 +72,16 @@ public class CrewLantern : MonoBehaviour
         {
             enabled = false;
         }
+    }
+
+    /// <summary>
+    /// 빛먹이 떼에게 불이 꺼졌을 때(true), 다시 켜질 때(false). 손에 든 랜턴(LanternRaise)이 부른다.
+    /// 손 랜턴만 꺼지고 이 지역 불빛이 남아 있으면 "불이 꺼졌다"가 화면에서 안 느껴지기 때문이다.
+    /// </summary>
+    public void SetSnuffed(bool snuffed)
+    {
+        isSnuffed = snuffed;
+        enabled = true; // 바뀌는 동안만 Update를 돌린다
     }
 
     /// <summary>

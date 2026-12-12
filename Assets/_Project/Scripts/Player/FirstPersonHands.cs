@@ -58,6 +58,17 @@ public class FirstPersonHands : MonoBehaviour
     private float climbReachHeight = 0.13f;
     [SerializeField, Tooltip("걸을 때 손이 흔들리는 크기 (미터). 랜턴·짐을 든 손에만 보인다")]
     private float walkBobHeight = 0.012f;
+    [SerializeField, Tooltip("랜턴을 들어 올렸을 때 왼손 자리 (오른쪽 클릭, LanternRaise). 머리 위 앞")]
+    private Vector3 lanternRaisedPosition = new Vector3(-0.12f, 0.12f, 0.55f);
+
+    // 0 = 내린 랜턴, 1 = 들어 올린 랜턴. LanternRaise가 매 프레임 알려 준다 (빛먹이 쫓기).
+    private float lanternRaise01;
+
+    /// <summary>랜턴을 얼마나 들어 올렸는지 (0~1). 어두운 지역에서 왼손 랜턴이 이만큼 올라간다.</summary>
+    public void SetLanternRaise(float raise01)
+    {
+        lanternRaise01 = Mathf.Clamp01(raise01);
+    }
 
     private PlayerMovement movement;
     private PlayerHealth health;
@@ -188,7 +199,7 @@ public class FirstPersonHands : MonoBehaviour
 
         if (RegionLookSwitcher.LanternNeeded)
         {
-            leftGoal = lanternPosition + bob;
+            leftGoal = Vector3.Lerp(lanternPosition, lanternRaisedPosition, lanternRaise01) + bob;
             holdingLantern = true;
         }
     }
