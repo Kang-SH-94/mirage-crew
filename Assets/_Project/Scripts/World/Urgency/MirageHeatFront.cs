@@ -24,8 +24,8 @@ using UnityEngine.UI;
 public class MirageHeatFront : MonoBehaviour
 {
     [Header("켜고 끄기 (시제품)")]
-    [SerializeField, Tooltip("끄면 열기가 생기지 않는다. 긴박감 장치를 켜고 끄며 비교해 보는 용도")]
-    private bool urgencyEnabled = true;
+    [SerializeField, Tooltip("끄면 열기가 생기지 않는다. 2026-12 사용자 판단: 맵 제약이 크고 추리·심리전 시간이 모자라 기본은 꺼 둔다 (새 긴박감 방식을 고르는 중)")]
+    private bool urgencyEnabled = false;
 
     [Header("시간")]
     [SerializeField, Min(0f), Tooltip("지역에 들어온 뒤 열기가 피어오르기 전까지의 조용한 시간 (초). 420 = 7분")]
