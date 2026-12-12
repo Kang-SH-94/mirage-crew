@@ -69,6 +69,9 @@ public class PlayerInteractor : MonoBehaviour
     /// <summary>지금 안고 있는 무거운 유물. 없으면 null. HeavyRelic이 직접 넣고 뺀다.</summary>
     public HeavyRelic CarriedRelic { get; set; }
 
+    /// <summary>던지는 돌 (같은 플레이어 오브젝트에 있으면). 돌무더기가 돌을 채워 줄 때 쓴다. 없으면 null.</summary>
+    public StoneThrower Thrower { get; private set; }
+
     /// <summary>E키를 누르고 있는지. 상자처럼 "누르고 있어야" 하는 행동이 매 프레임 확인한다.</summary>
     public bool IsInteractHeld => interactAction != null && interactAction.IsPressed();
 
@@ -80,6 +83,7 @@ public class PlayerInteractor : MonoBehaviour
         movement = GetComponent<PlayerMovement>();
         health = GetComponent<PlayerHealth>();
         controller = GetComponent<CharacterController>();
+        Thrower = GetComponent<StoneThrower>();
 
         InputActionAsset actions = InputSystem.actions;
         if (actions != null)

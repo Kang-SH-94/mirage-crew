@@ -116,6 +116,8 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
     // 함정의 Immobilize/ApplySlow와 따로 두는 이유: 저건 "몇 초 동안"이고, 이건 "행동이 끝날 때까지"라서.
     private bool actionLocked;
     private float carrySpeedMultiplier = 1f;
+    // 도구(랜턴 들기)를 쓰는 동안의 속도 배율. 1 = 원래 속도.
+    private float toolSpeedMultiplier = 1f;
     private bool carryBlocksJump;
 
     // 올가미에 발목이 걸려 매달린 상태. 함정이 매 프레임 "발목 위치"를 정해 주고, 몸은 그 위치를 따라간다.
@@ -245,6 +247,7 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
         {
             ApplySlopeToInput(ref moveDirection, ref targetSpeed);
         }
+        targetSpeed *= toolSpeedMultiplier;
         Vector3 targetVelocity = moveDirection * targetSpeed;
 
         // MoveTowards: 현재 값에서 목표 값으로 "최대 이만큼씩만" 다가간다. 갑자기 튀지 않게 해 준다.
@@ -476,6 +479,15 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
     public void SetActionLocked(bool locked)
     {
         actionLocked = locked;
+    }
+
+    /// <summary>
+    /// 도구를 쓰는 동안의 속도 배율 (랜턴을 들어 올리면 0.65 등). 1이면 원래 속도.
+    /// 짐 들기(SetCarryLimits)와 따로 둬서 둘이 겹쳐도 서로 값을 덮어쓰지 않는다.
+    /// </summary>
+    public void SetToolSpeedMultiplier(float multiplier)
+    {
+        toolSpeedMultiplier = Mathf.Clamp01(multiplier);
     }
 
     /// <summary>

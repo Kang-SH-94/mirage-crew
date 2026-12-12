@@ -26,6 +26,31 @@ public static class RegionMeshKit
     public static void ResetCache()
     {
         meshCache.Clear();
+        OrganicMeshKit.ResetCache();
+        PropMeshKit.ResetCache();
+    }
+
+    /// <summary>
+    /// 실제 메시 면을 광선으로 찾는다 (바닥·벽·천장에 물건을 "붙일" 때). 트리거(통로 상자 등)는 무시한다.
+    /// 방금 만든 물체도 맞도록 먼저 위치 정보를 물리 엔진에 반영한다 (에디터에서 만드는 중이라 자동 반영이 안 된다).
+    /// </summary>
+    public static bool CastToSurface(Vector3 from, Vector3 direction, float maxDistance, out RaycastHit hit)
+    {
+        Physics.SyncTransforms();
+        return Physics.Raycast(from, direction.normalized, out hit, maxDistance, ~0, QueryTriggerInteraction.Ignore);
+    }
+
+    /// <summary>
+    /// 바닥 높이를 실제 바닥 메시에서 다시 잰다. 대략의 바닥 점에서 위 0.6m부터 아래로 쏜다.
+    /// 못 찾으면 받은 점을 그대로 쓴다. (설계도 높이와 실제 메시가 몇 cm 어긋나도 물건이 뜨지 않게)
+    /// </summary>
+    public static Vector3 SnapToFloor(Vector3 approximateFloor)
+    {
+        if (CastToSurface(approximateFloor + Vector3.up * 0.6f, Vector3.down, 1.6f, out RaycastHit hit))
+        {
+            return hit.point;
+        }
+        return approximateFloor;
     }
 
     // ------------------------------------------------------------------ 메시
@@ -261,20 +286,15 @@ public static class RegionMeshKit
     }
 
     /// <summary>
-    /// 천장 틈으로 들어오는 빛: 위에서 아래로 비추는 스포트 조명 + 아주 옅은 빛줄기(반투명 원뿔).
-    /// 빛줄기는 조명 계산을 안 하는 반투명 머티리얼이라 싸다. 너무 진하면 벽처럼 보여서 아주 옅게 한다.
+    /// 천장 틈으로 들어오는 빛: 위에서 아래로 비추는 스포트 조명 하나.
+    /// 예전에는 반투명 원뿔(빛줄기)도 그렸지만, 아래에서 올려다보면 판 모양이 보여서 뺐다 (CLAUDE.md 1번: 어느 시점에서 봐도).
+    /// 빛이 들어온다는 느낌은 바닥에 떨어진 밝은 원과 구멍 위 하늘로 충분하다. 그림자 없음.
     /// </summary>
     public static void LightShaft(Transform parent, Vector3 floorPoint, float height, float floorRadius)
     {
         Transform shaft = new GameObject("LightShaft").transform;
         shaft.SetParent(parent, false);
         shaft.position = floorPoint;
-
-        Mesh cone = Cylinder(floorRadius, floorRadius * 0.45f, height, 20);
-        GameObject beam = NatureDecorator.CreateMeshObject("Beam", shaft, cone, ShaftMaterial(), floorPoint, Quaternion.identity, Vector3.one);
-        MeshRenderer renderer = beam.GetComponent<MeshRenderer>();
-        renderer.shadowCastingMode = ShadowCastingMode.Off;
-        renderer.receiveShadows = false;
 
         GameObject lightObject = new GameObject("ShaftLight");
         lightObject.transform.SetParent(shaft, false);
@@ -285,32 +305,8 @@ public static class RegionMeshKit
         light.intensity = 9f;
         light.range = height + 3f;
         light.spotAngle = Mathf.Atan2(floorRadius * 1.6f, height) * Mathf.Rad2Deg * 2f;
+        light.innerSpotAngle = light.spotAngle * 0.4f; // 가장자리가 부드럽게 퍼지게
         light.shadows = LightShadows.None;
-    }
-
-    private static Material ShaftMaterial()
-    {
-        EditorAssetUtility.EnsureFolder(PropMaterialFolder);
-        string path = PropMaterialFolder + "/M_Region_LightShaft.mat";
-        Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
-        if (material != null)
-        {
-            return material;
-        }
-        material = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
-        // 노을빛, 아주 옅게 (알파 0.06). "더하기" 섞기라 뒤가 그대로 비치고 살짝 밝아지기만 한다.
-        material.SetColor("_BaseColor", new Color(1f, 0.82f, 0.64f, 0.06f));
-        material.SetFloat("_Surface", 1f); // 0 = 불투명, 1 = 반투명
-        material.SetFloat("_Blend", 2f);   // 2 = Additive (더하기)
-        material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
-        material.SetFloat("_DstBlend", (float)BlendMode.One);
-        material.SetFloat("_ZWrite", 0f);
-        material.SetFloat("_Cull", 0f);    // 안쪽 면도 그린다 (빛줄기 안에 들어가도 보이게)
-        material.SetOverrideTag("RenderType", "Transparent");
-        material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-        material.renderQueue = (int)RenderQueue.Transparent;
-        AssetDatabase.CreateAsset(material, path);
-        return material;
     }
 
     /// <summary>스스로 빛나는 머티리얼 (횃불 불꽃, 빛 버섯). 번쩍이지 않게 세기는 낮게.</summary>
@@ -342,18 +338,80 @@ public static class RegionMeshKit
 
     // ------------------------------------------------------------------ 소품
 
-    /// <summary>나무 통: 쇠 테 두 줄. 바닥 가운데가 기준. 땅에 1cm 묻는다.</summary>
-    public static void Barrel(Transform parent, Vector3 floorPoint, float radius, Material wood, Material iron)
+    /// <summary>
+    /// 오크통 하나. floorPoint = 대략의 바닥 점 (실제 바닥 메시에 광선으로 다시 붙인다).
+    /// pose: 0 = 세움, 1 = 살짝 기울어 벽·이웃에 기댐, 2 = 옆으로 눕힘 (괴임돌 두 개). yaw = 도는 방향(도).
+    /// 볼록한 통 몸통 + 쇠테 세 줄 + 들어간 뚜껑 (PropMeshKit). 밑에는 어두운 때 자국을 깔아 바닥에 닿아 보이게.
+    /// </summary>
+    public static void Barrel(Transform parent, Vector3 floorPoint, float radius, Material wood, Material iron, int pose = 0, float yaw = 0f)
     {
-        Vector3 p = floorPoint - Vector3.up * 0.01f;
-        Place("Barrel", parent, Cylinder(radius, radius, 0.9f, 16), wood, p, Quaternion.identity, ColliderKind.Box);
-        Place("Hoop", parent, Cylinder(radius + 0.012f, radius + 0.012f, 0.05f, 16), iron, p + Vector3.up * 0.14f, Quaternion.identity, ColliderKind.None, false);
-        Place("Hoop", parent, Cylinder(radius + 0.012f, radius + 0.012f, 0.05f, 16), iron, p + Vector3.up * 0.72f, Quaternion.identity, ColliderKind.None, false);
+        Vector3 floor = SnapToFloor(floorPoint);
+        Mesh body = PropMeshKit.Barrel(radius);
+        Mesh hoops = PropMeshKit.BarrelHoops(radius);
+        Vector3 position;
+        Quaternion rotation;
+        if (pose == 2)
+        {
+            // 눕힌 통: 축이 수평, 가장 굵은 배가 바닥에 닿는다. 기준점(바닥 가운데)을 통 길이 절반만큼 뒤로.
+            rotation = Quaternion.Euler(0f, yaw, 0f) * Quaternion.Euler(90f, 0f, 0f);
+            position = floor + Vector3.up * (radius - 0.01f) - (rotation * Vector3.up) * (PropMeshKit.BarrelHeight * 0.5f);
+            // 괴임돌: 굴러가지 않게 양옆에 받친 작은 돌
+            Mesh chock = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);
+            Vector3 side = Quaternion.Euler(0f, yaw, 0f) * Vector3.right;
+            for (int s = -1; s <= 1; s += 2)
+            {
+                GameObject stone = Place("BarrelChock", parent, chock, wood, floor + side * (s * radius * 0.6f) + Vector3.up * 0.03f,
+                    Quaternion.Euler(0f, yaw + s * 40f, 0f), ColliderKind.None, false);
+                stone.transform.localScale = new Vector3(0.12f, 0.08f, 0.14f);
+                stone.GetComponent<MeshRenderer>().sharedMaterial = ContactGrimeMaterial();
+            }
+        }
+        else
+        {
+            float lean = pose == 1 ? 4f : 0f;
+            rotation = Quaternion.Euler(0f, yaw, 0f) * Quaternion.Euler(lean, 0f, 0f);
+            // 기울이면 한쪽 바닥 모서리가 들리므로 그만큼 내려 묻는다
+            float lift = Mathf.Sin(lean * Mathf.Deg2Rad) * radius;
+            position = floor - Vector3.up * (0.01f + lift);
+        }
+        Place("Barrel", parent, body, wood, position, rotation, ColliderKind.Box);
+        Place("BarrelHoops", parent, hoops, iron, position, rotation, ColliderKind.None, false);
+        ContactGrime(parent, floor, pose == 2 ? radius * 1.5f : radius * 1.25f, yaw);
     }
 
-    /// <summary>나무 상자 (정육면체). 바닥 가운데가 floorPoint.</summary>
-    public static void Crate(Transform parent, Vector3 floorPoint, float size, float yaw, Material wood)
+    /// <summary>
+    /// 나무 상자 (널빤지·모서리 각목·윗면 가로대, PropMeshKit). floorPoint = 대략의 바닥 점 (광선으로 다시 붙인다).
+    /// stackedOn이 0보다 크면 그 높이의 상자 위에 얹는다 (바닥 대신 아래 상자 윗면에 붙인다).
+    /// </summary>
+    public static void Crate(Transform parent, Vector3 floorPoint, float size, float yaw, Material wood, bool stacked = false)
     {
-        Place("Crate", parent, Box(Vector3.one * size), wood, floorPoint + Vector3.up * (size * 0.5f - 0.01f), Quaternion.Euler(0f, yaw, 0f), ColliderKind.Box);
+        // 얹은 상자는 아래 상자 윗면에 광선이 닿는다 (아래 상자에 상자 충돌체가 있다)
+        Vector3 floor = stacked ? floorPoint : SnapToFloor(floorPoint);
+        if (stacked && CastToSurface(floorPoint + Vector3.up * 0.4f, Vector3.down, 1.2f, out RaycastHit top))
+        {
+            floor = top.point;
+        }
+        Place("Crate", parent, PropMeshKit.Crate(size), wood, floor - Vector3.up * 0.01f, Quaternion.Euler(0f, yaw, 0f), ColliderKind.Box);
+        if (!stacked)
+        {
+            ContactGrime(parent, floor, size * 0.85f, yaw);
+        }
+    }
+
+    /// <summary>
+    /// 물건이 바닥에 닿는 곳의 어두운 때·그늘 자국. 점 조명은 그림자를 만들지 않아서(성능), 이게 없으면 물건이 떠 보인다.
+    /// </summary>
+    public static void ContactGrime(Transform parent, Vector3 floor, float radius, float yaw)
+    {
+        GameObject grime = Place("ContactGrime", parent, OrganicMeshKit.FlatBlob(Mathf.Abs(Mathf.RoundToInt(yaw)) % 4), ContactGrimeMaterial(),
+            floor + Vector3.up * 0.006f, Quaternion.Euler(0f, yaw, 0f), ColliderKind.None, false);
+        grime.transform.localScale = new Vector3(radius, 1f, radius);
+    }
+
+    private static Material ContactGrimeMaterial()
+    {
+        Material material = EditorAssetUtility.CreateOrLoadLitMaterial(PropMaterialFolder, "M_Region_ContactGrime",
+            TestMapMaterials.HexColor("#2E2924"), 0.15f, null);
+        return material;
     }
 }

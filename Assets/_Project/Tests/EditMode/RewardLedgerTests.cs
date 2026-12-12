@@ -287,4 +287,32 @@ public class RewardLedgerTests
         Assert.IsTrue(slots.IsActive(0));
         Assert.IsFalse(slots.IsActive(1));
     }
+
+    // ---------------------------------------------------------------- 몬스터: 여우에게 털림, 돈 주머니 줍기
+
+    [Test]
+    public void TakeFromPocket_NeverGoesNegative()
+    {
+        RewardLedger ledger = CreateLedger();
+        ledger.TryClaimPickup(PlayerA, 0, out _); // 주머니 10
+
+        Assert.AreEqual(4, ledger.TakeFromPocket(PlayerA, 4));
+        Assert.AreEqual(6, ledger.GetPocket(PlayerA));
+        Assert.AreEqual(6, ledger.TakeFromPocket(PlayerA, 50), "있는 만큼만 가져간다");
+        Assert.AreEqual(0, ledger.GetPocket(PlayerA));
+        Assert.AreEqual(0, ledger.TakeFromPocket(PlayerA, 5), "빈 주머니에서는 0");
+        Assert.AreEqual(0, ledger.TakeFromPocket(PlayerB, -3), "음수 요청은 무시");
+    }
+
+    [Test]
+    public void AddToPocket_GoesOnlyToThatPlayer()
+    {
+        RewardLedger ledger = CreateLedger();
+        ledger.AddToPocket(PlayerB, 12);
+        ledger.AddToPocket(PlayerB, 0);
+        ledger.AddToPocket(PlayerB, -5);
+        Assert.AreEqual(12, ledger.GetPocket(PlayerB));
+        Assert.AreEqual(0, ledger.GetPocket(PlayerA));
+        Assert.AreEqual(0, ledger.GetContribution(PlayerB), "주운 돈은 기여도가 아니다");
+    }
 }

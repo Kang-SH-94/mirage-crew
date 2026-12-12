@@ -86,6 +86,10 @@ public class HallucinationAuthority : MonoBehaviour
     // 지역이 새로 시작됐을 때 알린다. 지금은 디버그 도구만 듣는다.
     public event Action RegionStarted;
 
+    // 한 사람의 환각이 새로 정해졌을 때 (지역 시작, 참가자 입장). 넘겨주는 값: 그 사람 번호.
+    // 몬스터 서버 역할(MonsterDirector)이 듣고 그 사람의 가짜 몬스터를 다시 정한다. 서버 PC 안에서만 불린다.
+    public event Action<ulong> PlayerPlanned;
+
     // 혼자 하기와 방장 자신의 번호. (Netcode에서 방장의 번호는 항상 0이다)
     public const ulong LocalPlayerKey = 0;
 
@@ -475,6 +479,16 @@ public class HallucinationAuthority : MonoBehaviour
             player.sender.SendView(viewData);
         }
         viewData.Clear();
+        PlayerPlanned?.Invoke(playerKey);
+    }
+
+    /// <summary>
+    /// 서버 역할끼리만 쓰는 질문: 이 사람이 이번 지역에 환각에 걸렸는지.
+    /// 화면 쪽 코드는 부르지 않는다 (CLAUDE.md 7번). 참가자 PC에서는 언제나 false.
+    /// </summary>
+    public bool ServerIsHallucinating(ulong playerKey)
+    {
+        return !IsClientOnly && players.TryGetValue(playerKey, out PlayerHallucination player) && player.hallucinatedThisRegion;
     }
 
     // 정답표에서 고른 후보 자리마다 번호를 새로 붙여 "보여 줄 목록"에 넣는다.
