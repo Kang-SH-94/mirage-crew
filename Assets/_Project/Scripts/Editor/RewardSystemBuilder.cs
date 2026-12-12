@@ -314,6 +314,8 @@ public static class RewardSystemBuilder
             AddPart("BandBottom", body, bandCore, materials.plankDark, new Vector3(x, 0.012f, 0f));
         }
 
+        AddChestWear(body, materials);
+
         // 뚜껑: 경첩(Lid)이 뒤쪽 위 모서리에 있고, 뚜껑 모양은 그 앞으로 뻗는다.
         // 얇은 판(0.05) + 가운데가 조금 솟은 덧판(둥근 뚜껑 느낌) → 열면 "젖혀진 뚜껑"으로 읽힌다 (예전 0.13 두께는 등받이처럼 보였다)
         Transform lid = new GameObject("Lid").transform;
@@ -330,8 +332,96 @@ public static class RewardSystemBuilder
         // 걸쇠: 뚜껑 앞 끝에서 앞벽 바깥으로 내려오는 쇠판. 예전엔 금색이라 열면 뚜껑 안쪽에 금 덩어리가 붙어 보였다 (테스트 지적).
         // 쇠 색으로 두고 앞벽 바깥면(뚜껑 앞 끝 0.52보다 바깥)에 붙여, 열었을 때 뚜껑 바깥(위)쪽에만 보이게 한다.
         AddPart("Latch", lid, latch, materials.plankDark, new Vector3(0f, -0.03f, 0.535f));
+        AddLidWear(lid, materials);
 
         return lid;
+    }
+
+    // 낡은 몸통 (테스트 지적: "상자 표면이 너무 말끔하다"): 널빤지 이음 틈, 모서리 쇠 덧대기와 못, 긁힌 자국, 찌그러진 띠.
+    // 진짜 상자와 흉내 상자가 함께 쓰므로 무늬는 늘 같은 자리에 둔다 (상자마다 다르면 흉내 상자를 가려낼 단서가 된다).
+    // 작은 조각은 그림자를 끈다 (그림자 비용만 들고 보이지 않는다). 흙·돌은 붙이지 않는다 (흉내 상자는 움직인다).
+    private static void AddChestWear(Transform body, TestMapMaterials materials)
+    {
+        Mesh seam = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestSeam", new Vector3(1f, 1f, 1f), 0.002f, 1);
+        Mesh cornerCap = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestCornerCap", new Vector3(0.07f, 0.42f, 0.07f), 0.008f, 1);
+        Mesh nail = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestNail", new Vector3(0.016f, 0.016f, 0.008f), 0.004f, 1);
+        // 널빤지 이음 틈: 앞·뒤 벽에 가로 두 줄, 옆벽에 한 줄 (벽 겉면에서 1mm 바깥, 어두운 홈)
+        float[] seamHeights = { 0.15f, 0.29f };
+        for (int i = 0; i < seamHeights.Length; i++)
+        {
+            for (int face = -1; face <= 1; face += 2)
+            {
+                Small("PlankSeam", body, seam, materials.trapHole, new Vector3(0f, seamHeights[i], face * 0.2505f), Vector3.zero, new Vector3(0.78f, 0.008f, 0.002f));
+            }
+        }
+        for (int face = -1; face <= 1; face += 2)
+        {
+            Small("PlankSeam", body, seam, materials.trapHole, new Vector3(face * 0.4005f, 0.22f, 0f), Vector3.zero, new Vector3(0.002f, 0.008f, 0.48f));
+        }
+        // 모서리 쇠 덧대기: 네 세로 모서리를 감싼 쇠 + 위·아래 못 두 개씩
+        for (int sx = -1; sx <= 1; sx += 2)
+        {
+            for (int sz = -1; sz <= 1; sz += 2)
+            {
+                Vector3 corner = new Vector3(sx * 0.39f, 0.21f, sz * 0.24f);
+                Small("CornerCap", body, cornerCap, materials.plankDark, corner, Vector3.zero, Vector3.one);
+                for (int row = -1; row <= 1; row += 2)
+                {
+                    Small("Nail", body, nail, materials.plankLight, corner + new Vector3(0f, row * 0.15f, sz * 0.036f), Vector3.zero, Vector3.one);
+                }
+            }
+        }
+        // 철띠 못: 앞면 띠마다 세 개 (띠 겉면 위)
+        for (int sideIndex = -1; sideIndex <= 1; sideIndex += 2)
+        {
+            for (int row = 0; row < 3; row++)
+            {
+                Small("Nail", body, nail, materials.plankLight, new Vector3(sideIndex * 0.28f, 0.07f + row * 0.13f, 0.263f), Vector3.zero, Vector3.one);
+            }
+        }
+        // 긁힌 자국: 앞면·옆면에 밝게 벗겨진 가는 선 몇 줄 (나무 결이 드러난 자리)
+        Vector4[] scratches =
+        {
+            new Vector4(-0.12f, 0.22f, 0.13f, 18f), new Vector4(-0.08f, 0.24f, 0.09f, 25f),
+            new Vector4(0.12f, 0.1f, 0.16f, -12f), new Vector4(0.06f, 0.34f, 0.07f, 40f),
+        };
+        for (int i = 0; i < scratches.Length; i++)
+        {
+            Small("Scratch", body, seam, materials.plankLight, new Vector3(scratches[i].x, scratches[i].y, 0.2508f),
+                new Vector3(0f, 0f, scratches[i].w), new Vector3(scratches[i].z, 0.004f, 0.0015f));
+        }
+        Small("Scratch", body, seam, materials.plankLight, new Vector3(0.4008f, 0.12f, 0.08f), new Vector3(-22f, 0f, 0f), new Vector3(0.0015f, 0.004f, 0.14f));
+        // 닳아 벗겨진 아래 모서리: 앞벽 아래쪽 띠 사이가 밝게 닳았다 (자주 끌린 자리)
+        Small("WornEdge", body, seam, materials.plankLight, new Vector3(0f, 0.012f, 0.2508f), Vector3.zero, new Vector3(0.46f, 0.014f, 0.0015f));
+    }
+
+    // 낡은 뚜껑: 널빤지 틈 두 줄, 긁힘, 띠의 못
+    private static void AddLidWear(Transform lid, TestMapMaterials materials)
+    {
+        Mesh seam = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestSeam", new Vector3(1f, 1f, 1f), 0.002f, 1);
+        Mesh nail = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestNail", new Vector3(0.016f, 0.016f, 0.008f), 0.004f, 1);
+        for (int i = -1; i <= 1; i += 2)
+        {
+            // 덧판(Crown, 윗면 y 0.08) 위의 앞뒤 방향 이음 틈
+            Small("LidSeam", lid, seam, materials.trapHole, new Vector3(i * 0.13f, 0.0805f, 0.26f), Vector3.zero, new Vector3(0.008f, 0.002f, 0.34f));
+        }
+        Small("LidScratch", lid, seam, materials.plankLight, new Vector3(0.05f, 0.081f, 0.3f), new Vector3(0f, 30f, 0f), new Vector3(0.16f, 0.0015f, 0.004f));
+        Small("LidScratch", lid, seam, materials.plankLight, new Vector3(-0.08f, 0.081f, 0.2f), new Vector3(0f, -15f, 0f), new Vector3(0.1f, 0.0015f, 0.004f));
+        for (int sideIndex = -1; sideIndex <= 1; sideIndex += 2)
+        {
+            for (int row = 0; row < 3; row++)
+            {
+                // 띠(LidBand, 윗면 y 0.095) 위의 못
+                Small("LidNail", lid, nail, materials.plankLight, new Vector3(sideIndex * 0.28f, 0.097f, 0.08f + row * 0.18f), new Vector3(90f, 0f, 0f), Vector3.one);
+            }
+        }
+    }
+
+    // 작은 장식 조각: 그림자를 끈다
+    private static void Small(string name, Transform parent, Mesh mesh, Material material, Vector3 localPosition, Vector3 euler, Vector3 scale)
+    {
+        GameObject go = NatureDecorator.CreateMeshObject(name, parent, mesh, material, localPosition, Quaternion.Euler(euler), scale, local: true);
+        go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
     }
 
     // 상자 종류. 작은 궤짝은 흔하고 큰 보물상자는 드물다 (지금은 상자 번호 순서로 돌려 쓴다)
