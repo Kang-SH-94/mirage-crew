@@ -6,8 +6,9 @@
 //            손은 카메라에 붙은 FirstPersonHands가 대신 보여 준다.
 //         2) 몸통 (torsoRoot 아래 나머지: 몸통, 허리띠, 주머니, 어깨끈, 덧댄 천): 평소에는 보인다.
 //            아래를 내려다보면 배·허리띠·다리·장화가 이어져 "내 몸"으로 보인다.
-//            몸을 숙이는 동작(상자 열기, 줍기 등), 사다리, 올가미 매달림, 쓰러지는 중에만 숨긴다.
-//            이때는 몸통이 카메라 앞으로 튀어나와 시야를 가리기 때문이다.
+//            사다리, 올가미 매달림, 쓰러지는 중에만 숨긴다. 이때는 몸통이 카메라 앞으로 튀어나와 시야를 가리기 때문이다.
+//            상자 열기·줍기 같은 행동 중에는 1인칭에서 몸을 숙이지 않게 한다 (CharacterActionPose.KeepUpright).
+//            테스트 지적 (2026-12-12): 숙인 몸·배낭과 그 그림자가 상자 위로 드리워져 "1인칭인데 몸이 보인다".
 //       테스트 지적 (2026-12-12): "다시 살아난 뒤 내 모습을 보면 다리밖에 없다". 예전에는 윗몸을 통째로 숨겨서
 //       아래를 보면 장화와 다리만 허공에 떠 보였다. 그래서 몸통은 평소에 보이게 바꿨다.
 // 붙이는 곳: 내가 조종하는 플레이어 아래 "Visual" 오브젝트. (TestMapBuilder가 붙인다)
@@ -85,8 +86,8 @@ public class FirstPersonBodyHider : MonoBehaviour
         {
             return; // 다 보이는 중 (3인칭 보기, 땅에 남은 몸)
         }
-        bool bending = (actionPose != null && actionPose.Weight > 0.01f)
-                       || (movement != null && (movement.IsHeld || movement.IsClimbing))
+        // 행동 자세(상자 열기 등)는 1인칭에서 몸을 숙이지 않으므로(CharacterActionPose.KeepUpright) 몸통을 숨기지 않는다.
+        bool bending = (movement != null && (movement.IsHeld || movement.IsClimbing))
                        || (health != null && health.IsDead);
         if (bending != torsoHidden)
         {
@@ -106,6 +107,12 @@ public class FirstPersonBodyHider : MonoBehaviour
         }
         isHidden = hide;
         Apply(alwaysRenderers, alwaysModes, hide);
+        // 1인칭이면 행동할 때 몸을 숙이지 않는다 (숙인 몸·배낭과 그 그림자가 1인칭 화면에 "내 몸"처럼 보였다).
+        // 개발용 3인칭 보기(F1)에서는 원래대로 숙인다.
+        if (actionPose != null)
+        {
+            actionPose.KeepUpright = hide;
+        }
         // 1인칭으로 돌아올 때 몸통은 일단 보이게 두고, 숙이는 중이면 다음 LateUpdate가 다시 숨긴다.
         torsoHidden = false;
         Apply(torsoRenderers, torsoModes, false);

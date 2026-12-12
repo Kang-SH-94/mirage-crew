@@ -323,6 +323,30 @@ public class HallucinationAuthority : MonoBehaviour
     }
 
     /// <summary>
+    /// 랜턴 불빛으로 비춰 본 결과 (서버 판정). 반환: 0 = 이 번호는 없음, 1 = 가짜 함정, 2 = 가짜 보물, 3 = 가짜 울타리, 4 = 진짜 숨은 보물.
+    /// 가짜는 목록에서 지워서(불빛에 흩어진다) 나중에 만져도 아무 일 없고 피해도 없다. 진짜 숨은 보물은 그대로 둔다.
+    /// 환각이 아닌 사람은 비출 물체가 없어서 항상 0이다 (그래서 0만으로는 환각 여부를 알 수 없다).
+    /// </summary>
+    public byte ResolveInspect(ulong playerKey, int sightingId)
+    {
+        if (IsClientOnly || !players.TryGetValue(playerKey, out PlayerHallucination player))
+        {
+            return 0;
+        }
+        if (player.secrets.ContainsKey(sightingId))
+        {
+            return 4;
+        }
+        if (!player.phantoms.TryGetValue(sightingId, out MaskedSighting sighting))
+        {
+            return 0;
+        }
+        player.phantoms.Remove(sightingId);
+        SightingKind kind = (SightingKind)kindMask.Unmask(sighting.maskedKind, sightingId);
+        return (byte)(1 + (int)kind);
+    }
+
+    /// <summary>
     /// 혼자 하기·방장 자신이 만졌을 때: 판정하고, 신기루 함정이면 피해까지 준다.
     /// </summary>
     public SightingTouchResult ResolveSightingTouch(int sightingId, PlayerHealth toucherHealth, PlayerMovement toucherMovement)

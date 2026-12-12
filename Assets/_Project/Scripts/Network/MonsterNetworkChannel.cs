@@ -2,7 +2,7 @@
 // MonsterNetworkChannel.cs
 // 역할: 몬스터와 도구(돌, 랜턴)를 네트워크로 주고받는 "한 사람 전용 통로".
 //   그 사람 → 방장: "돌을 여기서 이렇게 던졌어요", "흉내 상자 열어요", "비틀어 여는 중/손 뗐어요", "돈 주머니 주워요"
-//                    랜턴을 들었는지는 변수(NetworkVariable)로 모두에게 (숨길 정보가 아니다)
+//                    랜턴을 들어 올렸는지·손에 들었는지(장비)는 변수(NetworkVariable)로 모두에게 (숨길 정보가 아니다)
 //   방장 → 그 사람만: 들이받힘·붙잡힘·풀려남·랜턴 꺼짐, 털린 금액·되찾은 금액, 그 사람 눈에만 보이는 몬스터(환각)
 //   방장 → 모두: 진짜 몬스터의 위치·방향·상태, 누가 돌을 던졌다, 돈 주머니가 떨어졌다/주워졌다 (금액 없음)
 // 붙이는 곳: 네트워크 대원 프리팹 NetworkCrewAvatar (만들기 도구가 붙인다). 대원마다 하나 = 사람마다 하나.
@@ -32,6 +32,13 @@ public class MonsterNetworkChannel : NetworkBehaviour
 
     public bool IsLanternRaised => lanternRaised.Value;
 
+    // 랜턴을 손에 들었는지(장비) 넣어 두었는지(맨손). 주인만 바꾸고 모두가 읽는다 (숨길 정보가 아니다: 눈으로 보인다).
+    // 다른 PC의 RemoteLanternView가 읽어서, 남의 대원 손에 랜턴을 쥐여 주거나 배낭 고리에 다시 건다.
+    private readonly NetworkVariable<bool> lanternHeld = new NetworkVariable<bool>(
+        false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+
+    public bool IsLanternHeld => lanternHeld.Value;
+
     // 보낸 사람이 쓰러져 있으면 돌 던지기·열기·구하기·줍기 요청은 받지 않는다 (손을 쓸 수 없다).
     private bool IsSenderDowned => avatar != null && avatar.IsDowned;
 
@@ -51,6 +58,8 @@ public class MonsterNetworkChannel : NetworkBehaviour
             {
                 localLantern.RaisedChanged += OnLocalLanternRaised;
                 lanternRaised.Value = localLantern.IsRaised;
+                localLantern.EquippedChanged += OnLocalLanternEquipped;
+                lanternHeld.Value = localLantern.IsEquipped;
             }
         }
         // 방장 PC: 참가자의 대원이 생겼다 = 몬스터가 노릴 수 있는 사람이 늘었다.
@@ -65,6 +74,7 @@ public class MonsterNetworkChannel : NetworkBehaviour
         if (localLantern != null)
         {
             localLantern.RaisedChanged -= OnLocalLanternRaised;
+            localLantern.EquippedChanged -= OnLocalLanternEquipped;
             localLantern = null;
         }
         if (director == null)
@@ -78,6 +88,14 @@ public class MonsterNetworkChannel : NetworkBehaviour
         if (IsServer && !IsOwner)
         {
             director.ServerHandlePlayerLeft(OwnerClientId);
+        }
+    }
+
+    private void OnLocalLanternEquipped(bool held)
+    {
+        if (IsSpawned && IsOwner)
+        {
+            lanternHeld.Value = held;
         }
     }
 
