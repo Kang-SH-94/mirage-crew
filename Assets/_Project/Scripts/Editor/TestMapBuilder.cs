@@ -81,7 +81,10 @@ public static class TestMapBuilder
             new TrapPlacement(TrapKind.Snare, new Vector2(20.0f, -7.4f), 180f),
             new TrapPlacement(TrapKind.SwingingLog, logPosition, logYaw),
             new TrapPlacement(TrapKind.DartRock, dartPosition, dartYaw),
+            // 꺼지는 땅: 구덩이마다 깊이가 다르다 (TestMapLayout.PitfallDepths)
             new TrapPlacement(TrapKind.Pitfall, TestMapLayout.PitfallCenters[0], 15f),
+            new TrapPlacement(TrapKind.Pitfall, TestMapLayout.PitfallCenters[1], 70f),
+            new TrapPlacement(TrapKind.Pitfall, TestMapLayout.PitfallCenters[2], 200f),
         };
     }
 
@@ -420,6 +423,14 @@ public static class TestMapBuilder
             Transform support = TrapShapeBuilder.CreateSupport(placement.kind, trap, supports, materials);
             traps[i] = TrapShapeBuilder.AddRealTrap(trap, placement.kind);
             TrapShapeBuilder.LinkSupport(traps[i], support);
+            if (placement.kind == TrapKind.Pitfall)
+            {
+                // 구덩이가 깊을수록 더 아프다: 1m = 10, 1.8m = 15, 3m = 25 (깊이 × 8, 최소 10)
+                float depth = TestMapLayout.PitfallDepths[TestMapLayout.FindPitfallIndex(p)];
+                SerializedObject trapData = new SerializedObject(traps[i]);
+                trapData.FindProperty("damage").intValue = Mathf.Max(10, Mathf.RoundToInt(depth * 8f));
+                trapData.ApplyModifiedPropertiesWithoutUndo();
+            }
             // 함정은 움직이는 부품(가시, 통나무 등)이 있어서 Static으로 표시하지 않는다.
         }
         return traps;
@@ -668,6 +679,9 @@ public static class TestMapBuilder
         CanvasScaler scaler = canvasObject.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1920f, 1080f);
+        // 높이 기준으로 크기를 맞춘다(match = 1). 개발용 글자(OnGUI)들도 "화면 높이 / 1080" 비율로 자리를 잡아서,
+        // 가로 기준이면 21:9 같은 넓은 화면에서 HUD만 커져 개발용 글자와 겹친다. 둘의 기준을 같게 맞춘 것.
+        scaler.matchWidthOrHeight = 1f;
         // GraphicRaycaster(클릭 감지)는 누를 버튼이 없어서 붙이지 않는다. 그만큼 가볍다.
 
         // 체력은 숫자가 들어간 체력 막대(DamageFeedbackBuilder)가 왼쪽 위에 보여 준다.

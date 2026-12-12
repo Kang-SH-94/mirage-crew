@@ -173,6 +173,9 @@ public static class ExpeditionMapBuilder
         // ------------------------------------------------ 8-2) 가방과 야영지 활동 (모닥불 쉬기, 지도 탁자, 보급 상자, 기록 돌)
         CampActivityBuilder.Build(world, new[] { camp1, camp2 }, new[] { "Camp1", "Camp2" }, new[] { canyonMaterials, ruinsMaterials },
             player, hud, Object.FindFirstObjectByType<RewardAuthority>());
+        // 모든 배치가 끝났으니 단단한 물체끼리 겹친 곳을 찾아 장식(바위·나무·통나무)을 치운다 (OverlapCheck).
+        // 보물 자리 검사(PlacementCheck)보다 먼저 해야, 치운 바위 자리를 보물이 다시 쓸 수 있다.
+        OverlapCheck.Run(world);
 
         // 줍는 보물과 환각 보물 자리가 바위·상자·구조물 속에 묻혀 있으면 가까운 빈 땅으로 옮긴다 (PlacementCheck).
         List<Transform> lootSpots = new List<Transform>();

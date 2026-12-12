@@ -121,41 +121,147 @@ public static class GroundTrapShapes
     {
         float radius = TestMapLayout.PitRimRadius;
 
-        // 덮개: 얇은 흙 판 위에 낙엽과 풀. 땅과 같은 높이·질감이라 발동 전에는 주변과 거의 구분되지 않는다.
-        // 예전엔 판이 볼록 솟고 격자 가지가 다 보여 "여기 구덩이"가 바로 보였다 (테스트 지적).
-        // 단서는 하나만: 낙엽 사이로 가지 끝 두어 개가 살짝 비친다. 판은 구덩이 가장자리보다 0.35m 넓어 파인 경계를 덮는다.
+        // 덮개: 주변 땅과 "같은 재질, 같은 높이, 같은 무늬"로 이어진 얇은 흙 껍질.
+        // 예전엔 평평한 판이라 비탈에서 한쪽은 땅에 묻히고 한쪽은 떠서 가장자리·구덩이 벽이 들쭉날쭉 보였다 (테스트 지적).
+        // 지금은 함정을 제자리에 옮긴 뒤 BuildPitfallSupport가 땅 높이를 따라 휘는 메시(FitCoverToGround)로 바꾼다.
+        // 여기서는 자리만 만들어 둔다 (함정 모양은 (0,0,0)에서 만들어지고, 아직 어느 구덩이인지 모른다).
         Transform cover = TrapShapeBuilder.CreateGroup("Cover", visual, Vector3.zero);
-        Mesh coverMesh = NatureMeshLibrary.GetLumpySphere("Lumpy_PitCover", 2, 0.05f, 62);
-        float coverRadius = radius + 0.35f;
-        TrapShapeBuilder.CreatePart("Mat", cover, coverMesh, materials.trapCover,
-            new Vector3(0f, -0.01f, 0f), Quaternion.identity, new Vector3(coverRadius, 0.022f, coverRadius));
-        for (int i = 0; i < 3; i++)
-        {
-            // 판 속에 거의 묻힌 가지 (높이 1cm). 엇갈린 방향으로 세 개만
-            float offset = (i - 1) * 0.9f;
-            float halfLength = Mathf.Sqrt(radius * radius - offset * offset) * 0.8f;
-            Quaternion turn = Quaternion.Euler(0f, 35f + i * 50f, 0f);
-            TrapShapeBuilder.CreateStick("BuriedStick", cover, materials.trapStick,
-                turn * new Vector3(-halfLength, 0.008f, offset), turn * new Vector3(halfLength, 0.008f, offset + 0.05f), 0.022f, false);
-        }
-        TrapShapeBuilder.AddLeafLitter(cover, materials, 18, radius * 0.9f, 0.025f, 301);
-        TrapShapeBuilder.AddGrassRing(cover, materials, 7, radius * 0.55f, 0.7f, 302);
+        GameObject mat = new GameObject("Mat");
+        mat.transform.SetParent(cover, false);
+        mat.AddComponent<MeshFilter>();
+        mat.AddComponent<MeshRenderer>().sharedMaterial = materials.grass; // 땅과 똑같은 재질 (색 차이 없음)
 
-        // 둘레의 풀: 덮개 바깥 땅에 있으므로 무너지지 않는다. 덮개 가장자리 경계를 가린다.
-        TrapShapeBuilder.AddGrassRing(visual, materials, 13, radius + 0.15f, 0.85f, 303);
+        // 단서는 아주 작게만 (자세히 봐야 안다): 덮개 위에는 둘레보다 풀이 드물고, 낙엽 몇 장과 흙에 거의 묻힌 가지 끝 둘.
+        for (int i = 0; i < 2; i++)
+        {
+            Quaternion turn = Quaternion.Euler(0f, 40f + i * 95f, 0f);
+            TrapShapeBuilder.CreateStick("BuriedStickTip", cover, materials.trapStick,
+                turn * new Vector3(radius * 0.55f, 0.012f, 0f), turn * new Vector3(radius * 0.8f, 0.018f, 0.04f), 0.018f, false);
+        }
+        TrapShapeBuilder.AddLeafLitter(cover, materials, 7, radius * 0.85f, 0.03f, 301);
+        TrapShapeBuilder.AddGrassRing(cover, materials, 3, radius * 0.6f, 0.6f, 302);
+
+        // 둘레의 풀: 덮개 바깥 땅에 있으므로 무너지지 않는다. 주변 풀밭과 같은 밀도.
+        TrapShapeBuilder.AddGrassRing(visual, materials, 13, radius + 0.25f, 0.85f, 303);
 
         // 감지 범위: 세운 원기둥(캡슐) 모양. 상자 모양이면 모서리가 구덩이 밖까지 튀어나와,
         // 가장자리를 스치기만 해도 발동한다. 반지름 = 구덩이 반지름 - 캐릭터 몸 반지름(0.55) - 여유 0.25.
-        // 그래서 몸 가운데가 구덩이 안쪽에 들어와야(= 정말 빠질 자리) 발동한다.
+        // 그래서 몸 가운데가 구덩이 안쪽에 들어와야(= 정말 빠질 자리) 발동한다. 높이는 구덩이 깊이를 안 뒤에 맞춘다 (FitPitDepth).
         CapsuleCollider trigger = root.AddComponent<CapsuleCollider>();
         trigger.isTrigger = true;
         trigger.direction = 1; // 1 = Y축 (세로로 세운다)
         trigger.radius = radius - 0.8f;
-        trigger.height = TestMapLayout.PitDepth + 1.6f;
-        trigger.center = new Vector3(0f, -TestMapLayout.PitDepth * 0.5f + 0.3f, 0f);
 
         PitfallMotion motion = root.AddComponent<PitfallMotion>();
         EditorAssetUtility.SetReference(motion, "cover", cover);
+    }
+
+    // 덮개 메시: 가운데에서 바깥으로 동심원 점들. 높이는 "파기 전 땅 높이 + 2.5cm"라 땅과 붙어 있고,
+    // 맨 바깥 고리는 땅 밑 4cm로 내려가 땅 속으로 스며든다 (경계 선이 보이지 않게).
+    // UV는 지형과 같은 공식(월드 x, z × 0.25)이라 흙 무늬가 이음매 없이 이어진다.
+    private static void FitCoverToGround(Transform trapRoot, int pitIndex)
+    {
+        Transform mat = trapRoot.Find("Visual/Cover/Mat");
+        if (mat == null)
+        {
+            return;
+        }
+        mat.localPosition = Vector3.zero;
+        mat.localRotation = Quaternion.identity;
+        mat.localScale = Vector3.one;
+
+        const int rings = 9;
+        const int segments = 32;
+        // 지형 칸(0.5m)이 구덩이 가장자리에 걸친 삼각형까지 덮도록 가장자리보다 0.6m 넓게
+        float outerRadius = TestMapLayout.PitRimRadius + 0.6f;
+        Vector2 center = TestMapLayout.PitfallCenters[pitIndex];
+
+        System.Collections.Generic.List<Vector3> vertices = new System.Collections.Generic.List<Vector3>();
+        System.Collections.Generic.List<Vector3> normals = new System.Collections.Generic.List<Vector3>();
+        System.Collections.Generic.List<Vector2> uvs = new System.Collections.Generic.List<Vector2>();
+        System.Collections.Generic.List<int> triangles = new System.Collections.Generic.List<int>();
+
+        AddCoverVertex(mat, center, 0f, 0f, outerRadius, vertices, normals, uvs); // 가운데 점
+        for (int ring = 1; ring <= rings; ring++)
+        {
+            float r = outerRadius * ring / rings;
+            for (int s = 0; s < segments; s++)
+            {
+                float angle = s * Mathf.PI * 2f / segments;
+                AddCoverVertex(mat, center, r, angle, outerRadius, vertices, normals, uvs);
+            }
+        }
+        // 삼각형: 위에서 봤을 때 시계 방향 (Unity에서 앞면이 위를 본다)
+        for (int s = 0; s < segments; s++)
+        {
+            int next = (s + 1) % segments;
+            triangles.Add(0); triangles.Add(1 + next); triangles.Add(1 + s);
+        }
+        for (int ring = 1; ring < rings; ring++)
+        {
+            int inner = 1 + (ring - 1) * segments;
+            int outer = 1 + ring * segments;
+            for (int s = 0; s < segments; s++)
+            {
+                int next = (s + 1) % segments;
+                triangles.Add(inner + s); triangles.Add(inner + next); triangles.Add(outer + next);
+                triangles.Add(inner + s); triangles.Add(outer + next); triangles.Add(outer + s);
+            }
+        }
+
+        Mesh mesh = new Mesh();
+        mesh.name = "PitCover_" + pitIndex;
+        mesh.SetVertices(vertices);
+        mesh.SetNormals(normals);
+        mesh.SetUVs(0, uvs);
+        mesh.SetTriangles(triangles, 0);
+        mesh.RecalculateBounds();
+        mesh.RecalculateTangents();
+        mat.GetComponent<MeshFilter>().sharedMesh = EditorAssetUtility.SaveOrLoadMesh("Assets/_Project/Art/Meshes/Generated", mesh);
+    }
+
+    private static void AddCoverVertex(Transform mat, Vector2 center, float r, float angle, float outerRadius,
+        System.Collections.Generic.List<Vector3> vertices, System.Collections.Generic.List<Vector3> normals,
+        System.Collections.Generic.List<Vector2> uvs)
+    {
+        float x = center.x + Mathf.Cos(angle) * r;
+        float z = center.y + Mathf.Sin(angle) * r;
+        // 가장자리 안쪽은 땅 위 2.5cm, 바깥 0.6m 동안 땅 밑 4cm까지 내려간다
+        float blend = Mathf.InverseLerp(TestMapLayout.PitRimRadius, outerRadius, r);
+        float lift = Mathf.Lerp(0.025f, -0.04f, blend);
+        Vector3 world = new Vector3(x, TestMapLayout.GetHeightBeforePits(x, z) + lift, z);
+        vertices.Add(mat.InverseTransformPoint(world));
+
+        // 법선: 땅 기울기를 옆 점과의 높이 차로 구한다 (빛 받는 방향이 주변 땅과 같게)
+        const float step = 0.25f;
+        float dx = TestMapLayout.GetHeightBeforePits(x + step, z) - TestMapLayout.GetHeightBeforePits(x - step, z);
+        float dz = TestMapLayout.GetHeightBeforePits(x, z + step) - TestMapLayout.GetHeightBeforePits(x, z - step);
+        Vector3 normal = new Vector3(-dx, step * 2f, -dz).normalized;
+        normals.Add(mat.InverseTransformDirection(normal));
+        uvs.Add(new Vector2(x, z) * 0.25f);
+    }
+
+    // 구덩이 깊이에 맞춰 감지 범위 높이와 덮개가 떨어지는 거리를 정한다
+    private static void FitPitDepth(Transform trapRoot, float depth)
+    {
+        CapsuleCollider trigger = trapRoot.GetComponent<CapsuleCollider>();
+        if (trigger != null)
+        {
+            trigger.height = depth + 1.6f;
+            trigger.center = new Vector3(0f, -depth * 0.5f + 0.3f, 0f);
+        }
+        PitfallMotion motion = trapRoot.GetComponent<PitfallMotion>();
+        if (motion != null)
+        {
+            SerializedFloat(motion, "pitDepth", depth);
+        }
+    }
+
+    private static void SerializedFloat(Object component, string field, float value)
+    {
+        UnityEditor.SerializedObject serialized = new UnityEditor.SerializedObject(component);
+        serialized.FindProperty(field).floatValue = value;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
     }
 
     /// <summary>
@@ -175,15 +281,21 @@ public static class GroundTrapShapes
         Vector3 exit = new Vector3(TestMapLayout.PitExitDirection.x, 0f, TestMapLayout.PitExitDirection.y).normalized;
         Vector3 side = new Vector3(-exit.z, 0f, exit.x); // 바위 턱 줄의 옆 방향 (exit에 수직)
 
-        BuildPitStakes(support, center, exit, side, materials);
-        BuildClimbLedges(support, center, exit, side, materials);
+        // 어느 구덩이인지 찾아 깊이를 맞춘다 (구덩이마다 깊이가 다르다)
+        int pitIndex = TestMapLayout.FindPitfallIndex(new Vector2(center.x, center.z));
+        float depth = TestMapLayout.PitfallDepths[pitIndex];
+        FitCoverToGround(trapRoot, pitIndex);
+        FitPitDepth(trapRoot, depth);
+
+        BuildPitStakes(support, center, exit, side, depth, materials);
+        BuildClimbLedges(support, center, exit, side, depth, materials);
 
         TrapShapeBuilder.MarkStatic(support.gameObject);
         return support;
     }
 
     // 바닥 말뚝: 끝을 뾰족하게 깎은 짧은 나무 8~9개. 바위 턱 아래 자리는 비운다.
-    private static void BuildPitStakes(Transform support, Vector3 center, Vector3 exit, Vector3 side, TestMapMaterials materials)
+    private static void BuildPitStakes(Transform support, Vector3 center, Vector3 exit, Vector3 side, float depth, TestMapMaterials materials)
     {
         // 위 반지름을 아주 작게 해서 끝이 뾰족한 원뿔에 가까운 말뚝.
         Mesh stakeMesh = NatureMeshLibrary.GetTaperedCylinder("Trap_PitStake", 0.06f, 0.006f, 0.6f, 6);
@@ -206,7 +318,8 @@ public static class GroundTrapShapes
             float floor = TestMapLayout.GetSurfaceHeight(world.x, world.z);
             // 0.12m는 땅에 묻는다 (박힌 느낌). 조금씩 기울여 손으로 박은 느낌을 낸다.
             Quaternion tilt = Quaternion.Euler((float)random.NextDouble() * 16f - 8f, (float)random.NextDouble() * 360f, (float)random.NextDouble() * 16f - 8f);
-            float height = 0.8f + (float)random.NextDouble() * 0.35f;
+            // 얕은 구덩이는 말뚝도 짧다 (깊이의 1/3 정도). 깊은 구덩이는 0.8~1.15m
+            float height = Mathf.Min(0.8f, depth * 0.35f) + (float)random.NextDouble() * 0.35f * Mathf.Min(1f, depth / 2.4f);
             TrapShapeBuilder.CreatePart("Stake", support, stakeMesh, materials.trapSpikeWood,
                 support.InverseTransformPoint(new Vector3(world.x, floor - 0.12f, world.z)), tilt, new Vector3(1f, height, 1f));
             placed++;
@@ -237,26 +350,39 @@ public static class GroundTrapShapes
         }
     }
 
-    // 바위 턱: 바닥에서 가장자리까지 벽에서 튀어나온 바위 세 개. 각 턱 높이 차 0.55m 안팎이라 점프(1.2m)로 한 칸씩 오른다.
-    // 걸어서는 못 오르니 시간이 걸린다 (빠진 벌). 동료가 손을 내밀어 끌어올리는 기능은 LATER.md.
-    private static void BuildClimbLedges(Transform support, Vector3 center, Vector3 exit, Vector3 side, TestMapMaterials materials)
+    // 바위 턱: 바닥에서 가장자리까지 벽에서 튀어나온 바위들. 한 칸 0.6m라 점프(1.2m)로 한 칸씩 오른다.
+    // 걸어서는 못 오르니 시간이 걸린다 (빠진 벌). 얕은 구덩이(1.2m 이하)는 점프로 바로 나오므로 턱을 만들지 않는다.
+    // 동료가 손을 내밀어 끌어올리는 기능은 LATER.md.
+    private static void BuildClimbLedges(Transform support, Vector3 center, Vector3 exit, Vector3 side, float depth, TestMapMaterials materials)
     {
         float floorY = TestMapLayout.GetSurfaceHeight(center.x, center.z);
         Mesh rockMesh = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);
-        GameObject colliders = new GameObject("EscapeRamp"); // Trap이 이 이름으로 찾아 켜고 끈다
+        GameObject colliders = new GameObject("EscapeRamp"); // Trap이 이 이름으로 찾아 켜고 끈다 (턱이 없어도 묶음은 만든다)
         colliders.transform.SetParent(support, false);
 
-        float[] distances = { 1.05f, 1.5f, 1.95f };
-        float[] tops = { 0.55f, 1.1f, 1.65f };      // 바닥에서 턱 윗면까지 (마지막 턱에서 가장자리까지 약 0.75m)
-        float[] sideShift = { 0.25f, -0.2f, 0.15f }; // 일직선이 아니게 조금씩 엇갈린다
+        int count = depth <= TestMapLayout.PitJumpOutDepth ? 0 : Mathf.CeilToInt((depth - TestMapLayout.PitLedgeStep) / TestMapLayout.PitLedgeStep - 0.01f);
+        float[] distances = new float[count];
+        float[] tops = new float[count];
+        float[] sideShift = new float[count];
+        for (int i = 0; i < count; i++)
+        {
+            // 마지막 턱이 가장자리 가까이(1.95m), 앞 턱은 0.42m씩 안쪽. 윗면은 0.6m씩 높아진다
+            distances[i] = 1.95f - (count - 1 - i) * 0.42f;
+            tops[i] = (i + 1) * TestMapLayout.PitLedgeStep;
+            sideShift[i] = (i % 2 == 0 ? 0.22f : -0.18f); // 일직선이 아니게 조금씩 엇갈린다
+        }
         for (int i = 0; i < distances.Length; i++)
         {
             Vector3 top = center + exit * distances[i] + side * sideShift[i];
             top.y = floorY + tops[i];
             // 보이는 바위: 윗면이 턱 높이에 오도록 가운데를 내리고, 벽 쪽으로 반쯤 묻는다
-            Vector3 size = new Vector3(0.8f, 0.5f, 0.7f);
+            // 바닥 쪽 턱은 바닥에서 솟은 바위 기둥이 된다: 바위 아래 끝이 땅 밑 0.1m까지 내려가게 키를 늘린다 (공중에 뜨지 않게)
+            Vector3 rockCenter = top + exit * 0.15f;
+            float groundBelow = TestMapLayout.GetSurfaceHeight(rockCenter.x, rockCenter.z);
+            float halfHeight = Mathf.Max(0.5f, (top.y - groundBelow + 0.1f) * 0.5f);
+            Vector3 size = new Vector3(0.8f, halfHeight, 0.7f);
             TrapShapeBuilder.CreatePart("LedgeRock", support, rockMesh, materials.cliffRock,
-                support.InverseTransformPoint(top + exit * 0.15f - Vector3.up * size.y * 0.45f),
+                support.InverseTransformPoint(rockCenter - Vector3.up * size.y * 0.9f),
                 Quaternion.LookRotation(exit) * Quaternion.Euler(0f, i * 40f, 0f), size);
             // 밟는 면: 보이지 않는 얇은 상자 (윗면 = 턱 높이)
             GameObject step = new GameObject("LedgeStep_" + (i + 1));
