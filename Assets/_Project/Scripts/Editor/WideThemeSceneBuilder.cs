@@ -31,6 +31,13 @@ public static class WideThemeSceneBuilder
             WideSaltFlatsRegionBuilder.Build, WideSaltFlatsRegionBuilder.DefaultSeed);
     }
 
+    [MenuItem("Mirage Crew/Region Test Maps/R Spore Bog 15min (포자 버섯 늪)", priority = 151)]
+    private static void BuildSporeBogMenu()
+    {
+        Build(RegionStyle.SporeBog, "Assets/_Project/Scenes/Regions/Region_SporeBog.unity", "f524054668564f829bd70b37c253470b",
+            WideSporeBogRegionBuilder.Build, WideSporeBogRegionBuilder.DefaultSeed);
+    }
+
     /// <summary>테마 씬을 새로 만들고 연다. 같은 씨앗이면 같은 맵이 나온다.</summary>
     private static void Build(RegionStyle style, string scenePath, string sceneGuid, RegionBuild buildRegion, int seed)
     {

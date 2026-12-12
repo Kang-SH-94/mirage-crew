@@ -31,3 +31,8 @@
 - 출처: [Salar de Uyuni (Wikipedia)](https://en.wikipedia.org/wiki/Salar_de_Uyuni), [Incahuasi Island (Wikipedia)](https://en.wikipedia.org/wiki/Incahuasi_Island), [Mirage (Wikipedia)](https://en.wikipedia.org/wiki/Mirage), [Bonneville Salt Flats (Wikipedia)](https://en.wikipedia.org/wiki/Bonneville_Salt_Flats)
 - 핵심: ① 소금 평원 바닥은 다각형(육각형에 가까운) 소금 껍질 무늬 ② 평원 한가운데 바위섬(인카와시 섬)이 유일한 높은 땅이라 멀리서 길잡이가 된다 ③ 소금 캐는 사람들이 소금 덩어리를 쌓아 두고 썰매로 나른다 ④ 더운 날 아래쪽 신기루는 멀리서 물웅덩이처럼 보이고 가까이 가면 사라진다.
 - 우리가 따른 것: 직접 만든 다각형 소금 질감(낮은 대비), 둥근 바위섬 6개를 랜드마크로, 소금 블록 광부 야영지·썰매, 돌탑 대신 소금 블록 이정표. 신기루 물은 60m→22m에서 사라지고 진짜 짠물 웅덩이는 똑같이 생겼지만 남아 있다(걸어가 봐야 안다 = 확인할지 믿을지 고르는 순간). 길은 바닥 색 차이를 작게 두고 이정표로 찾게 했다.
+
+## H 포자 버섯 늪 — 2026-12-13
+- 출처: [Orono Bog Walk FAQ](https://umaine.edu/oronobogwalk/bog-faqs/), [Acton Quaking Bog](https://trails.actonma.gov/?p=376), [Valheim Mistlands 시야 불만 (Steam 토론)](https://steamcommunity.com/app/892970/discussions/0/3781373213480276753), [Mistlands 미리보기 (GamesRadar)](https://gamesradar.com/valheims-mistlands-update-is-spellbindingly-pretty-and-utterly-deadly)
+- 핵심: ① 실제 늪 판자 길은 물 먹은 이탄 위에 짧은 구간을 이어 붙이고 말뚝·부표로 받친다, 낮은 난간으로 이끼 매트를 밟지 않게 한다 ② 흔들리는 이끼 매트(떠 있는 늪)는 땅처럼 보이지만 밑이 물이다 ③ Valheim 안개 지역은 "5m 앞도 안 보이는 안개 + 가파른 지형"이 길 찾기를 망친다는 불만이 많았다.
+- 우리가 따른 것: 판자 길은 짧은 판자·장선·말뚝으로 물길 위에만 놓고, 이끼 늪(땅처럼 보이지만 빠지고 느려짐)을 함정 미끼 자리로 썼다(보물이 늪 건너에 보이면 건널지 돌아갈지 고르는 순간). 안개는 6~90m로 두어 15m 넘는 거대 버섯이 늘 길잡이로 보이게 했고, 땅은 완만하게(가파른 곳 없음) 두었다.

@@ -143,6 +143,140 @@ public static class ThemeMeshKit
         });
     }
 
+    // ------------------------------------------------------------------ 포자 버섯 늪
+
+    /// <summary>
+    /// 버섯 대(줄기): 높이 1, 밑동 반지름 1 기준. 땅에 닿는 밑동이 넓게 퍼지고(뿌리처럼), 위로 가늘다가 갓 밑에서 조금 부푼다.
+    /// 세로 섬유 주름(각도마다 굵기 조금씩)과 한쪽으로 휜 기울기. 닫힌 모양. 기준점 = 밑면 가운데.
+    /// 쓸 때: localScale = (굵기, 높이, 굵기). 갓은 MushroomCap을 따로 얹는다 (재질이 달라서).
+    /// </summary>
+    public static Mesh MushroomStalk(int seed)
+    {
+        System.Random random = new System.Random(seed * 197 + 3);
+        List<Vector2> profile = new List<Vector2>
+        {
+            new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.78f, 0.05f), new Vector2(0.6f, 0.14f), new Vector2(0.52f, 0.3f),
+            new Vector2(0.49f, 0.5f), new Vector2(0.5f, 0.7f), new Vector2(0.54f, 0.86f), new Vector2(0.6f, 0.96f), new Vector2(0.42f, 1f),
+            new Vector2(0f, 1f),
+        };
+        float lean = 0.08f + (float)random.NextDouble() * 0.1f;
+        float leanAngle = (float)random.NextDouble() * Mathf.PI * 2f;
+        int phase = random.Next(1000);
+        return Revolve("MushroomStalk_" + seed, profile, 16, (ring, angle) =>
+        {
+            // 세로 섬유: 16각 둘레에 잔주름 + 위로 갈수록 한쪽으로 휜다 (곧은 기둥처럼 보이지 않게)
+            float fibre = 1f + 0.04f * Mathf.Sin(angle * 8f + phase) + 0.05f * Mathf.Sin(angle * 3f + phase * 0.5f);
+            float height = ring / 10f;
+            return new Vector2(fibre * (1f + lean * height * Mathf.Cos(angle - leanAngle)), 0f);
+        });
+    }
+
+    /// <summary>
+    /// 버섯 갓: 반지름 1, 두께 약 0.4 기준. 아랫면은 대가 붙는 가운데가 조금 들린 오목한 주름살 면, 가장자리는 둥글게 말리고,
+    /// 윗면은 낮은 돔. 갓 가장자리는 물결처럼 오르내린다. 닫힌 모양. 기준점 = 아랫면 가운데 (대 꼭대기에 얹는다).
+    /// flatness: 0.6 = 넓적한 접시, 1 = 둥근 돔, 1.7 = 종 모양(윗면이 높게 솟음).
+    /// </summary>
+    public static Mesh MushroomCap(int seed, float flatness)
+    {
+        System.Random random = new System.Random(seed * 211 + 11);
+        float top = 0.42f * flatness;
+        List<Vector2> profile = new List<Vector2>
+        {
+            new Vector2(0f, 0.06f), new Vector2(0.22f, 0.03f), new Vector2(0.55f, 0f), new Vector2(0.86f, 0.02f), new Vector2(0.98f, 0.07f),
+            new Vector2(1f, 0.13f), new Vector2(0.94f, top * 0.55f + 0.06f), new Vector2(0.76f, top * 0.8f + 0.04f),
+            new Vector2(0.45f, top * 0.96f + 0.02f), new Vector2(0f, top + 0.02f),
+        };
+        int phase = random.Next(1000);
+        float wave = 0.02f + (float)random.NextDouble() * 0.03f;
+        return Revolve("MushroomCap_" + seed + "_" + Mathf.RoundToInt(flatness * 100f), profile, 24, (ring, angle) =>
+        {
+            // 가장자리 물결(링 3~6) + 아랫면 주름살(링 1~3, 아주 얕게)
+            float edge = ring >= 3 && ring <= 6 ? 1f : 0f;
+            float gills = ring >= 1 && ring <= 3 ? 0.006f * Mathf.Sin(angle * 48f) : 0f;
+            float lift = edge * wave * Mathf.Sin(angle * 5f + phase) + gills;
+            float radius = 1f + 0.03f * Mathf.Sin(angle * 3f + phase * 0.7f) * edge;
+            return new Vector2(radius, lift);
+        });
+    }
+
+    /// <summary>
+    /// 죽은 나무 기둥(고사목): 높이 1, 밑동 반지름 1 기준. 밑동이 퍼지고 위로 가늘어지다 꼭대기가 들쭉날쭉 부러져 있다.
+    /// 닫힌 모양 (부러진 끝은 마지막 고리가 한 점으로 모인다). 기준점 = 밑면 가운데.
+    /// </summary>
+    public static Mesh Snag(int seed)
+    {
+        System.Random random = new System.Random(seed * 157 + 5);
+        List<Vector2> profile = new List<Vector2>
+        {
+            new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.72f, 0.04f), new Vector2(0.6f, 0.12f), new Vector2(0.5f, 0.35f),
+            new Vector2(0.4f, 0.6f), new Vector2(0.33f, 0.85f), new Vector2(0.3f, 0.95f), new Vector2(0f, 0.9f),
+        };
+        int phase = random.Next(1000);
+        return Revolve("Snag_" + seed, profile, 10, (ring, angle) =>
+        {
+            float bark = 1f + 0.07f * Mathf.Sin(angle * 5f + phase + ring);
+            // 부러진 꼭대기: 마지막 바깥 고리가 각도마다 들쭉날쭉 (쪼개진 나무 결)
+            float jag = ring == 7 ? 0.07f * Mathf.Sin(angle * 4f + phase) + 0.04f * Mathf.Sin(angle * 9f) : 0f;
+            return new Vector2(bark, jag);
+        });
+    }
+
+    /// <summary>
+    /// 갈대·부들 한 덤불 (메시 하나, 칸 0 = 줄기·잎, 칸 1 = 부들 이삭). 지름 약 1m, 키 1.2~1.9m.
+    /// 줄기는 가는 닫힌 기둥 여러 개를 바깥으로 조금씩 기울여 묶었다. 그림자·충돌체 없이 쓴다 (지나갈 수 있는 풀).
+    /// 이름에 Grass를 넣어 쓴다 (MeshHoleCheck가 풀로 본다).
+    /// </summary>
+    public static Mesh ReedClump(int seed)
+    {
+        string name = "ReedClump_" + seed;
+        if (cache.TryGetValue(name, out Mesh cached))
+        {
+            return cached;
+        }
+        System.Random random = new System.Random(seed * 101 + 9);
+        List<CombineInstance> stalks = new List<CombineInstance>();
+        List<CombineInstance> heads = new List<CombineInstance>();
+        int count = 11 + random.Next(5);
+        for (int i = 0; i < count; i++)
+        {
+            float angle = (float)random.NextDouble() * Mathf.PI * 2f;
+            float spread = (float)random.NextDouble() * 0.4f;
+            Vector3 foot = new Vector3(Mathf.Cos(angle) * spread, -0.1f, Mathf.Sin(angle) * spread);
+            float height = 1.2f + (float)random.NextDouble() * 0.7f;
+            // 바깥쪽으로 5~15도 기운다 (가운데서 퍼지는 덤불 모양)
+            Quaternion tilt = Quaternion.AngleAxis(5f + (float)random.NextDouble() * 10f, new Vector3(Mathf.Sin(angle), 0f, -Mathf.Cos(angle)));
+            stalks.Add(new CombineInstance
+            {
+                mesh = RegionMeshKit.Cylinder(0.012f, 0.004f, height, 4),
+                transform = Matrix4x4.TRS(foot, tilt, Vector3.one),
+            });
+            if (i % 3 == 0)
+            {
+                // 부들 이삭: 줄기 끝 조금 아래에 갈색 원통 (길이 0.18m)
+                Vector3 headAt = foot + tilt * new Vector3(0f, height * 0.82f, 0f);
+                heads.Add(new CombineInstance
+                {
+                    mesh = RegionMeshKit.Cylinder(0.03f, 0.028f, 0.18f, 6),
+                    transform = Matrix4x4.TRS(headAt, tilt, Vector3.one),
+                });
+            }
+        }
+        Mesh stalkMesh = new Mesh();
+        stalkMesh.CombineMeshes(stalks.ToArray(), true, true);
+        Mesh headMesh = new Mesh();
+        headMesh.CombineMeshes(heads.ToArray(), true, true);
+        Mesh mesh = new Mesh { name = name };
+        mesh.CombineMeshes(new[]
+        {
+            new CombineInstance { mesh = stalkMesh, transform = Matrix4x4.identity },
+            new CombineInstance { mesh = headMesh, transform = Matrix4x4.identity },
+        }, false, true); // false = 칸(서브메시)을 합치지 않는다 → 칸 0 줄기, 칸 1 이삭
+        mesh.RecalculateBounds();
+        mesh = RegionMeshKit.SaveMesh(mesh);
+        cache[name] = mesh;
+        return mesh;
+    }
+
     // ------------------------------------------------------------------ 배 몸통
 
     /// <summary>
