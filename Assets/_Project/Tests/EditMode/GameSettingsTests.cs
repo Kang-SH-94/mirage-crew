@@ -5,6 +5,7 @@
 //
 // 확인하는 것: 저장 → 불러오기가 값을 그대로 지킨다, 깨진 파일·옛 파일·이상한 값에도 게임이 안전하게 시작한다,
 //              프리셋을 고르면 세부 항목이 바뀌고 세부 항목을 바꾸면 "사용자 지정"이 된다.
+// NeedsUnityEngine 표시: 저장 파일(JsonUtility)을 쓰는 테스트라 Unity Test Runner에서만 돈다 (PR 자동 검사에서는 빠짐).
 // =============================================================================
 using NUnit.Framework;
 
@@ -12,7 +13,7 @@ public class GameSettingsTests
 {
     // ---------------------------------------------------------------- 저장과 불러오기
 
-    [Test]
+    [Test, Category("NeedsUnityEngine")] // JsonUtility는 Unity 안에서만 돈다
     public void SaveThenLoad_KeepsValues()
     {
         GameSettingsData original = SettingsRules.CreateDefault();
@@ -42,14 +43,14 @@ public class GameSettingsTests
         Assert.AreEqual(SettingsRules.CurrentVersion, loaded.version);
     }
 
-    [Test]
+    [Test, Category("NeedsUnityEngine")] // JsonUtility는 Unity 안에서만 돈다
     public void SavedFile_HasVersionNumber()
     {
         string json = SettingsRules.ToJson(SettingsRules.CreateDefault());
         StringAssert.Contains("\"version\": " + SettingsRules.CurrentVersion, json);
     }
 
-    [Test]
+    [Test, Category("NeedsUnityEngine")] // JsonUtility는 Unity 안에서만 돈다
     public void EmptyOrBrokenFile_StartsWithDefaults()
     {
         GameSettingsData defaults = SettingsRules.CreateDefault();
@@ -59,7 +60,7 @@ public class GameSettingsTests
         Assert.AreEqual(defaults.frameRateCap, SettingsRules.FromJson("이건 JSON이 아니다 {{{").frameRateCap);
     }
 
-    [Test]
+    [Test, Category("NeedsUnityEngine")] // JsonUtility는 Unity 안에서만 돈다
     public void OldFileWithoutNewFields_KeepsOldValuesAndFillsDefaults()
     {
         // 버전 칸도 없고 설정 두 개만 있는 아주 옛 파일
@@ -73,7 +74,7 @@ public class GameSettingsTests
 
     // ---------------------------------------------------------------- 이상한 값 고치기
 
-    [Test]
+    [Test, Category("NeedsUnityEngine")] // JsonUtility는 Unity 안에서만 돈다
     public void OutOfRangeValues_AreFixed()
     {
         GameSettingsData loaded = SettingsRules.FromJson(
@@ -101,7 +102,7 @@ public class GameSettingsTests
         Assert.AreEqual(expected, SettingsRules.NearestFrameRateCap(input));
     }
 
-    [Test]
+    [Test, Category("NeedsUnityEngine")] // JsonUtility는 Unity 안에서만 돈다
     public void NullDeviceNames_BecomeEmpty()
     {
         GameSettingsData loaded = SettingsRules.FromJson("{\"microphoneDevice\": null, \"outputDevice\": null}");

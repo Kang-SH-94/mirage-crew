@@ -1,0 +1,56 @@
+# =============================================================================
+# regression-check.yml  (GitHub Actions 자동 검사)
+# 역할: PR을 올리거나 고칠 때마다 클라우드에서 자동으로 두 가지를 확인한다.
+#   1) 게임 규칙 테스트: Scripts/**/Logic 코드와 EditMode 테스트를 컴파일하고 전부 돌린다.
+#      예전에 되던 규칙(환각 배정, 재화 계산, 저장 파일 옮기기 등)이 이번 변경으로 깨졌으면 빨간불이 켜진다.
+#   2) .meta 짝 검사: 에셋의 .meta가 빠지거나 남지 않았는지 본다 (빠지면 씬·프리팹 연결이 조용히 끊긴다).
+# 결과 보는 곳: GitHub PR 화면 아래 Checks(검사) 칸. 초록 체크 = 통과, 빨간 X = 실패 (Details(자세히)로 이유 확인).
+# 비용: 공개 저장소라 GitHub Actions가 무료다.
+# 한계: Unity 엔진 자체가 필요한 검사(씬 열기, 전체 컴파일, PlayMode)는 여기서 못 한다. Unity 6.7용
+#       클라우드 이미지가 나오면 GameCI로 실제 Unity 검사를 더 붙인다 (LATER.md).
+# =============================================================================
+name: Regression check
+
+on:
+  pull_request:
+  push:
+    branches: [main, feature/mask-crew-character]
+  workflow_dispatch:
+
+# 같은 PR에 새 커밋이 오면 앞의 검사는 멈추고 새 것만 돌린다 (시간 절약).
+concurrency:
+  group: regression-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  logic-tests:
+    name: Logic tests (Unity 없이)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      # Vector3, Mathf 같은 Unity 기본 형식을 쓰기 위해 Unity DLL 묶음을 NuGet에서 받는다.
+      - name: Download Unity DLLs
+        run: |
+          mkdir -p Tools/LogicTests/unity-dll
+          curl -sSfL -o /tmp/unity.nupkg https://api.nuget.org/v3-flatcontainer/unity3d.sdk/2021.1.14.1/unity3d.sdk.2021.1.14.1.nupkg
+          unzip -q /tmp/unity.nupkg -d Tools/LogicTests/unity-dll
+
+      # NeedsUnityEngine 표시가 붙은 테스트(JsonUtility 등 엔진 안에서만 도는 것)는 빼고 돌린다.
+      - name: Run logic tests
+        working-directory: Tools/LogicTests
+        run: dotnet test -nologo --filter "TestCategory!=NeedsUnityEngine" --logger "console;verbosity=normal"
+
+  meta-files:
+    name: .meta 짝 검사
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check .meta files
+        run: python3 Tools/check_meta_files.py
