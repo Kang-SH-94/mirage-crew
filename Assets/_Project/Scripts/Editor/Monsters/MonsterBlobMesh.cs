@@ -29,6 +29,7 @@ public class MonsterBlobMesh
     private struct BlobPart
     {
         public bool isCapsule;
+        public bool isBox;
         public Vector3 center;
         public Vector3 radii;
         public Quaternion inverseRotation;
@@ -36,7 +37,15 @@ public class MonsterBlobMesh
         public Vector3 end;
         public float radiusStart;
         public float radiusEnd;
+        public float rounding;
         public int materialIndex;
+    }
+
+    // 깎아 낸 자리 (이 빠진 모서리). 이 구 안쪽은 표면에서 날카롭게 파낸다.
+    private struct CarveSphere
+    {
+        public Vector3 center;
+        public float radius;
     }
 
     // 같은 맵 만들기 안에서 같은 이름의 메시를 다시 계산하지 않게 기억해 둔다 (가짜 몬스터 풀도 같은 몸을 쓴다).
@@ -44,6 +53,13 @@ public class MonsterBlobMesh
     private static readonly Dictionary<string, Mesh> builtThisSession = new Dictionary<string, Mesh>();
 
     private readonly List<BlobPart> parts = new List<BlobPart>();
+    private readonly List<CarveSphere> carves = new List<CarveSphere>();
+
+    /// <summary>
+    /// true면 면마다 점을 따로 두어 각진 면으로 칠한다 (깎은 돌처럼 날카로운 끌 자국 면). 생물은 false(매끈).
+    /// 각진 면의 UV는 면 방향에 맞춰 세 방향 중 하나로 비춘다 (사진 질감이 늘어나지 않게).
+    /// </summary>
+    public bool flatShaded;
     private readonly float cellSize;
     private readonly float blend;
 
@@ -66,6 +82,31 @@ public class MonsterBlobMesh
         parts.Add(part);
     }
 
+    /// <summary>
+    /// 상자 조각: 모서리를 rounding(m)만큼 살짝 굴린 직육면체. 깎은 돌·갑옷처럼 날카로운 면이 필요할 때 쓴다.
+    /// halfSize = 가운데에서 면까지 거리 (크기의 절반).
+    /// </summary>
+    public void Box(Vector3 center, Vector3 halfSize, Vector3 euler, float rounding, int materialIndex)
+    {
+        BlobPart part = new BlobPart();
+        part.isBox = true;
+        part.center = center;
+        part.radii = halfSize;
+        part.rounding = rounding;
+        part.inverseRotation = Quaternion.Inverse(Quaternion.Euler(euler));
+        part.materialIndex = materialIndex;
+        parts.Add(part);
+    }
+
+    /// <summary>구 모양으로 표면을 파낸다 (이 빠진 모서리, 깨진 귀퉁이). 녹여 붙이지 않고 날카롭게 잘라 낸다.</summary>
+    public void Carve(Vector3 center, float radius)
+    {
+        CarveSphere carve = new CarveSphere();
+        carve.center = center;
+        carve.radius = radius;
+        carves.Add(carve);
+    }
+
     /// <summary>캡슐 조각: start에서 end까지 이어지는 둥근 막대. 반지름은 두 끝 사이에서 고르게 변한다 (다리, 꼬리, 목).</summary>
     public void Capsule(Vector3 start, Vector3 end, float radiusStart, float radiusEnd, int materialIndex)
     {
@@ -83,6 +124,14 @@ public class MonsterBlobMesh
 
     private static float PartDistance(BlobPart part, Vector3 p)
     {
+        if (part.isBox)
+        {
+            // 둥근 모서리 상자까지의 거리 (정확한 식)
+            Vector3 boxLocal = part.inverseRotation * (p - part.center);
+            Vector3 q = new Vector3(Mathf.Abs(boxLocal.x), Mathf.Abs(boxLocal.y), Mathf.Abs(boxLocal.z)) - part.radii + Vector3.one * part.rounding;
+            Vector3 outside = Vector3.Max(q, Vector3.zero);
+            return outside.magnitude + Mathf.Min(Mathf.Max(q.x, Mathf.Max(q.y, q.z)), 0f) - part.rounding;
+        }
         if (part.isCapsule)
         {
             Vector3 axis = part.end - part.start;
@@ -116,6 +165,11 @@ public class MonsterBlobMesh
         for (int i = 1; i < parts.Count; i++)
         {
             distance = SmoothMin(distance, PartDistance(parts[i], p));
+        }
+        for (int i = 0; i < carves.Count; i++)
+        {
+            // 파낸 자리: "구 바깥"과 겹치는 부분만 남긴다 (max = 교집합). 날카로운 깨진 면이 생긴다.
+            distance = Mathf.Max(distance, carves[i].radius - (p - carves[i].center).magnitude);
         }
         return distance;
     }
@@ -163,7 +217,13 @@ public class MonsterBlobMesh
         Vector3 max = Vector3.one * float.MinValue;
         foreach (BlobPart part in parts)
         {
-            if (part.isCapsule)
+            if (part.isBox)
+            {
+                float r = part.radii.magnitude;
+                min = Vector3.Min(min, part.center - Vector3.one * r);
+                max = Vector3.Max(max, part.center + Vector3.one * r);
+            }
+            else if (part.isCapsule)
             {
                 float r = Mathf.Max(part.radiusStart, part.radiusEnd);
                 min = Vector3.Min(min, Vector3.Min(part.start, part.end) - Vector3.one * r);
@@ -293,6 +353,11 @@ public class MonsterBlobMesh
             normals.Add(n.sqrMagnitude > 1e-10f ? n.normalized : Vector3.up);
         }
 
+        if (flatShaded)
+        {
+            return BuildFlat(name, materialCount, vertices, quads, uvScale);
+        }
+
         // 5) 사각형 → 삼각형, 재질별로 나누고, 원통 UV (이음매를 넘는 삼각형은 점을 복제)
         Vector3 axis = uvAxis.normalized;
         Vector3 refA = Mathf.Abs(axis.y) > 0.9f ? Vector3.forward : Vector3.up;
@@ -366,6 +431,68 @@ public class MonsterBlobMesh
             }
         }
 
+        Mesh mesh = new Mesh();
+        mesh.name = name;
+        if (vertices.Count > 65000)
+        {
+            mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+        }
+        mesh.SetVertices(vertices);
+        mesh.SetNormals(normals);
+        mesh.SetUVs(0, uvs);
+        mesh.subMeshCount = materialCount;
+        for (int i = 0; i < materialCount; i++)
+        {
+            mesh.SetTriangles(submeshes[i], i);
+        }
+        mesh.RecalculateBounds();
+        mesh.RecalculateTangents();
+        Mesh saved = EditorAssetUtility.SaveOrLoadMesh(MeshFolder, mesh);
+        builtThisSession[name] = saved;
+        return saved;
+    }
+
+    // 각진 면 메시: 삼각형마다 점 세 개를 따로 두고 면 방향을 법선으로 쓴다 (깎은 돌의 끌 자국 면).
+    // UV는 면이 보는 방향에 따라 (x,z) / (z,y) / (x,y) 중 하나로 비춘다 (NatureMeshLibrary와 같은 상자 투영).
+    private Mesh BuildFlat(string name, int materialCount, List<Vector3> points, List<int> quads, float uvScale)
+    {
+        List<Vector3> vertices = new List<Vector3>();
+        List<Vector3> normals = new List<Vector3>();
+        List<Vector2> uvs = new List<Vector2>();
+        List<int>[] submeshes = new List<int>[materialCount];
+        for (int i = 0; i < materialCount; i++)
+        {
+            submeshes[i] = new List<int>();
+        }
+        for (int q = 0; q < quads.Count; q += 4)
+        {
+            for (int half = 0; half < 2; half++)
+            {
+                Vector3 a = points[quads[q]];
+                Vector3 b = points[quads[q + 1 + half]];
+                Vector3 c = points[quads[q + 2 + half]];
+                Vector3 n = Vector3.Cross(b - a, c - a);
+                if (n.sqrMagnitude < 1e-12f)
+                {
+                    continue; // 넓이가 0인 삼각형은 법선이 0이 되어 번쩍일 수 있으니 뺀다
+                }
+                n.Normalize();
+                int material = Mathf.Clamp(NearestPartMaterial((a + b + c) / 3f), 0, materialCount - 1);
+                float ax = Mathf.Abs(n.x), ay = Mathf.Abs(n.y), az = Mathf.Abs(n.z);
+                int start = vertices.Count;
+                Vector3[] corners = { a, b, c };
+                for (int k = 0; k < 3; k++)
+                {
+                    Vector3 p = corners[k];
+                    vertices.Add(p);
+                    normals.Add(n);
+                    if (ay >= ax && ay >= az) uvs.Add(new Vector2(p.x, p.z) * uvScale);
+                    else if (ax >= az) uvs.Add(new Vector2(p.z, p.y) * uvScale);
+                    else uvs.Add(new Vector2(p.x, p.y) * uvScale);
+                    submeshes[material].Add(start + k);
+                }
+            }
+        }
         Mesh mesh = new Mesh();
         mesh.name = name;
         if (vertices.Count > 65000)
