@@ -77,6 +77,8 @@ public static class NetworkSetupBuilder
         root.AddComponent<RunNetworkChannel>();
         // 울타리 기믹(매듭 풀기·같이 들기·부수기)을 주고받는 통로. 울타리가 없는 씬에서는 아무 일도 하지 않는다
         root.AddComponent<FenceNetworkChannel>();
+        // 비밀 의뢰(내 의뢰는 나에게만, 판 끝 결과는 모두에게)를 주고받는 통로
+        root.AddComponent<ContractNetworkChannel>();
         // 유적 퍼즐(발판 돌문·가면 다이얼·미는 돌·사람마다 다른 힌트)을 주고받는 통로. 유적이 없는 씬에서는 아무 일도 하지 않는다
         root.AddComponent<PuzzleNetworkChannel>();
 

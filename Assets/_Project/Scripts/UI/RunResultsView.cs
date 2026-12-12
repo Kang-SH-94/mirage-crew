@@ -25,6 +25,13 @@ public class RunResultsView : MonoBehaviour
     // 판이 끝날 때 한 번 쓰지만, 다시 열어도 새로 만들지 않게 재사용한다.
     private readonly StringBuilder builder = new StringBuilder(256);
 
+    // 줄 끝에 붙일 글자 (비밀 의뢰 결과 "· 의뢰 성공"). 플레이어 번호 순서. 없으면 아무것도 안 붙인다.
+    // 결과와 의뢰 결과가 네트워크로 따로 와서 순서가 바뀔 수 있으니, 둘 중 늦게 온 쪽이 화면을 다시 그린다.
+    private string[] rowSuffixes;
+    private int[] lastRanking;
+    private int[] lastMoney;
+    private int[] lastContribution;
+
     public bool IsShown => panel != null && panel.activeSelf;
 
     private void Awake()
@@ -37,6 +44,9 @@ public class RunResultsView : MonoBehaviour
     /// </summary>
     public void Show(int[] ranking, int[] money, int[] contribution)
     {
+        lastRanking = ranking;
+        lastMoney = money;
+        lastContribution = contribution;
         string rowFormat = Localization.Get("results.row");
         builder.Clear();
         for (int rank = 0; rank < ranking.Length; rank++)
@@ -48,10 +58,27 @@ public class RunResultsView : MonoBehaviour
             }
             // {0} 순위, {1} 플레이어 번호(1부터), {2} 기여도, {3} 골드
             builder.AppendFormat(rowFormat, rank + 1, player + 1, contribution[player], money[player]);
+            if (rowSuffixes != null && player < rowSuffixes.Length && !string.IsNullOrEmpty(rowSuffixes[player]))
+            {
+                builder.Append(rowSuffixes[player]);
+            }
         }
         titleText.text = Localization.Get("results.title");
         rowsText.text = builder.ToString();
         panel.SetActive(true);
+    }
+
+    /// <summary>
+    /// 줄 끝 글자를 정한다 (비밀 의뢰 결과). 결과가 이미 떠 있으면 다시 그린다.
+    /// 화면은 계산하지 않고 받은 글자만 붙인다 (CLAUDE.md 7번).
+    /// </summary>
+    public void SetRowSuffixes(string[] suffixByPlayer)
+    {
+        rowSuffixes = suffixByPlayer;
+        if (IsShown && lastRanking != null)
+        {
+            Show(lastRanking, lastMoney, lastContribution);
+        }
     }
 
     public void Hide()

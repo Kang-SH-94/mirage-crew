@@ -138,6 +138,9 @@ public static class RewardSystemBuilder
         RunResultsView resultsView = BuildHudParts(hud, interactor, authority);
         EditorAssetUtility.SetReference(authority, "resultsView", resultsView);
 
+        // 비밀 의뢰 (2명 이상일 때 사람마다 하나씩 몰래). 오른쪽 위 골드 아래에 내 의뢰 한 줄
+        ContractSystemBuilder.Build(systemObject, authority, hud);
+
         // 개발용: F11 = 판 끝내기(결과 화면). 탈출 기능이 생기면 그쪽에서 EndRun을 부른다.
         RewardDebugTools debugTools = systemObject.AddComponent<RewardDebugTools>();
         EditorAssetUtility.SetReference(debugTools, "authority", authority);
@@ -511,6 +514,10 @@ public static class RewardSystemBuilder
             new Color(0.16f, 0.12f, 0.10f, 0.85f));
         Text title = CreateText("Title", panel, new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(700f, 56f), 42, TextAnchor.MiddleCenter);
         Text rows = CreateText("Rows", panel, new Vector2(0.5f, 1f), new Vector2(0f, -100f), new Vector2(700f, 300f), 30, TextAnchor.UpperCenter);
+        // 줄 끝에 비밀 의뢰 결과가 붙어 길어질 수 있다: 칸 안에 들어가게 글자를 줄여 쓴다 (잘리거나 겹치면 안 된다)
+        rows.resizeTextForBestFit = true;
+        rows.resizeTextMinSize = 18;
+        rows.resizeTextMaxSize = 30;
 
         RunResultsView resultsView = hud.gameObject.AddComponent<RunResultsView>();
         EditorAssetUtility.SetReference(resultsView, "panel", panel.gameObject);
