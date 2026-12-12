@@ -1,0 +1,164 @@
+// =============================================================================
+// WideInteriorSceneBuilder.cs  (에디터 전용)
+// 역할: 넓은(지역당 약 15분) 동굴·던전·유적 테스트 씬을 만드는 메뉴.
+//       유니티 위쪽 메뉴 "Mirage Crew → Region Test Maps → X/Y/Z ... 15min".
+//       지금 테스트 맵(Expedition, 지역 테스트 맵 A~F, W 넓은 협곡)은 그대로 두고, 이 씬들은 따로 만들어진다.
+// 붙이는 곳: 어디에도 붙이지 않는다. 메뉴를 누르면 Assets/_Project/Scenes/Regions/Region_Wide*.unity 가 생기고 열린다.
+//
+// 지켜야 할 것 (CLAUDE.md 4번):
+//   - 만든 씬은 결과물이라 git에 올리지 않는다 (.gitignore: Scenes/Regions/*.unity).
+//   - 씬 GUID는 아래 고정 값. "저장할까요?" 창을 띄우지 않는다. 빌드 설정에는 넣지 않는다.
+// 만든 뒤 Console(콘솔)에서 확인할 것: "남은 겹침 0곳", "길 막힘 0곳", "구멍 있는 메시 0종",
+//   "[지역 점검] ... 떠 있는 물체 0곳, 뚫린 곳 0곳", "남은 실내 야외 재질 0곳"(동굴·던전).
+// =============================================================================
+using System.Collections.Generic;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+public static class WideInteriorSceneBuilder
+{
+    private const string SceneFolder = "Assets/_Project/Scenes/Regions";
+
+    /// <summary>넓은 지역 빌더가 돌려주는 것 (넓은 협곡과 같은 모양).</summary>
+    public class WideRegion
+    {
+        public RegionBuildResult region;
+        public Vector2[] chestPositions = new Vector2[0];
+        public float[] chestYaws = new float[0];
+        public Vector2[] relicPositions = new Vector2[0];
+        public Vector3 relicDeliveryCenter;     // 유물을 가져다 놓는 곳. 유물이 없으면 입구
+        public List<ProtectedZoneCheck.Route> routes = new List<ProtectedZoneCheck.Route>();
+        public Vector2[] heatRoute;             // 긴박감 장치 "신기루 열기"가 밀려오는 길 (본길)
+        public bool indoor;                     // 실내(랜턴, 실내 재질 검사)인지
+    }
+
+    // ------------------------------------------------------------------ 메뉴
+
+    [MenuItem("Mirage Crew/Region Test Maps/Y Wide Dungeon 15min (넓은 던전)", priority = 142)]
+    private static void BuildDungeonMenu()
+    {
+        BuildDungeon(WideDungeonRegionBuilder.DefaultSeed);
+    }
+
+    /// <summary>씨앗으로 넓은 던전 씬을 만든다. 같은 씨앗이면 같은 던전이 나온다.</summary>
+    public static void BuildDungeon(int seed)
+    {
+        BuildScene("Region_WideDungeon", "8f3b1d6e2a4c4e0b9d7f5a1c3e6b2d40", RegionStyle.Dungeon, seed, (world, materials) =>
+        {
+            WideDungeonRegionBuilder.Result built = WideDungeonRegionBuilder.Build(world, Vector3.zero, materials, seed);
+            WideRegion wide = new WideRegion
+            {
+                region = built.region,
+                chestPositions = built.chestPositions,
+                chestYaws = built.chestYaws,
+                relicDeliveryCenter = built.region.entrance,
+                routes = built.routes,
+                heatRoute = built.routes[0].points,
+                indoor = true,
+            };
+            return wide;
+        });
+    }
+
+    // ------------------------------------------------------------------ 씬 껍데기 (세 지역 공통)
+
+    // System.Func<A, B, C> = "A와 B를 받아 C를 돌려주는 함수"를 담는 칸. 지역마다 다른 빌더를 넘겨받아 쓴다.
+    private static void BuildScene(string sceneName, string sceneGuid, RegionStyle style, int seed,
+        System.Func<Transform, TestMapMaterials, WideRegion> buildRegion)
+    {
+        string scenePath = SceneFolder + "/" + sceneName + ".unity";
+        if (!TestMapBuilder.IsOnlyGeneratedSceneOpen(scenePath) && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+        {
+            return;
+        }
+        EditorAssetUtility.EnsureFolder(SceneFolder);
+        RegionMeshKit.ResetCache();
+        OrganicMeshKit.ResetCache();
+        Scene scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
+        Transform world = new GameObject("World").transform;
+
+        // 1) 지역
+        TestMapMaterials materials = TestMapMaterials.CreateOrLoad(style);
+        WideRegion wide = buildRegion(world, materials);
+        RegionBuildResult region = wide.region;
+        TrapEffectsSetup.Build();
+        new GameObject("TrapDebugLabels").AddComponent<TrapDebugLabels>(); // F10: 함정 이름표 (개발용)
+
+        // 2) 환각 시스템 + 퍼즐 연결 (유적 가면 다이얼이 누가 환각인지 물어본다)
+        TestMapBuilder.BuildHallucinationSystem(materials, region.traps, region.fakeTrapSpots, region.fakeTreasureSpots);
+        HallucinationAuthority authority = Object.FindFirstObjectByType<HallucinationAuthority>();
+        foreach (MaskDialPuzzle puzzle in Object.FindObjectsByType<MaskDialPuzzle>(FindObjectsSortMode.None))
+        {
+            EditorAssetUtility.SetReference(puzzle, "hallucination", authority);
+        }
+
+        // 3) 플레이어: 입구에서 본길 다음 점 쪽을 보고 선다
+        Transform spawnPoint = TestMapBuilder.CreateSpawnPoint(region.entrance + Vector3.up * 1.1f);
+        GameObject player = TestMapBuilder.CreatePlayer(spawnPoint);
+        if (wide.heatRoute != null && wide.heatRoute.Length > 1)
+        {
+            Vector2 first = wide.heatRoute[1] - wide.heatRoute[0];
+            if (first.sqrMagnitude > 0.01f)
+            {
+                player.transform.rotation = Quaternion.LookRotation(new Vector3(first.x, 0f, first.y).normalized, Vector3.up);
+            }
+        }
+        TestMapBuilder.SetupCamera(player.transform);
+        RegionTestSceneBuilder.AddLantern(player.transform); // 랜턴이 켜질지는 지역 분위기(needsLantern)가 정한다
+        player.AddComponent<PlayerWeightPusher>(); // 유적 퍼즐의 미는 돌 (몸으로 밀기)
+
+        // 4) 분위기: 이 지역 한 벌
+        RegionLightingSetup.CreateSwitcher(Camera.main, TestMapBuilder.FindSun(), new[] { region.look }, 0,
+            Object.FindFirstObjectByType<InstancedGrassRenderer>());
+
+        // 5) HUD, 맞았을 때 효과, 매달림 자세
+        Transform hud = TestMapBuilder.CreateHud(player);
+        DamageFeedbackBuilder.Build(player, Camera.main, hud);
+        player.transform.Find("Visual").gameObject.AddComponent<CharacterHangPose>();
+
+        // 6) 보상: 보물 줍기, 상자, 유물, 결과 화면(F11)
+        RewardSystemBuilder.RewardSiteLayout sites = new RewardSystemBuilder.RewardSiteLayout
+        {
+            campCenter = wide.relicDeliveryCenter,
+            chestPositions = wide.chestPositions,
+            chestYaws = wide.chestYaws,
+            relicPositions = wide.relicPositions,
+            buildRelicMat = wide.relicPositions.Length > 0,
+            groundHeight = region.groundHeight,
+        };
+        RewardSystemBuilder.Build(materials, world, player, hud, region.treasures, region.treasureKinds, sites);
+
+        // 7) 멀티플레이 기본 틀, Esc 옵션 메뉴, 긴박감 장치, 글꼴
+        NetworkSetupBuilder.Build(hud);
+        OptionsMenuBuilder.Build(hud);
+        if (wide.heatRoute != null && wide.heatRoute.Length > 1)
+        {
+            MirageHeatBuilder.Build(wide.heatRoute, player, hud, null);
+        }
+        HudStyle.ApplyFontToAll(hud);
+
+        // 8) 자동 검사 (넓은 협곡과 같은 순서): 겹침 → 보호 구역·길 걷기 → 메시 구멍 → 보물 자리 → 지역 점검
+        OverlapCheck.Run(world);
+        ProtectedZoneCheck.Run(world, wide.routes);
+        MeshHoleCheck.Run(world);
+        List<Transform> lootSpots = new List<Transform>();
+        foreach (TreasurePickup treasure in region.treasures)
+        {
+            lootSpots.Add(treasure.transform);
+        }
+        lootSpots.AddRange(region.fakeTreasureSpots);
+        PlacementCheck.SettleAll(lootSpots);
+        RegionSanityCheck.Run(region, sceneName);
+        if (wide.indoor)
+        {
+            RegionMaterialCheck.Run(region.root);
+        }
+
+        AssetDatabase.SaveAssets();
+        TestMapBuilder.EnsureSceneMetaWithFixedGuid(scenePath, sceneGuid);
+        EditorSceneManager.SaveScene(scene, scenePath);
+        Debug.Log("[넓은 지역] 씬을 만들었습니다 (씨앗 " + seed + "): " + scenePath + "  Play 버튼을 눌러 보세요.");
+    }
+}
