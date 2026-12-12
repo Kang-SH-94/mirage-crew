@@ -19,12 +19,20 @@ public enum RelicKind
     StarDisc = 3,          // 별자리 원반: 길잡이를 두 칸 밝히고, 가짜가 몇 개 남았는지 속삭인다
 }
 
+/// <summary>사람이 세우는 신호의 종류 (심리전 도구). 누가 세웠는지는 신호에 담기지 않는다.</summary>
+public enum SignalKind
+{
+    Flare = 0,    // 신호탄: 멀리 보이는 기둥. 겨냥한 자리에 선다
+    Marker = 1,   // 위조 표식: 땅에 꽂힌 화살 팻말. 쓴 사람의 발치에 선다
+}
+
 /// <summary>속삭임의 종류. 내용은 서버(환각 쪽)가 정해서 바친 사람에게만 보낸다.</summary>
 public enum WhisperKind
 {
     WhoIsHallucinating = 0,   // 대원 한 명이 지금 환각 중인지 (혼자일 때는 나 자신)
     FakeCount = 1,            // 내 화면에 남은 가짜 개수
     FakeBreakdown = 2,        // 내 화면에 남은 가짜 함정 개수와 가짜 보물 개수
+    SelfCheck = 3,            // 진실의 가루: 지금 내가 환각 중인지 (b = 1이면 환각 중). 유물이 아니라 도구가 쓴다
 }
 
 public static class RelicRules
