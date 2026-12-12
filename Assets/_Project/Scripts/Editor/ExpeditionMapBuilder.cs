@@ -172,6 +172,9 @@ public static class ExpeditionMapBuilder
         sites.buildRelicMat = false; // 유물은 시작 캠프가 아니라 다음 캠프로 나른다 (RunDirector가 캠프를 바꾼다)
         RewardSystemBuilder.Build(canyonMaterials, world, player, hud, treasures.ToArray(), kinds.ToArray(), sites);
 
+        // ------------------------------------------------ 8-2) 가방과 야영지 활동 (모닥불 쉬기, 지도 탁자, 보급 상자, 기록 돌)
+        CampActivityBuilder.Build(world, new[] { camp1, camp2 }, new[] { "Camp1", "Camp2" }, new[] { canyonMaterials, ruinsMaterials },
+            player, hud, Object.FindFirstObjectByType<RewardAuthority>());
         // 모든 배치가 끝났으니 단단한 물체끼리 겹친 곳을 찾아 장식(바위·나무·통나무)을 치운다 (OverlapCheck).
         // 보물 자리 검사(PlacementCheck)보다 먼저 해야, 치운 바위 자리를 보물이 다시 쓸 수 있다.
         OverlapCheck.Run(world);

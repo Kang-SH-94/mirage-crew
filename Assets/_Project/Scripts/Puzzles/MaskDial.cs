@@ -60,6 +60,7 @@ public class MaskDial : Interactable
         // 원판을 자기 앞쪽 축(z) 기준으로 90도 돌린다.
         // 무늬 i는 원판 위에서 "위에서 시계 방향 i*90도" 자리에 붙어 있어서, 90도씩 돌리면 0→1→2→3 순서로 맨 위에 온다.
         symbol = MaskDialRules.NextSymbol(symbol);
+        AudioDirector.PlaySfx(SfxNames.DialTurn, transform.position);
         fromRotation = transform.localRotation;
         toRotation = Quaternion.Euler(0f, 0f, symbol * 90f);
         turnProgress = 0f;

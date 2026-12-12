@@ -91,6 +91,7 @@ public class PhantomObject : MonoBehaviour
     /// <summary>천천히 줄어들며 떠올라 사라진다 (가짜 함정을 밟았을 때).</summary>
     public void BeginDispel()
     {
+        AudioDirector.PlaySfx(SfxNames.PhantomVanish, transform.position, 0.8f);
         StartVanish(dispelDuration, dispelRise);
     }
 
@@ -107,6 +108,7 @@ public class PhantomObject : MonoBehaviour
     /// <summary>빠르게 부서져 내려앉으며 사라진다 (가짜 보물 = 신기루 함정).</summary>
     public void BeginCrumble()
     {
+        AudioDirector.PlaySfx(SfxNames.PhantomCrumble, transform.position, 0.9f);
         StartVanish(crumbleDuration, -crumbleSink);
     }
 

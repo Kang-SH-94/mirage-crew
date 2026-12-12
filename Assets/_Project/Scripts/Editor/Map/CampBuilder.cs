@@ -228,6 +228,9 @@ public class CampBuilder
         NatureDecorator.CreateMeshObject("Embers", fire.transform, stoneMesh, materials.ember,
             new Vector3(0f, 0.05f, 0f), Quaternion.identity, new Vector3(0.32f, 0.1f, 0.3f), local: true);
 
+        // 타는 소리 (3D 루프). 가까이 가면 들리고, 캠프 음악을 고르는 기준도 된다.
+        fire.AddComponent<CampfireAudio>();
+
         // 은은한 불빛. 그림자는 끈다 (점 조명 그림자는 아주 비싸다).
         GameObject lightObject = new GameObject("FireLight");
         lightObject.transform.SetParent(fire.transform, false);

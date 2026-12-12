@@ -48,6 +48,27 @@ public class RewardRules
     [SerializeField, Min(0.1f), Tooltip("상자를 열 때 E를 누르고 있어야 하는 시간 (초). 그동안은 무방비다")]
     private float chestOpenSeconds = 2.5f;
 
+    [Header("야영지 보급 상자 (돈을 내고 사는 값)")]
+    [SerializeField, Min(0), Tooltip("랜턴 기름 한 병의 값. 0이면 팔지 않는다")]
+    private int lanternOilPrice = 20;
+
+    [SerializeField, Min(0), Tooltip("던질 돌 하나의 값. 0이면 팔지 않는다")]
+    private int stonePrice = 6;
+
+    /// <summary>
+    /// 보급 상자에서 파는 아이템 한 개의 값. 팔지 않는 것(나무 조각 등)은 0이다.
+    /// 값은 서버만 믿는다: 참가자가 보낸 값이 아니라 방장 PC의 이 숫자로 계산한다.
+    /// </summary>
+    public int GetSupplyPrice(ItemKind kind)
+    {
+        switch (kind)
+        {
+            case ItemKind.LanternOil: return lanternOilPrice;
+            case ItemKind.Stone: return stonePrice;
+            default: return 0;
+        }
+    }
+
     /// <summary>줍는 보물 종류별 금액.</summary>
     public int GetLootValue(LootKind kind)
     {

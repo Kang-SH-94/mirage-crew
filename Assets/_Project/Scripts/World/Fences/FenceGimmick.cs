@@ -63,6 +63,7 @@ public abstract class FenceGimmick : Interactable
             return;
         }
         IsOpen = true;
+        AudioDirector.PlaySfx(SfxNames.FenceBreak, transform.position);
         EndHold();
         if (closedParts != null)
         {

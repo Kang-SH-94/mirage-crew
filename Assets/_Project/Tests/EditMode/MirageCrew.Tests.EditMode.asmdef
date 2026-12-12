@@ -8,7 +8,9 @@
         "MirageCrew.RewardLogic",
         "MirageCrew.SettingsLogic",
         "MirageCrew.RunLogic",
-        "MirageCrew.PuzzleLogic"
+        "MirageCrew.PuzzleLogic",
+        "MirageCrew.InventoryLogic",
+        "MirageCrew.CampLogic"
     ],
     "includePlatforms": [
         "Editor"
