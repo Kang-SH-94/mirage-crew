@@ -104,16 +104,17 @@ public static class TentMeshLibrary
                 int b = a + 1;
                 int c = a + stride;
                 int d = c + 1;
-                // 바깥 면은 바깥(side 쪽)을 향하게, 안쪽 면은 반대로 감는다
+                // 바깥 면은 바깥(side 쪽)을 향하게, 안쪽 면은 반대로 감는다.
+                // Unity는 앞에서 봤을 때 시계 방향으로 감긴 면을 앞면으로 본다 (법선 = Cross(b - a, c - a)).
                 if (side > 0f)
-                {
-                    AddQuad(outside, a, c, d, b);
-                    AddQuad(inside, a, b, d, c);
-                }
-                else
                 {
                     AddQuad(outside, a, b, d, c);
                     AddQuad(inside, a, c, d, b);
+                }
+                else
+                {
+                    AddQuad(outside, a, c, d, b);
+                    AddQuad(inside, a, b, d, c);
                 }
             }
         }

@@ -52,37 +52,80 @@ public class CampBuilder
         tent.transform.position = new Vector3(position.x, ground, position.y);
         tent.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
 
-        // 정육면체를 45도 돌려 절반을 땅에 묻으면, 땅 위로는 지붕 모양(삼각기둥)만 남는다.
-        // 높이 1.6m가 되려면 대각선 절반이 1.6 → 한 변 = 1.6 x √2 ≈ 2.26
-        GameObject roof = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        roof.name = "Canvas";
-        roof.transform.SetParent(tent.transform, false);
-        roof.transform.localPosition = Vector3.zero;
-        roof.transform.localRotation = Quaternion.Euler(0f, 0f, 45f);
-        roof.transform.localScale = new Vector3(2.26f, 2.26f, 2.6f);
-        roof.GetComponent<MeshRenderer>().sharedMaterial = materials.tentCanvas;
-        // 경사면에 막히도록 상자 충돌체를 그대로 둔다 (땅에 묻힌 부분은 상관없다)
+        float height = TentMeshLibrary.Height;
+        float halfWidth = TentMeshLibrary.HalfWidth;
+        float halfLength = TentMeshLibrary.HalfLength;
 
-        // 입구: 앞면에 어두운 삼각형 (천막 속 그늘). 얇은 상자를 돌려서 만든다.
-        GameObject door = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        door.name = "DoorShadow";
-        door.transform.SetParent(tent.transform, false);
-        door.transform.localPosition = new Vector3(0f, 0f, 1.305f);
-        door.transform.localRotation = Quaternion.Euler(0f, 0f, 45f);
-        door.transform.localScale = new Vector3(1.3f, 1.3f, 0.02f);
-        door.GetComponent<MeshRenderer>().sharedMaterial = materials.tentShadow;
-        Object.DestroyImmediate(door.GetComponent<Collider>());
+        // 천: 처진 지붕 두 장 + 뒷벽 + 젖혀 묶은 문 자락 (TentMeshLibrary 참고)
+        // 재질 두 개: 0번 = 바깥 천, 1번 = 안쪽 그늘. 열린 문 안이 어둡게 보인다.
+        GameObject canvas = new GameObject("Canvas");
+        canvas.transform.SetParent(tent.transform, false);
+        Mesh canvasMesh = TentMeshLibrary.GetTentCanvas();
+        canvas.AddComponent<MeshFilter>().sharedMesh = canvasMesh;
+        canvas.AddComponent<MeshRenderer>().sharedMaterials = new Material[] { materials.tentCanvas, materials.tentShadow };
+        // 충돌체는 볼록(Convex) 메시 하나. 문 안으로는 못 들어가지만, 계산이 가장 싸다.
+        MeshCollider canvasCollider = canvas.AddComponent<MeshCollider>();
+        canvasCollider.sharedMesh = canvasMesh;
+        canvasCollider.convex = true;
 
-        // 꼭대기 앞뒤 기둥과 당김줄 + 말뚝
+        // 앞뒤 기둥 (천 바로 안쪽, 땅에 10cm 박힌다) + 꼭대기를 잇는 용마루 막대
         for (int end = -1; end <= 1; end += 2)
         {
-            float z = end * 1.4f;
-            CreateWoodPole(tent.transform, new Vector3(0f, 0.85f, z), 1.9f, 0.05f, "TentPole");
-            Vector3 ridge = new Vector3(0f, 1.65f, z);
-            Vector3 stake = new Vector3(0f, 0.05f, z + end * 1.3f);
-            CreateLocalRope(tent.transform, ridge, stake, 0.015f);
-            CreateWoodPole(tent.transform, stake + Vector3.down * 0.1f, 0.35f, 0.035f, "Stake");
+            float z = end * (halfLength - 0.03f);
+            CreateWoodPole(tent.transform, new Vector3(0f, (height + 0.12f) * 0.5f - 0.1f, z), height + 0.12f, 0.035f, "TentPole");
         }
+        CreateLocalLog(tent.transform, new Vector3(0f, height + 0.01f, -halfLength - 0.08f),
+            new Vector3(0f, height + 0.01f, halfLength + 0.08f), 0.025f).name = "RidgePole";
+
+        // 앞뒤 당김줄: 기둥 꼭대기 → 비스듬히 박은 말뚝 (줄이 팽팽해야 지붕이 선다)
+        for (int end = -1; end <= 1; end += 2)
+        {
+            Vector3 top = new Vector3(0f, height + 0.04f, end * (halfLength + 0.04f));
+            Vector3 stake = new Vector3(NextRange(-0.08f, 0.08f), 0.06f, end * (halfLength + 1.15f));
+            CreateLocalRope(tent.transform, top, stake, 0.012f);
+            CreateStake(tent.transform, stake, new Vector3(0f, 0f, end));
+        }
+
+        // 옆 당김줄: 지붕 옆 아래 끝(앞, 가운데, 뒤)에서 바깥 말뚝으로. 짧고 낮게 당긴다.
+        for (int side = -1; side <= 1; side += 2)
+        {
+            for (int i = -1; i <= 1; i++)
+            {
+                float z = i * (halfLength - 0.15f);
+                Vector3 edge = new Vector3(side * (halfWidth + 0.08f), 0.12f, z);
+                Vector3 stake = new Vector3(side * (halfWidth + 0.55f), 0.04f, z + NextRange(-0.06f, 0.06f));
+                CreateLocalRope(tent.transform, edge, stake, 0.01f);
+                CreateStake(tent.transform, stake, new Vector3(side, 0f, 0f));
+            }
+        }
+
+        // 네 귀퉁이를 누르는 돌 (바람에 날리지 않게). 반쯤 묻는다.
+        for (int side = -1; side <= 1; side += 2)
+        {
+            for (int end = -1; end <= 1; end += 2)
+            {
+                float size = NextRange(0.14f, 0.2f);
+                Vector3 local = new Vector3(side * (halfWidth + 0.05f), size * 0.25f, end * (halfLength - 0.05f));
+                NatureDecorator.CreateMeshObject("CornerStone", tent.transform, stoneMesh, materials.boulder,
+                    local, Quaternion.Euler(0f, NextRange(0f, 360f), 0f), new Vector3(size * 1.3f, size, size * 1.1f), local: true);
+            }
+        }
+
+        // 문 앞에 말아 둔 침낭 (누가 쓰는 천막인지 보이는 생활감). 땅에 눕혀 반지름만큼 띄운다.
+        GameObject bedroll = CreateLocalLog(tent.transform, new Vector3(-0.35f, 0.11f, halfLength + 0.45f),
+            new Vector3(0.35f, 0.11f, halfLength + 0.5f), 0.11f);
+        bedroll.name = "Bedroll";
+        bedroll.GetComponent<MeshRenderer>().sharedMaterial = materials.flagCloth;
+    }
+
+    // 말뚝: 줄이 당기는 반대쪽(바깥)으로 20도쯤 기울여 박는다. 실제로 그렇게 박아야 빠지지 않는다.
+    private void CreateStake(Transform parent, Vector3 ropeEnd, Vector3 outward)
+    {
+        const float length = 0.32f;
+        Vector3 tilt = (Vector3.up + outward.normalized * 0.36f).normalized;
+        Vector3 bottom = ropeEnd - tilt * (length - 0.06f);
+        GameObject stake = CreateLocalLog(parent, bottom, bottom + tilt * length, 0.022f);
+        stake.name = "Stake";
     }
 
     // ---------------------------------------------------------------- 모닥불
@@ -197,7 +240,7 @@ public class CampBuilder
         Object.DestroyImmediate(pole.GetComponent<Collider>());
     }
 
-    private void CreateLocalLog(Transform parent, Vector3 from, Vector3 to, float radius)
+    private GameObject CreateLocalLog(Transform parent, Vector3 from, Vector3 to, float radius)
     {
         Vector3 direction = to - from;
         GameObject log = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -208,6 +251,7 @@ public class CampBuilder
         log.transform.localScale = new Vector3(radius * 2f, direction.magnitude * 0.5f, radius * 2f);
         log.GetComponent<MeshRenderer>().sharedMaterial = materials.bark;
         Object.DestroyImmediate(log.GetComponent<Collider>());
+        return log;
     }
 
     private void CreateLocalRope(Transform parent, Vector3 from, Vector3 to, float thickness)
