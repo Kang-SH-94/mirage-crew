@@ -37,6 +37,9 @@ public class HeavyRelic : Interactable
     [SerializeField, Tooltip("보상 서버 역할")]
     private RewardAuthority authority;
 
+    [SerializeField, Tooltip("겉모습의 놓임/안음 자세 (밑이 납작하지 않게 눕혀 둔다). 비어 있으면 자세를 바꾸지 않는다")]
+    private RelicRestPose restPose;
+
     [SerializeField, Tooltip("두 손이 잡는 곳 (항아리 허리 양옆의 가운데)")]
     private Transform grip;
 
@@ -118,6 +121,7 @@ public class HeavyRelic : Interactable
         }
         remoteCarrier = carrierBody;
         followsRemoteCarrier = true;
+        SetPose(held: true);
         phase = Phase.Carried;
         solidCollider.enabled = false;
         enabled = true; // Update가 따라간다
@@ -137,6 +141,7 @@ public class HeavyRelic : Interactable
         enabled = false;
         transform.SetParent(null, true);
         transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yawDegrees, 0f));
+        SetPose(held: false);
         solidCollider.enabled = true;
         phase = delivered ? Phase.Delivered : Phase.Resting;
     }
@@ -297,6 +302,7 @@ public class HeavyRelic : Interactable
         transform.localPosition = Vector3.zero;
         transform.localRotation = Quaternion.identity;
 
+        SetPose(held: true); // 들어 올리면 안은 사람 쪽으로 세워진다
         carrier.Movement.SetCarryLimits(carrySpeedMultiplier, true);
         ShowRelicCard();
         RelicCarryState.SetLocalCarrying(true); // 진실의 유물: 환각의 가짜가 더 또렷이 흔들려 보인다
@@ -450,7 +456,16 @@ public class HeavyRelic : Interactable
             rotation = homeRotation;
         }
         transform.SetPositionAndRotation(position, rotation);
+        SetPose(held: false); // 땅에 놓인 자세: 눕거나 비스듬히
         solidCollider.enabled = true;
+    }
+
+    private void SetPose(bool held)
+    {
+        if (restPose != null)
+        {
+            restPose.SetHeld(held);
+        }
     }
 
     private bool IsGroundAt(Vector3 position)
