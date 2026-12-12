@@ -55,25 +55,67 @@ public static class RewardSystemBuilder
     }
 
     /// <summary>
+    /// 상자·유물·캠프 자리 묶음. 테스트 맵은 기본 자리(위 숫자들)를 쓰고,
+    /// 지역별 테스트 씬(동굴·던전·유적)은 상자·유물 없이 캠프(입구) 자리만 넘긴다.
+    /// </summary>
+    public class RewardSiteLayout
+    {
+        public Vector3 campCenter;                                  // 유물을 가져다 놓는 캠프 가운데 (월드)
+        public float campRadius = 6f;
+        public Vector2[] chestPositions = new Vector2[0];           // (x, z)
+        public float[] chestYaws = new float[0];
+        public Vector2[] relicPositions = new Vector2[0];
+        public bool buildRelicMat;                                  // 캠프에 유물 깔개를 놓을지
+        public System.Func<float, float, float> groundHeight;      // (x, z) → 땅 높이
+    }
+
+    // 지금 만들고 있는 자리 묶음의 땅 높이 (GroundedPosition이 쓴다). Build 동안만 의미가 있다.
+    private static System.Func<float, float, float> currentGroundHeight = TestMapLayout.GetSurfaceHeight;
+
+    /// <summary>테스트 맵의 기본 자리 (캠프, 상자 3개, 유물 2개).</summary>
+    public static RewardSiteLayout TestMapLayoutSites()
+    {
+        Vector2 camp = TestMapLayout.CampCenter;
+        return new RewardSiteLayout
+        {
+            campCenter = new Vector3(camp.x, TestMapLayout.GetSurfaceHeight(camp.x, camp.y), camp.y),
+            campRadius = TestMapLayout.CampRadius,
+            chestPositions = ChestPositions,
+            chestYaws = ChestYaws,
+            relicPositions = RelicPositions,
+            buildRelicMat = true,
+            groundHeight = TestMapLayout.GetSurfaceHeight,
+        };
+    }
+
+    /// <summary>
     /// 보상 시스템 전체를 만들고 연결한다. 플레이어와 HUD를 만든 뒤에 부른다.
     /// realTreasures: 진짜 보물들 (번호를 0부터 붙인다). treasureKinds: 같은 순서의 보물 종류.
     /// </summary>
     public static void Build(TestMapMaterials materials, Transform world, GameObject player, Transform hud, TreasurePickup[] realTreasures, LootKind[] treasureKinds)
     {
+        Build(materials, world, player, hud, realTreasures, treasureKinds, TestMapLayoutSites());
+    }
+
+    /// <summary>자리 묶음(layout)을 받아 만드는 판. 지역별 테스트 씬이 쓴다.</summary>
+    public static void Build(TestMapMaterials materials, Transform world, GameObject player, Transform hud, TreasurePickup[] realTreasures, LootKind[] treasureKinds,
+        RewardSiteLayout layout)
+    {
+        currentGroundHeight = layout.groundHeight ?? TestMapLayout.GetSurfaceHeight; // ?? = 비어 있으면 오른쪽 값
+
         // ---- 서버 역할 ----
         GameObject systemObject = new GameObject("RewardSystem");
         RewardAuthority authority = systemObject.AddComponent<RewardAuthority>();
 
-        Vector2 camp = TestMapLayout.CampCenter;
         Transform campCenter = new GameObject("CampDeliveryCenter").transform;
         campCenter.SetParent(systemObject.transform, false);
-        campCenter.position = new Vector3(camp.x, TestMapLayout.GetSurfaceHeight(camp.x, camp.y), camp.y);
+        campCenter.position = layout.campCenter;
 
         // 보물마다 종류(옛 동전, 주머니 등)를 서버 역할에 알려 준다. 값어치는 종류로 정해진다.
         SetEnumArray(authority, "pickupKinds", treasureKinds, realTreasures.Length);
-        SetInt(authority, "chestCount", ChestPositions.Length);
-        SetInt(authority, "relicCount", RelicPositions.Length);
-        SetFloat(authority, "campRadius", TestMapLayout.CampRadius);
+        SetInt(authority, "chestCount", layout.chestPositions.Length);
+        SetInt(authority, "relicCount", layout.relicPositions.Length);
+        SetFloat(authority, "campRadius", layout.campRadius);
         EditorAssetUtility.SetReference(authority, "campCenter", campCenter);
         EditorAssetUtility.SetReference(authority, "localWallet", player.GetComponent<PlayerWallet>());
 
@@ -102,15 +144,18 @@ public static class RewardSystemBuilder
         Material relicClay = EditorAssetUtility.CreateOrLoadLitMaterial(MaterialFolder, "M_Map_RelicClay",
             TestMapMaterials.HexColor("#9C7660"), 0.08f, ProceduralTextureLibrary.GetGrain()); // 구운 흙빛 유물
 
-        for (int i = 0; i < ChestPositions.Length; i++)
+        for (int i = 0; i < layout.chestPositions.Length; i++)
         {
-            BuildChest(rewards, i, ChestPositions[i], ChestYaws[i], materials, authority);
+            BuildChest(rewards, i, layout.chestPositions[i], layout.chestYaws[i], materials, authority);
         }
-        for (int i = 0; i < RelicPositions.Length; i++)
+        for (int i = 0; i < layout.relicPositions.Length; i++)
         {
-            BuildRelic(rewards, i, RelicPositions[i], i * 47f + 15f, materials, relicClay, authority);
+            BuildRelic(rewards, i, layout.relicPositions[i], i * 47f + 15f, materials, relicClay, authority);
         }
-        BuildRelicMat(rewards, camp + RelicMatOffset, materials);
+        if (layout.buildRelicMat)
+        {
+            BuildRelicMat(rewards, new Vector2(layout.campCenter.x, layout.campCenter.z) + RelicMatOffset, materials);
+        }
 
         // ---- 플레이어: 손 자세, 짐 안는 자리, 상호작용 후보 (상자·유물을 다 만든 뒤에) ----
         SetupPlayer(player, interactor);
@@ -352,7 +397,7 @@ public static class RewardSystemBuilder
         {
             for (int z = -1; z <= 1; z += 2)
             {
-                lowest = Mathf.Min(lowest, TestMapLayout.GetSurfaceHeight(position.x + x * halfSize, position.y + z * halfSize));
+                lowest = Mathf.Min(lowest, currentGroundHeight(position.x + x * halfSize, position.y + z * halfSize));
             }
         }
         return new Vector3(position.x, lowest - 0.02f, position.y);
