@@ -87,6 +87,7 @@ public static class PassageMouthBuilder
             result.arrivalPoint = arrival;
         }
 
+        BuildFaceRocks(root.transform, rock, stone, outerHalfWidth, outerHeight, seed);
         NatureDecorator.MarkStatic(root);
         return result;
     }
@@ -143,9 +144,10 @@ public static class PassageMouthBuilder
         for (int i = 0; i < rocks.Length; i++)
         {
             Vector4 r = rocks[i];
-            NatureDecorator.CreateMeshObject("CollapsedRock", root, stone, i % 3 == 0 ? materials.boulderMoss : materials.boulder,
+            GameObject fallen = NatureDecorator.CreateMeshObject("CollapsedRock", root, stone, i % 3 == 0 ? materials.boulderMoss : materials.boulder,
                 new Vector3(r.x, r.y, depth * r.z), Quaternion.Euler(i * 23f, i * 61f, i * 17f),
                 new Vector3(r.w * 1.15f, r.w * 0.85f, r.w), local: true);
+            NatureDecorator.AddSolidCollider(fallen); // 무너진 돌은 단단하다 (손이나 몸이 뚫고 들어가지 않게)
         }
         // 무너진 돌 사이로 지나가지 못하게 보이지 않는 벽 하나
         GameObject wall = new GameObject("CollapseBlock");
@@ -337,5 +339,28 @@ public static class PassageMouthBuilder
             return new Vector2(p.x, p.z) * 0.25f;
         }
         return ax > az ? new Vector2(p.z, p.y) * 0.25f : new Vector2(p.x, p.y) * 0.25f;
+    }
+
+    // 입구 앞면 둘레에 큰 바위를 반쯤 박는다. 앞면이 절벽에 붙인 네모난 판처럼 보이지 않게 윤곽을 깨는 것 (테스트 지적).
+    // 굴 구멍(InnerHalfWidth) 바깥에만 놓아 지나가는 길을 막지 않는다.
+    private static void BuildFaceRocks(Transform root, Material rock, Mesh stone, float outerHalfWidth, float outerHeight, int seed)
+    {
+        System.Random random = new System.Random(seed * 31 + 7);
+        // (x 비율, 높이 비율, 반지름 m) — 아래 모서리는 크고, 위로 갈수록 작다
+        float[,] spots =
+        {
+            { -0.92f, 0.12f, 1.3f }, { 0.95f, 0.18f, 1.2f },
+            { -1.0f, 0.55f, 1.0f }, { 0.98f, 0.6f, 0.95f },
+            { -0.5f, 0.98f, 1.05f }, { 0.35f, 1.02f, 0.9f },
+        };
+        for (int i = 0; i < spots.GetLength(0); i++)
+        {
+            float size = spots[i, 2] * (0.85f + 0.3f * (float)random.NextDouble());
+            Vector3 position = new Vector3(spots[i, 0] * outerHalfWidth, spots[i, 1] * outerHeight - size * 0.2f, 0.15f + 0.25f * (float)random.NextDouble());
+            GameObject faceRock = NatureDecorator.CreateMeshObject("FaceRock", root, stone, rock, position,
+                Quaternion.Euler((float)random.NextDouble() * 20f, (float)random.NextDouble() * 360f, (float)random.NextDouble() * 20f),
+                new Vector3(size, size * 0.8f, size * 0.7f), local: true);
+            NatureDecorator.AddSolidCollider(faceRock); // 큰 바위라 안 뚫린다 (굴 구멍 바깥이라 길은 막지 않는다)
+        }
     }
 }

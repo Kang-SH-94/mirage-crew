@@ -175,26 +175,48 @@ public static class RewardSystemBuilder
         chest.transform.SetParent(parent, false);
         chest.transform.SetPositionAndRotation(GroundedPosition(position, 0.45f), Quaternion.Euler(0f, yaw, 0f));
 
-        // 몸통과 철띠 (조금 어두운 나무)
-        Mesh body = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestBody", new Vector3(0.8f, 0.42f, 0.5f), 0.03f, 3);
-        Mesh band = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestBand", new Vector3(0.06f, 0.44f, 0.52f), 0.015f, 2);
-        AddPart("Body", chest.transform, body, materials.crateWood, new Vector3(0f, 0.2f, 0f));
-        AddPart("BandLeft", chest.transform, band, materials.plankDark, new Vector3(-0.28f, 0.2f, 0f));
-        AddPart("BandRight", chest.transform, band, materials.plankDark, new Vector3(0.28f, 0.2f, 0f));
+        // 몸통: 속이 빈 나무 상자 (바닥 + 벽 네 장). 예전엔 꽉 찬 덩어리라 뚜껑을 열면 의자처럼 보였다.
+        // 크기: 폭 0.8 x 높이 0.42 x 깊이 0.5, 벽 두께 0.045. 안쪽은 어두운 색이라 열었을 때 "속"이 보인다.
+        const float wall = 0.045f;
+        Mesh floor = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestFloor", new Vector3(0.8f, 0.05f, 0.5f), 0.015f, 2);
+        Mesh frontBack = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestWallLong", new Vector3(0.8f, 0.4f, wall), 0.012f, 2);
+        Mesh side = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestWallShort", new Vector3(wall, 0.4f, 0.5f - wall * 2f), 0.012f, 2);
+        Mesh innerShade = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestInside", new Vector3(0.8f - wall * 2.2f, 0.02f, 0.5f - wall * 2.2f), 0.005f, 1);
+        AddPart("Floor", chest.transform, floor, materials.crateWood, new Vector3(0f, 0.025f, 0f));
+        AddPart("WallFront", chest.transform, frontBack, materials.crateWood, new Vector3(0f, 0.21f, 0.25f - wall * 0.5f));
+        AddPart("WallBack", chest.transform, frontBack, materials.crateWood, new Vector3(0f, 0.21f, -0.25f + wall * 0.5f));
+        AddPart("WallLeft", chest.transform, side, materials.crateWood, new Vector3(-0.4f + wall * 0.5f, 0.21f, 0f));
+        AddPart("WallRight", chest.transform, side, materials.crateWood, new Vector3(0.4f - wall * 0.5f, 0.21f, 0f));
+        // 바닥 안쪽 어둠 (그림자 지는 속). 내용물은 여는 사람에게만 글자로 보이므로 금화 더미는 두지 않는다 (숨은 정보 규칙)
+        AddPart("InsideShade", chest.transform, innerShade, materials.trapHole, new Vector3(0f, 0.06f, 0f));
+        // 철띠: 양옆에 세로로 두른 띠 (앞·뒤·아래 세 조각)
+        Mesh bandCore = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestBandRim", new Vector3(0.05f, 0.03f, 0.52f), 0.008f, 1);
+        // 띠는 벽 바깥에만 붙는 얇은 판 두 장(앞·뒤)과 아래 한 장으로 만든다 → 속을 가리지 않는다
+        Mesh bandFace = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestBandFace", new Vector3(0.05f, 0.43f, 0.012f), 0.004f, 1);
+        for (int sideIndex = -1; sideIndex <= 1; sideIndex += 2)
+        {
+            float x = sideIndex * 0.28f;
+            AddPart("BandFront", chest.transform, bandFace, materials.plankDark, new Vector3(x, 0.21f, 0.256f));
+            AddPart("BandBack", chest.transform, bandFace, materials.plankDark, new Vector3(x, 0.21f, -0.256f));
+            AddPart("BandBottom", chest.transform, bandCore, materials.plankDark, new Vector3(x, 0.012f, 0f));
+        }
 
-        // 뚜껑: 경첩(Lid)이 뒤쪽 위 모서리에 있고, 뚜껑 모양은 그 앞으로 뻗는다
+        // 뚜껑: 경첩(Lid)이 뒤쪽 위 모서리에 있고, 뚜껑 모양은 그 앞으로 뻗는다.
+        // 얇은 판(0.05) + 가운데가 조금 솟은 덧판(둥근 뚜껑 느낌) → 열면 "젖혀진 뚜껑"으로 읽힌다 (예전 0.13 두께는 등받이처럼 보였다)
         Transform lid = new GameObject("Lid").transform;
         lid.SetParent(chest.transform, false);
-        lid.localPosition = new Vector3(0f, 0.41f, -0.25f);
-        Mesh lidMesh = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestLid", new Vector3(0.82f, 0.13f, 0.52f), 0.04f, 3);
-        Mesh lidBand = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestLidBand", new Vector3(0.06f, 0.14f, 0.54f), 0.02f, 2);
+        lid.localPosition = new Vector3(0f, 0.42f, -0.25f);
+        Mesh lidMesh = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestLidThin", new Vector3(0.82f, 0.05f, 0.52f), 0.015f, 2);
+        Mesh lidCrown = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestLidCrown", new Vector3(0.78f, 0.04f, 0.36f), 0.018f, 2);
+        Mesh lidBand = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestLidBandThin", new Vector3(0.05f, 0.1f, 0.53f), 0.012f, 2);
         Mesh latch = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestLatch", new Vector3(0.1f, 0.12f, 0.03f), 0.01f, 2);
-        AddPart("LidBoard", lid, lidMesh, materials.crateWood, new Vector3(0f, 0.065f, 0.25f));
-        AddPart("LidBandLeft", lid, lidBand, materials.plankDark, new Vector3(-0.28f, 0.065f, 0.25f));
-        AddPart("LidBandRight", lid, lidBand, materials.plankDark, new Vector3(0.28f, 0.065f, 0.25f));
-        AddPart("Latch", lid, latch, materials.treasure, new Vector3(0f, 0.0f, 0.515f));
+        AddPart("LidBoard", lid, lidMesh, materials.crateWood, new Vector3(0f, 0.025f, 0.26f));
+        AddPart("LidCrown", lid, lidCrown, materials.crateWood, new Vector3(0f, 0.06f, 0.26f));
+        AddPart("LidBandLeft", lid, lidBand, materials.plankDark, new Vector3(-0.28f, 0.045f, 0.26f));
+        AddPart("LidBandRight", lid, lidBand, materials.plankDark, new Vector3(0.28f, 0.045f, 0.26f));
+        AddPart("Latch", lid, latch, materials.treasure, new Vector3(0f, -0.02f, 0.53f));
 
-        Transform grip = CreatePoint("Grip", lid, new Vector3(0f, 0.08f, 0.5f));
+        Transform grip = CreatePoint("Grip", lid, new Vector3(0f, 0.05f, 0.5f));
         Transform inside = CreatePoint("Inside", chest.transform, new Vector3(0f, 0.25f, 0.05f));
         Transform standPoint = CreatePoint("StandPoint", chest.transform, new Vector3(0f, 0f, 0.95f));
 
@@ -203,8 +225,8 @@ public static class RewardSystemBuilder
 
         // 사람이 부딪히는 충돌체 (뚜껑 포함 높이)
         BoxCollider solid = chest.AddComponent<BoxCollider>();
-        solid.center = new Vector3(0f, 0.27f, 0f);
-        solid.size = new Vector3(0.82f, 0.54f, 0.52f);
+        solid.center = new Vector3(0f, 0.25f, 0f);
+        solid.size = new Vector3(0.82f, 0.5f, 0.52f);
 
         RewardChest component = chest.AddComponent<RewardChest>();
         SetInt(component, "chestId", chestId);

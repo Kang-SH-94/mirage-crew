@@ -34,6 +34,9 @@ public class RunWaypoint : MonoBehaviour
     public Transform RespawnPoint => respawnPoint != null ? respawnPoint : transform;
     public string DisplayNameKey => displayNameKey;
 
+    /// <summary>여기서 이미 출발했는지. 캠프 출구의 매듭 울타리(KnotFence)가 "풀 수 있는지"를 볼 때 쓴다.</summary>
+    public bool HasDeparted { get; private set; }
+
     /// <summary>이 위치가 모이는 범위 안인지. 높이는 빼고 바닥 거리만 잰다.</summary>
     public bool Contains(Vector3 position)
     {
@@ -47,6 +50,7 @@ public class RunWaypoint : MonoBehaviour
     /// <summary>판을 처음부터 다시 할 때: 앞 문은 닫고 뒤 장애물은 치운다.</summary>
     public void ResetToStart()
     {
+        HasDeparted = false;
         if (forwardGate != null)
         {
             forwardGate.SetActive(true);
@@ -60,6 +64,7 @@ public class RunWaypoint : MonoBehaviour
     /// <summary>여기서 출발했다: 앞 문을 열고, 뒤로 못 가게 막는다.</summary>
     public void Depart()
     {
+        HasDeparted = true;
         if (forwardGate != null)
         {
             forwardGate.SetActive(false);

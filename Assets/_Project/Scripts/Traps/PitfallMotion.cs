@@ -49,11 +49,19 @@ public class PitfallMotion : TrapMotion
         cover.localPosition = coverRestPosition + Vector3.down * (pitDepth * 0.9f * t);
         cover.localRotation = coverRestRotation * Quaternion.Euler(14f * t, 0f, -9f * t);
         cover.localScale = Vector3.Lerp(coverRestScale, coverRestScale * crumpledScale, t);
-        return time >= fallTime;
+        if (time >= fallTime)
+        {
+            // 바닥에 닿으면 덮개 판은 감춘다. 바닥에는 무너진 잔해(부러진 가지·흙덩이)가 미리 깔려 있어서
+            // "덮개가 부서져 흩어졌다"로 보인다. 판이 통째로 바닥에 놓여 있으면 어색하다 (테스트 지적).
+            cover.gameObject.SetActive(false);
+            return true;
+        }
+        return false;
     }
 
     protected override void OnResetToArmed()
     {
+        cover.gameObject.SetActive(true);
         cover.localPosition = coverRestPosition;
         cover.localRotation = coverRestRotation;
         cover.localScale = coverRestScale;

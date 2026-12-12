@@ -52,6 +52,9 @@ public class SnareMotion : TrapMotion
     [SerializeField, Tooltip("고리가 조이는 발목 높이 (발바닥에서 미터)")]
     private float ankleHeight = 0.22f;
 
+    [SerializeField, Tooltip("켜면 풀린 뒤 다시 휘지 않고 가지는 선 채로, 빈 고리는 매달린 채로 남는다 (한 번 쓰는 함정)")]
+    private bool staysSprung = true;
+
     [Header("시간")]
     [SerializeField, Tooltip("나무가 튕겨 올라 사람을 거꾸로 들어 올리는 시간 (초)")]
     private float snapTime = 0.35f;
@@ -142,6 +145,12 @@ public class SnareMotion : TrapMotion
                 Vector3 dangle = saplingTip.position + Vector3.down * (hangRopeLength + 0.25f);
                 loop.position = Vector3.Lerp(releasedLoopWorld, dangle, t);
                 loop.localScale = Vector3.Lerp(loopRestScale * tightLoopScale, loopRestScale * 0.7f, t);
+            }
+            else if (staysSprung)
+            {
+                // 4) 한 번 쓰는 올가미: 튕긴 가지와 늘어진 고리가 그대로 남는다 (다른 사람에게는 "여기 함정 있었다"는 흔적)
+                UpdateRope();
+                return true;
             }
             else
             {
