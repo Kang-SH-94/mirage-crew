@@ -45,14 +45,15 @@ public static class RegionContentBuilder
     /// 동굴·던전에 맞는 함정(떨어지는 종유석, 벽 화살 등)은 LATER.md.
     /// positions: 바닥 위 점(월드), yaws: 방향(도)
     /// </summary>
-    public static Trap[] BuildSpikeTraps(Transform parent, TestMapMaterials materials, Vector3[] positions, float[] yaws)
+    /// indoor: 동굴·던전처럼 천장 있는 돌바닥이면 true (덮개가 풀·흙 대신 바닥 돌판이 된다)
+    public static Trap[] BuildSpikeTraps(Transform parent, TestMapMaterials materials, Vector3[] positions, float[] yaws, bool indoor = false)
     {
         Transform traps = new GameObject("Traps").transform;
         traps.SetParent(parent, false);
         Trap[] result = new Trap[positions.Length];
         for (int i = 0; i < positions.Length; i++)
         {
-            GameObject shape = TrapShapeBuilder.CreateTrapShape(TrapKind.SpikePlate, "Trap_" + (i + 1) + "_SpikePlate", traps, materials);
+            GameObject shape = TrapShapeBuilder.CreateTrapShape(TrapKind.SpikePlate, "Trap_" + (i + 1) + "_SpikePlate", traps, materials, indoor);
             shape.transform.SetPositionAndRotation(positions[i], Quaternion.Euler(0f, yaws[i], 0f));
             TrapShapeBuilder.FitToGround(shape.transform); // 비탈이면 판을 땅에 맞춰 눕힌다
             result[i] = TrapShapeBuilder.AddRealTrap(shape, TrapKind.SpikePlate);

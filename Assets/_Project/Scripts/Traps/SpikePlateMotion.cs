@@ -86,5 +86,12 @@ public class SpikePlateMotion : TrapMotion
     private void SetSpikeHeight(float height)
     {
         spikes.localPosition = new Vector3(spikesRestPosition.x, height, spikesRestPosition.z);
+        // 완전히 숨었을 때는 가시를 끈다. 실내 바닥(돌판 두께 0.4m)은 땅속 가시보다 얇아서
+        // 켜 두면 아래층이나 바닥 틈으로 가시 끝이 삐져나와 보인다 (테스트 지적: "막대 다리 위에 뜬 판").
+        bool visible = height > hiddenHeight + 0.001f;
+        if (spikes.gameObject.activeSelf != visible)
+        {
+            spikes.gameObject.SetActive(visible);
+        }
     }
 }

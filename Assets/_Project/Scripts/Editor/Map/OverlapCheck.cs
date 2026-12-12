@@ -208,7 +208,8 @@ public static class OverlapCheck
     private static bool IsStackPart(Collider collider)
     {
         string name = collider.name;
-        return name.Contains("Cairn") || name.Contains("PostStone") || name.Contains("PoleStone") || name.Contains("Collapsed");
+        return name.Contains("Cairn") || name.Contains("PostStone") || name.Contains("PoleStone") || name.Contains("Collapsed")
+            || name.Contains("Shoulder"); // 굴 언덕 양옆 바위 어깨: 일부러 서로 기대 한 덩어리로 보이게 쌓았다
     }
 
     // 장식이면 뺄 오브젝트(나무는 나무 전체, 바위는 바위 하나)를, 아니면 null
