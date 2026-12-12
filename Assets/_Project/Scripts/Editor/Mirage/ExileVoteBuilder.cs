@@ -25,15 +25,17 @@ public static class ExileVoteBuilder
             return authority;
         }
 
-        // 투표 띠: 화면 가운데 기준 위 390px (위에서 108~192px), 760 x 84. 자리 이유는 ExileVoteView 머리말.
+        // 투표 띠: 화면 가운데 기준 위 390px (위에서 100~200px), 560 x 100. 자리 이유는 ExileVoteView 머리말.
+        // 폭 560: HUD는 높이 기준이라 16:10 화면은 가로가 1728로 줄어 오른쪽 위 의뢰·신기루 칸(폭 520)이 x 1178까지 온다.
+        // 띠가 그보다 넓으면 겹친다. 설명 줄은 두 줄까지 쓰게 높이를 52로 둔다.
         RectTransform panel = HudStyle.MakePanel("ExileVoteBanner", hud);
         panel.anchorMin = new Vector2(0.5f, 0.5f);
         panel.anchorMax = new Vector2(0.5f, 0.5f);
         panel.pivot = new Vector2(0.5f, 0.5f);
         panel.anchoredPosition = new Vector2(0f, 390f);
-        panel.sizeDelta = new Vector2(760f, 84f);
-        Text title = MakeText("Title", panel, new Vector2(0f, -6f), new Vector2(720f, 38f), 28, TestMapMaterials.HexColor("#F1DDC2"));
-        Text detail = MakeText("Detail", panel, new Vector2(0f, -44f), new Vector2(720f, 32f), 20, TestMapMaterials.HexColor("#D8C3A5"));
+        panel.sizeDelta = new Vector2(560f, 100f);
+        Text title = MakeText("Title", panel, new Vector2(0f, -6f), new Vector2(520f, 36f), 28, TestMapMaterials.HexColor("#F1DDC2"));
+        Text detail = MakeText("Detail", panel, new Vector2(0f, -42f), new Vector2(520f, 52f), 20, TestMapMaterials.HexColor("#D8C3A5"));
 
         // 길 잃은 자 한 줄: 오른쪽 위, 신기루 두 줄(위에서 128~192px) 바로 아래 196~228px
         GameObject lostObject = new GameObject("ExileLostStatus", typeof(RectTransform));

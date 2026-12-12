@@ -755,7 +755,9 @@ public static class StoryPropBuilder
 
     /// <summary>
     /// 처음 생긴 일에만 한 줄 띄우는 안내(FirstTimeHints)와 그 화면(TutorialHintView)을 만든다.
-    /// 판: 왼쪽 아래 x 30~550, 바닥에서 380~450 (가방 칸 위, 가운데 안내 글·획득 카드와 겹치지 않는 자리).
+    /// 판: 왼쪽 아래 x 30~340, 바닥에서 380~500 (가방 칸 위).
+    /// 폭을 310으로 좁힌 이유: HUD는 높이 기준(1080)이라 16:10·4:3 화면에서는 가로가 1728·1440으로 줄고,
+    /// 가운데 획득 카드(폭 760)가 x 340(4:3)까지 왼쪽으로 온다. 유물 안내는 획득 카드와 같이 뜨므로 겹치면 안 된다.
     /// </summary>
     public static void BuildFirstTimeHints(Transform hud, GameObject player, Trap[] traps)
     {
@@ -764,11 +766,11 @@ public static class StoryPropBuilder
         panel.anchorMax = new Vector2(0f, 0f);
         panel.pivot = new Vector2(0f, 0f);
         panel.anchoredPosition = new Vector2(30f, 380f);
-        panel.sizeDelta = new Vector2(520f, 70f);
+        panel.sizeDelta = new Vector2(310f, 120f);
         CanvasGroup group = panel.gameObject.AddComponent<CanvasGroup>();
         group.interactable = false;
         group.blocksRaycasts = false;
-        Text text = MakeText("TutorialHintText", panel, new Vector2(18f, -8f), new Vector2(484f, 54f), 24, TextAnchor.MiddleLeft,
+        Text text = MakeText("TutorialHintText", panel, new Vector2(16f, -8f), new Vector2(278f, 104f), 22, TextAnchor.MiddleLeft,
             new Color(0.96f, 0.91f, 0.8f));
         TutorialHintView view = hud.gameObject.AddComponent<TutorialHintView>();
         EditorAssetUtility.SetReference(view, "panel", group);
@@ -782,7 +784,8 @@ public static class StoryPropBuilder
 
     // ---------------------------------------------------------------- 읽기 화면
 
-    // 화면 가운데 위 (바닥 기준 500~900). 아래 획득 카드(390~500), 안내 글(320)과 겹치지 않는다
+    // 화면 가운데 위 (바닥 기준 510~880 = 위에서 200~570). 아래 획득 카드(390~500), 안내 글(320),
+    // 위 추방 투표 띠(위에서 108~192)와 겹치지 않는다
     private static JournalNoteView BuildNoteView(Transform hud, string[] ids)
     {
         GameObject paperObject = new GameObject("JournalPaper", typeof(RectTransform));
@@ -792,7 +795,7 @@ public static class StoryPropBuilder
         rect.anchorMax = new Vector2(0.5f, 0f);
         rect.pivot = new Vector2(0.5f, 0f);
         rect.anchoredPosition = new Vector2(0f, 510f);
-        rect.sizeDelta = new Vector2(760f, 390f);
+        rect.sizeDelta = new Vector2(760f, 370f);
         Image back = paperObject.AddComponent<Image>();
         back.color = new Color(0.80f, 0.73f, 0.58f, 0.96f); // 바랜 누런 종이 (눈부시지 않게 흰색이 아니다)
         Outline edge = paperObject.AddComponent<Outline>();
@@ -804,10 +807,10 @@ public static class StoryPropBuilder
 
         Color inkColor = new Color(0.20f, 0.15f, 0.10f);
         Text title = MakeText("JournalTitle", rect, new Vector2(30f, -22f), new Vector2(700f, 44f), 32, TextAnchor.MiddleLeft, inkColor);
-        Text body = MakeText("JournalBody", rect, new Vector2(30f, -76f), new Vector2(700f, 262f), 26, TextAnchor.UpperLeft, inkColor);
+        Text body = MakeText("JournalBody", rect, new Vector2(30f, -76f), new Vector2(700f, 250f), 26, TextAnchor.UpperLeft, inkColor);
         body.lineSpacing = 1.15f;
         body.resizeTextMinSize = 16;
-        Text footer = MakeText("JournalFooter", rect, new Vector2(30f, -346f), new Vector2(700f, 30f), 20, TextAnchor.MiddleRight,
+        Text footer = MakeText("JournalFooter", rect, new Vector2(30f, -334f), new Vector2(700f, 30f), 20, TextAnchor.MiddleRight,
             new Color(0.32f, 0.25f, 0.17f));
 
         JournalNoteView view = hud.gameObject.AddComponent<JournalNoteView>();
