@@ -81,6 +81,9 @@ public static class WideCanyonSceneBuilder
         // 7) 멀티플레이 기본 틀, Esc 옵션 메뉴, 글꼴
         NetworkSetupBuilder.Build(hud);
         OptionsMenuBuilder.Build(hud);
+
+        // 긴박감 장치 시제품 "신기루 열기": 7분 뒤 시작 캠프 쪽에서 열기가 본길을 따라 밀려온다 (MirageHeat 오브젝트에서 끄고 켬)
+        MirageHeatBuilder.Build(WideCanyonLayout.MainPath, player, hud, null);
         HudStyle.ApplyFontToAll(hud);
 
         // 8) 자동 검사 (Expedition 맵과 같은 순서): 겹침 → 보호 구역·길 걷기 → 메시 구멍 → 보물 자리
