@@ -18,10 +18,9 @@ using System.Collections.Generic;
 using Steamworks;
 using Steamworks.Data;
 using System.Runtime.InteropServices;
+// Connection: Steamworks.Data와 Unity.Netcode(3.x) 둘 다 같은 이름이 있어서, 이 파일에서는 항상 전체 이름(Steamworks.Data.Connection)으로 쓴다.
 using Unity.Netcode;
 using UnityEngine;
-// Steamworks.Data와 Unity.Netcode 둘 다 Connection이라는 이름이 있어서(Netcode 3.x), 여기서 말하는 Connection은 스팀 쪽이라고 정해 준다.
-using Connection = Steamworks.Data.Connection;
 
 // IConnectionManager = "내가 참가자일 때 방장과의 연결" 알림을 받는 약속
 // ISocketManager     = "내가 방장일 때 여러 참가자 연결" 알림을 받는 약속
@@ -35,7 +34,7 @@ public class SteamRelayTransport : NetworkTransport, IConnectionManager, ISocket
 
     private ConnectionManager clientConnection;   // 참가자일 때: 방장과의 연결 하나
     private SocketManager hostSocket;             // 방장일 때: 참가자들을 받는 소켓
-    private readonly Dictionary<ulong, Connection> connectedClients = new Dictionary<ulong, Connection>();
+    private readonly Dictionary<ulong, Steamworks.Data.Connection> connectedClients = new Dictionary<ulong, Steamworks.Data.Connection>();
 
     // 받은 데이터를 담을 바구니. 더 큰 메시지가 오면 그때만 키운다.
     private byte[] payloadBuffer = new byte[4096];
@@ -82,7 +81,7 @@ public class SteamRelayTransport : NetworkTransport, IConnectionManager, ISocket
                 clientConnection.Connection.SendMessage(payload.Array, payload.Offset, payload.Count, sendType);
             }
         }
-        else if (connectedClients.TryGetValue(clientId, out Connection connection))
+        else if (connectedClients.TryGetValue(clientId, out Steamworks.Data.Connection connection))
         {
             connection.SendMessage(payload.Array, payload.Offset, payload.Count, sendType);
         }
@@ -108,7 +107,7 @@ public class SteamRelayTransport : NetworkTransport, IConnectionManager, ISocket
 
     public override void DisconnectRemoteClient(ulong clientId)
     {
-        if (connectedClients.TryGetValue(clientId, out Connection connection))
+        if (connectedClients.TryGetValue(clientId, out Steamworks.Data.Connection connection))
         {
             connection.Flush(); // 보내던 것은 마저 보내고 끊는다
             connection.Close();
@@ -169,13 +168,13 @@ public class SteamRelayTransport : NetworkTransport, IConnectionManager, ISocket
 
     // ---------------------------------------------------------------- 방장일 때 (ISocketManager)
 
-    void ISocketManager.OnConnecting(Connection connection, ConnectionInfo info)
+    void ISocketManager.OnConnecting(Steamworks.Data.Connection connection, ConnectionInfo info)
     {
         // 인원 제한(8명)은 Netcode의 접속 승인(NetworkSessionLauncher)과 Steam 방 최대 인원이 맡는다. 여기서는 받는다.
         connection.Accept();
     }
 
-    void ISocketManager.OnConnected(Connection connection, ConnectionInfo info)
+    void ISocketManager.OnConnected(Steamworks.Data.Connection connection, ConnectionInfo info)
     {
         ulong clientId = connection.Id;
         if (connectedClients.ContainsKey(clientId))
@@ -186,7 +185,7 @@ public class SteamRelayTransport : NetworkTransport, IConnectionManager, ISocket
         InvokeOnTransportEvent(NetworkEvent.Connect, clientId, default(ArraySegment<byte>), Time.realtimeSinceStartup);
     }
 
-    void ISocketManager.OnDisconnected(Connection connection, ConnectionInfo info)
+    void ISocketManager.OnDisconnected(Steamworks.Data.Connection connection, ConnectionInfo info)
     {
         ulong clientId = connection.Id;
         if (connectedClients.Remove(clientId))
@@ -195,7 +194,7 @@ public class SteamRelayTransport : NetworkTransport, IConnectionManager, ISocket
         }
     }
 
-    void ISocketManager.OnMessage(Connection connection, NetIdentity identity, IntPtr data, int size, long messageNum, long recvTime, int channel)
+    void ISocketManager.OnMessage(Steamworks.Data.Connection connection, NetIdentity identity, IntPtr data, int size, long messageNum, long recvTime, int channel)
     {
         InvokeOnTransportEvent(NetworkEvent.Data, connection.Id, CopyToBuffer(data, size), Time.realtimeSinceStartup);
     }
