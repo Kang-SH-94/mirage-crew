@@ -31,3 +31,8 @@
 - 출처: [Salar de Uyuni (Wikipedia)](https://en.wikipedia.org/wiki/Salar_de_Uyuni), [Incahuasi Island (Wikipedia)](https://en.wikipedia.org/wiki/Incahuasi_Island), [Mirage (Wikipedia)](https://en.wikipedia.org/wiki/Mirage), [Bonneville Salt Flats (Wikipedia)](https://en.wikipedia.org/wiki/Bonneville_Salt_Flats)
 - 핵심: ① 소금 평원 바닥은 다각형(육각형에 가까운) 소금 껍질 무늬 ② 평원 한가운데 바위섬(인카와시 섬)이 유일한 높은 땅이라 멀리서 길잡이가 된다 ③ 소금 캐는 사람들이 소금 덩어리를 쌓아 두고 썰매로 나른다 ④ 더운 날 아래쪽 신기루는 멀리서 물웅덩이처럼 보이고 가까이 가면 사라진다.
 - 우리가 따른 것: 직접 만든 다각형 소금 질감(낮은 대비), 둥근 바위섬 6개를 랜드마크로, 소금 블록 광부 야영지·썰매, 돌탑 대신 소금 블록 이정표. 신기루 물은 60m→22m에서 사라지고 진짜 짠물 웅덩이는 똑같이 생겼지만 남아 있다(걸어가 봐야 안다 = 확인할지 믿을지 고르는 순간). 길은 바닥 색 차이를 작게 두고 이정표로 찾게 했다.
+
+## 이야기 전달·첫 구간 튜토리얼 — 2026-12-13
+- 출처: [PC Gamer: 사람들이 건너뛰는 튜토리얼은 어떻게 만드나](https://www.pcgamer.com/how-developers-build-the-tutorials-you-skip), [TV Tropes: Instructive Level Design](https://tvtropes.org/pmwiki/pmwiki.php/Main/InstructiveLevelDesign)(Super Mario Bros. 1-1), [Puzzledorf 튜토리얼 회고 (Game Developer)](https://www.gamedeveloper.com/blogs/tutorial-design-in-puzzledorf-reflections), [Outer Wilds의 "보여 주기" 이야기 (Game Developer)](https://gamedeveloper.com/business/explaining-the-value-of-show-don-t-tell-storytelling-in-i-outer-wilds-i-)
+- 핵심: ① 글은 대부분 건너뛴다 — 처음 장면은 보여 주고, 설명은 그 일이 처음 생길 때 숨은 조건으로 띄운다 ② 첫 구간은 실패하기 어려운 길 하나로 "해 보며" 배우게 ③ 이야기는 정해진 순서 없이 흩어진 기록·흔적을 모아 맞추는 방식이 탐험과 어울린다.
+- 우리가 따른 것: 시작은 글 없이(가면 쓰는 장면은 다음 PR), 탐험가 기록 6장을 길가에 흩어 두고 E로 읽기(움직이면 닫힘, 몸이 묶이지 않아 친구를 기다리게 하지 않음), 얼굴 없는 탐험가·깊어질수록 금이 는 가면으로 "가면을 벗으면 어떻게 되나"를 글 없이 보여 준다. 심리전: 기록이 "넷 중 하나는 처음부터 넷이었나", "몫을 숨겨라", "믿어라, 아니면 믿지 마라"로 의심을 부추긴다.
