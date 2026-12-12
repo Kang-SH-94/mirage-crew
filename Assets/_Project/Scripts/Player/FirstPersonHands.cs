@@ -30,14 +30,18 @@ public class FirstPersonHands : MonoBehaviour
     [Header("자리 (카메라 기준, 미터. x 오른쪽, y 위, z 앞)")]
     [SerializeField, Tooltip("쉬는 자리: 화면 아래 밖. 오른손 기준이고 왼손은 x만 반대")]
     private Vector3 restPosition = new Vector3(0.24f, -0.62f, 0.3f);
-    [SerializeField, Tooltip("어깨 위치 (오른쪽). 손이 이 점에서 팔 길이보다 멀리 가지 않는다")]
-    private Vector3 shoulderPosition = new Vector3(0.2f, -0.3f, -0.05f);
-    [SerializeField, Tooltip("팔 길이 (미터). 이보다 먼 목표는 그 방향으로 팔을 쭉 뻗은 곳까지만 간다")]
-    private float armReach = 0.62f;
+    [SerializeField, Tooltip("어깨 위치 (오른쪽). 손이 어깨→손 방향을 보게 돌려서 소매가 어깨 쪽으로 이어진다")]
+    private Vector3 shoulderPosition = new Vector3(0.25f, -0.55f, -0.1f);
+    [SerializeField, Tooltip("손을 뻗을 때 눈에서 손까지 최대 거리 (미터). 목표가 더 멀면 그 방향으로 이만큼만 뻗는다")]
+    private float armReach = 0.6f;
+    [SerializeField, Tooltip("손을 뻗을 때 눈에서 손까지 최소 거리 (미터). 너무 가까우면 손이 화면을 가린다")]
+    private float minReach = 0.32f;
+    [SerializeField, Tooltip("뻗은 손을 목표를 바라보는 선에서 아래·옆으로 비키는 거리 (미터). 손이 목표를 가리지 않게")]
+    private Vector3 reachOffset = new Vector3(0.05f, -0.05f, 0f);
     [SerializeField, Tooltip("무거운 짐을 안고 걸을 때 손 자리 (오른손 기준)")]
-    private Vector3 carryPosition = new Vector3(0.21f, -0.36f, 0.42f);
+    private Vector3 carryPosition = new Vector3(0.2f, -0.2f, 0.45f);
     [SerializeField, Tooltip("랜턴을 든 왼손 자리 (왼손 기준, x가 음수)")]
-    private Vector3 lanternPosition = new Vector3(-0.27f, -0.36f, 0.46f);
+    private Vector3 lanternPosition = new Vector3(-0.24f, -0.12f, 0.5f);
     [SerializeField, Tooltip("사다리 가로대를 잡는 손 자리 (오른손 기준). 위아래로 번갈아 움직인다")]
     private Vector3 climbPosition = new Vector3(0.19f, -0.06f, 0.36f);
 
@@ -149,13 +153,13 @@ public class FirstPersonHands : MonoBehaviour
             Vector3 point = actionPose.TargetPoint;
             if (kind == ActionPoseKind.OneHandReach)
             {
-                rightGoal = Vector3.Lerp(rightGoal, ReachToward(point, shoulderPosition), w);
+                rightGoal = Vector3.Lerp(rightGoal, ReachToward(point, 1f), w);
             }
             else
             {
                 Vector3 side = actionPose.TargetSide * actionPose.GripHalfWidth;
-                rightGoal = Vector3.Lerp(rightGoal, ReachToward(point + side, shoulderPosition), w);
-                leftGoal = Vector3.Lerp(leftGoal, ReachToward(point - side, Mirror(shoulderPosition)), w);
+                rightGoal = Vector3.Lerp(rightGoal, ReachToward(point + side, 1f), w);
+                leftGoal = Vector3.Lerp(leftGoal, ReachToward(point - side, -1f), w);
                 return; // 두 손을 다 쓰면 랜턴은 잠깐 내려놓는다 (화면 밖)
             }
         }
@@ -167,12 +171,15 @@ public class FirstPersonHands : MonoBehaviour
         }
     }
 
-    // 월드 좌표 목표를 카메라 기준으로 바꾸고, 어깨에서 팔 길이 안으로 줄인다 (팔이 늘어나 보이지 않게).
-    private Vector3 ReachToward(Vector3 worldPoint, Vector3 shoulder)
+    // 손을 "눈에서 목표를 바라보는 선" 위에 둔다. 그러면 목표가 화면에 보이는 한 손도 화면 안에 있다.
+    // (실제 몸은 숙여서 손이 닿지만 1인칭 카메라는 숙이지 않으므로, 어깨 기준으로 계산하면 손이 화면 아래로 빠진다)
+    // 목표가 멀면 팔 길이(armReach)까지만 뻗고, 손이 목표를 가리지 않게 살짝 아래·바깥으로 비킨다.
+    private Vector3 ReachToward(Vector3 worldPoint, float side)
     {
         Vector3 local = transform.InverseTransformPoint(worldPoint);
-        Vector3 fromShoulder = Vector3.ClampMagnitude(local - shoulder, armReach);
-        return shoulder + fromShoulder;
+        float distance = Mathf.Clamp(local.magnitude - 0.05f, minReach, armReach);
+        Vector3 offset = new Vector3(reachOffset.x * side, reachOffset.y, reachOffset.z);
+        return local.normalized * distance + offset;
     }
 
     // 손을 자리에 두고, 어깨 → 손 방향을 보게 돌린다. 그러면 뒤로 뻗은 소매가 자연스럽게 어깨 쪽으로 이어진다.

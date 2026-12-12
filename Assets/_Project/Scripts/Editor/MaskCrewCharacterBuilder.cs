@@ -271,7 +271,7 @@ public static class MaskCrewCharacterBuilder
         Transform right = BuildFirstPersonHand("RightHand", root, 1f, p);
 
         // 왼손에 드는 랜턴: 손잡이를 쥐고 몸통은 손 아래에 매달린다
-        Transform lantern = CreatePivot("HeldLantern", left, new Vector3(0f, -0.02f, 0.02f));
+        Transform lantern = CreatePivot("HeldLantern", left, new Vector3(0f, -0.03f, 0.06f));
         AddMesh(ProceduralMeshLibrary.GetTorus("Torus_LanternHandle", 0.03f, 0.004f, 16, 6), "Handle", lantern, new Vector3(0f, -0.01f, 0f), new Vector3(0f, 0f, 90f), Vector3.one, p.metal, false);
         AddPrimitive(PrimitiveType.Cylinder, "LanternCap", lantern, new Vector3(0f, -0.05f, 0f), Vector3.zero, new Vector3(0.095f, 0.015f, 0.095f), p.metal, false);
         AddPrimitive(PrimitiveType.Cylinder, "LanternGlass", lantern, new Vector3(0f, -0.115f, 0f), Vector3.zero, new Vector3(0.08f, 0.055f, 0.08f), p.lanternGlass, false);
@@ -291,15 +291,17 @@ public static class MaskCrewCharacterBuilder
     {
         Transform hand = CreatePivot(name, parent, Vector3.zero);
         string id = side < 0f ? "L" : "R";
-        // 소매: 손목에서 팔꿈치 쪽으로 (살짝 아래로 처지게). 끝은 열린 관이라 안쪽이 보일 일이 없다.
+        // 소매: 손목에서 팔꿈치 쪽으로 (살짝 아래로 처지게). 1인칭에서는 손등 쪽을 보게 되므로
+        // 손목을 가늘게 하고 장갑을 몸의 장갑보다 조금 크게 만들어 소매 끝에 손이 가려지지 않게 한다.
         Mesh sleeve = CrewBodyMeshLibrary.GetSweptTube("Crew_FPSleeve_" + id,
-            new[] { new Vector3(0f, 0f, -0.06f), new Vector3(side * 0.01f, -0.02f, -0.25f), new Vector3(side * 0.02f, -0.05f, -0.48f) },
-            new[] { new Vector2(0.056f, 0.056f), new Vector2(0.062f, 0.062f), new Vector2(0.07f, 0.07f) });
+            new[] { new Vector3(0f, 0f, -0.05f), new Vector3(side * 0.01f, -0.02f, -0.25f), new Vector3(side * 0.02f, -0.05f, -0.48f) },
+            new[] { new Vector2(0.045f, 0.042f), new Vector2(0.056f, 0.054f), new Vector2(0.066f, 0.064f) });
         AddMesh(sleeve, "Sleeve", hand, Vector3.zero, Vector3.zero, Vector3.one, p.coat, false);
-        AddMesh(ProceduralMeshLibrary.GetTorus("Torus_SleeveCuff", 0.06f, 0.016f, 20, 6), "SleeveCuff", hand, new Vector3(0f, 0f, -0.06f), new Vector3(90f, 0f, 0f), Vector3.one, p.patch, false);
-        // 장갑: 납작하고 길쭉한 손바닥 + 안쪽(몸 쪽)의 엄지
-        AddPrimitive(PrimitiveType.Sphere, "Glove", hand, new Vector3(0f, 0f, 0.01f), Vector3.zero, new Vector3(0.085f, 0.06f, 0.13f), p.glove, false);
-        AddPrimitive(PrimitiveType.Sphere, "Thumb", hand, new Vector3(-side * 0.04f, 0.005f, 0.0f), new Vector3(0f, -side * 30f, 0f), new Vector3(0.035f, 0.035f, 0.07f), p.glove, false);
+        AddMesh(ProceduralMeshLibrary.GetTorus("Torus_FPSleeveCuff", 0.046f, 0.011f, 20, 6), "SleeveCuff", hand, new Vector3(0f, 0f, -0.05f), new Vector3(90f, 0f, 0f), Vector3.one, p.patch, false);
+        // 장갑: 손등(납작하고 넓게) + 살짝 말아 쥔 손가락 + 안쪽(몸 쪽)의 엄지
+        AddPrimitive(PrimitiveType.Sphere, "Glove", hand, new Vector3(0f, 0f, 0.03f), Vector3.zero, new Vector3(0.1f, 0.055f, 0.13f), p.glove, false);
+        AddPrimitive(PrimitiveType.Sphere, "Fingers", hand, new Vector3(0f, -0.012f, 0.095f), new Vector3(25f, 0f, 0f), new Vector3(0.092f, 0.045f, 0.075f), p.glove, false);
+        AddPrimitive(PrimitiveType.Sphere, "Thumb", hand, new Vector3(-side * 0.048f, -0.008f, 0.04f), new Vector3(0f, -side * 35f, 0f), new Vector3(0.036f, 0.036f, 0.075f), p.glove, false);
         return hand;
     }
 
