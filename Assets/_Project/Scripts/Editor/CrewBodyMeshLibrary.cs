@@ -3,7 +3,7 @@
 // 역할: 원정대 캐릭터의 몸·옷 모양을 코드로 만든다.
 //       - 뼈대 관(SweptTube): 점 몇 개(어깨→팔꿈치→손목 등)와 굵기만 주면 매끈하게 이어진 관을 만든다.
 //         예전처럼 구·캡슐을 이어 붙이면 이음매가 보여 "인형"처럼 보였는데, 하나로 이어진 관은 사람 몸·소매처럼 보인다.
-//       - 깎은 가면(CarvedMask): 얼굴을 감싸는 곡면 판에 눈구멍, 코 능선, 눈썹 턱을 새긴다.
+//       - 머리에 붙는 가면(FaceMask): 머리 표면을 따라가는 껍데기에 눈구멍, 콧날, 눈썹뼈를 새긴다. 가면 위 칠 무늬도 같은 계산.
 // 붙이는 곳: 어디에도 붙이지 않는다. MaskCrewCharacterBuilder가 불러 쓴다.
 //
 // 좌표: 유니티 기준 앞 = +Z, 오른쪽 = +X, 위 = +Y. 단위 미터.
@@ -27,7 +27,7 @@ public static class CrewBodyMeshLibrary
     /// 점들을 지나는 매끈한 관. radii[i] = (옆 반지름, 앞뒤 반지름). 몸통처럼 납작한 타원도 된다.
     /// roundCaps: 양 끝을 둥글게 닫을지 (치마처럼 끝이 열린 옷은 false).
     /// </summary>
-    public static Mesh GetSweptTube(string name, Vector3[] points, Vector2[] radii, bool roundCaps = true)
+    public static Mesh GetSweptTube(string name, Vector3[] points, Vector2[] radii, bool roundCaps = true, bool backHalfOnly = false)
     {
         // 1) 점 사이를 부드러운 곡선(Catmull-Rom)으로 채운다. 굵기도 같이 부드럽게 바뀐다.
         List<Vector3> centers = new List<Vector3>();
@@ -97,6 +97,21 @@ public static class CrewBodyMeshLibrary
                 triangles.Add(a0 + k); triangles.Add(b0 + k); triangles.Add(b0 + k + 1);
                 triangles.Add(a0 + k); triangles.Add(b0 + k + 1); triangles.Add(a0 + k + 1);
             }
+        }
+
+        if (backHalfOnly)
+        {
+            // 앞(얼굴 쪽)이 열린 천(뒷목 가리개)을 만들 때: 가운데가 z < 0.02 인 삼각형만 남긴다
+            List<int> kept = new List<int>();
+            for (int t = 0; t < triangles.Count; t += 3)
+            {
+                float centerZ = (vertices[triangles[t]].z + vertices[triangles[t + 1]].z + vertices[triangles[t + 2]].z) / 3f;
+                if (centerZ < 0.02f)
+                {
+                    kept.Add(triangles[t]); kept.Add(triangles[t + 1]); kept.Add(triangles[t + 2]);
+                }
+            }
+            triangles = kept;
         }
 
         Mesh mesh = new Mesh { name = name };
@@ -247,84 +262,96 @@ public static class CrewBodyMeshLibrary
         return 0.5f * (2f * p1 + (p2 - p0) * t + (2f * p0 - 5f * p1 + 4f * p2 - p3) * t2 + (3f * p1 - p0 - 3f * p2 + p3) * t3);
     }
 
-    // ------------------------------------------------------------------ 깎은 나무 가면
+    // ------------------------------------------------------------------ 머리에 붙는 가면
+    // 가면을 판처럼 얼굴 앞에 세우면 옆에서 볼 때 떠 보이고 머리 천·끈과 겹친다.
+    // 그래서 머리(천) 타원체 표면을 그대로 따라가는 껍데기로 만든다: 머리 표면에서 MaskLift만큼 띄우고 MaskThickness 두께.
+    // 턱 아래는 머리보다 길고 뾰족하게 늘여 조금 기괴한 인상을 준다.
+    // 같은 계산으로 가면 위에 칠한 무늬(눈 띠, 눈물 자국, 눈 고리)도 만든다 → 무늬가 가면에 딱 붙는다.
+
+    /// <summary>머리(천) 타원체 반지름 (x 좌우, y 위아래, z 앞뒤). MaskCrewCharacterBuilder의 머리 천 크기와 같다.</summary>
+    public static readonly Vector3 HeadRadius = new Vector3(0.1f, 0.125f, 0.115f);
+    public const float MaskLift = 0.006f;       // 머리 표면에서 띄우는 거리
+    public const float MaskThickness = 0.014f;  // 가면 두께
+    public const float MaskBottom = -0.17f;     // 턱 끝 높이 (머리 중심 기준)
+    public const float MaskTop = 0.07f;         // 이마 높이 (모자 챙보다 약 2cm 아래)
+    public const float EyeHeight = 0.02f;       // 눈 높이
+    public const float EyeAngle = 0.4f;         // 눈 위치 (정면에서 좌우로 돈 각도, 라디안)
 
     /// <summary>
-    /// 얼굴을 감싸 휘어진 나무 가면. 머리 중심이 기준점이고 +Z(앞)를 본다.
-    /// fullFace=false면 코 위까지만 덮는 반가면. 눈구멍은 뚫려 있다 (뒤에 어두운 그늘을 따로 둔다).
-    /// 앞면 + 뒷면 + 바깥 테두리 두께로 만들어 옆에서 봐도 얇은 종이처럼 보이지 않는다.
+    /// 가면(twoSided = true) 또는 가면 위 칠 무늬(twoSided = false) 메시.
+    /// y0~y1 높이, u0~u1 좌우 범위(-1 왼쪽 끝 ~ 1 오른쪽 끝)만 만든다.
+    /// maxEyeDistance가 0보다 크면 눈구멍 둘레(눈 거리 1 ~ maxEyeDistance)만 남긴다 (눈 고리 무늬용).
     /// </summary>
-    public static Mesh GetCarvedMask(string name, bool fullFace)
+    public static Mesh GetFaceMask(string name, float y0, float y1, float u0, float u1, float extraLift, bool twoSided, float maxEyeDistance, int columns, int rows)
     {
-        const int columns = 16;
-        const int rows = 18;
-        const float thickness = 0.016f;
-        float bottom = fullFace ? 0f : 0.48f;
-
         List<Vector3> vertices = new List<Vector3>();
         List<Vector2> uvs = new List<Vector2>();
         List<int> triangles = new List<int>();
-
-        // 앞면 격자, 뒷면 격자 (같은 모양을 두께만큼 뒤로)
-        int gridSize = (columns + 1) * (rows + 1);
-        for (int layer = 0; layer < 2; layer++)
+        int layers = twoSided ? 2 : 1;
+        for (int layer = 0; layer < layers; layer++)
         {
+            // 0번 층 = 바깥 면, 1번 층 = 머리 쪽 안쪽 면
+            float lift = layer == 0 ? MaskLift + MaskThickness + extraLift : MaskLift;
             for (int j = 0; j <= rows; j++)
             {
-                float v = Mathf.Lerp(bottom, 1f, (float)j / rows); // 0 = 턱, 1 = 이마
+                float y = Mathf.Lerp(y0, y1, (float)j / rows);
                 for (int i = 0; i <= columns; i++)
                 {
-                    float u = (float)i / columns * 2f - 1f;       // -1 = 왼쪽, 1 = 오른쪽
-                    Vector3 p = MaskSurface(u, v);
-                    if (layer == 1)
-                    {
-                        p.z -= thickness;
-                    }
-                    vertices.Add(p);
-                    uvs.Add(new Vector2(u * 0.5f + 0.5f, v));
+                    float u = Mathf.Lerp(u0, u1, (float)i / columns);
+                    vertices.Add(FacePoint(u * FaceHalfAngle(y), y, lift));
+                    uvs.Add(new Vector2(u * 0.5f + 0.5f, (y - MaskBottom) / (MaskTop - MaskBottom)));
                 }
             }
         }
 
+        int gridSize = (columns + 1) * (rows + 1);
         for (int j = 0; j < rows; j++)
         {
             for (int i = 0; i < columns; i++)
             {
-                float u = ((i + 0.5f) / columns) * 2f - 1f;
-                float v = Mathf.Lerp(bottom, 1f, (j + 0.5f) / rows);
-                if (IsEyeHole(u, v))
+                float y = Mathf.Lerp(y0, y1, (j + 0.5f) / rows);
+                float angle = Mathf.Lerp(u0, u1, (i + 0.5f) / columns) * FaceHalfAngle(y);
+                float eye = EyeDistance(angle, y);
+                if (eye < 1f || (maxEyeDistance > 0f && eye > maxEyeDistance))
                 {
-                    continue;
+                    continue; // 눈구멍이거나, 눈 고리 바깥
                 }
                 int a = j * (columns + 1) + i;
                 int b = a + 1;
                 int c = a + columns + 2;
                 int d = a + columns + 1;
-                // 앞면: 앞(+Z)을 보게
-                AddFacing(triangles, vertices, a, b, c, Vector3.forward);
-                AddFacing(triangles, vertices, a, c, d, Vector3.forward);
-                // 뒷면: 뒤(-Z)를 보게
-                AddFacing(triangles, vertices, a + gridSize, c + gridSize, b + gridSize, Vector3.back);
-                AddFacing(triangles, vertices, a + gridSize, d + gridSize, c + gridSize, Vector3.back);
+                // 머리 중심(0,0,0)에서 바깥쪽이 앞면
+                Vector3 outward = vertices[a];
+                AddFacing(triangles, vertices, a, b, c, outward);
+                AddFacing(triangles, vertices, a, c, d, outward);
+                if (twoSided)
+                {
+                    AddFacing(triangles, vertices, a + gridSize, c + gridSize, b + gridSize, -outward);
+                    AddFacing(triangles, vertices, a + gridSize, d + gridSize, c + gridSize, -outward);
+                }
             }
         }
 
-        // 바깥 테두리 두께 (네 변)
-        for (int i = 0; i < columns; i++)
+        if (twoSided)
         {
-            AddEdgeWall(triangles, vertices, i, i + 1, gridSize, Vector3.down);                                   // 턱 쪽
-            int top = rows * (columns + 1);
-            AddEdgeWall(triangles, vertices, top + i, top + i + 1, gridSize, Vector3.up);                        // 이마 쪽
-        }
-        for (int j = 0; j < rows; j++)
-        {
-            int left = j * (columns + 1);
-            AddEdgeWall(triangles, vertices, left, left + columns + 1, gridSize, Vector3.left);
-            int right = left + columns;
-            AddEdgeWall(triangles, vertices, right, right + columns + 1, gridSize, Vector3.right);
+            // 가장자리 벽: 두께가 보이게 바깥 면과 안쪽 면을 잇는다. 바깥 방향은 이웃 점에서 멀어지는 쪽
+            for (int i = 0; i < columns; i++)
+            {
+                int top = rows * (columns + 1) + i;
+                AddEdgeWall(triangles, vertices, i, i + 1, gridSize, vertices[i] - vertices[i + columns + 1]);
+                AddEdgeWall(triangles, vertices, top, top + 1, gridSize, vertices[top] - vertices[top - columns - 1]);
+            }
+            for (int j = 0; j < rows; j++)
+            {
+                int left = j * (columns + 1);
+                int right = left + columns;
+                AddEdgeWall(triangles, vertices, left, left + columns + 1, gridSize, vertices[left] - vertices[left + 1]);
+                AddEdgeWall(triangles, vertices, right, right + columns + 1, gridSize, vertices[right] - vertices[right - 1]);
+            }
         }
 
         Mesh mesh = new Mesh { name = name };
+        mesh.indexFormat = vertices.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
         mesh.SetVertices(vertices);
         mesh.SetUVs(0, uvs);
         mesh.SetTriangles(triangles, 0);
@@ -334,31 +361,44 @@ public static class CrewBodyMeshLibrary
         return EditorAssetUtility.SaveOrLoadMesh(MeshFolder, mesh);
     }
 
-    // 가면 겉면 모양. u: 좌우 -1~1, v: 아래(턱) 0 ~ 위(이마) 1.
-    private static Vector3 MaskSurface(float u, float v)
+    /// <summary>높이 y에서 가면이 붙는 머리 단면 크기(0~1). 턱 아래는 머리보다 길게 뾰족해진다.</summary>
+    private static float FaceRing(float y)
     {
-        // 윤곽: 위아래가 둥근 방패꼴. 이마 쪽이 조금 넓고 턱 쪽이 좁다.
-        float roundTopBottom = Mathf.Sqrt(Mathf.Max(0.05f, 1f - Mathf.Pow((v - 0.5f) / 0.56f, 4f)));
-        float width = 0.12f * (0.7f + 0.3f * Mathf.Sin(Mathf.Min(1f, v * 1.3f) * Mathf.PI * 0.5f)) * roundTopBottom;
-        float x = u * width;
-        float y = (v - 0.5f) * 0.34f;
-        // 얼굴을 감싸는 곡면 (가장자리가 뒤로 휜다)
-        float z = 0.135f - 0.085f * u * u - 0.03f * Mathf.Pow(v - 0.6f, 2f);
-        // 코 능선 (가운데 세로로 도드라짐)
-        float noseZone = (v > 0.3f && v < 0.68f) ? 1f : 0.25f;
-        z += 0.022f * Mathf.Exp(-Mathf.Pow(u / 0.14f, 2f)) * noseZone;
-        // 눈썹 턱 (눈 위 가로로 도드라짐)
-        z += 0.012f * Mathf.Exp(-Mathf.Pow((v - 0.74f) / 0.05f, 2f));
-        return new Vector3(x, y, z);
+        if (y >= -0.06f)
+        {
+            return Mathf.Sqrt(Mathf.Max(0f, 1f - (y / HeadRadius.y) * (y / HeadRadius.y)));
+        }
+        float atJaw = Mathf.Sqrt(1f - (0.06f / HeadRadius.y) * (0.06f / HeadRadius.y));
+        float t = (y + 0.06f) / (MaskBottom + 0.06f); // 0 = 턱선, 1 = 턱 끝
+        return atJaw + (0.32f - atJaw) * Mathf.Pow(t, 1.3f);
     }
 
-    // 눈구멍: 살짝 아래로 처진 아몬드 모양 (사납지 않고, 무표정해서 속을 알 수 없는 인상)
-    private static bool IsEyeHole(float u, float v)
+    /// <summary>높이 y에서 가면 좌우 폭(라디안). 눈 높이가 가장 넓고 턱으로 갈수록 좁다.</summary>
+    private static float FaceHalfAngle(float y)
     {
-        float centerU = 0.42f;
-        float du = (Mathf.Abs(u) - centerU) / 0.2f;
-        float dv = (v - 0.63f + 0.03f * (Mathf.Abs(u) - centerU) / 0.2f) / 0.055f;
-        return du * du + dv * dv < 1f;
+        float t = (y - MaskBottom) / (MaskTop - MaskBottom); // 0 턱 ~ 1 이마
+        return 0.55f + 0.75f * Mathf.Sin(Mathf.Min(1f, t * 1.35f) * Mathf.PI * 0.5f) - 0.12f * Mathf.Max(0f, t - 0.8f) / 0.2f;
+    }
+
+    /// <summary>머리 표면의 한 점을 바깥(노멀) 방향으로 lift만큼 띄운 위치. 콧날과 눈썹뼈를 깎은 느낌으로 더한다.</summary>
+    private static Vector3 FacePoint(float angle, float y, float lift)
+    {
+        float ring = FaceRing(y);
+        Vector3 p = new Vector3(HeadRadius.x * ring * Mathf.Sin(angle), y, HeadRadius.z * ring * Mathf.Cos(angle));
+        Vector3 normal = new Vector3(p.x / (HeadRadius.x * HeadRadius.x), 0.4f * y / (HeadRadius.y * HeadRadius.y), p.z / (HeadRadius.z * HeadRadius.z)).normalized;
+        float nose = 0.018f * Mathf.Exp(-(angle / 0.16f) * (angle / 0.16f)) * ((y > -0.1f && y < 0.03f) ? 1f : 0.35f);
+        float browOffset = (y - EyeHeight - 0.024f) / 0.012f;
+        float brow = 0.008f * Mathf.Exp(-browOffset * browOffset) * (1f - 0.5f * Mathf.Abs(angle));
+        return p + normal * (lift + nose + brow);
+    }
+
+    /// <summary>눈구멍 타원 안이면 1보다 작다. 바깥 눈꼬리를 아주 조금 올린다.</summary>
+    public static float EyeDistance(float angle, float y)
+    {
+        float a = Mathf.Abs(angle);
+        float du = (a - EyeAngle) / 0.2f;
+        float dv = (y - EyeHeight - 0.008f * (a - EyeAngle) / 0.2f) / 0.02f;
+        return Mathf.Sqrt(du * du + dv * dv);
     }
 
     private static void AddEdgeWall(List<int> triangles, List<Vector3> vertices, int a, int b, int gridSize, Vector3 outward)

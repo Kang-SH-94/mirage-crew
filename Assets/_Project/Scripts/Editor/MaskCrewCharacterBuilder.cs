@@ -36,7 +36,7 @@ public static class MaskCrewCharacterBuilder
     private const float HeadHeight = 0.72f;
 
     /// <summary>가면에 칠한 무늬. 멀리서도 누군지 구분하게 해 준다 (입처럼 보이지 않게 모두 눈 위·옆에 둔다).</summary>
-    public enum MaskMark { BrowBand, CheekLines, EyeRing }
+    public enum MaskMark { EyeBand, CheekLines, EyeRing }
 
     /// <summary>대원마다 다른 생김새(색과 가면 무늬).</summary>
     public struct CrewLook
@@ -61,7 +61,7 @@ public static class MaskCrewCharacterBuilder
             wrapColor = Hex("#6E3C2C"),
             patchColor = Hex("#5E5A44"),
             bedrollColor = Hex("#4E5A46"),
-            mark = MaskMark.BrowBand,
+            mark = MaskMark.EyeBand,
         };
     }
 
@@ -189,73 +189,86 @@ public static class MaskCrewCharacterBuilder
     {
         Transform head = CreatePivot("Head", upperBody, new Vector3(0f, HeadHeight, 0f));
 
-        // 머리 천: 머리를 감싼 천. 가면 뒤에서 옆과 뒤로만 보이게 가면보다 뒤로 물려 둔다.
-        // (예전 후드는 앞 테두리가 가면 옆을 뚫고 나와 겹쳐 보였다 → 테두리를 없애고, 천은 가면 뒤로만)
-        AddPrimitive(PrimitiveType.Sphere, "HeadWrap", head, new Vector3(0f, -0.005f, -0.035f), Vector3.zero, new Vector3(0.25f, 0.27f, 0.25f), p.wrap);
-        // 뒤통수 매듭 부분 (뒷모습 실루엣에 볼륨을 준다)
-        AddPrimitive(PrimitiveType.Sphere, "WrapKnot", head, new Vector3(0f, 0.002f, -0.125f), Vector3.zero, new Vector3(0.17f, 0.2f, 0.08f), p.wrap);
-        // 목을 감싼 천: 머리와 목도리 사이 틈을 메운다
-        Mesh neckWrap = CrewBodyMeshLibrary.GetSweptTube("Crew_NeckWrap",
-            new[] { new Vector3(0f, -0.17f, -0.02f), new Vector3(0f, -0.09f, -0.03f) },
-            new[] { new Vector2(0.1f, 0.095f), new Vector2(0.112f, 0.105f) }, false);
-        AddMesh(neckWrap, "NeckWrap", head, Vector3.zero, Vector3.zero, Vector3.one, p.wrap);
+        // 머리 천: 머리 전체를 감싼 천. 가면은 이 표면을 그대로 따라가며 붙는다 (CrewBodyMeshLibrary.HeadRadius).
+        // 예전처럼 판 모양 가면을 앞에 세우면 옆에서 떠 보이고 천·끈과 겹쳐서, 머리와 가면을 같은 타원체 기준으로 맞췄다.
+        Vector3 headRadius = CrewBodyMeshLibrary.HeadRadius;
+        AddPrimitive(PrimitiveType.Sphere, "HeadWrap", head, Vector3.zero, Vector3.zero, headRadius * 2f, p.wrap);
+        // 목 (천으로 감쌈): 머리와 목도리 사이 틈을 메운다
+        Mesh neck = CrewBodyMeshLibrary.GetSweptTube("Crew_Neck",
+            new[] { new Vector3(0f, -0.22f, -0.01f), new Vector3(0f, -0.1f, -0.015f) },
+            new[] { new Vector2(0.07f, 0.068f), new Vector2(0.085f, 0.085f) }, false);
+        AddMesh(neck, "Neck", head, Vector3.zero, Vector3.zero, Vector3.one, p.wrap);
+        // 뒷목 햇빛 가리개: 모자 아래에서 어깨로 늘어뜨린 천. 옆·뒤에서 모자와 몸이 자연스럽게 이어진다 (얼굴 쪽은 열림)
+        Mesh curtain = CrewBodyMeshLibrary.GetSweptTube("Crew_NeckCurtain",
+            new[] { new Vector3(0f, 0.07f, -0.01f), new Vector3(0f, -0.05f, -0.035f), new Vector3(0f, -0.16f, -0.06f) },
+            new[] { new Vector2(0.108f, 0.122f), new Vector2(0.112f, 0.128f), new Vector2(0.122f, 0.13f) }, false, true);
+        AddMesh(curtain, "NeckCurtain", head, Vector3.zero, Vector3.zero, Vector3.one, p.wrap);
 
-        // 눈구멍 뒤 어두운 그늘 (가면에 뚫린 눈으로 살이 보이지 않게, 속을 알 수 없는 인상)
+        // 눈구멍 뒤 어두운 그늘 (뚫린 눈으로 속이 보이지 않는 섬뜩한 인상)
         for (int i = -1; i <= 1; i += 2)
         {
-            AddPrimitive(PrimitiveType.Sphere, "EyeShade", head, new Vector3(i * 0.05f, 0.03f, 0.098f), Vector3.zero, new Vector3(0.06f, 0.035f, 0.03f), p.eyeShade, false);
+            AddPrimitive(PrimitiveType.Sphere, "EyeShade", head, new Vector3(i * 0.039f, CrewBodyMeshLibrary.EyeHeight, 0.1f), Vector3.zero, new Vector3(0.05f, 0.03f, 0.03f), p.eyeShade, false);
         }
 
-        // 깎은 나무 가면: 머리 천보다 조금 좁게 해서 옆으로 천이 보이게 한다 (얼굴 크기에 맞춘 실제 가면 비율)
-        AddMesh(CrewBodyMeshLibrary.GetCarvedMask("Crew_CarvedMask", true), "Mask", head, new Vector3(0f, -0.02f, -0.005f), Vector3.zero, new Vector3(0.96f, 0.9f, 1.04f), p.mask);
+        // 깎은 나무 가면: 이마(모자 챙 아래)부터 길게 뾰족한 턱까지
+        Mesh mask = CrewBodyMeshLibrary.GetFaceMask("Crew_FaceMask", CrewBodyMeshLibrary.MaskBottom, CrewBodyMeshLibrary.MaskTop, -1f, 1f, 0f, true, 0f, 64, 56);
+        AddMesh(mask, "Mask", head, Vector3.zero, Vector3.zero, Vector3.one, p.mask);
 
-        // 가면 끈: 중심을 뒤로 빼서 앞쪽은 가면 뒤에 숨고, 옆과 뒤통수에서만 보인다
-        AddMesh(ProceduralMeshLibrary.GetTorus("Torus_MaskStrap", 0.13f, 0.008f, 32, 6), "MaskStrap", head, new Vector3(0f, 0.03f, -0.05f), new Vector3(-4f, 0f, 0f), Vector3.one, p.leather, false);
+        // 가면 끈: 머리 천에 딱 붙는 납작한 띠. 앞쪽은 가면 안쪽에 숨는다
+        AddMesh(ProceduralMeshLibrary.GetTorus("Torus_UnitStrap", 1f, 0.008f, 40, 6), "MaskStrap", head,
+            new Vector3(0f, CrewBodyMeshLibrary.EyeHeight + 0.01f, -0.004f), Vector3.zero, new Vector3(headRadius.x * 1.03f, 1f, headRadius.z * 1.03f), p.leather, false);
 
-        BuildHat(head, p);
         BuildMaskMark(head, look.mark, p);
+        BuildHat(head, p);
         return head;
     }
 
-    // 가면 무늬. 모두 눈 높이 위나 옆에 두어 입처럼 보이지 않게 한다 (예전 피드백: 이마 문장이 입처럼 보였다).
-    // 챙 넓은 가죽 모자 + 모자 띠(대원 색) + 띠 위에 올려 둔 황동 고글.
-    // 탐험 측량대 느낌을 주고, 챙이 가면 윗부분에 그늘을 드리워 노을빛에서 얼굴이 덜 번쩍인다.
-    private static void BuildHat(Transform head, Palette p)
-    {
-        Transform hat = CreatePivot("Hat", head, new Vector3(0f, 0.165f, -0.01f));
-        hat.localRotation = Quaternion.Euler(-7f, 0f, 0f); // 챙 앞이 살짝 내려가게
-        AddPrimitive(PrimitiveType.Cylinder, "Brim", hat, Vector3.zero, Vector3.zero, new Vector3(0.43f, 0.008f, 0.45f), p.hat);
-        Mesh crown = CrewBodyMeshLibrary.GetSweptTube("Crew_HatCrown",
-            new[] { new Vector3(0f, 0f, 0f), new Vector3(0f, 0.07f, 0f), new Vector3(0f, 0.12f, 0.005f) },
-            new[] { new Vector2(0.128f, 0.132f), new Vector2(0.12f, 0.125f), new Vector2(0.085f, 0.09f) });
-        AddMesh(crown, "Crown", hat, Vector3.zero, Vector3.zero, Vector3.one, p.hat);
-        AddMesh(ProceduralMeshLibrary.GetTorus("Torus_HatBand", 0.127f, 0.016f, 32, 6), "HatBand", hat, new Vector3(0f, 0.025f, 0f), Vector3.zero, new Vector3(1f, 1f, 1.03f), p.mark, false);
-
-        for (int i = -1; i <= 1; i += 2)
-        {
-            Vector3 lensPosition = new Vector3(i * 0.042f, 0.055f, 0.118f);
-            AddMesh(ProceduralMeshLibrary.GetTorus("Torus_GoggleRim", 0.032f, 0.009f, 16, 6), "GoggleRim", hat, lensPosition, new Vector3(80f, 0f, 0f), Vector3.one, p.brass, false);
-            AddPrimitive(PrimitiveType.Sphere, "GoggleLens", hat, lensPosition + new Vector3(0f, 0f, 0.001f), new Vector3(80f, 0f, 0f), new Vector3(0.055f, 0.012f, 0.055f), p.lens, false);
-        }
-    }
-
+    // 가면 위에 칠한 대원 무늬. 가면과 같은 곡면 계산으로 만들어 가면에 딱 붙는다.
+    // 이마 문장은 쓰지 않는다 (예전 피드백: 이마 무늬가 입처럼 보이거나 어색했다). 모두 눈 주변에만 둔다.
     private static void BuildMaskMark(Transform head, MaskMark mark, Palette p)
     {
-        if (mark == MaskMark.BrowBand)
+        float eye = CrewBodyMeshLibrary.EyeHeight;
+        const float paintLift = 0.0015f; // 칠이 가면 표면 바로 위에 오게 (깜빡임 방지로 아주 조금 띄움)
+        if (mark == MaskMark.EyeBand)
         {
-            AddPrimitive(PrimitiveType.Sphere, "MarkBrow", head, new Vector3(0f, 0.1f, 0.133f), Vector3.zero, new Vector3(0.14f, 0.024f, 0.02f), p.mark, false);
+            // 두 눈을 가로지르는 칠 띠
+            Mesh band = CrewBodyMeshLibrary.GetFaceMask("Crew_MarkEyeBand", eye - 0.014f, eye + 0.014f, -0.8f, 0.8f, paintLift, false, 0f, 40, 4);
+            AddMesh(band, "MarkEyeBand", head, Vector3.zero, Vector3.zero, Vector3.one, p.mark, false);
         }
         else if (mark == MaskMark.CheekLines)
         {
-            for (int i = -1; i <= 1; i += 2)
-            {
-                AddPrimitive(PrimitiveType.Sphere, "MarkCheek", head, new Vector3(i * 0.06f, -0.015f, 0.138f), new Vector3(0f, 0f, i * 12f), new Vector3(0.018f, 0.08f, 0.018f), p.mark, false);
-            }
+            // 눈 밑으로 흘러내린 눈물 자국 (좌우 한 줄씩)
+            Mesh left = CrewBodyMeshLibrary.GetFaceMask("Crew_MarkTearL", -0.075f, eye - 0.02f, -0.5f, -0.36f, paintLift, false, 0f, 3, 8);
+            Mesh right = CrewBodyMeshLibrary.GetFaceMask("Crew_MarkTearR", -0.075f, eye - 0.02f, 0.36f, 0.5f, paintLift, false, 0f, 3, 8);
+            AddMesh(left, "MarkTear", head, Vector3.zero, Vector3.zero, Vector3.one, p.mark, false);
+            AddMesh(right, "MarkTear", head, Vector3.zero, Vector3.zero, Vector3.one, p.mark, false);
         }
         else
         {
-            // 한쪽 눈 둘레 고리 (해적 안대처럼 비대칭이라 멀리서도 눈에 띈다)
-            AddMesh(ProceduralMeshLibrary.GetTorus("Torus_MarkEyeRing", 0.045f, 0.01f, 20, 6), "MarkEyeRing", head, new Vector3(-0.05f, 0.03f, 0.125f), new Vector3(90f, 0f, 0f), new Vector3(1.1f, 1f, 0.75f), p.mark, false);
+            // 한쪽 눈 둘레 고리 (비대칭이라 멀리서도 눈에 띈다)
+            Mesh ring = CrewBodyMeshLibrary.GetFaceMask("Crew_MarkEyeRing", eye - 0.045f, eye + 0.05f, -0.72f, -0.12f, paintLift, false, 1.6f, 20, 16);
+            AddMesh(ring, "MarkEyeRing", head, Vector3.zero, Vector3.zero, Vector3.one, p.mark, false);
+        }
+    }
+
+    // 챙 넓은 가죽 모자 + 모자 띠(대원 색) + 띠 위에 올려 둔 황동 고글.
+    // 모자 바닥은 머리 천 윗부분을 덮고, 챙은 가면 윗선(MaskTop)보다 위에 있어 가면과 겹치지 않는다.
+    private static void BuildHat(Transform head, Palette p)
+    {
+        Transform hat = CreatePivot("Hat", head, new Vector3(0f, 0.09f, -0.005f));
+        hat.localRotation = Quaternion.Euler(-5f, 0f, 0f); // 챙 앞이 살짝 내려가게
+        AddPrimitive(PrimitiveType.Cylinder, "Brim", hat, Vector3.zero, Vector3.zero, new Vector3(0.4f, 0.007f, 0.42f), p.hat);
+        Mesh crown = CrewBodyMeshLibrary.GetSweptTube("Crew_HatCrown",
+            new[] { new Vector3(0f, 0f, 0f), new Vector3(0f, 0.075f, 0f), new Vector3(0f, 0.125f, 0.004f) },
+            new[] { new Vector2(0.098f, 0.11f), new Vector2(0.095f, 0.106f), new Vector2(0.066f, 0.074f) });
+        AddMesh(crown, "Crown", hat, Vector3.zero, Vector3.zero, Vector3.one, p.hat);
+        AddMesh(ProceduralMeshLibrary.GetTorus("Torus_UnitHatBand", 1f, 0.014f, 40, 6), "HatBand", hat, new Vector3(0f, 0.02f, 0f), Vector3.zero, new Vector3(0.099f, 1f, 0.111f), p.mark, false);
+
+        for (int i = -1; i <= 1; i += 2)
+        {
+            Vector3 lensPosition = new Vector3(i * 0.04f, 0.052f, 0.104f);
+            AddMesh(ProceduralMeshLibrary.GetTorus("Torus_GoggleRim", 0.03f, 0.008f, 16, 6), "GoggleRim", hat, lensPosition, new Vector3(78f, 0f, 0f), Vector3.one, p.brass, false);
+            AddPrimitive(PrimitiveType.Sphere, "GoggleLens", hat, lensPosition + new Vector3(0f, 0f, 0.001f), new Vector3(78f, 0f, 0f), new Vector3(0.05f, 0.011f, 0.05f), p.lens, false);
         }
     }
 
