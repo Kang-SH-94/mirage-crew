@@ -140,38 +140,179 @@ public static class GroundTrapShapes
         stake.localPosition = new Vector3(0.45f, 0.08f, 0.08f);
         stake.localRotation = Quaternion.Euler(0f, 0f, -10f);
         stake.localScale = new Vector3(0.045f, 0.18f, 0.045f);
-        TrapShapeBuilder.CreateStick("StakeTie", visual, materials.rope,
+        // 말뚝과 고리를 잇는 짧은 줄 (장전된 동안만). 발동하면 끊어지고 말뚝에 짧은 끝만 늘어진다.
+        // 예전엔 발동 뒤에도 이 줄이 땅바닥 모양 그대로 남아 있었다 (테스트 지적).
+        Transform stakeTie = TrapShapeBuilder.CreateStick("StakeTie", visual, materials.rope,
             new Vector3(0.43f, 0.2f, 0.08f), new Vector3(0.29f, 0.03f, 0.05f), 0.015f, false);
+        Transform stakeTieEnd = TrapShapeBuilder.CreateStick("StakeTieEnd", visual, materials.rope,
+            new Vector3(0.43f, 0.2f, 0.08f), new Vector3(0.4f, 0.07f, 0.12f), 0.015f, false);
+        stakeTieEnd.gameObject.SetActive(false);
 
-        // 휜 가지(용수철 장대): 덤불 속에서 뻗어 나온 잎 없는 가는 가지. 뿌리가 기준점이고 Z축으로 78도 휘어 끝이 고리 위로 온다.
-        // 예전엔 잎 달린 3.6m 어린나무가 눕혀져 있어 "여기만 누운 나무"로 바로 티가 났다 (테스트 지적).
-        // 지금은 밑동이 덤불에 묻히고, 가지는 손가락 굵기라 풀 사이로 잘 안 보인다. 단서 = 덤불에서 이상하게 길게 뻗은 가지 하나.
-        // 길이 2.9m: 매달렸을 때(22도) 끝 높이 약 2.7m → 거꾸로 매달린 사람(1.85m) 머리가 땅에 닿지 않는다.
-        Vector3 saplingBase = new Vector3(2.8f, 0f, 0.2f);
-        Transform sapling = TrapShapeBuilder.CreateGroup("Sapling", visual, saplingBase);
-        Mesh trunk = NatureMeshLibrary.GetTaperedCylinder("Trap_SpringPole", 0.04f, 0.014f, 2.9f, 6);
-        // 줄기는 땅속 0.1m부터 시작해 뿌리가 떠 보이지 않게 한다.
-        TrapShapeBuilder.CreatePart("Trunk", sapling, trunk, materials.trapStick,
-            new Vector3(0f, -0.1f, 0f), Quaternion.identity, Vector3.one);
-        Transform tip = TrapShapeBuilder.CreateGroup("Tip", sapling, new Vector3(0f, 2.8f, 0f));
-        sapling.localRotation = Quaternion.Euler(0f, 0f, 78f);
-
-        // 밑동을 덮는 덤불 (길가 덤불과 같은 모양이라 덤불만 보고는 구별할 수 없다)
-        BushBuilder.CreateBush(visual, "CoverBush", saplingBase + new Vector3(0.15f, 0f, 0f), 1.05f, materials, 211);
-        // 가지가 지나가는 풀밭 (가지 아래쪽을 가린다)
-        TrapShapeBuilder.AddGrassRing(TrapShapeBuilder.CreateGroup("PoleGrass", visual, new Vector3(1.5f, 0f, 0.15f)), materials, 5, 0.7f, 0.85f, 212);
-
-        // 나무 끝과 고리를 잇는 밧줄
+        // 나무 가지에서 발목까지 곧게 당겨지는 밧줄: 발동한 뒤에만 보인다.
+        // 장전된 동안 밧줄은 땅을 따라 나무 밑동까지 가서 줄기를 타고 올라간다 (BuildSnareSupport가 만든다).
         Transform rope = TrapShapeBuilder.CreateCylinder("Rope", visual, materials.rope, false);
-        TrapMotion.StretchBetween(rope, tip.position, loop.transform.position, 0.025f);
+        rope.gameObject.SetActive(false);
 
         TrapShapeBuilder.AddTrigger(root, new Vector3(0.9f, 1f, 0.9f), new Vector3(0f, 0.5f, 0f));
 
         SnareMotion motion = root.AddComponent<SnareMotion>();
-        EditorAssetUtility.SetReference(motion, "sapling", sapling);
-        EditorAssetUtility.SetReference(motion, "saplingTip", tip);
         EditorAssetUtility.SetReference(motion, "loop", loop.transform);
         EditorAssetUtility.SetReference(motion, "rope", rope);
+        EditorAssetUtility.SetReferenceArray(motion, "armedOnlyParts", new[] { stakeTie.gameObject });
+        EditorAssetUtility.SetReferenceArray(motion, "sprungOnlyParts", new[] { stakeTieEnd.gameObject, rope.gameObject });
+    }
+
+    // 올가미 나무 치수 (함정 기준 좌표). 나무는 고리에서 +X 쪽으로 2.6m.
+    private static readonly Vector3 SnareTreeLocal = new Vector3(2.6f, 0f, 0.3f);
+    private const float SnareTrunkHeight = 3.6f;   // 숲의 둥근 나무(2.7~3.7m)와 같은 키
+    private const float SnareBranchHeight = 3.0f;  // 고리 쪽으로 뻗은 가지가 줄기에서 나오는 높이
+    private static readonly Vector3 SnareTipLocal = new Vector3(0.85f, 3.25f, 0.2f); // 가지 끝 (사람이 매달리는 곳)
+
+    /// <summary>
+    /// 올가미 옆의 나무 한 그루. 숲의 둥근 나무와 같은 메시·재질로 만들어 "여기만 있는 이상한 나무"가 없다 (테스트 지적).
+    /// 고리 쪽으로 뻗은 가지 하나가 도르래 역할을 하고, 줄기 반대편 갈래에 얹어 둔 추(밧줄로 묶은 돌)가
+    /// 밟는 순간 떨어지며 사람을 거꾸로 끌어올린다.
+    /// 나무는 받침(환각과 상관없이 늘 보임)에, 밧줄·추는 함정(Visual)에 둔다: 환각으로 함정이 안 보이는 사람에겐 밧줄도 안 보인다.
+    /// </summary>
+    public static void BuildSnareSupport(Transform trapRoot, Transform parent, TestMapMaterials materials)
+    {
+        Transform support = new GameObject(trapRoot.name + "_Tree").transform;
+        support.SetParent(parent, false);
+        // 함정은 비탈에 맞춰 조금 기울어 있다. 나무는 똑바로 서야 하므로 방향(yaw)만 따른다.
+        support.SetPositionAndRotation(trapRoot.position, Quaternion.Euler(0f, trapRoot.eulerAngles.y, 0f));
+
+        // ---- 나무: NatureDecorator의 둥근 나무와 같은 줄기 메시·껍질·잎 메시
+        Vector3 treeWorld = support.TransformPoint(SnareTreeLocal);
+        float treeGround = TestMapLayout.GetSurfaceHeight(treeWorld.x, treeWorld.z);
+        // 나무 기준점 = 땅 0.3m 아래 (비탈에서도 뿌리가 떠 보이지 않게). 아래 높이는 모두 함정 루트 기준이다.
+        float baseY = treeGround - trapRoot.position.y - 0.3f;
+        Vector3 trunkBase = SnareTreeLocal + new Vector3(0f, baseY, 0f);
+        Mesh trunkMesh = NatureMeshLibrary.GetTaperedCylinder("Trunk_Tree", 0.26f, 0.15f, 1f, 7);
+        GameObject trunk = NatureDecorator.CreateMeshObject("Trunk", support, trunkMesh, materials.bark,
+            trunkBase, Quaternion.identity, new Vector3(1f, SnareTrunkHeight + 0.3f, 1f), local: true);
+        CapsuleCollider trunkBody = trunk.AddComponent<CapsuleCollider>();
+        trunkBody.radius = 0.25f;
+        trunkBody.height = 1f;                       // 줄기 메시는 1m라 늘린 배율(Y)이 실제 높이가 된다
+        trunkBody.center = new Vector3(0f, 0.5f, 0f);
+
+        Mesh[] canopyMeshes =
+        {
+            NatureMeshLibrary.GetLumpySphere("Lumpy_Canopy_A", 1, 0.12f, 11),
+            NatureMeshLibrary.GetLumpySphere("Lumpy_Canopy_B", 1, 0.12f, 12),
+            NatureMeshLibrary.GetLumpySphere("Lumpy_Canopy_C", 1, 0.12f, 13),
+        };
+        float top = baseY + SnareTrunkHeight + 0.3f;
+        // 가지 셋 + 잎 덩어리 셋 + 꼭대기 하나 (숲 나무와 같은 짜임). 0번 가지가 고리 쪽으로 뻗은 "올가미 가지".
+        Vector3[] leafCenters =
+        {
+            new Vector3(1.05f, top + 0.35f, 0.25f),   // 올가미 가지 위 (가지 끝보다 높아서 매달린 발이 잎에 묻히지 않는다)
+            new Vector3(3.3f, top + 0.15f, 0.95f),
+            new Vector3(3.2f, top + 0.25f, -0.45f),
+        };
+        float[] leafSizes = { 0.85f, 0.95f, 0.9f };
+        Material[] leafMaterials = { materials.leavesSage, materials.leavesOlive, materials.leavesSage };
+        for (int i = 0; i < leafCenters.Length; i++)
+        {
+            Vector3 branchStart = new Vector3(SnareTreeLocal.x, top - (i == 0 ? 0.55f : 0.75f), SnareTreeLocal.z);
+            Vector3 branchEnd = leafCenters[i] - Vector3.up * (leafSizes[i] * 0.3f);
+            Vector3 along = branchEnd - branchStart;
+            NatureDecorator.CreateMeshObject("Branch_" + i, support, trunkMesh, materials.bark,
+                branchStart, Quaternion.FromToRotation(Vector3.up, along.normalized), new Vector3(0.35f, along.magnitude, 0.35f), local: true);
+            NatureDecorator.CreateMeshObject("Leaves_" + i, support, canopyMeshes[i], leafMaterials[i],
+                leafCenters[i], Quaternion.Euler(0f, i * 70f, 0f), new Vector3(leafSizes[i], leafSizes[i] * 0.8f, leafSizes[i] * 0.92f), local: true);
+        }
+        NatureDecorator.CreateMeshObject("Leaves_Top", support, canopyMeshes[1], materials.leavesSage,
+            new Vector3(SnareTreeLocal.x + 0.1f, top + 0.8f, SnareTreeLocal.z), Quaternion.Euler(0f, 40f, 0f), new Vector3(1f, 0.85f, 1f), local: true);
+
+        // 올가미 가지: 줄기 중간에서 고리 쪽으로 거의 수평으로 뻗은 굵은 가지 (사람 무게를 버틴다)
+        Vector3 branchBase = new Vector3(SnareTreeLocal.x - 0.15f, baseY + 0.3f + SnareBranchHeight, SnareTreeLocal.z);
+        Vector3 tipLocal = new Vector3(SnareTipLocal.x, baseY + 0.3f + SnareTipLocal.y, SnareTipLocal.z);
+        Vector3 branchAlong = tipLocal + new Vector3(-0.15f, 0.05f, 0f) - branchBase;
+        NatureDecorator.CreateMeshObject("SnareBranch", support, trunkMesh, materials.bark,
+            branchBase, Quaternion.FromToRotation(Vector3.up, branchAlong.normalized), new Vector3(0.3f, branchAlong.magnitude, 0.3f), local: true);
+        // 추를 얹어 둔 갈래: 줄기 반대편(+X)의 짧은 가지
+        Vector3 forkStart = new Vector3(SnareTreeLocal.x + 0.1f, baseY + 0.3f + 2.75f, SnareTreeLocal.z);
+        Vector3 forkEnd = forkStart + new Vector3(0.7f, 0.3f, 0f);
+        NatureDecorator.CreateMeshObject("WeightFork", support, trunkMesh, materials.bark,
+            forkStart, Quaternion.FromToRotation(Vector3.up, (forkEnd - forkStart).normalized), new Vector3(0.28f, (forkEnd - forkStart).magnitude, 0.28f), local: true);
+        TrapShapeBuilder.AddGrassRing(TrapShapeBuilder.CreateGroup("RootGrass", support, SnareTreeLocal + new Vector3(0f, treeGround - trapRoot.position.y, 0f)),
+            materials, 5, 0.55f, 0.85f, 213);
+        TrapShapeBuilder.MarkStatic(support.gameObject);
+
+        // ---- 밧줄과 추: 함정(Visual) 쪽에 둔다. 위치는 월드로 계산해 Visual 기준으로 바꾼다.
+        Transform visual = trapRoot.Find("Visual");
+        SnareMotion motion = trapRoot.GetComponent<SnareMotion>();
+        if (visual == null || motion == null)
+        {
+            return;
+        }
+        Transform tip = new GameObject("SnareBranchTip").transform;
+        tip.SetParent(visual, false);
+        tip.position = support.TransformPoint(tipLocal);
+
+        // 장전된 동안의 밧줄 길: 고리 → 풀 속 땅 → 줄기를 타고 올라 → 가지를 따라 끝까지.
+        // 땅 위 구간은 0.5m마다 실제 땅 높이를 따라가서 뜨거나 묻히지 않는다.
+        System.Collections.Generic.List<GameObject> restParts = new System.Collections.Generic.List<GameObject>();
+        Vector3 loopEdge = trapRoot.TransformPoint(new Vector3(0.3f, 0f, 0.02f));
+        Vector3 trunkFoot = support.TransformPoint(new Vector3(SnareTreeLocal.x - 0.27f, 0f, SnareTreeLocal.z));
+        int groundSteps = Mathf.Max(2, Mathf.CeilToInt(Vector3.Distance(loopEdge, trunkFoot) / 0.5f));
+        Vector3 previous = OnGround(loopEdge, 0.02f);
+        for (int i = 1; i <= groundSteps; i++)
+        {
+            Vector3 next = OnGround(Vector3.Lerp(loopEdge, trunkFoot, i / (float)groundSteps), 0.02f);
+            restParts.Add(RopeSegment("GroundRope", visual, materials, previous, next).gameObject);
+            previous = next;
+        }
+        Vector3 trunkRopeTop = support.TransformPoint(new Vector3(SnareTreeLocal.x - 0.24f, baseY + 0.3f + SnareBranchHeight - 0.05f, SnareTreeLocal.z));
+        restParts.Add(RopeSegment("TrunkRope", visual, materials, previous, trunkRopeTop).gameObject);
+        // 가지 위를 따라가는 밧줄은 발동 전후 모두 보인다 (가지에 묶여 있다)
+        RopeSegment("BranchRope", visual, materials, trunkRopeTop + Vector3.up * 0.1f, tip.position + Vector3.up * 0.05f);
+        TrapShapeBuilder.AddGrassRing(TrapShapeBuilder.CreateGroup("RopeGrass", visual,
+            visual.InverseTransformPoint(Vector3.Lerp(loopEdge, trunkFoot, 0.5f))), materials, 6, 0.5f, 0.85f, 214);
+
+        // 추: 밧줄로 감은 둥근 돌. 갈래 위에 얹혀 있다가 발동하면 줄기 옆으로 떨어진다.
+        Mesh stoneMesh = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_C", 1, 0.16f, 23);
+        Mesh wrapMesh = ProceduralMeshLibrary.GetTorus("Trap_WeightWrap", 0.27f, 0.025f, 14, 5);
+        Transform weight = new GameObject("Counterweight").transform;
+        weight.SetParent(visual, false);
+        weight.position = support.TransformPoint(forkStart + new Vector3(0.45f, 0.48f, 0f));
+        TrapShapeBuilder.CreatePart("Stone", weight, stoneMesh, materials.boulder, Vector3.zero, Quaternion.identity, new Vector3(0.3f, 0.26f, 0.3f));
+        TrapShapeBuilder.CreatePart("Wrap", weight, wrapMesh, materials.rope, Vector3.zero, Quaternion.Euler(90f, 0f, 0f), Vector3.one);
+        TrapShapeBuilder.CreatePart("Wrap", weight, wrapMesh, materials.rope, Vector3.zero, Quaternion.Euler(90f, 90f, 0f), Vector3.one);
+        Transform weightAnchor = new GameObject("WeightAnchor").transform;
+        weightAnchor.SetParent(visual, false);
+        weightAnchor.position = support.TransformPoint(new Vector3(SnareTreeLocal.x + 0.2f, baseY + 0.3f + SnareBranchHeight + 0.1f, SnareTreeLocal.z));
+        Transform weightRope = TrapShapeBuilder.CreateCylinder("WeightRope", visual, materials.rope, false);
+        TrapMotion.StretchBetween(weightRope, weightAnchor.position, weight.position + Vector3.up * 0.25f, 0.025f);
+        // 떨어진 추는 땅 위 0.3m (돌 반지름)에 멈춘다
+        float weightGround = TestMapLayout.GetSurfaceHeight(weight.position.x, weight.position.z) + 0.28f;
+
+        EditorAssetUtility.SetReference(motion, "saplingTip", tip);
+        EditorAssetUtility.SetReference(motion, "counterweight", weight);
+        EditorAssetUtility.SetReference(motion, "counterweightAnchor", weightAnchor);
+        EditorAssetUtility.SetReference(motion, "counterweightRope", weightRope);
+        SerializedFloat(motion, "counterweightDrop", Mathf.Max(0.5f, weight.position.y - weightGround));
+        // 장전 때만 보이는 것 = 말뚝 줄(이미 있음) + 땅·줄기 밧줄
+        UnityEditor.SerializedObject data = new UnityEditor.SerializedObject(motion);
+        UnityEditor.SerializedProperty armed = data.FindProperty("armedOnlyParts");
+        for (int i = 0; i < restParts.Count; i++)
+        {
+            armed.InsertArrayElementAtIndex(armed.arraySize);
+            armed.GetArrayElementAtIndex(armed.arraySize - 1).objectReferenceValue = restParts[i];
+        }
+        data.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    private static Vector3 OnGround(Vector3 world, float lift)
+    {
+        return new Vector3(world.x, TestMapLayout.GetSurfaceHeight(world.x, world.z) + lift, world.z);
+    }
+
+    private static Transform RopeSegment(string name, Transform parent, TestMapMaterials materials, Vector3 fromWorld, Vector3 toWorld)
+    {
+        Transform segment = TrapShapeBuilder.CreateCylinder(name, parent, materials.rope, false);
+        TrapMotion.StretchBetween(segment, fromWorld, toWorld, 0.022f);
+        return segment;
     }
 
     // ------------------------------------------------------------------ 꺼지는 땅
@@ -357,17 +498,23 @@ public static class GroundTrapShapes
         return support;
     }
 
-    // 바닥 말뚝: 끝을 뾰족하게 깎은 짧은 나무 8~9개. 바위 턱 아래 자리는 비운다.
+    // 바닥 말뚝: 끝을 뾰족하게 깎은 나무 11~12개. 바위 턱 아래 자리는 비운다.
+    // 테스트 지적 "뚜껑이 떨어지면 아래 가시가 안 보인다": 예전 말뚝은 가늘고 짧은데(0.35~0.5m) 바닥 가운데에
+    // 무너진 잔해(낙엽 22장, 가지, 흙덩이)가 덮여 있어, 위에서 보면 "떨어진 뚜껑"만 보였다.
+    // 지금은 말뚝을 굵고 길게(깊이의 45% 이상, 최소 0.55m), 끝은 밝은 깎은 면으로 하고, 잔해는 벽 밑으로만 밀어 둔다.
     private static void BuildPitStakes(Transform support, Vector3 center, Vector3 exit, Vector3 side, float depth, TestMapMaterials materials)
     {
         // 위 반지름을 아주 작게 해서 끝이 뾰족한 원뿔에 가까운 말뚝.
-        Mesh stakeMesh = NatureMeshLibrary.GetTaperedCylinder("Trap_PitStake", 0.06f, 0.006f, 0.6f, 6);
+        Mesh stakeMesh = NatureMeshLibrary.GetTaperedCylinder("Trap_PitStake", 0.075f, 0.006f, 0.6f, 6);
+        // 깎은 끝: 말뚝 끝 0.2m를 밝은 생나무 색(깎은 면)으로 덮는다. 몸통은 어두운 껍질 색 (어두운 구덩이 바닥에서도 가시가 보이게)
+        Mesh tipMesh = NatureMeshLibrary.GetTaperedCylinder("Trap_PitStakeTip", 0.05f, 0.004f, 0.2f, 6);
         System.Random random = new System.Random(304);
         int placed = 0;
-        for (int i = 0; i < 14 && placed < 9; i++)
+        for (int i = 0; i < 18 && placed < 12; i++)
         {
-            float angle = (i + (float)random.NextDouble() * 0.5f) / 14f * Mathf.PI * 2f;
-            float distance = 0.35f + (float)random.NextDouble() * 0.9f;
+            float angle = (i + (float)random.NextDouble() * 0.5f) / 18f * Mathf.PI * 2f;
+            // 가운데(0.2m)부터 벽 밑(1.2m)까지. 두 겹으로 나눠 위에서 봤을 때 바닥 전체에 가시가 보이게
+            float distance = (i % 2 == 0 ? 0.2f : 0.7f) + (float)random.NextDouble() * 0.5f;
             Vector3 offset = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * distance;
 
             // 바위 턱 쪽(폭 ±0.75m) 안이면 건너뛴다. 턱으로 뛰어오를 때 말뚝이 뚫고 나오지 않게.
@@ -382,35 +529,66 @@ public static class GroundTrapShapes
             // 0.12m는 땅에 묻는다 (박힌 느낌). 조금씩 기울여 손으로 박은 느낌을 낸다.
             Quaternion tilt = Quaternion.Euler((float)random.NextDouble() * 16f - 8f, (float)random.NextDouble() * 360f, (float)random.NextDouble() * 16f - 8f);
             // 얕은 구덩이는 말뚝도 짧다 (깊이의 1/3 정도). 깊은 구덩이는 0.8~1.15m
-            float height = Mathf.Min(0.8f, depth * 0.35f) + (float)random.NextDouble() * 0.35f * Mathf.Min(1f, depth / 2.4f);
-            TrapShapeBuilder.CreatePart("Stake", support, stakeMesh, materials.trapSpikeWood,
-                support.InverseTransformPoint(new Vector3(world.x, floor - 0.12f, world.z)), tilt, new Vector3(1f, height, 1f));
+            // 높이(메시 0.6m 기준 배율): 1m 구덩이 = 0.55~0.65m, 1.8m = 0.8~1.0m, 3m = 1.0~1.35m. 0.1m는 땅에 묻힌다
+            float length = Mathf.Max(0.55f, Mathf.Min(1.0f, depth * 0.45f)) + (float)random.NextDouble() * 0.35f * Mathf.Min(1f, depth / 2.4f) + 0.1f;
+            float heightScale = length / 0.6f;
+            Vector3 stakeBase = support.InverseTransformPoint(new Vector3(world.x, floor - 0.1f, world.z));
+            TrapShapeBuilder.CreatePart("Stake", support, stakeMesh, materials.trapStick, stakeBase, tilt, new Vector3(1f, heightScale, 1f));
+            // 깎은 끝: 같은 축 위 끝부분 (말뚝 겉면보다 아주 조금 굵게 덮어 깎인 면처럼)
+            Vector3 tipBase = stakeBase + tilt * (Vector3.up * (length - 0.2f));
+            // 말뚝은 아래 0.075m → 끝 0.006m로 곧게 가늘어진다. 깎은 끝이 시작하는 높이의 말뚝 굵기에 맞춰 넓이를 줄인다
+            float stakeRadiusThere = Mathf.Lerp(0.075f, 0.006f, (length - 0.2f) / length);
+            float tipWidth = (stakeRadiusThere + 0.003f) / 0.05f;
+            TrapShapeBuilder.CreatePart("StakeTip", support, tipMesh, materials.trapSpikeWood, tipBase, tilt, new Vector3(tipWidth, 1f, tipWidth));
             placed++;
         }
 
         // 바닥: 무너진 덮개 잔해 (부러진 가지, 흙덩이, 낙엽). 덮개 자체는 떨어진 뒤 사라지고 이 잔해가 남은 것처럼 보인다.
-        // 발동 전에는 덮개 아래라 보이지 않는다.
+        // 발동 전에는 덮개 아래라 보이지 않는다. 잔해는 벽 밑 둘레(바닥 반지름의 80~100%)에만 둬서 가시를 가리지 않는다.
         Vector3 floorCenter = new Vector3(center.x, TestMapLayout.GetSurfaceHeight(center.x, center.z), center.z);
         Transform floorGroup = TrapShapeBuilder.CreateGroup("CollapsedDebris", support, support.InverseTransformPoint(floorCenter));
-        TrapShapeBuilder.AddLeafLitter(floorGroup, materials, 22, TestMapLayout.PitFloorRadius * 0.95f, 0.04f, 305);
         System.Random debris = new System.Random(306);
-        for (int i = 0; i < 6; i++)
+        Mesh leaf = NatureMeshLibrary.GetLumpySphere("Lumpy_Leaf", 0, 0.1f, 71);
+        for (int i = 0; i < 9; i++)
         {
             float angle = (float)debris.NextDouble() * Mathf.PI * 2f;
-            float yaw = (float)debris.NextDouble() * 180f;
-            Vector3 mid = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * ((float)debris.NextDouble() * 0.9f);
-            Vector3 half = Quaternion.Euler(0f, yaw, 0f) * new Vector3(0.25f + (float)debris.NextDouble() * 0.3f, 0f, 0f);
-            // 부러진 가지는 한쪽 끝이 살짝 들려 있다 (흙더미에 얹힘)
-            TrapShapeBuilder.CreateStick("BrokenStick", floorGroup, materials.trapStick,
-                mid - half + new Vector3(0f, 0.03f, 0f), mid + half + new Vector3(0f, 0.09f, 0f), 0.03f, false);
+            float distance = TestMapLayout.PitFloorRadius * (0.8f + (float)debris.NextDouble() * 0.2f);
+            Vector3 spot = new Vector3(Mathf.Cos(angle) * distance, 0f, Mathf.Sin(angle) * distance);
+            spot.y = FloorOffset(floorCenter, spot) + 0.02f;
+            TrapShapeBuilder.CreatePart("Leaf", floorGroup, leaf, materials.trapLeafLitter, spot,
+                Quaternion.Euler(0f, (float)debris.NextDouble() * 360f, 0f), new Vector3(0.13f, 0.012f, 0.08f));
+        }
+        for (int i = 0; i < 3; i++)
+        {
+            // 부러진 가지: 벽을 따라 누운 방향(둘레 방향)으로, 한쪽 끝이 벽에 기대 살짝 들려 있다
+            float angle = (i * 2.1f + 0.7f);
+            Vector3 radial = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+            Vector3 tangent = new Vector3(-radial.z, 0f, radial.x);
+            Vector3 mid = radial * (TestMapLayout.PitFloorRadius * 0.88f);
+            Vector3 half = tangent * (0.25f + (float)debris.NextDouble() * 0.2f);
+            Vector3 from = mid - half;
+            Vector3 to = mid + half;
+            from.y = FloorOffset(floorCenter, from) + 0.03f;
+            to.y = FloorOffset(floorCenter, to) + 0.1f;
+            TrapShapeBuilder.CreateStick("BrokenStick", floorGroup, materials.trapStick, from, to, 0.03f, false);
         }
         Mesh clod = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_A", 1, 0.16f, 21);
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < 3; i++)
         {
-            float angle = i * 1.7f + 0.4f;
+            float angle = i * 2.3f + 0.4f;
+            Vector3 spot = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * (TestMapLayout.PitFloorRadius * 0.92f);
+            spot.y = FloorOffset(floorCenter, spot);
             TrapShapeBuilder.CreatePart("DirtClod", floorGroup, clod, materials.trapCover,
-                new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * (0.4f + i * 0.18f), Quaternion.Euler(0f, i * 50f, 0f), new Vector3(0.35f, 0.12f, 0.3f));
+                spot, Quaternion.Euler(0f, i * 50f, 0f), new Vector3(0.3f, 0.11f, 0.26f));
         }
+    }
+
+    // 구덩이 바닥 가운데 기준으로, 그 자리 바닥 높이가 얼마나 높은지 (벽 쪽은 조금 올라간다)
+    private static float FloorOffset(Vector3 floorCenter, Vector3 localSpot)
+    {
+        float x = floorCenter.x + localSpot.x;
+        float z = floorCenter.z + localSpot.z;
+        return TestMapLayout.GetSurfaceHeight(x, z) - floorCenter.y;
     }
 
     // 바위 턱: 바닥에서 가장자리까지 벽에서 튀어나온 바위들. 한 칸 0.6m라 점프(1.2m)로 한 칸씩 오른다.

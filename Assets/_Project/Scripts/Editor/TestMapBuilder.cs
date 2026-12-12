@@ -561,8 +561,10 @@ public static class TestMapBuilder
         for (int i = 0; i < PhantomPoolSize; i++)
         {
             // 이름에 "Phantom"을 넣지 않는다. 멀티에서 이름이 힌트가 되지 않게 (디버그 때는 Hierarchy에서 구분 가능).
-            // 가짜 함정은 받침(나무·바위)이 필요 없는 종류만 쓴다: 가시 발판, 올가미를 번갈아.
-            TrapKind phantomKind = i % 2 == 0 ? TrapKind.SpikePlate : TrapKind.Snare;
+            // 가짜 함정은 받침(나무·바위)이 필요 없는 종류만 쓴다: 지금은 가시 발판.
+            // 올가미는 숲 나무 한 그루가 받침이라(나무가 갑자기 생기면 이상하다) 가짜로 쓰지 않는다.
+            // (예전 가짜 올가미는 어디서나 나타나 비탈에서 떠 보였다 → 테스트 지적)
+            TrapKind phantomKind = TrapKind.SpikePlate;
             trapPool[i] = CreatePhantom(TrapShapeBuilder.CreateTrapShape(phantomKind, "TrapShape_" + (i + 1), viewObject.transform, materials));
             SerializedObject phantomData = new SerializedObject(trapPool[i]);
             phantomData.FindProperty("alignToGround").boolValue = true; // 가짜 함정도 나타나는 자리의 비탈에 맞춘다
