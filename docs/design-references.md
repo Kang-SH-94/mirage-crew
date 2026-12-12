@@ -41,3 +41,8 @@
 - 출처: [Orono Bog Walk FAQ](https://umaine.edu/oronobogwalk/bog-faqs/), [Acton Quaking Bog](https://trails.actonma.gov/?p=376), [Valheim Mistlands 시야 불만 (Steam 토론)](https://steamcommunity.com/app/892970/discussions/0/3781373213480276753), [Mistlands 미리보기 (GamesRadar)](https://gamesradar.com/valheims-mistlands-update-is-spellbindingly-pretty-and-utterly-deadly)
 - 핵심: ① 실제 늪 판자 길은 물 먹은 이탄 위에 짧은 구간을 이어 붙이고 말뚝·부표로 받친다, 낮은 난간으로 이끼 매트를 밟지 않게 한다 ② 흔들리는 이끼 매트(떠 있는 늪)는 땅처럼 보이지만 밑이 물이다 ③ Valheim 안개 지역은 "5m 앞도 안 보이는 안개 + 가파른 지형"이 길 찾기를 망친다는 불만이 많았다.
 - 우리가 따른 것: 판자 길은 짧은 판자·장선·말뚝으로 물길 위에만 놓고, 이끼 늪(땅처럼 보이지만 빠지고 느려짐)을 함정 미끼 자리로 썼다(보물이 늪 건너에 보이면 건널지 돌아갈지 고르는 순간). 안개는 6~90m로 두어 15m 넘는 거대 버섯이 늘 길잡이로 보이게 했고, 땅은 완만하게(가파른 곳 없음) 두었다.
+
+## I 버려진 노천 광산 — 2026-12-13
+- 출처: [Pit Terminology (Penn State MNG 230)](https://courses.ems.psu.edu/mng230/node/877), [Haul road geometry and strip ratio (REM)](https://www.scielo.br/j/remi/a/cXZtjHYqgtSPNDDrtrDPDWz), [Boras headframe (Arizona mining museum)](https://www.ammnre.arizona.edu/news/museum-history-boras-headframe), [Caphouse Colliery 나무 권양 바퀴 (Yorkshire Post)](https://www.yorkshirepost.co.uk/heritage-and-retro/heritage/last-wooden-winding-wheel-hauled-back-place-wakefields-mining-museum-2899570)
+- 핵심: ① 노천 광산은 계단(벤치) 높이 5~15m, 아래 계단은 무너진 돌을 받는 받침 턱이다 ② 운반로는 벽을 따라 나선형으로 돌고 기울기 6~12%로 거의 일정하다 ③ 나무 권양탑은 A자 다리 + 꼭대기 바퀴(시브) + 떨어진 곳의 권양기로 줄을 끈다.
+- 우리가 따른 것: 계단 높이 7m(사람 키 3배, 뛰어내릴 수 없는 높이)로 네 층, 운반로는 나선으로 내려가 바닥까지 기울기 0.14 안팎(모서리 한 곳 0.32). 지름길은 계단 벽의 기댄 사다리 하나뿐이라 "누가 먼저 내려가 기다리나"가 생긴다. 권양탑은 다리·가새·뒤 버팀대와 탑 밖 권양기 북으로 줄이 이어지게 했다. 굴러오는 바위·창 벽 함정이 밟은 사람보다 앞쪽을 쳐서 "누가 밟았나" 의심이 남는다.

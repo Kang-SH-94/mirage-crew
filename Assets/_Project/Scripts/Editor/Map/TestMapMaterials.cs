@@ -267,7 +267,7 @@ public class TestMapMaterials
                     // I 버려진 노천 광산: 황토빛 채석 벽, 자갈 운반로, 먼지. 녹슨 철(레일)은 WideMineRegionBuilder가 따로 만든다.
                     return new RegionPalette
                     {
-                        groundSet = "dry-dirt-rocks", groundTint = Hex("#CDB8A4"),
+                        groundSet = "dry-dirt-rocks", groundTint = Hex("#B4AEA8"), // 흙 질감이 주황이 강해서 회색 쪽으로 눌렀다 (푸른 저녁 빛과 맞게)
                         pathSet = "gravel-path", pathTint = Hex("#C8BAA8"),
                         cliffSet = "granite", cliffTint = Hex("#C0A898"),
                         boulderSet = "granite", boulderTint = Hex("#BCA898"),

@@ -187,15 +187,37 @@ public static class WideRegionKit
                     {
                         int i00 = iz * (cells + 1) + ix, i10 = i00 + 1, i01 = i00 + cells + 1, i11 = i01 + 1;
                         float x = startX + ix * GridStep, z = startZ + iz * GridStep;
+                        // 칸을 세모 둘로 나눌 대각선은 두 끝 높이 차가 작은 쪽으로 고른다.
+                        // 가파른 벽(광산 계단 벽, 절벽) 가장자리가 1m 격자를 비스듬히 지날 때
+                        // 한쪽 대각선만 쓰면 가장자리가 톱니처럼 들쭉날쭉해 보인다 (시안 렌더로 확인).
+                        bool splitOtherWay = Mathf.Abs(vertices[i10].y - vertices[i01].y)
+                                           < Mathf.Abs(vertices[i00].y - vertices[i11].y);
                         // 재질은 칸(사각형)이 아니라 세모마다 정한다: 길 가장자리가 1m 계단 모양 대신
                         // 대각선이 섞인 모양이 되어 덜 각져 보인다. 판정점 = 세모의 무게중심.
-                        float ax = x + GridStep * 0.667f, az = z + GridStep * 0.333f;
-                        float bx = x + GridStep * 0.333f, bz = z + GridStep * 0.667f;
-                        List<int> lower = triangles[Mathf.Clamp(surfaceKind(ax, az, NormalAt(ax, az)), 0, materials.Length - 1)];
-                        List<int> upper = triangles[Mathf.Clamp(surfaceKind(bx, bz, NormalAt(bx, bz)), 0, materials.Length - 1)];
+                        float ax, az, bx, bz;
+                        if (splitOtherWay)
+                        {
+                            ax = x + GridStep * 0.333f; az = z + GridStep * 0.333f;
+                            bx = x + GridStep * 0.667f; bz = z + GridStep * 0.667f;
+                        }
+                        else
+                        {
+                            ax = x + GridStep * 0.667f; az = z + GridStep * 0.333f;
+                            bx = x + GridStep * 0.333f; bz = z + GridStep * 0.667f;
+                        }
+                        List<int> first = triangles[Mathf.Clamp(surfaceKind(ax, az, NormalAt(ax, az)), 0, materials.Length - 1)];
+                        List<int> second = triangles[Mathf.Clamp(surfaceKind(bx, bz, NormalAt(bx, bz)), 0, materials.Length - 1)];
                         // 위에서 봤을 때 시계 방향 = 앞면이 위를 본다
-                        lower.Add(i00); lower.Add(i11); lower.Add(i10);
-                        upper.Add(i00); upper.Add(i01); upper.Add(i11);
+                        if (splitOtherWay)
+                        {
+                            first.Add(i00); first.Add(i01); first.Add(i10);
+                            second.Add(i10); second.Add(i01); second.Add(i11);
+                        }
+                        else
+                        {
+                            first.Add(i00); first.Add(i11); first.Add(i10);
+                            second.Add(i00); second.Add(i01); second.Add(i11);
+                        }
                     }
                 }
                 Mesh mesh = new Mesh { name = meshPrefix + "_Ground_" + cx + "_" + cz };

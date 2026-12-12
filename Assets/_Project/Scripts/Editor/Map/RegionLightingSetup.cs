@@ -125,17 +125,18 @@ public static class RegionLightingSetup
                     colorFilter = "#EEF2E8", splitShadows = "#4E5E6A", splitHighlights = "#D8D0A8",
                 };
             case RegionStyle.Mine:
-                // I 버려진 노천 광산: 먼지 낀 주황 노을. 구덩이 바닥은 벽 그림자에 잠긴다 (랜턴 기둥 몇 개가 길을 밝힌다).
+                // I 버려진 노천 광산: 해가 막 진 푸른 저녁(블루 아워). 하늘 아래 띠만 옅은 주황, 땅과 벽은 차가운 회청색 그늘.
+                // 운반로 등불의 따뜻한 빛이 차가운 구덩이 속에서 길을 보여 준다 (주황 노을인 A 협곡과 확실히 다르게).
                 return new LightingValues
                 {
                     debugName = "I 버려진 광산",
-                    sunEuler = new Vector3(34f, 100f, 0f), sunColor = "#FFB888", sunIntensity = 1.6f, shadowStrength = 0.85f,
-                    ambientSky = "#6C6884", ambientEquator = "#B08470", ambientGround = "#4A3A32",
-                    fogColor = "#B89478", fogStart = 30f, fogEnd = 170f,
-                    skyTop = "#38364E", skyMiddle = "#9A6A5C", skyHorizon = "#E89C70", skyGround = "#5A4238",
-                    sunGlow = "#FFBC80", sunGlowStrength = 0.5f,
-                    contrast = 6f, saturation = -6f, postExposure = 0.15f,
-                    colorFilter = "#FFF0E4", splitShadows = "#605A78", splitHighlights = "#F0AC78",
+                    sunEuler = new Vector3(32f, 100f, 0f), sunColor = "#E8C8A8", sunIntensity = 1.1f, shadowStrength = 0.75f,
+                    ambientSky = "#5A6478", ambientEquator = "#7A7068", ambientGround = "#3A3430",
+                    fogColor = "#6E7482", fogStart = 40f, fogEnd = 240f, // 구덩이 건너편 벽(100m 남짓)이 먼지 속에 묻히지 않게
+                    skyTop = "#2E3448", skyMiddle = "#5E6478", skyHorizon = "#C09080", skyGround = "#3A3634",
+                    sunGlow = "#F0C090", sunGlowStrength = 0.3f,
+                    contrast = 8f, saturation = -8f, postExposure = 0.2f,
+                    colorFilter = "#F0EEF0", splitShadows = "#4A5668", splitHighlights = "#E0B890",
                 };
             case RegionStyle.Canyon:
                 // 낮게 깔린 주황 노을, 붉은 사암에 긴 그림자. 먼 곳은 먼지 낀 살구빛.

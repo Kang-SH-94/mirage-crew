@@ -3,7 +3,7 @@
 // 역할: 새 테마 넓은 지역(약 15분, 300m x 300m) 테스트 씬을 만드는 메뉴.
 //       Mirage Crew → Region Test Maps →
 //         Q Salt Flats 15min (소금 사막·신기루 호수)
-//         R Spore Bog 15min (포자 버섯 늪)        ← 테마가 완성되면 메뉴가 생긴다
+//         R Spore Bog 15min (포자 버섯 늪)
 //         S Open-pit Mine 15min (버려진 노천 광산)
 //       다른 테스트 맵(Expedition, 넓은 협곡, 지역 테스트 맵 A~F)은 그대로 두고, 이 씬들은 따로 만들어진다.
 // 붙이는 곳: 어디에도 붙이지 않는다. 메뉴를 누르면 Assets/_Project/Scenes/Regions/Region_<테마>.unity 가 생기고 열린다.
@@ -36,6 +36,13 @@ public static class WideThemeSceneBuilder
     {
         Build(RegionStyle.SporeBog, "Assets/_Project/Scenes/Regions/Region_SporeBog.unity", "f524054668564f829bd70b37c253470b",
             WideSporeBogRegionBuilder.Build, WideSporeBogRegionBuilder.DefaultSeed);
+    }
+
+    [MenuItem("Mirage Crew/Region Test Maps/S Open-pit Mine 15min (버려진 노천 광산)", priority = 152)]
+    private static void BuildMineMenu()
+    {
+        Build(RegionStyle.Mine, "Assets/_Project/Scenes/Regions/Region_Mine.unity", "487aaca6bb224ff69df43d51e4160457",
+            WideMineRegionBuilder.Build, WideMineRegionBuilder.DefaultSeed);
     }
 
     /// <summary>테마 씬을 새로 만들고 연다. 같은 씨앗이면 같은 맵이 나온다.</summary>
