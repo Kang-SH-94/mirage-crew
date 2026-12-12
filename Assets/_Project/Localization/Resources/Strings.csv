@@ -246,3 +246,4 @@ lantern.on,"랜턴을 켰어요","Lantern on","ランタンを点けた","点亮
 lantern.off,"랜턴을 껐어요 (기름 절약, 어두운 곳에선 켜세요)","Lantern off (saves oil; turn it on in the dark)","ランタンを消した（油の節約。暗い所では点けよう）","熄灭了灯笼（节省灯油，黑暗中请点亮）"
 lantern.toggle.turnOn,"랜턴 켜기 (L)","Light lantern (L)","ランタンを点ける (L)","点亮灯笼 (L)"
 lantern.toggle.turnOff,"랜턴 끄기 (L)","Put out lantern (L)","ランタンを消す (L)","熄灭灯笼 (L)"
+notice.fall_damage,"{0}m 높이에서 떨어졌다! 체력 -{1}","Fell {0}m! HP -{1}","{0}mの高さから落ちた！HP -{1}","从{0}米高处摔下！生命 -{1}"

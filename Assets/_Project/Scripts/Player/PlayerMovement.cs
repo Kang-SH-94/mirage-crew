@@ -376,7 +376,9 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
         IsGrounded = isGrounded;
 
         // 벽에 닿아 있을 때도 아래로 누르는 속도를 리셋한다. 내려가는 건 미끄럼 속도가 맡는다 (중력이 계속 쌓이면 바닥에서 튄다).
-        if (touchingGround && verticalVelocity < 0f)
+        // 단, 발밑에 땅이 없는데 옆구리만 벽에 닿은 경우(절벽 벽에 딱 붙음)는 리셋하지 않는다.
+        // 리셋하면 중력이 쌓이지 않아 벽에 붙은 채 안 떨어졌다 (테스트 지적). 이때는 그냥 떨어진다.
+        if (touchingGround && verticalVelocity < 0f && (slopeSensor.HasGround || IsClimbing))
         {
             verticalVelocity = GroundStickVelocity;
         }

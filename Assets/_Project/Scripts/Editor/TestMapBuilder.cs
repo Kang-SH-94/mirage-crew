@@ -360,7 +360,10 @@ public static class TestMapBuilder
             {
                 float wallSide = -side;
                 float wallZ = center + wallSide * (floorHalf + (topHalf - floorHalf) * 0.55f);
-                PlaceRubble(parent, "WallRock_" + index, rockB, materials.cliffRock, x + 0.8f, wallZ, 1.2f + (float)random.NextDouble(), 0.5f, random);
+                // 벽 바위는 밟을 수 없게 충돌체를 뺀다: 예전엔 튀어나온 바위를 디딤돌 삼아 절벽을 걸어 내려갈 수 있었다 (테스트 지적).
+                // 대신 70% 넘게 벽 속에 묻어 튀어나온 부분을 줄인다 (떨어지는 사람이 스쳐도 거의 티가 안 나게).
+                GameObject wallRock = PlaceRubble(parent, "WallRock_" + index, rockB, materials.cliffRock, x + 0.8f, wallZ, 1.2f + (float)random.NextDouble(), 0.7f, random);
+                Object.DestroyImmediate(wallRock.GetComponent<Collider>());
             }
             index++;
         }
@@ -368,7 +371,7 @@ public static class TestMapBuilder
     }
 
     // 바위 하나: 땅 높이에 놓고 크기의 sinkRatio만큼 땅에 묻는다 (떠 보이지 않게).
-    private static void PlaceRubble(Transform parent, string name, Mesh mesh, Material material, float x, float z, float size, float sinkRatio, System.Random random)
+    private static GameObject PlaceRubble(Transform parent, string name, Mesh mesh, Material material, float x, float z, float size, float sinkRatio, System.Random random)
     {
         float ground = TestMapLayout.GetSurfaceHeight(x, z);
         Vector3 scale = new Vector3(size, size * (0.55f + 0.3f * (float)random.NextDouble()), size * (0.8f + 0.3f * (float)random.NextDouble()));
@@ -376,6 +379,7 @@ public static class TestMapBuilder
             new Vector3(x, ground - scale.y * sinkRatio, z), Quaternion.Euler(0f, (float)random.NextDouble() * 360f, (float)random.NextDouble() * 12f), scale);
         NatureDecorator.AddSolidCollider(rock); // 협곡 바닥·벽의 바위는 단단하다 (떨어진 사람이 바위를 뚫고 서 있지 않게)
         GameObjectUtility.SetStaticEditorFlags(rock, StaticEditorFlags.BatchingStatic);
+        return rock;
     }
 
     // ---------------------------------------------------------------- 경계
@@ -633,6 +637,7 @@ public static class TestMapBuilder
 
         player.AddComponent<PlayerMovement>();
         PlayerHealth health = player.AddComponent<PlayerHealth>();
+        player.AddComponent<FallDamage>(); // 높은 곳에서 떨어져 땅에 닿을 때 피해 (이유 없는 즉사 대신)
         player.AddComponent<PlayerWallet>();
         EditorAssetUtility.SetReference(health, "respawnPoint", spawnPoint);
 
