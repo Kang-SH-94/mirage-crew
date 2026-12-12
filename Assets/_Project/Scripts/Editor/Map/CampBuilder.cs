@@ -215,32 +215,8 @@ public class CampBuilder
                 local, Quaternion.Euler(0f, NextRange(0f, 360f), 0f), new Vector3(size * 1.3f, size, size * 1.1f), local: true);
         }
 
-        // 장작 3개를 원뿔 모양으로 기대어 세운다
-        for (int i = 0; i < 3; i++)
-        {
-            float angle = i * Mathf.PI * 2f / 3f;
-            Vector3 bottom = new Vector3(Mathf.Cos(angle) * 0.38f, 0.02f, Mathf.Sin(angle) * 0.38f);
-            Vector3 top = new Vector3(0f, 0.42f, 0f);
-            CreateLocalLog(fire.transform, bottom, top, 0.06f);
-        }
-
-        // 불씨: 스스로 빛나는 납작한 덩어리 (실제 불꽃 이펙트는 나중에)
-        NatureDecorator.CreateMeshObject("Embers", fire.transform, stoneMesh, materials.ember,
-            new Vector3(0f, 0.05f, 0f), Quaternion.identity, new Vector3(0.32f, 0.1f, 0.3f), local: true);
-
-        // 타는 소리 (3D 루프). 가까이 가면 들리고, 캠프 음악을 고르는 기준도 된다.
-        fire.AddComponent<CampfireAudio>();
-
-        // 은은한 불빛. 그림자는 끈다 (점 조명 그림자는 아주 비싸다).
-        GameObject lightObject = new GameObject("FireLight");
-        lightObject.transform.SetParent(fire.transform, false);
-        lightObject.transform.localPosition = new Vector3(0f, 0.7f, 0f);
-        Light light = lightObject.AddComponent<Light>();
-        light.type = LightType.Point;
-        light.color = TestMapMaterials.HexColor("#FFB38A");
-        light.range = 7f;
-        light.intensity = 2.2f;
-        light.shadows = LightShadows.None;
+        // 장작·숯·불꽃·불티·연기·불빛은 봉화와 같은 FireBuilder가 만든다 (예전엔 빛나는 덩어리 하나뿐이었다)
+        FireBuilder.BuildFire(fire.transform, Vector3.zero, 1f, materials, 2.2f, 7f);
     }
 
     // ---------------------------------------------------------------- 상자와 깃발
