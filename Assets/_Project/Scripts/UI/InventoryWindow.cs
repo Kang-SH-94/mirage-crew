@@ -43,6 +43,9 @@ public class InventoryWindow : GameplayPanel
     [SerializeField, Tooltip("아이템 한 줄씩")]
     private ItemRow[] rows;
 
+    [SerializeField, Tooltip("주운 보물 줄 글자 (예: 보물 3/6: 옛 동전 x2, 원석 x1 - 야영지 상자에서 팔 수 있어요)")]
+    private Text lootText;
+
     [SerializeField, Tooltip("랜턴 연료 퍼센트 글자")]
     private Text fuelText;
 
@@ -143,6 +146,24 @@ public class InventoryWindow : GameplayPanel
         }
     }
 
+    // 보물은 종류가 많고 평소엔 비어 있어서, 줄마다 칸을 두지 않고 한 줄 글자로 요약한다.
+    private void RefreshLoot(InventoryData data)
+    {
+        string list = string.Empty;
+        for (int i = ItemKindInfo.FirstLoot; i <= ItemKindInfo.LastLoot; i++)
+        {
+            ItemKind kind = (ItemKind)i;
+            int count = data.GetCount(kind);
+            if (count > 0)
+            {
+                list += (list.Length > 0 ? ", " : string.Empty) + PlayerInventory.GetItemName(kind) + " x" + count;
+            }
+        }
+        lootText.text = list.Length > 0
+            ? string.Format(Localization.Get("loot.bagFormat"), data.GetLootTotal(), data.LootCapacity, list)
+            : string.Format(Localization.Get("loot.bagEmpty"), data.LootCapacity);
+    }
+
     private void Refresh()
     {
         if (!IsOpen || inventory == null || inventory.Data == null)
@@ -163,6 +184,10 @@ public class InventoryWindow : GameplayPanel
                 bool canUse = count > 0 && (lanternFuel == null || !lanternFuel.IsFull);
                 row.useButton.interactable = canUse;
             }
+        }
+        if (lootText != null)
+        {
+            RefreshLoot(data);
         }
         if (fuelText != null && lanternFuel != null)
         {

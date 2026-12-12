@@ -13,18 +13,25 @@ public class ItemRules
     private readonly int maxStones;
     private readonly int maxWoodPieces;
 
-    public ItemRules(int maxLanternOil, int maxStones, int maxWoodPieces)
+    // 보물은 종류와 상관없이 "합쳐서" 이만큼만 들 수 있다 (무엇을 들고 갈지 고르는 재미).
+    private readonly int lootCapacity;
+
+    public ItemRules(int maxLanternOil, int maxStones, int maxWoodPieces, int lootCapacity = 6)
     {
+        this.lootCapacity = lootCapacity < 0 ? 0 : lootCapacity;
         this.maxLanternOil = maxLanternOil < 0 ? 0 : maxLanternOil;
         this.maxStones = maxStones < 0 ? 0 : maxStones;
         this.maxWoodPieces = maxWoodPieces < 0 ? 0 : maxWoodPieces;
     }
 
-    /// <summary>처음 값: 기름 2, 돌 3 (몬스터 규칙과 같다), 나무 조각 4.</summary>
+    /// <summary>처음 값: 기름 2, 돌 3 (몬스터 규칙과 같다), 나무 조각 4, 보물 합쳐서 6.</summary>
     public static ItemRules CreateDefault()
     {
-        return new ItemRules(2, 3, 4);
+        return new ItemRules(2, 3, 4, 6);
     }
+
+    /// <summary>보물을 종류 상관없이 합쳐서 들 수 있는 최대 개수.</summary>
+    public int LootCapacity => lootCapacity;
 
     /// <summary>이 종류를 한 번에 들 수 있는 최대 개수. 모르는 종류는 0.</summary>
     public int GetMaxCount(ItemKind kind)
@@ -34,7 +41,7 @@ public class ItemRules
             case ItemKind.LanternOil: return maxLanternOil;
             case ItemKind.Stone: return maxStones;
             case ItemKind.WoodPiece: return maxWoodPieces;
-            default: return 0;
+            default: return ItemKindInfo.IsLoot(kind) ? lootCapacity : 0; // 보물: 한 종류가 전부 차지할 수도 있다
         }
     }
 }

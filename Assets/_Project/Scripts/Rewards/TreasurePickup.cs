@@ -135,17 +135,32 @@ public class TreasurePickup : Interactable
 
     public override string GetPromptKey(PlayerInteractor who)
     {
-        return "interact.pickup";
+        return IsLootBagFull() ? "interact.pickup.full" : "interact.pickup";
     }
 
     public override bool CanInteract(PlayerInteractor who)
     {
         // 진짜든 가짜든 같은 조건이어야 한다 (안내가 달라지면 힌트가 된다).
+        // 보물 가방이 가득이면 못 줍는다. 안내 글자만 "가방 가득"으로 바뀐다 (GetPromptKey).
         return phase == Phase.Idle && who.CarriedRelic == null;
+    }
+
+    // 보물 가방이 가득인지. 가짜 보물에도 똑같이 적용해서 진짜/가짜 힌트가 되지 않게 한다.
+    private static bool IsLootBagFull()
+    {
+        PlayerInventory inventory = PlayerInventory.Local;
+        return inventory != null && inventory.Data != null && inventory.Data.GetLootFreeSpace() <= 0;
     }
 
     public override void BeginInteraction(PlayerInteractor who)
     {
+        if (IsLootBagFull())
+        {
+            // 가방이 가득이라 손을 뻗지 않고 안내만 띄운다 (진짜/가짜 똑같이).
+            PlayerInventory.Local.ShowNotice("loot.bagFull");
+            who.FinishInteraction(this);
+            return;
+        }
         picker = who;
         phase = Phase.Reaching;
         phaseTime = 0f;

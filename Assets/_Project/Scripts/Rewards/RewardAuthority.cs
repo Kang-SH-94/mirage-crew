@@ -188,6 +188,12 @@ public class RewardAuthority : MonoBehaviour
     /// <summary>이 PC의 내 구매가 거절됐을 때 (돈이 모자람 등). 종류만 알려 준다.</summary>
     public event Action<ItemKind> SupplyDenied;
 
+    /// <summary>이 PC의 내가 보물을 주워 서버가 인정했을 때 (보물 종류). 가방(PlayerInventory)이 듣고 넣는다.</summary>
+    public event Action<ItemKind> LootGranted;
+
+    /// <summary>이 PC의 내가 보물을 팔았을 때 (판 개수, 받은 골드). 가방이 보물을 비우고 안내를 띄운다.</summary>
+    public event Action<int, int> LootSold;
+
     // 한 번에 살 수 있는 최대 개수. 이상한 큰 숫자가 와도 한 번에 크게 못 사게 한다.
     private const int MaxSupplyQuantity = 5;
 
@@ -247,7 +253,11 @@ public class RewardAuthority : MonoBehaviour
 
     private void RaiseSupplyResult(ItemKind kind, int quantity)
     {
-        if (quantity > 0)
+        if (quantity > 0 && ItemKindInfo.IsLoot(kind))
+        {
+            LootGranted?.Invoke(kind); // 산 것이 아니라 주운 보물
+        }
+        else if (quantity > 0)
         {
             SupplyPurchased?.Invoke(kind, quantity);
         }
@@ -282,6 +292,79 @@ public class RewardAuthority : MonoBehaviour
         {
             RaiseSupplyResult((ItemKind)kindValue, quantity);
         }
+    }
+
+    /// <summary>보물 종류별 판매 값 (한 개). 값표는 모두가 아는 정보라 화면에 보여 준다.</summary>
+    public int GetLootValue(LootKind kind)
+    {
+        return rules.GetLootValue(kind);
+    }
+
+    /// <summary>보물 가방 칸 수.</summary>
+    public int LootBagCapacity => rules.LootBagCapacity;
+
+    /// <summary>
+    /// 이 PC의 내가 들고 있는 보물을 전부 팔려고 한다. 참가자 PC는 요청만 보내고, 혼자 하기·방장은 바로 판정한다.
+    /// 무엇을 얼마에 팔았는지는 서버 장부가 정한다 (가방 화면의 개수를 믿지 않는다). 결과는 LootSold로 알려 준다.
+    /// </summary>
+    public bool TrySellAllLoot(int playerId)
+    {
+        if (clientMode)
+        {
+            if (localChannel == null)
+            {
+                return false;
+            }
+            localChannel.RequestSellLoot();
+            return true;
+        }
+        ServerSellAllLoot(playerId);
+        return true;
+    }
+
+    private void ServerSellAllLoot(int slot)
+    {
+        if (!ledger.TrySellAllLoot(slot, out int soldCount, out int gold))
+        {
+            RespondLootSold(slot, 0, 0); // 팔 보물이 없다
+            return;
+        }
+        SendPocket(slot);
+        RespondLootSold(slot, soldCount, gold);
+    }
+
+    private void RespondLootSold(int slot, int soldCount, int gold)
+    {
+        if (slot == RewardPlayerSlots.LocalSlot)
+        {
+            LootSold?.Invoke(soldCount, gold);
+        }
+        else if (TryGetChannel(slot, out RewardNetworkChannel channel))
+        {
+            channel.SendLootSold(soldCount, gold);
+        }
+    }
+
+    /// <summary>방장 PC: 참가자의 보물 판매 요청. 캠프 근처에 있을 때만 받는다.</summary>
+    public void ServerHandleSellLoot(ulong clientId, Vector3 senderPosition)
+    {
+        int slot = RemoteSlotOf(clientId);
+        if (slot == RewardPlayerSlots.NoSlot)
+        {
+            return;
+        }
+        if (!IsNearCamp(senderPosition, deliverPositionTolerance))
+        {
+            RespondLootSold(slot, 0, 0);
+            return;
+        }
+        ServerSellAllLoot(slot);
+    }
+
+    /// <summary>참가자 PC: 방장 PC가 보낸 판매 결과 (판 개수 0 = 팔 것이 없거나 거절).</summary>
+    public void ClientReceiveLootSold(int soldCount, int gold)
+    {
+        LootSold?.Invoke(soldCount, gold);
     }
 
     // 캠프 가운데에서 (반지름 + 여유) 안인지. 높이는 보지 않는다.
@@ -455,11 +538,13 @@ public class RewardAuthority : MonoBehaviour
 
     private bool ServerClaimPickup(int slot, int pickupId)
     {
-        if (!ledger.TryClaimPickup(slot, pickupId, out int _))
+        if (!ledger.TryClaimPickup(slot, pickupId, out LootKind lootKind))
         {
-            return false; // 이미 누가 주웠다. 참가자 화면은 "주워졌다" 소식으로 정리된다.
+            return false; // 이미 누가 주웠다 (참가자 화면은 "주워졌다" 소식으로 정리된다) 또는 보물 가방이 가득 찼다.
         }
-        SendPocket(slot);
+        // 돈은 아직 안 준다. 보물이 줍는 사람의 가방에 들어갈 뿐이고, 야영지 상자에서 팔아야 주머니로 들어간다.
+        // 가방 화면용 알림은 "산 것" 알림 길을 같이 쓴다 (종류가 보물이면 LootGranted로 나뉜다).
+        RespondSupply(slot, LootKindInfo.ToItemKind(lootKind), 1);
         if (slot != RewardPlayerSlots.LocalSlot)
         {
             world.ApplyPickupTaken(pickupId); // 방장 화면에서도 사라지게

@@ -322,4 +322,32 @@ public class RewardNetworkChannel : NetworkBehaviour
             authority.ClientReceiveSupplyResult(kind, quantity);
         }
     }
+
+    // =====================================================================================
+    // 보물 판매 (야영지 보급·매입 상자)
+    // =====================================================================================
+
+    public void RequestSellLoot() => SellLootRpc();
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void SellLootRpc()
+    {
+        // 쓰러진 사람은 팔 수 없다. 위치는 방장 PC가 아는 이 대원의 몸 위치를 쓴다.
+        if (authority != null && !IsSenderDowned)
+        {
+            authority.ServerHandleSellLoot(OwnerClientId, transform.position);
+        }
+    }
+
+    // 방장 PC에서 부른다: 판 결과를 이 사람에게만 보낸다 (개수 0 = 팔 것이 없거나 거절).
+    public void SendLootSold(int soldCount, int gold) => ReceiveLootSoldRpc(soldCount, gold);
+
+    [Rpc(SendTo.Owner)]
+    private void ReceiveLootSoldRpc(int soldCount, int gold)
+    {
+        if (authority != null)
+        {
+            authority.ClientReceiveLootSold(soldCount, gold);
+        }
+    }
 }

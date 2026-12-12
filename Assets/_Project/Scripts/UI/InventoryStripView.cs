@@ -78,6 +78,8 @@ public class InventoryStripView : MonoBehaviour
         AppendItemLine(ItemKind.LanternOil);
         AppendItemLine(ItemKind.Stone);
         AppendItemLine(ItemKind.WoodPiece);
+        // 보물은 종류와 상관없이 합쳐서 센다 (자세한 목록은 가방 창)
+        builder.Append(string.Format(Localization.Get("hud.lootLine"), inventory.Data.GetLootTotal(), inventory.Data.LootCapacity)).Append('\n');
         if (lanternFuel != null)
         {
             builder.Append(string.Format(Localization.Get("hud.fuel"), lanternFuel.FuelPercent)).Append('\n');

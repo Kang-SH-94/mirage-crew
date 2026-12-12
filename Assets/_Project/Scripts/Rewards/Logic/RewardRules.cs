@@ -48,6 +48,10 @@ public class RewardRules
     [SerializeField, Min(0.1f), Tooltip("상자를 열 때 E를 누르고 있어야 하는 시간 (초). 그동안은 무방비다")]
     private float chestOpenSeconds = 2.5f;
 
+    [Header("보물 가방")]
+    [SerializeField, Min(1), Tooltip("보물(동전, 주머니, 원석, 우상 조각)을 종류 상관없이 합쳐서 들 수 있는 개수. 가득이면 더 못 줍는다")]
+    private int lootBagCapacity = 6;
+
     [Header("야영지 보급 상자 (돈을 내고 사는 값)")]
     [SerializeField, Min(0), Tooltip("랜턴 기름 한 병의 값. 0이면 팔지 않는다")]
     private int lanternOilPrice = 20;
@@ -69,7 +73,7 @@ public class RewardRules
         }
     }
 
-    /// <summary>줍는 보물 종류별 금액.</summary>
+    /// <summary>줍는 보물 종류별 금액. 줍는 순간이 아니라 야영지 상자에 "팔 때" 주머니에 들어간다.</summary>
     public int GetLootValue(LootKind kind)
     {
         switch (kind)
@@ -81,6 +85,7 @@ public class RewardRules
             default: return 0;
         }
     }
+    public int LootBagCapacity => lootBagCapacity;
     public int ChestMinValue => chestMinValue;
     public int ChestMaxValue => chestMaxValue;
     public int RelicValue => relicValue;

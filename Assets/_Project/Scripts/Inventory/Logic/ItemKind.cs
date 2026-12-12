@@ -13,12 +13,30 @@ public enum ItemKind
     LanternOil = 1,   // 랜턴 기름: 쓰면 랜턴 연료가 찬다
     Stone = 2,        // 던질 돌: 몬스터를 쫓거나 유인한다 (던지기는 몬스터 기능과 합쳐질 때 이 가방과 이어진다)
     WoodPiece = 3,    // 나무 조각: 모닥불에 넣으면 불이 세져서 쉬는 동안 체력이 더 빨리 찬다
+
+    // ---- 보물 (4~7): 줍으면 가방에 들어가고, 야영지 보급·매입 상자에서 팔아야 골드가 된다 ----
+    // 번호 순서는 LootKind(옛 동전, 주머니, 원석, 우상 조각)와 같다. LootKindInfo가 서로 바꿔 준다.
+    OldCoins = 4,        // 옛 동전
+    ExplorerPouch = 5,   // 탐험가 주머니
+    RoughGem = 6,        // 원석
+    IdolFragment = 7,    // 금빛 우상 조각
 }
 
 public static class ItemKindInfo
 {
     /// <summary>종류 개수 (None 포함). 배열 크기로 쓴다.</summary>
-    public const int Count = 4;
+    public const int Count = 8;
+
+    /// <summary>보물 종류 번호의 시작과 끝 (ItemKind.OldCoins ~ ItemKind.IdolFragment).</summary>
+    public const int FirstLoot = 4;
+    public const int LastLoot = 7;
+
+    /// <summary>팔아서 골드로 바꾸는 "보물" 종류인지.</summary>
+    public static bool IsLoot(ItemKind kind)
+    {
+        int value = (int)kind;
+        return value >= FirstLoot && value <= LastLoot;
+    }
 
     /// <summary>번호가 올바른 종류인지. 네트워크로 받은 값을 믿기 전에 확인한다.</summary>
     public static bool IsValid(int kindValue)
