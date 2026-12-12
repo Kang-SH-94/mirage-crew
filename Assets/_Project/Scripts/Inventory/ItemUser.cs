@@ -15,7 +15,8 @@
 //   진실의 가루(V): 지금 내가 환각 중인지 서버에 묻는다. 답은 나에게만 온다.
 //   (게임의 본질인 속이기·확인을 위한 도구다. 거리·쿨다운은 서버가 판정한다 — RewardAuthority 참고.)
 //
-// 랜턴 스위치: L 키로 켜고 끈다. 끄면 어두운 지역에서도 불빛이 없는 대신 연료가 줄지 않는다.
+// 랜턴 장비: L 키(또는 가방 창 버튼)로 손에 들고 배낭에 넣는다. 기본은 맨손이다 (2026-12-12 사용자 결정).
+//   넣어 두면 어두운 지역에서도 불빛이 없는 대신 연료가 줄지 않는다. 맨손으로 어두운 지역에 들어가면 L 키 안내를 띄운다.
 //
 // 단축키 F는 입력 설정 파일이 아니라 코드에 적었다 (옵션의 키 바꾸기에는 아직 없음: LATER.md에 적어 둠).
 // =============================================================================
@@ -48,6 +49,26 @@ public class ItemUser : MonoBehaviour
 
     // 다음에 심리전 도구를 쓸 수 있는 시각 (화면 쪽 대기)
     private float nextSignalTime;
+
+    // 어두운 지역에 들어왔는데 맨손이면 "L 키로 랜턴을 드세요"를 알린다.
+    // Awake/OnDestroy에서 등록·해제한다 (지역 분위기가 바뀔 때만 불리므로 매 프레임 비용이 없다).
+    private void Awake()
+    {
+        RegionLookSwitcher.LanternNeedChanged += OnLanternNeedChanged;
+    }
+
+    private void OnDestroy()
+    {
+        RegionLookSwitcher.LanternNeedChanged -= OnLanternNeedChanged;
+    }
+
+    private void OnLanternNeedChanged(bool needed)
+    {
+        if (needed && !IsLanternOn() && (health == null || !health.IsDead) && inventory != null)
+        {
+            inventory.ShowNotice("lantern.darkHint");
+        }
+    }
 
     private void Update()
     {
@@ -83,7 +104,7 @@ public class ItemUser : MonoBehaviour
         }
     }
 
-    /// <summary>랜턴 스위치를 켜고 끈다. 가방 창의 버튼도 여기를 부른다.</summary>
+    /// <summary>랜턴을 손에 들거나 배낭에 넣는다. 가방 창의 버튼도 여기를 부른다.</summary>
     public void ToggleLantern()
     {
         CrewLantern lantern = lanternFuel != null ? lanternFuel.Lantern : null;
@@ -95,7 +116,7 @@ public class ItemUser : MonoBehaviour
         inventory.ShowNotice(lantern.IsPlayerOn ? "lantern.on" : "lantern.off");
     }
 
-    /// <summary>랜턴 스위치가 켜져 있는지 (가방 창 표시용).</summary>
+    /// <summary>랜턴을 손에 들었는지 (가방 창 표시용).</summary>
     public bool IsLanternOn()
     {
         CrewLantern lantern = lanternFuel != null ? lanternFuel.Lantern : null;

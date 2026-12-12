@@ -17,3 +17,4 @@
 - 출처: [Spelunky 레벨 생성 해설 (Tiny Subversions, Darius Kazemi)](https://tinysubversions.com/spelunkyGen/), [미로 생성 "자라는 나무" 방식 (Jamis Buck)](https://weblog.jamisbuck.com/2011/1/27/maze-generation-growing-tree-algorithm), Deep Rock Galactic 동굴(큰 방을 굴로 잇고 곁굴은 막다른 보상), Valheim 지하 묘지(방·복도·막다른 방의 보물)
 - 핵심: ① 격자 칸마다 방을 두고 "반드시 이어지는 본길"을 먼저 판 뒤 곁가지를 붙이면 늘 끝까지 갈 수 있다 ② 깊이 우선만 쓰면 한 줄 길, 무작위 선택을 섞으면 갈림길·막다른 방이 생긴다 ③ 막다른 곳에 보상을 두면 "갈지 말지"를 고르게 된다.
 - 우리가 따른 것: 던전 = 5×6 칸 "자라는 나무"(절반은 최근 방, 절반은 아무 방) + 고리 길 3개, 막다른 방 = 상자·비싼 보물 + 그 앞 함정. 같은 맵 씨앗이면 같은 던전(버그 재현). 심리전: 막다른 방은 본길에서 안 보여서 "누가 혼자 상자를 열고 왔나"를 아무도 모른다.
+- 1인칭 손·조준점 (2026-12-12): PEAK는 E로 상호작용하고 조준점이 화면 UI라 상황에 따라 바뀐다(조준점 모드 사례: thunderstore.io/c/peak/p/Nixi/RescueClawCrosshairMod). 사용자 설명대로 손은 평소 화면 밖, 손이 닿는 물건을 보면 조준점이 손 모양으로 바뀐다(AimHandIcon). 랜턴은 장비라 기본 맨손.

@@ -150,6 +150,15 @@ public class CharacterActionPose : MonoBehaviour
 
     public bool IsActive => kind != ActionPoseKind.None;
 
+    /// <summary>
+    /// true면 허리를 숙이거나 젖히지 않는다 (팔·다리 동작은 그대로). 1인칭에서 내 몸에 켠다 (FirstPersonBodyHider).
+    /// 테스트 지적 (2026-12-12): "1인칭에서 상자 여는 모션이 이상하다. 1인칭인데 몸이 보이는 것 같다".
+    /// 카메라는 눈 높이에 그대로 있는데 몸만 55도까지 숙이면, 배낭·몸통이 카메라 앞·아래로 튀어나오고
+    /// 그 그림자가 상자 위에 "숙인 사람" 모양으로 드리워져 내 몸이 보이는 것처럼 느껴졌다.
+    /// 1인칭에서는 손(FirstPersonHands)이 동작을 보여 주므로 몸은 서 있게 둔다. 다른 사람에게 보이는 내 모습은 네트워크 대원이라 상관없다.
+    /// </summary>
+    public bool KeepUpright { get; set; }
+
     // 1인칭 손(FirstPersonHands)이 같은 행동을 화면 앞 손으로 보여 주려고 읽어 간다.
     /// <summary>지금(또는 빠져나가는 중인) 행동 종류</summary>
     public ActionPoseKind CurrentKind => fadingKind;
@@ -264,6 +273,11 @@ public class CharacterActionPose : MonoBehaviour
         else if (fadingKind == ActionPoseKind.UntieKnot)
         {
             bend -= 4f * KnotPull(); // 당길 때 몸이 살짝 뒤로
+        }
+
+        if (KeepUpright)
+        {
+            bend = 0f; // 1인칭: 숙이지 않는다 (위 KeepUpright 설명). 아래 발 벌리기도 숙임 각도를 따르므로 같이 꺼진다.
         }
 
         // 걷기 자세의 몸 기울기에 행동 기울기를 섞는다. X축 + 가 앞으로 숙이기.

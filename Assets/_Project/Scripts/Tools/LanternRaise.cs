@@ -6,6 +6,8 @@
 // 붙이는 곳: 플레이어 오브젝트 (몬스터 시스템 만들기 도구가 붙인다). 랜턴 모양은 카메라 자식 "HeldLantern".
 //
 // 1인칭 랜턴 모양 (테스트 지적 2026-12-12 "1인칭 랜턴이 이상하다"를 고친 방식):
+//   - 랜턴은 장비다 (2026-12-12 사용자 결정): 기본은 맨손이고, L 키나 가방 창에서 꺼내 들면 아래에서 올라온다.
+//     넣으면 화면 아래로 내려가 사라지고 불빛도 꺼진다. 손에 든 동안에만 오른쪽 클릭으로 들어 올릴 수 있다.
 //   - 랜턴은 늘 왼손에 하나만 든다. 밝은 곳·어두운 곳 모두 같은 모양 (예전에는 지역에 따라 오른쪽/왼쪽, 모양도 두 가지였다).
 //   - 랜턴 몸통이 화면 안에 다 보이는 높이에 든다 (예전에는 화면 아래에 잘려 고리와 주먹만 보였다).
 //   - 쥔 손은 어깨 → 손 방향으로 매 프레임 돌린다. 소매가 늘 어깨 쪽(화면 밖)으로 이어진다.
@@ -118,8 +120,12 @@ public class LanternRaise : MonoBehaviour
     private bool wasLit = true;
     private bool wasShownLit = true;
 
-    // 불꽃이 보여야 하는지: 빛먹이에게 꺼지지 않았고, 랜턴 스위치(L 키)도 켜져 있다
-    private bool ShowsFlame => IsLit && (regionLantern == null || regionLantern.IsPlayerOn);
+    // 랜턴을 손에 들었는지 (장비, L 키). 기본은 맨손이라 랜턴 모양도 손도 화면에 없다.
+    // 넣어 두면 화면 아래로 내려가 사라지고, 들면 아래에서 올라온다 (왼손이 바쁠 때 내려 두는 것과 같은 움직임).
+    private bool IsEquipped => regionLantern == null || regionLantern.IsPlayerOn;
+
+    // 불꽃이 보여야 하는지: 빛먹이에게 꺼지지 않았고, 랜턴을 손에 들었다
+    private bool ShowsFlame => IsLit && IsEquipped;
 
     private void Awake()
     {
@@ -182,6 +188,11 @@ public class LanternRaise : MonoBehaviour
         {
             glassRenderer.sharedMaterial = litGlass;
         }
+        // 처음부터 맨손이면 내려 둔 채로 시작한다 (시작하자마자 랜턴이 내려가는 움직임이 보이지 않게)
+        if (!IsEquipped)
+        {
+            stow01 = 1f;
+        }
     }
 
     private void OnDestroy()
@@ -205,7 +216,9 @@ public class LanternRaise : MonoBehaviour
 
         // 메뉴가 열려 있거나, 쓰러졌거나, 마우스가 잠기지 않았거나(창 밖 클릭), 불이 꺼졌으면 들 수 없다.
         bool leftBusy = hands != null && hands.LeftHandBusy;
+        bool equipped = IsEquipped;
         bool canRaise = !GameplayInputGate.IsMenuOpen
+                        && equipped
                         && !leftBusy
                         && (health == null || !health.IsDead)
                         && Cursor.lockState == CursorLockMode.Locked
@@ -214,8 +227,8 @@ public class LanternRaise : MonoBehaviour
 
         float blend = 1f - Mathf.Exp(-raiseSharpness * Time.deltaTime);
         raise01 = Mathf.Lerp(raise01, IsRaised ? 1f : 0f, blend);
-        // 왼손이 바쁘면(두 손 동작·사다리) 화면 아래로 내려 둔다. 다 내려가면 그리지 않는다.
-        stow01 = Mathf.Lerp(stow01, leftBusy ? 1f : 0f, blend);
+        // 왼손이 바쁘거나(두 손 동작·사다리) 랜턴을 넣어 두었으면(맨손) 화면 아래로 내려 둔다. 다 내려가면 그리지 않는다.
+        stow01 = Mathf.Lerp(stow01, (leftBusy || !equipped) ? 1f : 0f, blend);
         bool stowed = stow01 > 0.97f;
         if (stowed != hiddenByStow)
         {
