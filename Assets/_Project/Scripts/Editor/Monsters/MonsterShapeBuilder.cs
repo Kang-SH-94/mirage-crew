@@ -519,7 +519,29 @@ public static class MonsterShapeBuilder
         Transform body = Group("Body", root.transform, Vector3.zero);
         BuildStatueShape(body);
         SetLayerRecursively(root, IgnoreRaycastLayer); // 진짜 석상과 같은 레이어 (돌·시선 검사에서 똑같이 다뤄진다)
+        AddStatueSolid(root, false);
         CreateStatuePlinth(parent, groundPosition + Vector3.down * 0.18f, yaw, materials);
+    }
+
+    /// <summary>
+    /// 석상의 단단한 몸 (사람이 뚫고 지나가지 못한다). 진짜 석상과 장식 석상이 같은 크기를 써서, 부딪혀 보는 것으로는 구별되지 않는다.
+    /// 레이어는 Ignore Raycast 그대로 둔다 → 몬스터 길 찾기·시선 검사·돌 던지기 광선은 석상에 막히지 않는다 (예전과 같은 판정).
+    /// moving: 움직이는 진짜 석상이면 Kinematic Rigidbody를 붙인다. 움직이는 충돌체에 Rigidbody가 없으면
+    /// Unity가 매번 정적 충돌 구조를 다시 짓느라 느려지기 때문이다 (물리로 밀리지는 않고 두뇌가 정한 자리로만 옮겨진다).
+    /// 환각 가짜 석상에는 붙이지 않는다 (가짜는 닿으면 사라지는 것이 규칙).
+    /// </summary>
+    public static void AddStatueSolid(GameObject statue, bool moving)
+    {
+        CapsuleCollider solid = statue.AddComponent<CapsuleCollider>();
+        solid.center = new Vector3(0f, 1.04f, 0.03f); // 밑이 받침돌 윗면(+0.05)에 1cm만 닿게 (겹침 검사 허용 6cm 안)
+        solid.height = 2.0f;
+        solid.radius = 0.36f; // 칼 끝(앞 0.35m)과 넓은 밑단(반지름 0.33m)까지 덮는다
+        if (moving)
+        {
+            Rigidbody body = statue.AddComponent<Rigidbody>();
+            body.isKinematic = true;
+            body.useGravity = false;
+        }
     }
 
     /// <summary>석상의 받침돌 (제자리에 남는 장식). 석상이 떠나면 빈 받침돌이 "여기 뭔가 있었다"는 단서가 된다.</summary>
