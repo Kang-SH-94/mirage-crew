@@ -16,7 +16,8 @@
 // 지켜야 할 것 (CLAUDE.md 4번):
 //   - 만든 씬은 결과물이라 git에 올리지 않는다 (.gitignore: Scenes/Expedition.unity).
 //   - 씬 GUID는 아래 고정 값을 쓴다. "저장할까요?" 창을 띄우지 않는다.
-//   - 빌드 설정(Build Settings)에는 아직 넣지 않는다 (게임 시작 씬은 테스트 맵 그대로).
+//   - 빌드 설정(Build Settings) 맨 뒤에 넣는다. 멀티플레이(Netcode)는 빌드 설정에 있는 씬만 쓸 수 있다.
+//     같은 줄을 ProjectSettings/EditorBuildSettings.asset에 미리 넣어 두어, 메뉴를 눌러도 변경 목록이 생기지 않는다.
 // =============================================================================
 using System.Collections.Generic;
 using UnityEditor;
@@ -202,6 +203,7 @@ public static class ExpeditionMapBuilder
         AssetDatabase.SaveAssets();
         TestMapBuilder.EnsureSceneMetaWithFixedGuid(ScenePath, SceneGuid);
         EditorSceneManager.SaveScene(scene, ScenePath);
+        TestMapBuilder.AppendSceneToBuildSettings(ScenePath);
         Debug.Log("[ExpeditionMapBuilder] 15분 원정 맵을 만들었습니다: " + ScenePath + "  Play 버튼을 눌러 보세요.");
     }
 

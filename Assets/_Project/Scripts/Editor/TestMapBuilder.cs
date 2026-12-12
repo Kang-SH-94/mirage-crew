@@ -677,6 +677,26 @@ public static class TestMapBuilder
             "  assetBundleVariant: \n");
     }
 
+    /// <summary>
+    /// 씬을 빌드 설정 맨 뒤에 넣는다 (이미 있으면 그대로). 멀티플레이(Netcode)는 빌드 설정에 있는 씬만 쓸 수 있어서,
+    /// 없으면 Play 때 "Add Scene to Scenes in Build" 창이 뜬다. 원정 맵이 쓴다.
+    /// </summary>
+    internal static void AppendSceneToBuildSettings(string path)
+    {
+        EditorBuildSettingsScene[] scenes = EditorBuildSettings.scenes;
+        for (int i = 0; i < scenes.Length; i++)
+        {
+            if (scenes[i].path == path)
+            {
+                return; // 이미 등록됨 (저장소의 ProjectSettings에 미리 넣어 두어서 보통 여기서 끝난다)
+            }
+        }
+        EditorBuildSettingsScene[] updated = new EditorBuildSettingsScene[scenes.Length + 1];
+        System.Array.Copy(scenes, updated, scenes.Length);
+        updated[scenes.Length] = new EditorBuildSettingsScene(path, true);
+        EditorBuildSettings.scenes = updated;
+    }
+
     private static void AddSceneToBuildSettings(string path)
     {
         EditorBuildSettingsScene[] scenes = EditorBuildSettings.scenes;
