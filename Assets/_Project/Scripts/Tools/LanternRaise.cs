@@ -122,7 +122,11 @@ public class LanternRaise : MonoBehaviour
 
     // 랜턴을 손에 들었는지 (장비, L 키). 기본은 맨손이라 랜턴 모양도 손도 화면에 없다.
     // 넣어 두면 화면 아래로 내려가 사라지고, 들면 아래에서 올라온다 (왼손이 바쁠 때 내려 두는 것과 같은 움직임).
-    private bool IsEquipped => regionLantern == null || regionLantern.IsPlayerOn;
+    public bool IsEquipped => regionLantern == null || regionLantern.IsPlayerOn;
+
+    /// <summary>랜턴을 손에 들거나(true) 넣을 때(false). 내 통로(MonsterNetworkChannel)가 듣고 다른 사람에게 알린다.</summary>
+    public event Action<bool> EquippedChanged;
+    private bool lastEquipped;
 
     // 불꽃이 보여야 하는지: 빛먹이에게 꺼지지 않았고, 랜턴을 손에 들었다
     private bool ShowsFlame => IsLit && IsEquipped;
@@ -189,7 +193,8 @@ public class LanternRaise : MonoBehaviour
             glassRenderer.sharedMaterial = litGlass;
         }
         // 처음부터 맨손이면 내려 둔 채로 시작한다 (시작하자마자 랜턴이 내려가는 움직임이 보이지 않게)
-        if (!IsEquipped)
+        lastEquipped = IsEquipped;
+        if (!lastEquipped)
         {
             stow01 = 1f;
         }
@@ -217,6 +222,11 @@ public class LanternRaise : MonoBehaviour
         // 메뉴가 열려 있거나, 쓰러졌거나, 마우스가 잠기지 않았거나(창 밖 클릭), 불이 꺼졌으면 들 수 없다.
         bool leftBusy = hands != null && hands.LeftHandBusy;
         bool equipped = IsEquipped;
+        if (equipped != lastEquipped)
+        {
+            lastEquipped = equipped;
+            EquippedChanged?.Invoke(equipped); // ?. = 듣는 곳이 없으면(혼자 하기) 부르지 않는다
+        }
         bool canRaise = !GameplayInputGate.IsMenuOpen
                         && equipped
                         && !leftBusy

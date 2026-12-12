@@ -89,6 +89,7 @@ public static class NetworkSetupBuilder
         // 남의 캐릭터도 맞으면 움찔하고 쓰러지게 한다. 소식은 NetworkCrewAvatar가 그 사람 PC에서 받아 전해 준다.
         visual.AddComponent<CharacterHitReaction>();
         visual.AddComponent<CharacterDeathMotion>();
+        AddRemoteLantern(visual.transform);
 
         EditorAssetUtility.SetReference(avatar, "visualRoot", visual);
         EditorAssetUtility.SetReference(avatar, "bodyCollider", body);
@@ -173,5 +174,33 @@ public static class NetworkSetupBuilder
 
         NetworkStatusView view = textObject.AddComponent<NetworkStatusView>();
         EditorAssetUtility.SetReference(view, "launcher", launcher);
+    }
+
+    // 남의 대원 랜턴: 그 사람이 랜턴을 손에 들면 배낭 고리의 랜턴을 왼손으로 옮기고, 어두운 지역이면 작은 불빛을 켠다 (RemoteLanternView).
+    // 불빛은 그림자 없는 점 조명 (저사양 PC에서도 가볍게). 세기는 내 1인칭 랜턴(LanternRaise 기본 1.6)보다 조금 약하게.
+    private static void AddRemoteLantern(Transform visual)
+    {
+        Transform hook = visual.Find("UpperBody/Backpack/LanternHook");
+        Transform arm = visual.Find("UpperBody/LeftArm");
+        if (hook == null || arm == null)
+        {
+            Debug.LogWarning("[NetworkSetupBuilder] 대원 랜턴 고리나 왼팔을 찾지 못해 남의 랜턴 보이기를 건너뜁니다.");
+            return;
+        }
+        GameObject lightObject = new GameObject("RemoteLanternLight");
+        lightObject.transform.SetParent(hook, false);
+        lightObject.transform.localPosition = new Vector3(0f, -0.11f, 0f); // 랜턴 유리 한가운데 (Lantern 피벗과 같은 자리)
+        Light light = lightObject.AddComponent<Light>();
+        light.type = LightType.Point;
+        light.shadows = LightShadows.None;
+        light.range = 6f;
+        light.intensity = 1.3f;
+        light.color = new Color(1f, 0.78f, 0.5f); // 따뜻한 등불색 (채도 낮게)
+        light.enabled = false;
+
+        RemoteLanternView view = visual.gameObject.AddComponent<RemoteLanternView>();
+        EditorAssetUtility.SetReference(view, "lanternHook", hook);
+        EditorAssetUtility.SetReference(view, "holdingArm", arm);
+        EditorAssetUtility.SetReference(view, "lanternLight", light);
     }
 }
