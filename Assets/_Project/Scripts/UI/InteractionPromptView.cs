@@ -73,6 +73,11 @@ public class InteractionPromptView : MonoBehaviour
         {
             key = focused.GetPromptKey(interactor);
         }
+        // 보물을 손에 들고 있으면 조작 안내를 항상 보여 준다 (E 가방에 넣기 / 클릭 던지기 / Q 내려놓기)
+        if (active == null && interactor.HeldLoot != null && interactor.HeldLoot.IsHolding)
+        {
+            key = "interact.held";
+        }
         SetPrompt(key);
 
         float progress = active != null ? active.Progress01 : -1f;

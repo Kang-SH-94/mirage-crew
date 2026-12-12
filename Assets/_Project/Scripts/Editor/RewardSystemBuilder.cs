@@ -362,6 +362,12 @@ public static class RewardSystemBuilder
         // 상호작용 후보: 씬의 모든 보석(진짜·가짜 풀 포함), 상자, 유물. 꺼져 있는 것도 포함해 미리 넣어 둔다.
         Interactable[] all = Object.FindObjectsByType<Interactable>(FindObjectsInactive.Include, FindObjectsSortMode.None);
         EditorAssetUtility.SetReferenceArray(interactor, "candidates", all);
+
+        // 보물을 손에 들고 관찰·던지는 기능 (필요한 연결은 스스로 찾는다)
+        if (player.GetComponent<HeldLoot>() == null)
+        {
+            player.AddComponent<HeldLoot>();
+        }
     }
 
     // ---------------------------------------------------------------- 화면

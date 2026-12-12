@@ -69,6 +69,9 @@ public class PlayerInteractor : MonoBehaviour
     /// <summary>지금 안고 있는 무거운 유물. 없으면 null. HeavyRelic이 직접 넣고 뺀다.</summary>
     public HeavyRelic CarriedRelic { get; set; }
 
+    /// <summary>지금 손에 들고 있는 보물 (HeldLoot가 같은 플레이어 오브젝트에 있으면). 없으면 null. 들고 있는 동안 E는 "가방에 넣기"다.</summary>
+    public HeldLoot HeldLoot { get; set; }
+
     /// <summary>던지는 돌 (같은 플레이어 오브젝트에 있으면). 돌무더기가 돌을 채워 줄 때 쓴다. 없으면 null.</summary>
     public StoneThrower Thrower { get; private set; }
 
@@ -126,6 +129,13 @@ public class PlayerInteractor : MonoBehaviour
             return;
         }
 
+        // 보물을 손에 들고 있으면 E는 HeldLoot가 쓴다 ("가방에 넣기"). 다른 물체는 고르지 않는다.
+        if (HeldLoot != null && HeldLoot.IsHolding)
+        {
+            focused = null;
+            return;
+        }
+
         // 짐을 안고 있으면 E는 "내려놓기"다. 다른 물체는 고르지 않는다 (두 손이 바쁘다).
         if (CarriedRelic != null)
         {
@@ -143,6 +153,29 @@ public class PlayerInteractor : MonoBehaviour
             active = focused;
             active.BeginInteraction(this);
         }
+    }
+
+    /// <summary>
+    /// 상호작용 후보를 하나 더한다 (던진 보물처럼 게임 중에 생기는 물체용). 비어 있는(지워진) 칸이 있으면 거기 넣어
+    /// 배열이 계속 늘어나지 않게 한다. 가끔 부르는 함수라 배열을 새로 만들어도 괜찮다.
+    /// </summary>
+    public void AddCandidate(Interactable candidate)
+    {
+        if (candidates == null)
+        {
+            candidates = new Interactable[] { candidate };
+            return;
+        }
+        for (int i = 0; i < candidates.Length; i++)
+        {
+            if (candidates[i] == null) // Unity 오브젝트는 지워지면 == null이 true가 된다
+            {
+                candidates[i] = candidate;
+                return;
+            }
+        }
+        System.Array.Resize(ref candidates, candidates.Length + 1);
+        candidates[candidates.Length - 1] = candidate;
     }
 
     // 가까우면서 바라보는 쪽에 있는 물체를 고른다. 점수가 낮을수록 좋다.

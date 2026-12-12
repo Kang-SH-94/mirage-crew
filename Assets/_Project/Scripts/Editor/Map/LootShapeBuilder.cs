@@ -12,6 +12,7 @@
 // 붙이는 곳: 어디에도 붙이지 않는다. TestMapBuilder가 불러 쓴다.
 //
 // 구조 (환각 시스템이 그대로 쓸 수 있게):
+// 크기(2026-12 테스트 지적 "보물이 너무 작아 안 보여"): 종류마다 2.2~2.6배로 키운다. 우상 조각이 가장 크다 (LootHoldInfo).
 //   루트(기준점 = 땅 표면, 닿는 범위 Trigger, TreasurePickup)
 //     ├ Visual  : 줍는 보물 자체. 흔들림·사라짐·손으로 빨려 들어가기는 이것만 움직인다.
 //     └ Setting : 쓰러진 항아리, 부러진 지팡이처럼 보물 옆에 따로 놓인 물건. 주워 가도 남는다 (흙더미·바위 받침은 두지 않는다).
@@ -44,17 +45,25 @@ public static class LootShapeBuilder
             default: BuildIdolFragment(visual, setting, materials); break;
         }
 
-        // 닿는 범위 (가짜 보물은 몸이 여기 닿으면 환각 쪽이 판정한다). 땅 위 낮은 곳만 감싼다.
+        // 크기: 예전엔 20~40cm라 멀리서 안 보였다 (테스트 지적). 종류마다 다르게 키운다 (LootLogic의 LootHoldInfo 표).
+        // visual 위치도 같은 배율로 옮겨서, 키운 모양 안에서 원래 배치(동전이 항아리 앞에 쏟아진 자리 등)가 유지된다.
+        float worldScale = LootHoldInfo.GetWorldScale(kind);
+        visual.localPosition *= worldScale;
+        visual.localScale = Vector3.one * worldScale;
+        setting.localScale = Vector3.one * worldScale;
+
+        // 닿는 범위 (가짜 보물은 몸이 여기 닿으면 환각 쪽이 판정한다). 땅 위 낮은 곳만 감싼다. 보물이 커진 만큼 넓힌다.
         SphereCollider trigger = root.AddComponent<SphereCollider>();
         trigger.isTrigger = true;
-        trigger.center = new Vector3(0f, 0.25f, 0f);
-        trigger.radius = 0.45f;
+        trigger.center = new Vector3(0f, 0.25f * worldScale, 0f);
+        trigger.radius = 0.45f * worldScale * 0.75f;
 
         TreasurePickup pickup = root.AddComponent<TreasurePickup>();
         EditorAssetUtility.SetReference(pickup, "visual", visual);
         // 원석·우상 조각은 가방에 들어가는 보물, 동전·주머니는 바로 골드 (진짜·가짜 모두 모양 기준으로 똑같이)
         SerializedObject serializedPickup = new SerializedObject(pickup);
         serializedPickup.FindProperty("goesToBag").boolValue = !LootKindInfo.PaysGoldImmediately(kind);
+        serializedPickup.FindProperty("lootKind").enumValueIndex = (int)kind;
         serializedPickup.ApplyModifiedPropertiesWithoutUndo();
         return root;
     }

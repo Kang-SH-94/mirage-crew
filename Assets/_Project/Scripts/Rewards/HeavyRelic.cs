@@ -215,7 +215,7 @@ public class HeavyRelic : Interactable
         {
             return carrier == who;
         }
-        return phase == Phase.Resting && who.CarriedRelic == null;
+        return phase == Phase.Resting && who.CarriedRelic == null && (who.HeldLoot == null || !who.HeldLoot.IsHolding);
     }
 
     public override void BeginInteraction(PlayerInteractor who)

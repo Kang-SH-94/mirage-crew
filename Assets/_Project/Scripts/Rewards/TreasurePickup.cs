@@ -47,6 +47,9 @@ public class TreasurePickup : Interactable
                              "떨어진 돈(옛 동전, 주머니)은 바로 골드가 되어 끈다. 가짜 보물도 모양에 맞게 똑같이 둔다 (힌트가 되지 않게)")]
     private bool goesToBag;
 
+    [SerializeField, Tooltip("보물 종류. 가방에 들어가는 보물은 주운 뒤 손에 들고 관찰·던질 수 있다 (HeldLoot). 맵 빌더가 채움")]
+    private LootKind lootKind;
+
     [SerializeField, Tooltip("줍는 보물 자체 (Visual). 손이 이쪽으로 간다")]
     private Transform visual;
 
@@ -147,7 +150,7 @@ public class TreasurePickup : Interactable
     {
         // 진짜든 가짜든 같은 조건이어야 한다 (안내가 달라지면 힌트가 된다).
         // 보물 가방이 가득이면 못 줍는다. 안내 글자만 "가방 가득"으로 바뀐다 (GetPromptKey).
-        return phase == Phase.Idle && who.CarriedRelic == null;
+        return phase == Phase.Idle && who.CarriedRelic == null && (who.HeldLoot == null || !who.HeldLoot.IsHolding);
     }
 
     // 보물 가방이 가득인지. 가짜 보물에도 똑같이 적용해서 진짜/가짜 힌트가 되지 않게 한다.
@@ -243,10 +246,16 @@ public class TreasurePickup : Interactable
     {
         float t = Mathf.Clamp01(phaseTime / pullSeconds);
         float eased = Mathf.SmoothStep(0f, 1f, t);
+        bool holdable = CanBeHeld();
         Vector3 hand = picker.Pose != null ? picker.Pose.RightHandPosition : picker.transform.position;
-        visual.position = Vector3.Lerp(pullStartPosition, hand, eased);
-        // 손에 쥐어지며 작아진다 (주머니에 넣는 느낌). 번쩍임 없이.
-        visual.localScale = visualBaseScale * (1f - eased * 0.8f);
+        // 들 수 있는 보물은 눈앞 들기 자리로 끌려오고, 그 자리에서 손에 든 모양으로 바뀐다 (크기 그대로)
+        Vector3 target = holdable ? picker.HeldLoot.GetHoldWorldPosition() : hand;
+        visual.position = Vector3.Lerp(pullStartPosition, target, eased);
+        if (!holdable)
+        {
+            // 손에 쥐어지며 작아진다 (주머니에 넣는 느낌). 번쩍임 없이.
+            visual.localScale = visualBaseScale * (1f - eased * 0.8f);
+        }
 
         if (t >= 1f)
         {
@@ -254,14 +263,23 @@ public class TreasurePickup : Interactable
         }
     }
 
+    // 이 보물을 줍고 손에 들 수 있는지: 진짜 보물이고, 가방에 들어가는 종류이고, 줍는 사람에게 HeldLoot가 있다.
+    private bool CanBeHeld()
+    {
+        return phantom == null && goesToBag && picker != null && picker.HeldLoot != null
+               && LootHoldInfo.IsHoldable(lootKind);
+    }
+
     private void EndAction(bool pickedUp)
     {
+        PlayerInteractor finishedPicker = picker;
+        bool hold = pickedUp && CanBeHeld();
         if (picker != null)
         {
             if (picker.Pose != null)
             {
-                // 주웠으면 손을 등 뒤 배낭 쪽으로 가져가며 자세를 푼다 (넣는 동작)
-                picker.Pose.ClearPose(pickedUp);
+                // 주웠으면 손을 등 뒤 배낭 쪽으로 가져가며 자세를 푼다 (넣는 동작). 손에 드는 보물은 손을 그대로 두고 자세만 푼다.
+                picker.Pose.ClearPose(pickedUp && !hold);
             }
             picker.FinishInteraction(this);
         }
@@ -276,6 +294,14 @@ public class TreasurePickup : Interactable
         // 주운 보물만 끈다. 주변(흙더미, 바위)은 남아서 "여기 뭔가 있었다"는 흔적이 된다.
         // Destroy 대신 SetActive(false): 가비지가 없고, 나중에 풀로 재사용할 수 있다.
         phase = Phase.Done;
+        if (hold)
+        {
+            // 보물 모양을 복사해 손에 쥐여 준다. 원래 모양은 끄고 주변(항아리·지팡이)만 남긴다.
+            // Instantiate는 줍는 순간 한 번뿐이라 가비지가 문제되지 않는다.
+            GameObject copy = Instantiate(visual.gameObject, visual.position, visual.rotation);
+            copy.name = "HeldCopy";
+            finishedPicker.HeldLoot.BeginHolding(lootKind, copy.transform);
+        }
         visual.gameObject.SetActive(false);
     }
 
