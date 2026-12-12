@@ -320,6 +320,8 @@ public static class MonsterSystemBuilder
             {
                 // 받침돌은 지형 장식이라 World 아래에 둔다 (석상이 떠나도 제자리에 남는다)
                 MonsterShapeBuilder.CreateStatuePlinth(placement.parent != null ? placement.parent : world, placement.position + Vector3.down * 0.18f, placement.yaw, materials);
+                // 사람이 석상을 뚫고 지나가지 않게 단단한 몸을 준다 (장식 석상과 같은 크기)
+                MonsterShapeBuilder.AddStatueSolid(view.gameObject, true);
                 // 석상은 받침돌 위에 서 있다가, 처음 움직일 때 땅으로 내려온다 (두뇌가 땅 높이를 따라간다)
             }
             if (placement.kind == MonsterKind.MimicChest)
