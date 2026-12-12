@@ -751,6 +751,35 @@ public static class StoryPropBuilder
         }
     }
 
+    // ---------------------------------------------------------------- 첫 구간 상황 안내
+
+    /// <summary>
+    /// 처음 생긴 일에만 한 줄 띄우는 안내(FirstTimeHints)와 그 화면(TutorialHintView)을 만든다.
+    /// 판: 왼쪽 아래 x 30~550, 바닥에서 380~450 (가방 칸 위, 가운데 안내 글·획득 카드와 겹치지 않는 자리).
+    /// </summary>
+    public static void BuildFirstTimeHints(Transform hud, GameObject player, Trap[] traps)
+    {
+        RectTransform panel = HudStyle.MakePanel("TutorialHintPanel", hud);
+        panel.anchorMin = new Vector2(0f, 0f);
+        panel.anchorMax = new Vector2(0f, 0f);
+        panel.pivot = new Vector2(0f, 0f);
+        panel.anchoredPosition = new Vector2(30f, 380f);
+        panel.sizeDelta = new Vector2(520f, 70f);
+        CanvasGroup group = panel.gameObject.AddComponent<CanvasGroup>();
+        group.interactable = false;
+        group.blocksRaycasts = false;
+        Text text = MakeText("TutorialHintText", panel, new Vector2(18f, -8f), new Vector2(484f, 54f), 24, TextAnchor.MiddleLeft,
+            new Color(0.96f, 0.91f, 0.8f));
+        TutorialHintView view = hud.gameObject.AddComponent<TutorialHintView>();
+        EditorAssetUtility.SetReference(view, "panel", group);
+        EditorAssetUtility.SetReference(view, "hintText", text);
+
+        FirstTimeHints hints = player.AddComponent<FirstTimeHints>();
+        EditorAssetUtility.SetReference(hints, "view", view);
+        EditorAssetUtility.SetReference(hints, "hallucinationView", Object.FindFirstObjectByType<HallucinationView>());
+        EditorAssetUtility.SetReferenceArray(hints, "traps", traps);
+    }
+
     // ---------------------------------------------------------------- 읽기 화면
 
     // 화면 가운데 위 (바닥 기준 500~900). 아래 획득 카드(390~500), 안내 글(320)과 겹치지 않는다

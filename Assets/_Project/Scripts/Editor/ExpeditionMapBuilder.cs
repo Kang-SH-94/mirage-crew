@@ -197,6 +197,8 @@ public static class ExpeditionMapBuilder
         StoryPropBuilder.Build(world, hud, player, BuildStorySpots(camp1, cave, dungeon, ruins));
         // 첫 판에만 나오는 글 없는 첫 장면: 금 간 가면을 들여다보다 얼굴에 쓴다 (OpeningMaskSequence)
         StoryPropBuilder.BuildOpening(hud, player);
+        // 해 보며 배우는 첫 구간: 조작법을 미리 늘어놓지 않고, 처음 생긴 일에만 한 줄 안내 (FirstTimeHints)
+        StoryPropBuilder.BuildFirstTimeHints(hud, player, traps.ToArray());
 
         // 모든 배치가 끝났으니 단단한 물체끼리 겹친 곳을 찾아 장식(바위·나무·통나무)을 치운다 (OverlapCheck).
         // 보물 자리 검사(PlacementCheck)보다 먼저 해야, 치운 바위 자리를 보물이 다시 쓸 수 있다.

@@ -327,12 +327,16 @@ public class HallucinationView : MonoBehaviour
         networkChannel = channel;
     }
 
+    /// <summary>내가 만진 신기루의 판정이 이 화면에 나왔을 때 (첫 구간 안내 FirstTimeHints가 듣는다). 내 손으로 만진 결과만 온다.</summary>
+    public event System.Action<SightingTouchResult> LocalTouchResolved;
+
     private void PlayTouchResult(PhantomObject phantom, SightingTouchResult result)
     {
         if (result == SightingTouchResult.Nothing)
         {
             return;
         }
+        LocalTouchResolved?.Invoke(result);
         // 흔들림을 먼저 멈춰야 사라지는 연출과 크기 조절이 부딪히지 않는다.
         wobble.Remove(phantom.Visual);
         if (result == SightingTouchResult.MirageTrap)
