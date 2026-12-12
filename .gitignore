@@ -199,3 +199,9 @@ crashlytics-build.properties
 # 메인화면 씬: Mirage Crew → Build Main Menu 가 만드는 결과물 (Expedition.unity와 같은 이유)
 /Assets/_Project/Scenes/MainMenu.unity
 /Assets/_Project/Scenes/MainMenu.unity.meta
+
+# 자동 검사 프로젝트(Tools/LogicTests)가 만드는 임시 파일. 위의 *.csproj 규칙에서 이 검사 프로젝트만 꺼낸다.
+!/Tools/LogicTests/LogicTests.csproj
+/Tools/LogicTests/bin/
+/Tools/LogicTests/obj/
+/Tools/LogicTests/unity-dll/

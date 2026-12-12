@@ -1,0 +1,33 @@
+<!--
+  LogicTests.csproj  (자동 검사용 프로젝트, Unity 밖에서 돈다)
+  역할: 게임 규칙 코드(Scripts/**/Logic 폴더)와 EditMode 테스트를 Unity 없이 컴파일하고 테스트를 돌린다.
+        GitHub Actions가 PR마다 이 프로젝트로 "기존 규칙이 안 깨졌는지" 확인한다.
+  왜 Unity 없이: Unity를 클라우드에서 돌리려면 라이선스 등록이 필요하고, 쓰는 Unity 6.7용 이미지도 아직 없다.
+        규칙 코드는 엔진에 거의 기대지 않게 만들어 두었으므로(Logic 어셈블리) 일반 C#로도 대부분 검사할 수 있다.
+  한계: JsonUtility, Debug.Log처럼 Unity 엔진 안에서만 도는 기능을 쓰는 테스트는 여기서 못 돈다.
+        그런 테스트에는 [Category("NeedsUnityEngine")]를 붙이면 이 검사에서 빠지고, Unity Test Runner에서만 돈다.
+  이 폴더는 Assets 밖이라 Unity는 이 파일을 보지 않는다.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <!-- Unity 6가 받아 주는 C# 문법 수준에 맞춘다. 더 새 문법을 쓰면 여기서 먼저 오류가 난다. -->
+    <LangVersion>9.0</LangVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <NoWarn>CS0618;CS0649;CS0414;CS0169;CS0067</NoWarn>
+    <DefineConstants>UNITY_INCLUDE_TESTS</DefineConstants>
+    <!-- Unity DLL 위치. 워크플로가 NuGet에서 받아 여기에 풀어 둔다. -->
+    <UnityDllFolder Condition="'$(UnityDllFolder)' == ''">$(MSBuildThisFileDirectory)unity-dll/lib</UnityDllFolder>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Assets/_Project/Scripts/**/Logic/**/*.cs" />
+    <Compile Include="../../Assets/_Project/Tests/EditMode/**/*.cs" />
+    <Compile Include="UnityShims.cs" />
+    <Reference Include="UnityEngine"><HintPath>$(UnityDllFolder)/UnityEngine.dll</HintPath></Reference>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+</Project>
