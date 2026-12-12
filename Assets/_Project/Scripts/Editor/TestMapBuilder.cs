@@ -360,7 +360,10 @@ public static class TestMapBuilder
             {
                 float wallSide = -side;
                 float wallZ = center + wallSide * (floorHalf + (topHalf - floorHalf) * 0.55f);
-                PlaceRubble(parent, "WallRock_" + index, rockB, materials.cliffRock, x + 0.8f, wallZ, 1.2f + (float)random.NextDouble(), 0.5f, random);
+                // 벽 바위는 밟을 수 없게 충돌체를 뺀다: 예전엔 튀어나온 바위를 디딤돌 삼아 절벽을 걸어 내려갈 수 있었다 (테스트 지적).
+                // 대신 70% 넘게 벽 속에 묻어 튀어나온 부분을 줄인다 (떨어지는 사람이 스쳐도 거의 티가 안 나게).
+                GameObject wallRock = PlaceRubble(parent, "WallRock_" + index, rockB, materials.cliffRock, x + 0.8f, wallZ, 1.2f + (float)random.NextDouble(), 0.7f, random);
+                Object.DestroyImmediate(wallRock.GetComponent<Collider>());
             }
             index++;
         }
@@ -368,7 +371,7 @@ public static class TestMapBuilder
     }
 
     // 바위 하나: 땅 높이에 놓고 크기의 sinkRatio만큼 땅에 묻는다 (떠 보이지 않게).
-    private static void PlaceRubble(Transform parent, string name, Mesh mesh, Material material, float x, float z, float size, float sinkRatio, System.Random random)
+    private static GameObject PlaceRubble(Transform parent, string name, Mesh mesh, Material material, float x, float z, float size, float sinkRatio, System.Random random)
     {
         float ground = TestMapLayout.GetSurfaceHeight(x, z);
         Vector3 scale = new Vector3(size, size * (0.55f + 0.3f * (float)random.NextDouble()), size * (0.8f + 0.3f * (float)random.NextDouble()));
@@ -376,6 +379,7 @@ public static class TestMapBuilder
             new Vector3(x, ground - scale.y * sinkRatio, z), Quaternion.Euler(0f, (float)random.NextDouble() * 360f, (float)random.NextDouble() * 12f), scale);
         NatureDecorator.AddSolidCollider(rock); // 협곡 바닥·벽의 바위는 단단하다 (떨어진 사람이 바위를 뚫고 서 있지 않게)
         GameObjectUtility.SetStaticEditorFlags(rock, StaticEditorFlags.BatchingStatic);
+        return rock;
     }
 
     // ---------------------------------------------------------------- 경계
@@ -557,8 +561,10 @@ public static class TestMapBuilder
         for (int i = 0; i < PhantomPoolSize; i++)
         {
             // 이름에 "Phantom"을 넣지 않는다. 멀티에서 이름이 힌트가 되지 않게 (디버그 때는 Hierarchy에서 구분 가능).
-            // 가짜 함정은 받침(나무·바위)이 필요 없는 종류만 쓴다: 가시 발판, 올가미를 번갈아.
-            TrapKind phantomKind = i % 2 == 0 ? TrapKind.SpikePlate : TrapKind.Snare;
+            // 가짜 함정은 받침(나무·바위)이 필요 없는 종류만 쓴다: 지금은 가시 발판.
+            // 올가미는 숲 나무 한 그루가 받침이라(나무가 갑자기 생기면 이상하다) 가짜로 쓰지 않는다.
+            // (예전 가짜 올가미는 어디서나 나타나 비탈에서 떠 보였다 → 테스트 지적)
+            TrapKind phantomKind = TrapKind.SpikePlate;
             trapPool[i] = CreatePhantom(TrapShapeBuilder.CreateTrapShape(phantomKind, "TrapShape_" + (i + 1), viewObject.transform, materials));
             SerializedObject phantomData = new SerializedObject(trapPool[i]);
             phantomData.FindProperty("alignToGround").boolValue = true; // 가짜 함정도 나타나는 자리의 비탈에 맞춘다
@@ -633,6 +639,7 @@ public static class TestMapBuilder
 
         player.AddComponent<PlayerMovement>();
         PlayerHealth health = player.AddComponent<PlayerHealth>();
+        player.AddComponent<FallDamage>(); // 높은 곳에서 떨어져 땅에 닿을 때 피해 (이유 없는 즉사 대신)
         player.AddComponent<PlayerWallet>();
         EditorAssetUtility.SetReference(health, "respawnPoint", spawnPoint);
 

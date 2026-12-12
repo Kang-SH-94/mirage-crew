@@ -12,12 +12,23 @@ public class ItemRules
     private readonly int maxLanternOil;
     private readonly int maxStones;
     private readonly int maxWoodPieces;
+    private readonly int maxBandages;
+    private readonly int maxOilCans;
+    private readonly int maxFlares;
+    private readonly int maxMarkers;
+    private readonly int maxPowders;
 
     // 보물은 종류와 상관없이 "합쳐서" 이만큼만 들 수 있다 (무엇을 들고 갈지 고르는 재미).
     private readonly int lootCapacity;
 
-    public ItemRules(int maxLanternOil, int maxStones, int maxWoodPieces, int lootCapacity = 6)
+    public ItemRules(int maxLanternOil, int maxStones, int maxWoodPieces, int lootCapacity = 6, int maxBandages = 2, int maxOilCans = 1,
+        int maxFlares = 2, int maxMarkers = 2, int maxPowders = 1)
     {
+        this.maxFlares = maxFlares < 0 ? 0 : maxFlares;
+        this.maxMarkers = maxMarkers < 0 ? 0 : maxMarkers;
+        this.maxPowders = maxPowders < 0 ? 0 : maxPowders;
+        this.maxBandages = maxBandages < 0 ? 0 : maxBandages;
+        this.maxOilCans = maxOilCans < 0 ? 0 : maxOilCans;
         this.lootCapacity = lootCapacity < 0 ? 0 : lootCapacity;
         this.maxLanternOil = maxLanternOil < 0 ? 0 : maxLanternOil;
         this.maxStones = maxStones < 0 ? 0 : maxStones;
@@ -41,6 +52,11 @@ public class ItemRules
             case ItemKind.LanternOil: return maxLanternOil;
             case ItemKind.Stone: return maxStones;
             case ItemKind.WoodPiece: return maxWoodPieces;
+            case ItemKind.Bandage: return maxBandages;
+            case ItemKind.OilCan: return maxOilCans;
+            case ItemKind.Flare: return maxFlares;
+            case ItemKind.ForgedMarker: return maxMarkers;
+            case ItemKind.TruthPowder: return maxPowders;
             default: return ItemKindInfo.IsLoot(kind) ? lootCapacity : 0; // 보물: 한 종류가 전부 차지할 수도 있다
         }
     }

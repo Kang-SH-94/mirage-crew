@@ -402,6 +402,9 @@ public class HallucinationAuthority : MonoBehaviour
                     }
                 }
                 break;
+            case WhisperKind.SelfCheck: // 진실의 가루: 나 자신만 확인한다 (서버만 아는 값이라 화면이 속일 수 없다)
+                b = asker.hallucinatedThisRegion ? 1 : 0;
+                break;
             default: // WhoIsHallucinating: 다른 대원 중 한 명을 무작위로 (없으면 나 자신)
                 int others = 0;
                 foreach (KeyValuePair<ulong, PlayerHallucination> pair in players)
