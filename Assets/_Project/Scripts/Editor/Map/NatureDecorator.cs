@@ -38,6 +38,19 @@ public class NatureDecorator
 
     // 나무와 바위가 놓인 자리. 풀 무더기를 그 주변에 만든다.
     private readonly List<Vector2> treePositions = new List<Vector2>();
+    // 나무마다 잎(수관)이 차지하는 반지름. 두 나무의 수관이 서로 뚫고 들어가지 않게 간격을 잴 때 쓴다.
+    private readonly List<float> crownRadii = new List<float>();
+    private readonly List<bool> treeIsPine = new List<bool>();   // 같은 무리는 같은 종류로 (섞여 꿰뚫어 보이지 않게)
+    private readonly List<float> treeTops = new List<float>();   // 나무 꼭대기 높이 (땅 기준). 큰 나무 밑 작은 나무를 낮춘다
+    private readonly List<bool> isFallenLog = new List<bool>();  // 쓰러진 통나무 자리 (수관이 없다)
+
+    // 이웃 나무에 맞춰 바꾼 이번 나무의 모양 (CreateTree가 쓴다)
+    private struct CrownFit
+    {
+        public float scale;     // 수관 크기 배율 (0.55~1). 이웃과 많이 겹치면 작고 좁게
+        public Vector2 lean;    // 수관이 치우치는 방향과 정도 (월드 x, z). 이웃의 반대쪽 = 빈 하늘 쪽
+        public float heightScale; // 줄기 높이 배율. 큰 이웃 밑이면 낮게 (아래층 나무)
+    }
     private readonly List<Vector2> rockPositions = new List<Vector2>();
 
     // 미리 만들어 두고 돌려 쓰는 메시 (모양 몇 가지를 섞어 써서 똑같아 보이지 않게)
@@ -73,11 +86,12 @@ public class NatureDecorator
         Transform rocks = CreateGroup("Rocks", parent);
         Transform grass = CreateGroup("Grass", parent);
 
+        // 쓰러진 통나무를 먼저 놓는다: 나무를 심을 때 통나무 자리를 피하게 (통나무를 뚫고 자라는 나무가 없게)
+        BuildFallenLog(trees, new Vector2(7f, 19f), 25f);
+        BuildFallenLog(trees, new Vector2(-17f, -19f), -60f);
         BuildForest(trees);
         BuildBorderTrees(trees);
         BuildRockClusters(rocks);
-        BuildFallenLog(trees, new Vector2(7f, 19f), 25f);
-        BuildFallenLog(trees, new Vector2(-17f, -19f), -60f);
         BuildGrass(grass);
     }
 
@@ -122,11 +136,13 @@ public class NatureDecorator
             {
                 Vector2 offset = RandomInsideCircle(5f);
                 Vector2 position = groveCenters[g] + offset;
+                bool isPine = PickSpecies(position, random.NextDouble() < 0.3);
+                float trunkScale = NextRange(0.9f, 1.25f);
                 if (!CanPlaceTree(position))
                 {
                     continue;
                 }
-                CreateTree(parent, position, random.NextDouble() < 0.3);
+                CreateTree(parent, position, isPine, trunkScale);
                 treeCount--;
             }
         }
@@ -150,12 +166,75 @@ public class NatureDecorator
                 case 2: position = new Vector2(half - inward, along); break;
                 default: position = new Vector2(-half + inward, along); break;
             }
+            bool isPine = PickSpecies(position, random.NextDouble() < 0.45);
+            float trunkScale = NextRange(0.9f, 1.25f);
             if (!CanPlaceTree(position, allowSlope: true))
             {
                 continue;
             }
-            CreateTree(parent, position, random.NextDouble() < 0.45);
+            CreateTree(parent, position, isPine, trunkScale);
         }
+    }
+
+    // 수관 반지름: 소나무는 맨 아래 원뿔 반지름, 둥근 나무는 잎 덩어리 반지름 + 덩어리가 퍼지는 거리
+    private const float RoundCrownSpread = 0.85f;
+    private static float CrownRadius(bool isPine, float trunkScale)
+    {
+        return isPine ? PineBaseRadius * trunkScale : RoundLeafMaxSize * trunkScale + RoundCrownSpread;
+    }
+
+    private const float PineBaseRadius = 1.5f;   // 소나무 맨 아래 가지층 반지름 (줄기 굵기 1일 때)
+    private const float RoundLeafMaxSize = 1.05f; // 둥근 나무 잎 덩어리 하나의 최대 반지름 (줄기 굵기 1일 때)
+
+    // 가까운(3.5m 안) 나무가 있으면 그 나무와 같은 종류로 자란다. 실제 숲처럼 소나무 무리, 활엽수 무리가 생기고,
+    // 뾰족한 소나무가 둥근 잎 덩어리를 꿰뚫는 장면이 줄어든다 (테스트 지적).
+    private bool PickSpecies(Vector2 position, bool randomChoice)
+    {
+        int nearest = -1;
+        float nearestDistance = 3.5f * 3.5f;
+        for (int i = 0; i < treePositions.Count; i++)
+        {
+            if (isFallenLog[i]) continue; // 통나무는 종류가 없다
+            float d = (treePositions[i] - position).sqrMagnitude;
+            if (d < nearestDistance)
+            {
+                nearestDistance = d;
+                nearest = i;
+            }
+        }
+        return nearest >= 0 ? treeIsPine[nearest] : randomChoice;
+    }
+
+    // 이웃 나무와 겹치는 만큼 이번 나무의 수관을 줄이고, 이웃 반대쪽(빈 하늘)으로 치우치게 하고,
+    // 더 큰 이웃 바로 밑이면 키를 낮춘다. 그래서 나무가 촘촘해도 수관이 서로 비켜 자라 하나의 숲 지붕처럼 보인다.
+    // (간격만 벌리면 숲이 듬성해진다 → 사용자 의견. 실제 나무도 빛을 찾아 이렇게 자란다)
+    private CrownFit FitCrown(Vector2 position, float fullRadius)
+    {
+        CrownFit fit = new CrownFit { scale = 1f, lean = Vector2.zero, heightScale = 1f };
+        float tallestNeighbor = 0f;
+        for (int i = 0; i < treePositions.Count; i++)
+        {
+            if (isFallenLog[i]) continue; // 누운 통나무는 땅에 있어 수관과 만나지 않는다
+            Vector2 away = position - treePositions[i];
+            float distance = away.magnitude;
+            float overlap = crownRadii[i] + fullRadius - distance;
+            if (overlap <= 0f || distance < 0.01f)
+            {
+                continue;
+            }
+            fit.lean += away / distance * overlap;
+            // 이웃 수관 가장자리의 75%까지만 내 수관이 닿게 크기를 줄인다 (가장자리끼리 살짝 섞이는 정도)
+            float allowed = distance - crownRadii[i] * 0.75f;
+            fit.scale = Mathf.Min(fit.scale, Mathf.Clamp(allowed / fullRadius, 0.55f, 1f));
+            tallestNeighbor = Mathf.Max(tallestNeighbor, treeTops[i]);
+        }
+        // 치우침은 수관 반지름의 45%까지 (줄기에서 너무 멀면 쓰러질 듯 보인다)
+        fit.lean = Vector2.ClampMagnitude(fit.lean * 0.5f, fullRadius * 0.45f);
+        if (tallestNeighbor > 0f && fit.scale < 0.85f)
+        {
+            fit.heightScale = 0.75f; // 큰 나무 곁의 아래층 나무
+        }
+        return fit;
     }
 
     private bool CanPlaceTree(Vector2 position, bool allowSlope = false)
@@ -166,19 +245,20 @@ public class NatureDecorator
         if (IsInClearSpot(position, 1.5f)) return false;
         if (!allowSlope && GetSlope(position) > 0.45f) return false;
 
-        // 나무끼리 너무 붙지 않게 (줄기 사이 최소 2.2m)
+        // 줄기끼리는 1.8m 넘게 떨어진다 (사람이 줄기 사이를 지나갈 수 있게). 수관 겹침은 FitCrown이 모양으로 푼다.
         for (int i = 0; i < treePositions.Count; i++)
         {
-            if ((treePositions[i] - position).sqrMagnitude < 2.2f * 2.2f) return false;
+            float minimum = isFallenLog[i] ? crownRadii[i] + 0.6f : 1.8f; // 통나무 둘레는 더 넓게 비운다
+            if ((treePositions[i] - position).sqrMagnitude < minimum * minimum) return false;
         }
         return true;
     }
 
-    private void CreateTree(Transform parent, Vector2 position, bool isPine)
+    private void CreateTree(Transform parent, Vector2 position, bool isPine, float trunkScale)
     {
         float ground = TestMapLayout.GetSurfaceHeight(position.x, position.y);
-        float trunkHeight = NextRange(2.4f, 3.4f);
-        float trunkScale = NextRange(0.9f, 1.25f);
+        CrownFit fit = FitCrown(position, CrownRadius(isPine, trunkScale));
+        float trunkHeight = NextRange(2.4f, 3.4f) * fit.heightScale;
 
         // 줄기를 땅속 0.3m까지 묻는다. 비탈에서도 뿌리 쪽이 떠 보이지 않게.
         GameObject tree = new GameObject(isPine ? "PineTree" : "RoundTree");
@@ -186,38 +266,79 @@ public class NatureDecorator
         tree.transform.position = new Vector3(position.x, ground - 0.3f, position.y);
         tree.transform.rotation = Quaternion.Euler(NextRange(-2f, 2f), NextRange(0f, 360f), NextRange(-2f, 2f));
 
+        // 치우칠 방향을 나무의 로컬 방향으로 바꾼다 (나무가 Y축으로 무작위로 돌아가 있어서)
+        Vector3 leanLocal3 = tree.transform.InverseTransformDirection(new Vector3(fit.lean.x, 0f, fit.lean.y));
+        Vector3 lean = new Vector3(leanLocal3.x, 0f, leanLocal3.z);
+        float crownScale = trunkScale * fit.scale;
+
+        // 줄기: 둥근 나무는 빈 쪽으로 살짝 기울고(빛을 찾아 자란 모양) 제각각 조금 휜 듯 서 있다. 소나무는 곧게.
+        // 실루엣이 막대처럼 똑같지 않게 하려는 것 (참고: 덩어리진 잎 + 갈라진 가지의 스타일라이즈드 나무)
+        Vector3 trunkDirection = Vector3.up;
+        if (!isPine)
+        {
+            Vector2 wobble = RandomInsideCircle(0.07f);
+            trunkDirection = (Vector3.up + lean * 0.12f + new Vector3(wobble.x, 0f, wobble.y)).normalized;
+        }
         CreateMeshObject("Trunk", tree.transform, trunkMesh, materials.bark,
-            Vector3.zero, Quaternion.identity, new Vector3(trunkScale, trunkHeight + 0.3f, trunkScale), local: true);
+            Vector3.zero, Quaternion.FromToRotation(Vector3.up, trunkDirection), new Vector3(trunkScale, trunkHeight + 0.3f, trunkScale), local: true);
+        // 줄기 꼭대기가 기운 만큼 수관 전체를 옮긴다 (수관이 줄기 끝에 붙어 있게)
+        float trunkLength = trunkHeight + 0.3f;
+        Vector3 topShift = new Vector3(trunkDirection.x, 0f, trunkDirection.z) * trunkLength;
 
         if (isPine)
         {
-            // 원뿔 3층을 아래부터 점점 작게 쌓는다
+            // 원뿔 4층을 아래부터 점점 작게, 층마다 조금씩 기울이고 돌려 쌓는다 (매끈한 원뿔 탑처럼 보이지 않게).
+            // 맨 아래 층 반지름 = PineBaseRadius (간격 계산과 같은 값)
             Material needles = materials.pineNeedles;
-            float layerBase = trunkHeight * 0.45f;
-            for (int layer = 0; layer < 3; layer++)
+            float layerBase = trunkHeight * 0.4f;
+            for (int layer = 0; layer < 4; layer++)
             {
-                float radius = (1.6f - layer * 0.4f) * trunkScale;
-                float height = 1.7f - layer * 0.25f;
+                // 이웃이 가까우면 좁고 조금 길쭉하게 (빽빽한 소나무 숲은 가지가 짧고 위로 자란다)
+                float radius = (PineBaseRadius - layer * 0.32f) * crownScale;
+                float height = (1.45f - layer * 0.18f) * Mathf.Lerp(1.15f, 1f, fit.scale);
+                // 아래층 가지는 빈 쪽으로 조금 더 뻗는다 (윗층은 줄기 가까이)
+                Vector3 shift = lean * (0.35f * (1f - layer / 3f));
                 // 원뿔 메시는 높이의 절반이 기준점이라 그만큼 올린다
-                Vector3 local = new Vector3(0f, layerBase + layer * 1.05f + height * 0.5f, 0f);
+                Vector3 local = shift + new Vector3(NextRange(-0.06f, 0.06f), layerBase + layer * 0.85f + height * 0.5f, NextRange(-0.06f, 0.06f));
                 CreateMeshObject("Needles_" + layer, tree.transform, pineConeMesh, needles,
-                    local, Quaternion.Euler(0f, layer * 25f, 0f), new Vector3(radius, height, radius), local: true);
+                    local, Quaternion.Euler(NextRange(-4f, 4f), layer * 37f, NextRange(-4f, 4f)), new Vector3(radius, height, radius * NextRange(0.88f, 1f)), local: true);
             }
         }
         else
         {
-            // 잎 덩어리 3개를 줄기 끝 주변에 겹쳐 둥근 나무 모양을 만든다
+            // 가지 셋이 줄기 끝에서 바깥 위로 뻗고, 가지 끝마다 잎 덩어리가 달린다. 가운데 위에도 하나.
+            // (예전엔 큰 덩어리 셋을 한데 뭉쳐 단순한 다면체 덩어리로 보였다 → 테스트 지적. 지금은 가지와 덩어리 사이 틈이 보인다)
             Material[] leafMaterials = { materials.leavesSage, materials.leavesTeal, materials.leavesOlive };
             Material leaves = leafMaterials[random.Next(leafMaterials.Length)];
             float top = trunkHeight + 0.3f;
+            float startAngle = NextRange(0f, 360f);
             for (int i = 0; i < 3; i++)
             {
-                float size = NextRange(1.2f, 1.7f) * trunkScale;
-                Vector2 spread = RandomInsideCircle(0.7f);
-                Vector3 local = new Vector3(spread.x, top + NextRange(-0.2f, 0.5f), spread.y);
+                float angle = (startAngle + i * 120f + NextRange(-20f, 20f)) * Mathf.Deg2Rad;
+                Vector3 outward = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+                // 빈 쪽(lean 방향) 가지는 길게, 이웃 쪽 가지는 짧고 잎도 작게 → 수관이 이웃을 비켜 자란다
+                float toward = lean.sqrMagnitude > 0.0001f ? Vector3.Dot(outward, lean.normalized) : 0f;
+                float leanAmount = Mathf.Clamp01(lean.magnitude / 0.8f);
+                float reach = RoundCrownSpread * NextRange(0.85f, 1f) * fit.scale * (1f + 0.45f * toward * leanAmount);
+                // 가지는 줄기 위쪽 두 곳에서 갈라진다 (한 점에서 모두 나오면 우산처럼 보인다)
+                float forkHeight = top - (i == 0 ? 1.1f : 0.7f);
+                Vector3 branchStart = trunkDirection * forkHeight;
+                Vector3 branchEnd = topShift + outward * reach + Vector3.up * (top + NextRange(-0.1f, 0.3f));
+                Vector3 along = branchEnd - branchStart;
+                // 가지: 줄기와 같은 나무껍질 원기둥. 메시는 위(+Y)로 1m라서 길이만큼 늘리고 가지 방향으로 돌린다.
+                CreateMeshObject("Branch_" + i, tree.transform, trunkMesh, materials.bark,
+                    branchStart, Quaternion.FromToRotation(Vector3.up, along.normalized),
+                    new Vector3(trunkScale * 0.35f, along.magnitude, trunkScale * 0.35f), local: true);
+
+                float size = NextRange(0.8f, RoundLeafMaxSize) * crownScale * (1f + 0.2f * Mathf.Min(0f, toward) * leanAmount);
                 CreateMeshObject("Leaves_" + i, tree.transform, canopyMeshes[random.Next(canopyMeshes.Length)], leaves,
-                    local, Quaternion.Euler(0f, NextRange(0f, 360f), 0f), new Vector3(size, size * 0.85f, size), local: true);
+                    branchEnd + Vector3.up * (size * 0.3f), Quaternion.Euler(NextRange(-10f, 10f), NextRange(0f, 360f), 0f),
+                    new Vector3(size, size * 0.8f, size * NextRange(0.85f, 1f)), local: true);
             }
+            float crownSize = NextRange(0.85f, RoundLeafMaxSize) * crownScale;
+            CreateMeshObject("Leaves_Top", tree.transform, canopyMeshes[random.Next(canopyMeshes.Length)], leaves,
+                topShift + lean * 0.4f + new Vector3(0f, top + 0.75f * fit.scale, 0f), Quaternion.Euler(0f, NextRange(0f, 360f), 0f),
+                new Vector3(crownSize, crownSize * 0.85f, crownSize), local: true);
         }
 
         // 줄기에만 부딪힌다 (잎은 지나갈 수 없을 만큼 낮지 않으므로 충돌체 없음)
@@ -228,6 +349,10 @@ public class NatureDecorator
 
         MarkStatic(tree);
         treePositions.Add(position);
+        crownRadii.Add(CrownRadius(isPine, trunkScale) * fit.scale + fit.lean.magnitude * 0.3f);
+        treeIsPine.Add(isPine);
+        treeTops.Add(trunkHeight + 2f);
+        isFallenLog.Add(false);
     }
 
     private void BuildFallenLog(Transform parent, Vector2 position, float yawDegrees)
@@ -258,6 +383,10 @@ public class NatureDecorator
 
         MarkStatic(log);
         treePositions.Add(position);
+        crownRadii.Add(length * 0.5f); // 누운 통나무가 차지하는 반지름 (나무가 통나무를 뚫고 자라지 않게)
+        treeIsPine.Add(false);
+        treeTops.Add(0f);
+        isFallenLog.Add(true);
     }
 
     // ================================================================ 바위
@@ -524,6 +653,20 @@ public class NatureDecorator
         MeshCollider collider = target.AddComponent<MeshCollider>();
         collider.sharedMesh = mesh;
         collider.convex = true;
+    }
+
+    /// <summary>
+    /// 단단한 물체(바위, 큰 돌, 통나무 같은 것)로 만든다: 이 물체의 메시를 감싸는 볼록 충돌체를 단다.
+    /// 뚫림/안 뚫림 기준 (CLAUDE.md 11번): 무릎 높이(약 0.25m) 이상 돌·바위·나무·구조물은 안 뚫리게,
+    /// 풀·낮은 덤불·작은 자갈·천 끝·빛·연기는 뚫리게 둔다.
+    /// </summary>
+    public static void AddSolidCollider(GameObject target)
+    {
+        MeshFilter filter = target.GetComponent<MeshFilter>();
+        if (filter != null && filter.sharedMesh != null && target.GetComponent<Collider>() == null)
+        {
+            AddConvexCollider(target, filter.sharedMesh);
+        }
     }
 
     public static void MarkStatic(GameObject root)

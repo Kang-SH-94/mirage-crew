@@ -139,20 +139,7 @@ public static class TestMapLayout
     /// </summary>
     public static float GetHeightBeforePits(float x, float z)
     {
-        // 1) 완만한 기복: 사인 물결 두 개를 겹친다. 너무 평평하면 인공적으로 보이고, 너무 울퉁불퉁하면 걷기 불편하다.
-        float height = 0.6f * Mathf.Sin(x * 0.13f) * Mathf.Cos(z * 0.11f)
-                     + 0.35f * Mathf.Sin(x * 0.31f + z * 0.17f + 1.3f);
-
-        // 2) 언덕: 가운데가 가장 높고 둥글게 내려가는 모양 (가우스 모양)
-        Vector2 toHill = new Vector2(x, z) - HillCenter;
-        height += HillHeight * Mathf.Exp(-toHill.sqrMagnitude / (2f * HillRadius * HillRadius));
-
-        // 3) 캠프 자리와 길은 기복을 줄여 평평하게 (사람이 다져 놓은 땅처럼)
-        float campDistance = (new Vector2(x, z) - CampCenter).magnitude;
-        float campFlatten = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(CampRadius, CampRadius + 4f, campDistance));
-        float pathFlatten = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(PathHalfWidth, PathHalfWidth + 2.5f, DistanceFromPath(x, z)));
-        float flatten = Mathf.Max(campFlatten, pathFlatten * 0.6f);
-        height = Mathf.Lerp(height, height * 0.25f, flatten);
+        float height = GetBaseHeight(x, z);
 
         // 4) 가장자리 언덕: 맵 끝으로 갈수록 높아진다 (보이지 않는 벽 대신 자연스러운 경계).
         //    예전엔 네 변이 모두 같은 폭·같은 높이(9m)라 경기장 벽처럼 보였다 (테스트 지적).
@@ -160,7 +147,11 @@ public static class TestMapLayout
         float edgeDistance = MapHalfSize - Mathf.Max(Mathf.Abs(x), Mathf.Abs(z)); // 협곡 메우기에 쓰는 네모 거리
         // 길 끝(다음 지역 굴)은 경계 언덕을 파낸 골짜기 안에 있다. 그 자리는 언덕을 쌓지 않아 굴 바닥이 길과 같은 높이가 된다.
         // (예전엔 굴을 언덕 비탈 위 가장 높은 땅에 맞춰 놓아 공중에 떠 있었다 → 테스트 지적)
-        height += GetBorderRise(x, z) * (1f - PathEndNotch(x, z));
+        // 골짜기 바닥은 길 끝 높이 하나로 평평하게 고른다. 굴 바닥 판이 땅과 같은 높이라 턱 없이 걸어 들어간다.
+        // (고르지 않으면 땅이 옆으로 0.4m쯤 기울어 굴 바닥 판이 0.35m 턱이 되어 못 들어간다 → 지역 전환 점검)
+        float notch = PathEndNotch(x, z);
+        height = Mathf.Lerp(height, PathEndFloorHeight, notch);
+        height += GetBorderRise(x, z) * (1f - notch);
 
         // 5) 협곡: 위쪽 폭 안으로 들어오면 아래로 파낸다. 바닥 폭 안은 모두 바닥 높이.
         //    폭은 자리마다 다르고(ChasmTopHalfWidthAt), 끝선은 남·북 벽이 따로 들쭉날쭉하다(RimBite).
@@ -185,6 +176,32 @@ public static class TestMapLayout
             height = Mathf.Lerp(height, wallHeight, chasmFade);
         }
 
+        return height;
+    }
+
+    // 길 끝 골짜기 바닥 높이 = 길 마지막 점의 기본 땅 높이 (처음 한 번 계산해 둔다)
+    private static readonly float PathEndFloorHeight =
+        GetBaseHeight(PathPoints[PathPoints.Length - 1].x, PathPoints[PathPoints.Length - 1].y);
+
+    /// <summary>
+    /// 땅 높이 공식의 1~3단계 (경계 언덕·협곡을 넣기 전).
+    /// </summary>
+    private static float GetBaseHeight(float x, float z)
+    {
+        // 1) 완만한 기복: 사인 물결 두 개를 겹친다. 너무 평평하면 인공적으로 보이고, 너무 울퉁불퉁하면 걷기 불편하다.
+        float height = 0.6f * Mathf.Sin(x * 0.13f) * Mathf.Cos(z * 0.11f)
+                     + 0.35f * Mathf.Sin(x * 0.31f + z * 0.17f + 1.3f);
+
+        // 2) 언덕: 가운데가 가장 높고 둥글게 내려가는 모양 (가우스 모양)
+        Vector2 toHill = new Vector2(x, z) - HillCenter;
+        height += HillHeight * Mathf.Exp(-toHill.sqrMagnitude / (2f * HillRadius * HillRadius));
+
+        // 3) 캠프 자리와 길은 기복을 줄여 평평하게 (사람이 다져 놓은 땅처럼)
+        float campDistance = (new Vector2(x, z) - CampCenter).magnitude;
+        float campFlatten = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(CampRadius, CampRadius + 4f, campDistance));
+        float pathFlatten = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(PathHalfWidth, PathHalfWidth + 2.5f, DistanceFromPath(x, z)));
+        float flatten = Mathf.Max(campFlatten, pathFlatten * 0.6f);
+        height = Mathf.Lerp(height, height * 0.25f, flatten);
         return height;
     }
 

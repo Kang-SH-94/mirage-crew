@@ -367,6 +367,7 @@ public static class TestMapBuilder
         Vector3 scale = new Vector3(size, size * (0.55f + 0.3f * (float)random.NextDouble()), size * (0.8f + 0.3f * (float)random.NextDouble()));
         GameObject rock = NatureDecorator.CreateMeshObject(name, parent, mesh, material,
             new Vector3(x, ground - scale.y * sinkRatio, z), Quaternion.Euler(0f, (float)random.NextDouble() * 360f, (float)random.NextDouble() * 12f), scale);
+        NatureDecorator.AddSolidCollider(rock); // 협곡 바닥·벽의 바위는 단단하다 (떨어진 사람이 바위를 뚫고 서 있지 않게)
         GameObjectUtility.SetStaticEditorFlags(rock, StaticEditorFlags.BatchingStatic);
     }
 

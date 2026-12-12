@@ -144,9 +144,10 @@ public static class PassageMouthBuilder
         for (int i = 0; i < rocks.Length; i++)
         {
             Vector4 r = rocks[i];
-            NatureDecorator.CreateMeshObject("CollapsedRock", root, stone, i % 3 == 0 ? materials.boulderMoss : materials.boulder,
+            GameObject fallen = NatureDecorator.CreateMeshObject("CollapsedRock", root, stone, i % 3 == 0 ? materials.boulderMoss : materials.boulder,
                 new Vector3(r.x, r.y, depth * r.z), Quaternion.Euler(i * 23f, i * 61f, i * 17f),
                 new Vector3(r.w * 1.15f, r.w * 0.85f, r.w), local: true);
+            NatureDecorator.AddSolidCollider(fallen); // 무너진 돌은 단단하다 (손이나 몸이 뚫고 들어가지 않게)
         }
         // 무너진 돌 사이로 지나가지 못하게 보이지 않는 벽 하나
         GameObject wall = new GameObject("CollapseBlock");
@@ -356,9 +357,10 @@ public static class PassageMouthBuilder
         {
             float size = spots[i, 2] * (0.85f + 0.3f * (float)random.NextDouble());
             Vector3 position = new Vector3(spots[i, 0] * outerHalfWidth, spots[i, 1] * outerHeight - size * 0.2f, 0.15f + 0.25f * (float)random.NextDouble());
-            NatureDecorator.CreateMeshObject("FaceRock", root, stone, rock, position,
+            GameObject faceRock = NatureDecorator.CreateMeshObject("FaceRock", root, stone, rock, position,
                 Quaternion.Euler((float)random.NextDouble() * 20f, (float)random.NextDouble() * 360f, (float)random.NextDouble() * 20f),
                 new Vector3(size, size * 0.8f, size * 0.7f), local: true);
+            NatureDecorator.AddSolidCollider(faceRock); // 큰 바위라 안 뚫린다 (굴 구멍 바깥이라 길은 막지 않는다)
         }
     }
 }

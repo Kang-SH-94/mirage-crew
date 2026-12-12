@@ -173,8 +173,9 @@ public static class LookoutTowerBuilder
                 new Vector3(-HalfDeck - 0.5f, 0.07f + (i / 2) * 0.13f, 0.3f + (i % 2) * 0.15f + (i / 2) * 0.07f),
                 Quaternion.Euler(90f, 0f, 0f), Vector3.one, local: true);
         }
-        NatureDecorator.CreateMeshObject("SeatStone", props, stone, m.boulder,
+        GameObject seatStone = NatureDecorator.CreateMeshObject("SeatStone", props, stone, m.boulder,
             new Vector3(-HalfDeck - 0.6f, 0.12f, -0.6f), Quaternion.Euler(0f, 40f, 0f), new Vector3(0.38f, 0.26f, 0.32f), local: true);
+        NatureDecorator.AddSolidCollider(seatStone); // 걸터앉는 돌: 단단하다
     }
 
     // 기둥에 감은 밧줄 고리

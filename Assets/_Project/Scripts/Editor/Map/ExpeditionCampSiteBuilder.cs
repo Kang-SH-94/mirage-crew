@@ -68,12 +68,15 @@ public class ExpeditionCampSiteBuilder
         float t = Mathf.Clamp01((distance - wallStart) / WallWidth);
         float rim = Mathf.Pow(t, 0.55f) * height;
 
-        // 남북 길: 굴 입구(MouthZ)까지만 평평하게 뚫는다. 굴 뒤는 다시 암벽 높이라 굴이 바위 속으로 들어간다.
+        // 남북 길: 굴 끝(MouthZ + MouthDepth)까지 평평하게 뚫는다. 굴 바위(PassageMouthBuilder)가 이 골을 덮는다.
+        // (예전엔 굴 입구 1m 뒤에서 암벽 높이로 솟아, 땅이 굴 속을 꽉 채웠다. 그래서 북쪽 굴 안의 통로 상자에
+        //  닿을 수 없었고, 남쪽 굴 안 도착 자리는 땅속이었다 → 테스트 지적 "다음 지역 넘어가는 쪽 버그")
         float along = Mathf.Abs(localZ);
-        if (along < MouthZ + 1.5f)
+        float trailEnd = MouthZ + MouthDepth;
+        if (along < trailEnd + 1f)
         {
             float across = 1f - Mathf.InverseLerp(TrailHalfWidth, TrailHalfWidth + 0.6f, Mathf.Abs(localX));
-            float lengthwise = 1f - Mathf.InverseLerp(MouthZ + 0.5f, MouthZ + 1.5f, along);
+            float lengthwise = 1f - Mathf.InverseLerp(trailEnd, trailEnd + 1f, along);
             rim *= 1f - across * lengthwise;
         }
         return origin.y + rim;
@@ -218,10 +221,11 @@ public class ExpeditionCampSiteBuilder
             }
             placed.Add(candidate);
             float ground = GetHeight(origin.x + candidate.x, origin.z + candidate.y);
-            NatureDecorator.CreateMeshObject("BaseRock", rocks, rockMesh, materials.boulder,
+            GameObject baseRock = NatureDecorator.CreateMeshObject("BaseRock", rocks, rockMesh, materials.boulder,
                 new Vector3(origin.x + candidate.x, ground + size * 0.25f, origin.z + candidate.y),
                 Quaternion.Euler(NextRange(-8f, 8f), NextRange(0f, 360f), NextRange(-8f, 8f)),
                 new Vector3(size * 1.3f, size * 0.8f, size * 1.1f));
+            NatureDecorator.AddSolidCollider(baseRock); // 무릎보다 큰 바위는 안 뚫린다
         }
     }
 
