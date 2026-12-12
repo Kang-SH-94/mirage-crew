@@ -32,6 +32,12 @@
 | Localization | 번역표 (Resources/Strings.csv: 한/영/일/중) |
 | Tests/EditMode | 자동 테스트 (Window → General → Test Runner에서 실행) |
 
+## 메인화면
+
+- 유니티 메뉴 `Mirage Crew → Build Main Menu (메인화면)`을 한 번 누르면 `Scenes/MainMenu.unity`가 생기고 빌드 설정 0번에 들어간다 (씬은 결과물이라 git에 올리지 않는다).
+- 메인화면 씬을 연 채로 Play하면 메인화면부터 시작한다: 혼자 시작 / 친구와 함께(Steam 방 열기+초대 창) / 옵션 / 종료. 메인화면에서 Steam 초대를 수락해도 바로 그 방에 들어간다.
+- 원정 맵 씬(Expedition)을 연 채로 Play하면 예전처럼 메인화면 없이 바로 맵이 나온다.
+
 ## 현재 단계
 
 프로토타입 1단계: 혼자 걸어다니는 작은 맵, 함정과 보물 몇 개.
