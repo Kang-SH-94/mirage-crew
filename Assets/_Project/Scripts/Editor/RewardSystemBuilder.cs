@@ -194,25 +194,49 @@ public static class RewardSystemBuilder
         AddPart("WallRight", chest.transform, side, materials.crateWood, new Vector3(0.4f - wall * 0.5f, 0.21f, 0f));
         // 바닥 안쪽 어둠 (그림자 지는 속)
         AddPart("InsideShade", chest.transform, innerShade, materials.trapHole, new Vector3(0f, 0.06f, 0f));
-        // 깔개: 바닥에 구겨 깐 천 (물건이 상하지 않게 깐 것). 열었을 때 "속이 찬 상자"로 보인다
-        Mesh bedding = NatureMeshLibrary.GetLumpySphere("Lumpy_Pouch", 1, 0.05f, 9);
-        AddPart("Bedding", chest.transform, bedding, materials.tentCanvas, new Vector3(0f, 0.075f, 0f), new Vector3(0.33f, 0.03f, 0.19f));
-        // 내용물: 깔개 위 동전 더미. 모든 상자가 똑같은 모양이라 금액(숨은 정보)은 드러나지 않는다.
-        // 다 연 사람이 손을 넣어 꺼내는 순간 사라지고(RewardChest), 남이 연 상자도 빈 깔개만 남는다 → "빈 상자"가 한눈에 보인다.
+        // 깔개: 상자 바닥에 깐 천 한 장 (물건이 상하지 않게). 예전엔 매끈한 덩어리 하나라 무엇인지 알 수 없었다 (테스트 지적).
+        // 바닥 전체를 덮는 얇은 천 + 앞·뒤 가장자리를 말아 올린 두 줄 → 위에서 봐도 "천을 깐 상자 속"으로 읽힌다.
+        const float beddingTop = 0.068f; // 바닥판 윗면(0.05) + 어둠 판(0.06~0.07) 바로 위
+        CampPropBuilder.BuildClothSheet(chest.transform, "Bedding", new Vector3(0f, beddingTop, 0f), Quaternion.identity,
+            0.8f - wall * 2.4f, 0.5f - wall * 2.6f, 0f, materials.tentCanvas, chestId + 51);
+        Mesh fold = RegionMeshKit.Cylinder(0.022f, 0.02f, 0.62f, 7);
+        for (int edge = -1; edge <= 1; edge += 2)
+        {
+            // 말린 천 가장자리: 벽 안쪽에 붙어 누운 가는 원기둥 (원기둥은 +Y로 서 있어 Z축으로 90도 눕히면 +X에서 -X로 뻗는다)
+            NatureDecorator.CreateMeshObject("BeddingFold", chest.transform, fold, materials.tentCanvas,
+                new Vector3(0.31f, beddingTop + 0.018f, edge * (0.25f - wall - 0.026f)), Quaternion.Euler(0f, 0f, 90f), Vector3.one, local: true);
+        }
+        // 내용물: 깔개 위에 놓인 동전 탑 세 개 + 흩어진 동전 + 작은 가죽 주머니 (모두 바닥에 놓여 있다).
+        // 모든 상자가 똑같은 모양이라 금액(숨은 정보)은 드러나지 않는다.
+        // 연 사람이 손을 넣어 꺼내는 순간 사라지고(RewardChest), 남이 연 상자도 빈 깔개만 남는다 → "빈 상자"가 한눈에 보인다.
         Transform contents = new GameObject("Contents").transform;
         contents.SetParent(chest.transform, false);
-        contents.localPosition = new Vector3(0f, 0.09f, 0.02f);
-        Mesh pile = NatureMeshLibrary.GetLumpySphere("Lumpy_DirtMound", 1, 0.12f, 31);
-        AddPart("CoinPile", contents, pile, materials.treasure, Vector3.zero, new Vector3(0.17f, 0.05f, 0.11f));
+        contents.localPosition = new Vector3(0f, beddingTop + 0.002f, 0f);
         Mesh coin = NatureMeshLibrary.GetTaperedCylinder("Taper_Coin", 0.045f, 0.045f, 0.012f, 12);
-        for (int i = 0; i < 7; i++)
+        Vector3[] stackSpots = { new Vector3(-0.17f, 0f, -0.04f), new Vector3(-0.07f, 0f, 0.05f), new Vector3(0.03f, 0f, -0.06f) };
+        int[] stackHeights = { 5, 3, 4 };
+        for (int s = 0; s < stackSpots.Length; s++)
         {
-            float angle = i * 0.9f + 0.3f;
-            float distance = 0.06f + (i % 3) * 0.05f;
-            NatureDecorator.CreateMeshObject("Coin", contents, coin, materials.treasure,
-                new Vector3(Mathf.Cos(angle) * distance * 1.4f, 0.03f - distance * 0.25f, Mathf.Sin(angle) * distance * 0.7f),
-                Quaternion.Euler(10f - i * 4f, i * 50f, i * 7f - 20f), Vector3.one, local: true);
+            for (int level = 0; level < stackHeights[s]; level++)
+            {
+                // 한 닢씩 조금 엇갈리게 쌓아 손으로 쌓은 동전 탑처럼
+                Vector3 jitter = new Vector3((level % 2) * 0.004f, level * 0.012f, ((level + s) % 3) * 0.003f);
+                NatureDecorator.CreateMeshObject("Coin", contents, coin, materials.treasure, stackSpots[s] + jitter,
+                    Quaternion.Euler(0f, level * 37f, 0f), Vector3.one, local: true);
+            }
         }
+        Vector3[] looseSpots = { new Vector3(0.1f, 0f, 0.08f), new Vector3(-0.22f, 0f, 0.09f), new Vector3(0.12f, 0f, -0.1f), new Vector3(-0.12f, 0f, -0.1f) };
+        for (int i = 0; i < looseSpots.Length; i++)
+        {
+            NatureDecorator.CreateMeshObject("Coin", contents, coin, materials.treasure, looseSpots[i],
+                Quaternion.Euler(i % 2 == 0 ? 3f : -2f, i * 71f, 0f), Vector3.one, local: true);
+        }
+        // 가죽 주머니 (입구를 끈으로 묶음). 바닥이 눌려 깔개에 앉아 있다
+        Mesh pouch = NatureMeshLibrary.GetLumpySphere("Lumpy_Pouch", 1, 0.05f, 9);
+        AddPart("CoinPouch", contents, pouch, materials.plankDark, new Vector3(0.21f, 0.05f, 0.01f), new Vector3(0.08f, 0.055f, 0.07f));
+        Mesh tie = ProceduralMeshLibrary.GetTorus("Torus_PouchTie", 0.04f, 0.012f, 14, 6);
+        NatureDecorator.CreateMeshObject("CoinPouchTie", contents, tie, materials.rope, new Vector3(0.21f, 0.1f, 0.01f),
+            Quaternion.Euler(90f, 0f, 0f), Vector3.one * 0.7f, local: true);
         // 철띠: 양옆에 세로로 두른 띠 (앞·뒤·아래 세 조각)
         Mesh bandCore = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestBandRim", new Vector3(0.05f, 0.03f, 0.52f), 0.008f, 1);
         // 띠는 벽 바깥에만 붙는 얇은 판 두 장(앞·뒤)과 아래 한 장으로 만든다 → 속을 가리지 않는다
@@ -238,7 +262,9 @@ public static class RewardSystemBuilder
         AddPart("LidCrown", lid, lidCrown, materials.crateWood, new Vector3(0f, 0.06f, 0.26f));
         AddPart("LidBandLeft", lid, lidBand, materials.plankDark, new Vector3(-0.28f, 0.045f, 0.26f));
         AddPart("LidBandRight", lid, lidBand, materials.plankDark, new Vector3(0.28f, 0.045f, 0.26f));
-        AddPart("Latch", lid, latch, materials.treasure, new Vector3(0f, -0.02f, 0.53f));
+        // 걸쇠: 뚜껑 앞 끝에서 앞벽 바깥으로 내려오는 쇠판. 예전엔 금색이라 열면 뚜껑 안쪽에 금 덩어리가 붙어 보였다 (테스트 지적).
+        // 쇠 색으로 두고 앞벽 바깥면(뚜껑 앞 끝 0.52보다 바깥)에 붙여, 열었을 때 뚜껑 바깥(위)쪽에만 보이게 한다.
+        AddPart("Latch", lid, latch, materials.plankDark, new Vector3(0f, -0.03f, 0.535f));
 
         Transform grip = CreatePoint("Grip", lid, new Vector3(0f, 0.05f, 0.5f));
         Transform inside = CreatePoint("Inside", chest.transform, new Vector3(0f, 0.25f, 0.05f));
