@@ -73,6 +73,9 @@ public static class WideCanyonRegionBuilder
         AddClearSpots(clear, lootSpots, 2.2f);
         AddClearSpots(clear, chestSpots, 2.6f);
         AddClearSpots(clear, relicSpots, 2f);
+        // 함정 자리도 장식보다 먼저: 굴러오는 바위가 굴러갈 띠에 나무가 서 있으면 안 된다
+        List<WideTrapMix.Plan> trapPlans = PlanTraps(lootSpots, chestSpots);
+        WideTrapMix.AddClearSpots(clear, trapPlans);
 
         // ---- 랜드마크와 장소 ----
         Transform places = new GameObject("Places").transform;
@@ -117,7 +120,7 @@ public static class WideCanyonRegionBuilder
         }
         region.treasures = RegionContentBuilder.BuildTreasures(root, materials, treasurePositions.ToArray(), region.treasureKinds);
 
-        BuildTraps(root, region, lootSpots, chestSpots);
+        region.traps = WideTrapMix.Build(root, m, trapPlans, false);
         region.fakeTrapSpots = RegionContentBuilder.CreateSpots(root, "FakeTrapSpot", new[]
         {
             Ground(WideCanyonLayout.BesidePath(WideCanyonLayout.MainPath, 2, 0.5f, 0f)),
@@ -311,28 +314,62 @@ public static class WideCanyonRegionBuilder
         }
     }
 
-    // 함정 13개: 보물·상자 바로 앞(길 쪽으로 1.5m), 좁은 자리(아치 밑, 개울 건너는 둑) (CLAUDE.md 11번: 밟을 자리에만)
-    private static void BuildTraps(Transform root, RegionBuildResult region, Vector2[] lootSpots, Vector2[] chestSpots)
+    // 함정 14개: 보물·상자 바로 앞(길 쪽으로 1.5m), 좁은 자리(아치 밑, 개울 건너는 둑) (CLAUDE.md 11번: 밟을 자리에만)
+    // 종류를 섞는다 (전부 가시 발판이면 "덮개만 보면 된다"로 외운다):
+    //   - 이빨 덫: 보물 셋 + 숨은 공터 큰 상자 앞. 걸린 사람이 묶인 사이 다른 사람이 보물을 챙길 수 있다.
+    //   - 굴러오는 바위: 본길 곧은 구간 하나 (자리는 숫자로 검사해 고른다). 줄을 밟은 사람이 아니라
+    //     3.5m 앞서 걷던 사람이 맞는다 → "뒤에서 일부러 밟았나?" 의심이 생긴다.
+    private static List<WideTrapMix.Plan> PlanTraps(Vector2[] lootSpots, Vector2[] chestSpots)
     {
-        List<Vector2> spots = new List<Vector2>();
+        List<WideTrapMix.Plan> plans = new List<WideTrapMix.Plan>();
         int[] guardedLoot = { 1, 3, 4, 6, 9, 12, 14, 16 };
         for (int i = 0; i < guardedLoot.Length; i++)
         {
-            spots.Add(InFrontToward(lootSpots[guardedLoot[i]], 1.5f));
+            int loot = guardedLoot[i];
+            TrapKind kind = loot == 3 || loot == 9 || loot == 14 ? TrapKind.JawTrap : TrapKind.SpikePlate;
+            AddPlan(plans, kind, InFrontToward(lootSpots[loot], 1.5f));
         }
-        spots.Add(InFrontToward(chestSpots[0], 1.9f));
-        spots.Add(InFrontToward(chestSpots[2], 2.3f));
-        spots.Add(WideCanyonLayout.ArchCenter);                                         // 아치 밑 길목
-        spots.Add(WideCanyonLayout.BesidePath(WideCanyonLayout.MainPath, 9, 0.85f, 0f)); // 개울로 내려가는 둑
-        spots.Add(WideCanyonLayout.BesidePath(WideCanyonLayout.SpireBranch, 1, 0.8f, 0f)); // 첨탑 가는 길 끝
-        Vector3[] positions = new Vector3[spots.Count];
-        float[] yaws = new float[spots.Count];
-        for (int i = 0; i < spots.Count; i++)
+        AddPlan(plans, TrapKind.SpikePlate, InFrontToward(chestSpots[0], 1.9f));
+        AddPlan(plans, TrapKind.JawTrap, InFrontToward(chestSpots[2], 2.3f));
+        AddPlan(plans, TrapKind.SpikePlate, WideCanyonLayout.ArchCenter);                                         // 아치 밑 길목
+        AddPlan(plans, TrapKind.SpikePlate, WideCanyonLayout.BesidePath(WideCanyonLayout.MainPath, 9, 0.85f, 0f)); // 개울로 내려가는 둑
+        AddPlan(plans, TrapKind.SpikePlate, WideCanyonLayout.BesidePath(WideCanyonLayout.SpireBranch, 1, 0.8f, 0f)); // 첨탑 가는 길 끝
+
+        WideTrapMix.SiteRules rules = new WideTrapMix.SiteRules
         {
-            positions[i] = Ground(spots[i]);
-            yaws[i] = i * 41f;
+            mapName = "넓은 협곡",
+            height = WideCanyonLayout.Height,
+            distanceFromPaths = WideCanyonLayout.DistanceFromPaths,
+            blocked = p => WideCanyonLayout.IsOnMesa(p.x, p.y, 2f)
+                || Mathf.Abs(p.y - WideCanyonLayout.WashCenterZ(p.x)) < WideCanyonLayout.WashTopHalfWidth,
+            pathHalfWidth = WideCanyonLayout.PathHalfWidth,
+        };
+        rules.places.AddRange(new[]
+        {
+            WideCanyonLayout.StartCamp, WideCanyonLayout.RestCamp, WideCanyonLayout.ExitMouth, WideCanyonLayout.TowerSpot,
+            WideCanyonLayout.SpireSpot, WideCanyonLayout.ArchCenter, WideCanyonLayout.WestCampEnd, WideCanyonLayout.NookEnd,
+        });
+        rules.pickups.AddRange(lootSpots);
+        rules.pickups.AddRange(chestSpots);
+        // 본길 가운데 구간부터 (시작 캠프 바로 앞·출구 바로 앞은 피한다)
+        if (WideTrapMix.TryAddRollingBoulder(plans, WideCanyonLayout.MainPath, new[] { 5, 6, 4, 8, 11, 3, 2, 1 }, rules))
+        {
+            GroundLastPlan(plans);
         }
-        region.traps = RegionContentBuilder.BuildSpikeTraps(root, m, positions, yaws);
+        return plans;
+    }
+
+    // 함정 판 자리: 땅 조각 위 (공식이 아닌 실제 땅 메시 높이). 가시 발판은 예전처럼 제각각 돌린다.
+    private static void AddPlan(List<WideTrapMix.Plan> plans, TrapKind kind, Vector2 spot)
+    {
+        plans.Add(new WideTrapMix.Plan(kind, Ground(spot), plans.Count * 41f));
+    }
+
+    private static void GroundLastPlan(List<WideTrapMix.Plan> plans)
+    {
+        WideTrapMix.Plan last = plans[plans.Count - 1];
+        last.position = Ground(new Vector2(last.position.x, last.position.z));
+        plans[plans.Count - 1] = last;
     }
 
     // 보물에서 가장 가까운 길 쪽으로 distance만큼 간 자리 (길에서 보물로 걸어가면 밟는 자리)
