@@ -282,3 +282,5 @@ contract.result.failed,"   · 의뢰 실패","   · Job failed","   · 依頼失
 hallucination.secretTreasure,"진짜였다! 나만 보이던 숨은 보물 (+40 골드)","It was real! A hidden treasure only you could see (+40 gold)","本物だった！自分だけに見えた隠し宝 (+40ゴールド)","是真的！只有你能看见的隐藏宝物 (+40金币)"
 progress.carry,"기억 조각 +{0} (모은 것 {1})","Memory shards +{0} (total {1})","記憶のかけら +{0} (合計 {1})","记忆碎片 +{0} (共 {1})"
 progress.soloBest,"   · 혼자 하기 최고 기록 {0}분 {1:00}초","   · Solo best {0}:{1:00}","   · ソロ最高記録 {0}分{1:00}秒","   · 单人最佳 {0}分{1:00}秒"
+dark.unease1,"어둠 때문에 눈이 흐려져요. 랜턴을 드세요 (L)","The dark blurs your sight. Hold your lantern (L)","暗闇で視界がぼやける。ランタンを持とう (L)","黑暗让视线模糊。拿出灯笼 (L)"
+dark.unease2,"불안이 극에 달했어요! 빨리 불을 밝히세요","Panic is peaking! Light a lantern now","不安が限界だ！すぐに明かりを","恐慌到顶了！快点亮灯"

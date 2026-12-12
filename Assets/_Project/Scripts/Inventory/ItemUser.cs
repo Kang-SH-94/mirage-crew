@@ -62,6 +62,13 @@ public class ItemUser : MonoBehaviour
         RegionLookSwitcher.LanternNeedChanged -= OnLanternNeedChanged;
     }
 
+    private void Start()
+    {
+        // 어둠 불안 (랜턴이 없으면 시야가 흐려진다)을 여기서 만들어 붙인다. 씬 만들기 도구를 바꾸지 않아도 된다.
+        DarkUnease darkUnease = gameObject.AddComponent<DarkUnease>();
+        darkUnease.Bind(lanternFuel, health, inventory);
+    }
+
     private void OnLanternNeedChanged(bool needed)
     {
         if (needed && !IsLanternOn() && (health == null || !health.IsDead) && inventory != null)
