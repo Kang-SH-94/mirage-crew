@@ -44,6 +44,12 @@ public abstract class FenceGimmick : Interactable
     /// <summary>부수면 나무 조각을 주는 울타리인지 (BreakableFence만 true).</summary>
     public virtual bool GivesWood => false;
 
+    /// <summary>
+    /// 누르는 동안 몸이 하는 동작 (CLAUDE.md 11번: 상호작용마다 맞는 손·몸 동작).
+    /// 매듭은 비틀어 풀기, 무거운 판은 밀어 올리기, 썩은 판은 발로 차기. 각 울타리가 바꾼다.
+    /// </summary>
+    protected virtual ActionPoseKind HoldPose => ActionPoseKind.TwoHandGrip;
+
     /// <summary>방 인원이 바뀔 때 FenceDirector가 부른다. 협동 울타리는 혼자일 때 생기지 않는다.</summary>
     public virtual void RefreshCoopAvailability(bool coopActive)
     {
@@ -57,6 +63,7 @@ public abstract class FenceGimmick : Interactable
             return;
         }
         IsOpen = true;
+        AudioDirector.PlaySfx(SfxNames.FenceBreak, transform.position);
         EndHold();
         if (closedParts != null)
         {
@@ -113,7 +120,7 @@ public abstract class FenceGimmick : Interactable
         who.BeginAction(false, Vector3.zero, target);
         if (who.Pose != null && grip != null)
         {
-            who.Pose.SetPose(ActionPoseKind.TwoHandGrip, grip, 0.25f);
+            who.Pose.SetPose(HoldPose, grip, 0.25f);
         }
     }
 

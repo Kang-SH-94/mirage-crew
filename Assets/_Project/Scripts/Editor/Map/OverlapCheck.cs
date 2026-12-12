@@ -3,6 +3,7 @@
 // 역할: 맵을 다 만든 뒤, 배치한 단단한 물체(바위, 돌, 나무 줄기, 통나무, 상자, 구조물)끼리 서로 뚫고 들어간 곳과
 //       함정이 바위·통나무 속에 묻힌 곳을 물리 검사로 찾는다.
 //       한쪽이 장식(바위·돌·통나무·나무)이면 작은 쪽 장식을 뺀다. 둘 다 장식이 아니면(구조물끼리) Console(콘솔)에 경고한다.
+//       떠 있는 장식(밑면과 그 아래 땅 사이가 5cm 넘음)은 땅에 내려 앉힌다.
 //       마지막에 "겹침 n곳 정리, 남은 겹침 m곳"을 알린다. 남은 겹침이 0이어야 테스트로 넘긴다 (CLAUDE.md 11번).
 // 붙이는 곳: 어디에도 붙이지 않는다. ExpeditionMapBuilder가 맵 만들기 끝에 부른다.
 //
@@ -125,6 +126,34 @@ public static class OverlapCheck
         }
         Physics.SyncTransforms();
 
+        // 3) 떠 있는 장식: 바위·통나무·나무 아래로 광선을 쏴서, 밑면과 그 아래 땅(또는 받치는 물체) 사이가 5cm 넘게 벌어졌으면
+        //    그만큼 내려 앉힌다 (2cm는 묻는다). 테스트 지적 "허공에 떠 있는 물체"를 맵을 만들 때마다 자동으로 잡는다.
+        int lowered = 0;
+        HashSet<GameObject> checkedRoots = new HashSet<GameObject>();
+        foreach (Collider collider in world.GetComponentsInChildren<Collider>())
+        {
+            if (!IsCheckedSolid(collider))
+            {
+                continue;
+            }
+            GameObject root = DecorationRoot(collider);
+            if (root == null || !checkedRoots.Add(root))
+            {
+                continue;
+            }
+            float gap = MeasureGapBelow(root, collider.bounds);
+            if (gap > FloatingGap)
+            {
+                root.transform.position += Vector3.down * (gap + 0.02f);
+                lowered++;
+            }
+        }
+        Physics.SyncTransforms();
+        if (lowered > 0)
+        {
+            Debug.Log("[OverlapCheck] 떠 있던 장식 " + lowered + "개를 땅에 내려 앉혔습니다.");
+        }
+
         if (remaining > 0)
         {
             Debug.LogWarning("[OverlapCheck] 겹침 " + removed + "곳은 장식을 빼서 정리했고, 구조물 겹침 " + remaining + "곳이 남았습니다. 위 경고를 보고 고쳐 주세요.");
@@ -134,6 +163,25 @@ public static class OverlapCheck
             Debug.Log("[OverlapCheck] 겹침 검사 끝: 장식 " + removed + "개를 빼서 정리, 남은 겹침 0곳.");
         }
         return remaining;
+    }
+
+    private const float FloatingGap = 0.05f; // 밑면과 땅 사이가 이보다 벌어지면 "떠 있다"
+
+    // 물체 밑면 가운데에서 아래로 광선을 쏴, 자기 자신이 아닌 첫 단단한 면까지의 거리. 아무것도 없으면 0 (낭떠러지 위 등은 손대지 않는다)
+    private static float MeasureGapBelow(GameObject root, Bounds bounds)
+    {
+        Vector3 origin = new Vector3(bounds.center.x, bounds.min.y + 0.02f, bounds.center.z);
+        RaycastHit[] hits = Physics.RaycastAll(origin, Vector3.down, 3f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        float nearest = float.MaxValue;
+        for (int i = 0; i < hits.Length; i++)
+        {
+            if (hits[i].collider.transform.IsChildOf(root.transform))
+            {
+                continue; // 자기 몸
+            }
+            nearest = Mathf.Min(nearest, hits[i].distance);
+        }
+        return nearest == float.MaxValue ? 0f : nearest - 0.02f;
     }
 
     // 검사할 단단한 물체인지: 트리거·캐릭터·땅(볼록 아닌 메시)·보이지 않는 벽은 뺀다
@@ -160,7 +208,8 @@ public static class OverlapCheck
     private static bool IsStackPart(Collider collider)
     {
         string name = collider.name;
-        return name.Contains("Cairn") || name.Contains("PostStone") || name.Contains("PoleStone") || name.Contains("Collapsed");
+        return name.Contains("Cairn") || name.Contains("PostStone") || name.Contains("PoleStone") || name.Contains("Collapsed")
+            || name.Contains("Shoulder"); // 굴 언덕 양옆 바위 어깨: 일부러 서로 기대 한 덩어리로 보이게 쌓았다
     }
 
     // 장식이면 뺄 오브젝트(나무는 나무 전체, 바위는 바위 하나)를, 아니면 null
@@ -176,7 +225,8 @@ public static class OverlapCheck
         {
             for (int i = 0; i < DecorationWords.Length; i++)
             {
-                if (t.name.Contains(DecorationWords[i]) && !t.name.Contains("Trap") && !t.name.Contains("Region"))
+                // 자식이 많은 묶음("Rocks", "Trees" 같은 그룹)은 통째로 빼면 안 되므로 장식 하나로 보지 않는다
+                if (t.name.Contains(DecorationWords[i]) && !t.name.Contains("Trap") && !t.name.Contains("Region") && t.childCount <= 6)
                 {
                     return t.gameObject;
                 }

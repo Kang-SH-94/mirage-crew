@@ -32,7 +32,12 @@ public static class DistantLandBuilder
                 float wx = -HalfSize + x * Step;
                 float wz = -HalfSize + z * Step;
                 int i = z * perSide + x;
-                vertices[i] = new Vector3(wx, TestMapLayout.GetDistantHeight(wx, wz), wz);
+                float height = TestMapLayout.GetDistantHeight(wx, wz);
+                // 바깥 끝 30m는 지평선 아래로 내려간다 (치마처럼). 끝이 칼로 자른 단면으로 보이지 않고 안개 속으로 가라앉는다.
+                float rim = Mathf.Max(Mathf.Abs(wx), Mathf.Abs(wz));
+                float skirt = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(HalfSize - 30f, HalfSize, rim));
+                height = Mathf.Lerp(height, -40f, skirt);
+                vertices[i] = new Vector3(wx, height, wz);
                 uvs[i] = new Vector2(wx, wz) * 0.05f; // 20m마다 반복 (멀리서 보면 결이 너무 잘게 보이지 않게)
             }
         }

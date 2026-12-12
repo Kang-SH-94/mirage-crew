@@ -62,6 +62,8 @@ public static class ExpeditionMapBuilder
     [MenuItem("Mirage Crew/Build Expedition Map (15분 원정 맵)", priority = 2)]
     public static void Build()
     {
+        // 길 끝 굴 밑 땅을 판다 (테스트 맵에는 없는 굴이라 원정 맵을 만드는 동안만 켠다)
+        TestMapLayout.CarveCanyonExitTunnel = true;
         if (!TestMapBuilder.IsOnlyGeneratedSceneOpen(ScenePath) && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
         {
             return;
@@ -170,9 +172,14 @@ public static class ExpeditionMapBuilder
         sites.buildRelicMat = false; // 유물은 시작 캠프가 아니라 다음 캠프로 나른다 (RunDirector가 캠프를 바꾼다)
         RewardSystemBuilder.Build(canyonMaterials, world, player, hud, treasures.ToArray(), kinds.ToArray(), sites);
 
+        // ------------------------------------------------ 8-2) 가방과 야영지 활동 (모닥불 쉬기, 지도 탁자, 보급 상자, 기록 돌)
+        CampActivityBuilder.Build(world, new[] { camp1, camp2 }, new[] { "Camp1", "Camp2" }, new[] { canyonMaterials, ruinsMaterials },
+            player, hud, Object.FindFirstObjectByType<RewardAuthority>());
         // 모든 배치가 끝났으니 단단한 물체끼리 겹친 곳을 찾아 장식(바위·나무·통나무)을 치운다 (OverlapCheck).
         // 보물 자리 검사(PlacementCheck)보다 먼저 해야, 치운 바위 자리를 보물이 다시 쓸 수 있다.
         OverlapCheck.Run(world);
+        // 실내 지역(동굴·던전)에 야외 풀·낙엽 재질이 남았는지 확인하고 장식이면 치운다 (RegionMaterialCheck)
+        RegionMaterialCheck.Run(undergroundRoot);
 
         // 줍는 보물과 환각 보물 자리가 바위·상자·구조물 속에 묻혀 있으면 가까운 빈 땅으로 옮긴다 (PlacementCheck).
         List<Transform> lootSpots = new List<Transform>();
@@ -226,6 +233,7 @@ public static class ExpeditionMapBuilder
         EditorAssetUtility.SetReference(director, "hallucination", hallucination);
         EditorAssetUtility.SetReference(director, "rewards", Object.FindFirstObjectByType<RewardAuthority>());
         EditorAssetUtility.SetReference(director, "lookSwitcher", lookSwitcher);
+        BuildRouteGuide(hud, director, Object.FindFirstObjectByType<RewardAuthority>());
 
         // 캠프 출구 매듭 울타리는 그 캠프에서 출발해야 풀 수 있다
         EditorAssetUtility.SetReference(camp1.ForwardFence, "lockedByWaypoint", waypoints[1]);
@@ -292,7 +300,7 @@ public static class ExpeditionMapBuilder
         }
         Vector3 mouthPosition = new Vector3(CanyonExitPosition.x, floorY + 0.02f, CanyonExitPosition.y);
         PassageMouthBuilder.Result mouth = PassageMouthBuilder.Build(parent, "CanyonExit", MouthRole.Departure,
-            mouthPosition, yaw, materials, materials.cliffRock, 5.6f, 6.8f, 7f, 21);
+            mouthPosition, yaw, materials, materials.cliffRock, 5.6f, 6.8f, TestMapLayout.CanyonExitTunnelDepth, 21);
         Transform exit = mouth.root;
 
         Mesh stone = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);
@@ -374,6 +382,51 @@ public static class ExpeditionMapBuilder
     // ---------------------------------------------------------------- 탈출구 표시
 
     // 탈출구: 연기 신호용 높은 장대와 깃발 (멀리서도 "저기가 끝"으로 보이게). 장대는 땅에 박고 돌로 괸다.
+    // 유물 길잡이 (화면 오른쪽 가운데): 야영지에 유물을 바치면 이 지역의 목표를 가리키는 화살표와 거리가 보인다.
+    // 오른쪽 가운데는 체력(왼쪽 위), 골드(오른쪽 위), E 안내(아래 가운데), 가방 요약(왼쪽 아래)과 겹치지 않는 빈 자리다.
+    private static void BuildRouteGuide(Transform hud, RunDirector director, RewardAuthority rewards)
+    {
+        GameObject root = new GameObject("RouteGuide", typeof(RectTransform));
+        root.transform.SetParent(hud, false);
+        RectTransform rootRect = root.GetComponent<RectTransform>();
+        rootRect.anchorMin = new Vector2(1f, 0.5f);
+        rootRect.anchorMax = new Vector2(1f, 0.5f);
+        rootRect.pivot = new Vector2(1f, 0.5f);
+        rootRect.anchoredPosition = new Vector2(-40f, 0f);
+        rootRect.sizeDelta = new Vector2(180f, 150f);
+
+        GameObject arrowObject = new GameObject("Arrow", typeof(RectTransform), typeof(Image));
+        arrowObject.transform.SetParent(root.transform, false);
+        RectTransform arrowRect = arrowObject.GetComponent<RectTransform>();
+        arrowRect.anchorMin = new Vector2(0.5f, 1f);
+        arrowRect.anchorMax = new Vector2(0.5f, 1f);
+        arrowRect.pivot = new Vector2(0.5f, 1f);
+        arrowRect.anchoredPosition = new Vector2(0f, -4f);
+        arrowRect.sizeDelta = new Vector2(84f, 84f);
+        Image arrow = arrowObject.GetComponent<Image>();
+        arrow.color = new Color(0.93f, 0.82f, 0.52f, 0.85f); // 은은한 금빛, 깜빡임 없음
+        arrow.raycastTarget = false;
+
+        Text distance = TestMapBuilder.CreateHudText("GuideDistance", root.transform, Vector2.zero);
+        RectTransform distanceRect = distance.rectTransform;
+        distanceRect.anchorMin = new Vector2(0.5f, 0f);
+        distanceRect.anchorMax = new Vector2(0.5f, 0f);
+        distanceRect.pivot = new Vector2(0.5f, 0f);
+        distanceRect.anchoredPosition = new Vector2(0f, 6f);
+        distanceRect.sizeDelta = new Vector2(180f, 44f);
+        distance.alignment = TextAnchor.MiddleCenter;
+        distance.fontSize = 28;
+        distance.resizeTextForBestFit = true;
+        distance.resizeTextMinSize = 16;
+        distance.resizeTextMaxSize = 28;
+
+        RouteGuideView view = root.AddComponent<RouteGuideView>();
+        EditorAssetUtility.SetReference(view, "rewards", rewards);
+        EditorAssetUtility.SetReference(view, "director", director);
+        EditorAssetUtility.SetReference(view, "arrowImage", arrow);
+        EditorAssetUtility.SetReference(view, "distanceText", distance);
+    }
+
     private static void BuildExitBeacon(Transform parent, TestMapMaterials materials, Vector3 exitPoint)
     {
         Transform beacon = new GameObject("ExitBeacon").transform;

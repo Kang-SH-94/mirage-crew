@@ -179,7 +179,14 @@ public class Trap : MonoBehaviour
         {
             motion.Play(victimPosition);
         }
-        PlaySound(triggerSound, transform.position);
+        if (triggerSound != null)
+        {
+            PlaySound(triggerSound, transform.position);
+        }
+        else
+        {
+            PlayDefaultSound(false, transform.position);
+        }
         Triggered?.Invoke(this, victimPosition);
 
         float delay = motion != null ? motion.ImpactDelay : 0f;
@@ -395,7 +402,14 @@ public class Trap : MonoBehaviour
                 effects.PlayDebris(impactPoint, debrisColor, debrisCount);
             }
         }
-        PlaySound(impactSound, impactPoint);
+        if (impactSound != null)
+        {
+            PlaySound(impactSound, impactPoint);
+        }
+        else
+        {
+            PlayDefaultSound(true, impactPoint);
+        }
         CameraShake.Shake(impactPoint, cameraShakeStrength);
     }
 
@@ -405,6 +419,29 @@ public class Trap : MonoBehaviour
         {
             TrapImpactEffects.Instance.PlaySound(clip, position, soundVolume);
         }
+    }
+
+    // Inspector에 소리를 따로 넣지 않았을 때 쓰는 기본 소리 (Resources/Audio/Sfx).
+    // 발동 소리는 종류마다 다르고, 맞는 소리는 모두 "쿵" 하나를 쓴다.
+    private void PlayDefaultSound(bool isImpact, Vector3 position)
+    {
+        string name;
+        if (isImpact)
+        {
+            name = SfxNames.TrapHit;
+        }
+        else
+        {
+            switch (kind)
+            {
+                case TrapKind.SpikePlate: name = SfxNames.TrapSpike; break;
+                case TrapKind.Snare: name = SfxNames.TrapSnare; break;
+                case TrapKind.SwingingLog: name = SfxNames.TrapLog; break;
+                case TrapKind.DartRock: name = SfxNames.TrapDart; break;
+                default: name = SfxNames.TrapPitfall; break;
+            }
+        }
+        AudioDirector.PlaySfx(name, position, soundVolume);
     }
 
     // 밟은 사람이 아직 함정 근처에 있으면 다시 장전하지 않는다 (발밑에서 덮개가 다시 생기는 일을 막는다).

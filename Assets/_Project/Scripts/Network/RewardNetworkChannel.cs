@@ -294,4 +294,87 @@ public class RewardNetworkChannel : NetworkBehaviour
             authority.ClientShowRunResults(shownRanking, money, contribution);
         }
     }
+
+    // =====================================================================================
+    // 야영지 보급 상자
+    // =====================================================================================
+
+    public void RequestBuySupply(byte kind, int quantity) => BuySupplyRpc(kind, quantity);
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void BuySupplyRpc(byte kind, int quantity)
+    {
+        // 쓰러진 사람은 살 수 없다. 위치는 메시지가 아니라 방장 PC가 아는 이 대원의 몸 위치를 쓴다.
+        if (authority != null && !IsSenderDowned)
+        {
+            authority.ServerHandleBuySupply(OwnerClientId, kind, quantity, transform.position);
+        }
+    }
+
+    // 방장 PC에서 부른다: 산 결과를 이 사람에게만 보낸다 (quantity 0 = 거절).
+    public void SendSupplyResult(byte kind, int quantity) => ReceiveSupplyResultRpc(kind, quantity);
+
+    [Rpc(SendTo.Owner)]
+    private void ReceiveSupplyResultRpc(byte kind, int quantity)
+    {
+        if (authority != null)
+        {
+            authority.ClientReceiveSupplyResult(kind, quantity);
+        }
+    }
+
+    // =====================================================================================
+    // 보물 판매 (야영지 보급·매입 상자)
+    // =====================================================================================
+
+    public void RequestSellLoot() => SellLootRpc();
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void SellLootRpc()
+    {
+        // 쓰러진 사람은 팔 수 없다. 위치는 방장 PC가 아는 이 대원의 몸 위치를 쓴다.
+        if (authority != null && !IsSenderDowned)
+        {
+            authority.ServerHandleSellLoot(OwnerClientId, transform.position);
+        }
+    }
+
+    // 방장 PC에서 부른다: 판 결과를 이 사람에게만 보낸다 (개수 0 = 팔 것이 없거나 거절).
+    public void SendLootSold(int soldCount, int gold) => ReceiveLootSoldRpc(soldCount, gold);
+
+    [Rpc(SendTo.Owner)]
+    private void ReceiveLootSoldRpc(int soldCount, int gold)
+    {
+        if (authority != null)
+        {
+            authority.ClientReceiveLootSold(soldCount, gold);
+        }
+    }
+
+    // =====================================================================================
+    // 유물 보상: 길잡이·보물방 상태(모두에게), 속삭임(바친 사람에게만)
+    // =====================================================================================
+
+    public void BroadcastRelicStatus(int delivered, int total, int pending, int active) => RelicStatusRpc(delivered, total, pending, active);
+
+    [Rpc(SendTo.NotServer)]
+    private void RelicStatusRpc(int delivered, int total, int pending, int active)
+    {
+        if (authority != null)
+        {
+            authority.ClientApplyRelicStatus(delivered, total, pending, active);
+        }
+    }
+
+    // 방장 PC에서 부른다: 속삭임을 바친 사람에게만 보낸다.
+    public void SendRelicWhisper(byte whisper, int a, int b) => RelicWhisperRpc(whisper, a, b);
+
+    [Rpc(SendTo.Owner)]
+    private void RelicWhisperRpc(byte whisper, int a, int b)
+    {
+        if (authority != null)
+        {
+            authority.ClientReceiveRelicWhisper(whisper, a, b);
+        }
+    }
 }

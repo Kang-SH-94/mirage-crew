@@ -115,6 +115,11 @@ public static class RewardSystemBuilder
         SetEnumArray(authority, "pickupKinds", treasureKinds, realTreasures.Length);
         SetInt(authority, "chestCount", layout.chestPositions.Length);
         SetInt(authority, "relicCount", layout.relicPositions.Length);
+        // 유물 번호별 종류 (가면 조각, 석판, 우상 머리, 별자리 원반이 돌아가며). 서버 역할과 모양이 같은 규칙을 쓴다.
+        SetRelicKinds(authority, layout.relicPositions.Length);
+        EditorAssetUtility.SetReference(authority, "hallucination", Object.FindFirstObjectByType<HallucinationAuthority>());
+        RelicVaultGate vaultGate = systemObject.AddComponent<RelicVaultGate>(); // 조각 진행 안내 + 숨은 보물방 (방은 맵 쪽이 연결)
+        EditorAssetUtility.SetReference(vaultGate, "rewards", authority);
         SetFloat(authority, "campRadius", layout.campRadius);
         EditorAssetUtility.SetReference(authority, "campCenter", campCenter);
         EditorAssetUtility.SetReference(authority, "localWallet", player.GetComponent<PlayerWallet>());
@@ -262,35 +267,20 @@ public static class RewardSystemBuilder
     private static void BuildRelic(Transform parent, int relicId, Vector2 position, float yaw,
         TestMapMaterials materials, Material clay, RewardAuthority authority)
     {
-        GameObject relic = new GameObject("Relic_" + (relicId + 1));
+        RelicKind kind = RelicRules.KindForIndex(relicId);
+        GameObject relic = new GameObject("Relic_" + (relicId + 1) + "_" + kind);
         relic.transform.SetParent(parent, false);
         relic.transform.SetPositionAndRotation(GroundedPosition(position, 0.2f), Quaternion.Euler(0f, yaw, 0f));
 
-        // 겉모습은 Visual 아래에 모은다 (기준점 = 항아리 바닥 가운데)
+        // 겉모습은 Visual 아래에 모은다 (기준점 = 바닥 가운데). 네 가지 모양은 RelicShapeBuilder가 만든다.
         Transform visual = new GameObject("Visual").transform;
         visual.SetParent(relic.transform, false);
-
-        Mesh foot = NatureMeshLibrary.GetTaperedCylinder("Taper_UrnFoot", 0.12f, 0.15f, 0.07f, 12);
-        Mesh belly = NatureMeshLibrary.GetLumpySphere("Lumpy_UrnBelly", 1, 0.02f, 5);
-        Mesh neck = NatureMeshLibrary.GetTaperedCylinder("Taper_UrnNeck", 0.1f, 0.13f, 0.14f, 12);
-        Mesh goldBand = ProceduralMeshLibrary.GetTorus("Torus_UrnBand", 0.225f, 0.014f, 28, 6);
-        Mesh handle = ProceduralMeshLibrary.GetTorus("Torus_UrnHandle", 0.06f, 0.018f, 14, 6);
-
-        NatureDecorator.CreateMeshObject("Foot", visual, foot, clay, Vector3.zero, Quaternion.identity, Vector3.one, local: true);
-        NatureDecorator.CreateMeshObject("Belly", visual, belly, clay, new Vector3(0f, 0.24f, 0f), Quaternion.identity, new Vector3(0.23f, 0.2f, 0.23f), local: true);
-        NatureDecorator.CreateMeshObject("Neck", visual, neck, clay, new Vector3(0f, 0.38f, 0f), Quaternion.identity, Vector3.one, local: true);
-        NatureDecorator.CreateMeshObject("GoldBand", visual, goldBand, materials.treasure, new Vector3(0f, 0.27f, 0f), Quaternion.identity, Vector3.one, local: true);
-        // 손잡이: 양옆에 세운 고리. 두 손이 여기를 잡는다.
-        for (int side = -1; side <= 1; side += 2)
-        {
-            NatureDecorator.CreateMeshObject(side < 0 ? "HandleLeft" : "HandleRight", visual, handle, clay,
-                new Vector3(side * 0.235f, 0.3f, 0f), Quaternion.Euler(90f, 0f, 0f), Vector3.one, local: true);
-        }
-        Transform grip = CreatePoint("Grip", relic.transform, new Vector3(0f, 0.3f, 0f));
+        RelicShapeBuilder.Result shape = RelicShapeBuilder.Build(kind, visual, materials, clay);
+        Transform grip = CreatePoint("Grip", relic.transform, new Vector3(0f, shape.gripHeight, 0f));
 
         BoxCollider solid = relic.AddComponent<BoxCollider>();
-        solid.center = new Vector3(0f, 0.26f, 0f);
-        solid.size = new Vector3(0.46f, 0.52f, 0.46f);
+        solid.center = shape.colliderCenter;
+        solid.size = shape.colliderSize;
 
         HeavyRelic component = relic.AddComponent<HeavyRelic>();
         SetInt(component, "relicId", relicId);
@@ -527,6 +517,19 @@ public static class RewardSystemBuilder
         {
             int value = (values != null && i < values.Length) ? (int)values[i] : 0;
             array.GetArrayElementAtIndex(i).enumValueIndex = value;
+        }
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    // 유물 번호별 종류를 서버 역할의 relicKinds 칸에 적는다.
+    private static void SetRelicKinds(Object authority, int count)
+    {
+        SerializedObject serialized = new SerializedObject(authority);
+        SerializedProperty array = serialized.FindProperty("relicKinds");
+        array.arraySize = count;
+        for (int i = 0; i < count; i++)
+        {
+            array.GetArrayElementAtIndex(i).enumValueIndex = (int)RelicRules.KindForIndex(i);
         }
         serialized.ApplyModifiedPropertiesWithoutUndo();
     }

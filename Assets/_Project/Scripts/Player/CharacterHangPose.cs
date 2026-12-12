@@ -42,7 +42,7 @@ public class CharacterHangPose : MonoBehaviour
     private float recoverTime = 0.35f;
 
     [SerializeField, Tooltip("키 (미터). 뒤집힌 몸을 이만큼 올려 충돌체 안에 맞춘다. CharacterController 높이와 같게")]
-    private float bodyHeight = 2f;
+    private float bodyHeight = 2.2f;
 
     private PlayerMovement movement;
     private PlayerHealth health;

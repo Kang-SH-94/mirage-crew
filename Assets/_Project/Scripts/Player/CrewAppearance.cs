@@ -18,14 +18,14 @@ public class CrewAppearance : MonoBehaviour
     [Header("색을 바꿀 조각 (빌더가 자동으로 채움)")]
     [SerializeField] private Renderer[] coatRenderers;
     [SerializeField] private Renderer[] markRenderers;
-    [SerializeField] private Renderer[] wrapRenderers;
+    [SerializeField] private Renderer[] hoodRenderers;
     [SerializeField] private Renderer[] patchRenderers;
     [SerializeField] private Renderer[] bedrollRenderers;
 
     [Header("생김새별 머티리얼 (얼굴과 같은 순서)")]
     [SerializeField] private Material[] coatByLook;
     [SerializeField] private Material[] markByLook;
-    [SerializeField] private Material[] wrapByLook;
+    [SerializeField] private Material[] hoodByLook;
     [SerializeField] private Material[] patchByLook;
     [SerializeField] private Material[] bedrollByLook;
 
@@ -51,7 +51,7 @@ public class CrewAppearance : MonoBehaviour
         }
         SetMaterial(coatRenderers, coatByLook, index);
         SetMaterial(markRenderers, markByLook, index);
-        SetMaterial(wrapRenderers, wrapByLook, index);
+        SetMaterial(hoodRenderers, hoodByLook, index);
         SetMaterial(patchRenderers, patchByLook, index);
         SetMaterial(bedrollRenderers, bedrollByLook, index);
     }

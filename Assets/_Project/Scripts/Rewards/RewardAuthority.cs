@@ -41,6 +41,12 @@ public class RewardAuthority : MonoBehaviour
     [SerializeField, Tooltip("상자 개수")]
     private int chestCount;
 
+    [SerializeField, Tooltip("유물 번호별 종류 (고대 유물 네 가지). 비어 있으면 번호 순서대로 돌아가며 정한다")]
+    private RelicKind[] relicKinds;
+
+    [SerializeField, Tooltip("환각 서버 역할. 유물의 속삭임(숨겨진 정보)을 물어볼 때 쓴다. 없으면 속삭임이 없다")]
+    private HallucinationAuthority hallucination;
+
     [SerializeField, Tooltip("무거운 유물 개수")]
     private int relicCount;
 
@@ -141,6 +147,18 @@ public class RewardAuthority : MonoBehaviour
         ledger = new RewardLedger(rules, MaxPlayers, pickupKinds, chestCount, relicCount, seed);
         // 방장의 접속 번호는 Netcode에서 언제나 0이다 (NetworkManager.ServerClientId).
         slots = new RewardPlayerSlots(MaxPlayers, 0);
+        relicProgress = new RelicProgress(BuildRelicKinds());
+    }
+
+    // 유물 번호별 종류. 맵 빌더가 정해 준 값이 있으면 그것을, 모자라는 번호는 순서대로 돌아가며 채운다.
+    private RelicKind[] BuildRelicKinds()
+    {
+        RelicKind[] result = new RelicKind[relicCount];
+        for (int i = 0; i < result.Length; i++)
+        {
+            result[i] = relicKinds != null && i < relicKinds.Length ? relicKinds[i] : RelicRules.KindForIndex(i);
+        }
+        return result;
     }
 
     // ---------------------------------------------------------------- 네트워크 상태가 바뀔 때
@@ -182,6 +200,210 @@ public class RewardAuthority : MonoBehaviour
     public void SetLocalChannel(RewardNetworkChannel channel)
     {
         localChannel = channel;
+    }
+
+    // =====================================================================================
+    // 야영지 보급 상자: 돈을 내고 아이템 사기
+    // 값 계산과 잔액 빼기는 서버 역할만 한다. 아이템 가방은 각자 PC에 있고 숨길 정보가 아니라서,
+    // 서버는 "샀다"는 결과만 그 사람에게 보내고 가방에 넣는 것은 그 사람 PC가 한다.
+    // =====================================================================================
+
+    /// <summary>이 PC의 내가 산 것이 인정됐을 때 (종류, 개수). 가방(PlayerInventory)이 듣고 넣는다.</summary>
+    public event Action<ItemKind, int> SupplyPurchased;
+
+    /// <summary>이 PC의 내 구매가 거절됐을 때 (돈이 모자람 등). 종류만 알려 준다.</summary>
+    public event Action<ItemKind> SupplyDenied;
+
+    /// <summary>이 PC의 내가 보물을 주워 서버가 인정했을 때 (보물 종류). 가방(PlayerInventory)이 듣고 넣는다.</summary>
+    public event Action<ItemKind> LootGranted;
+
+    /// <summary>이 PC의 내가 보물을 팔았을 때 (판 개수, 받은 골드). 가방이 보물을 비우고 안내를 띄운다.</summary>
+    public event Action<int, int> LootSold;
+
+    // 한 번에 살 수 있는 최대 개수. 이상한 큰 숫자가 와도 한 번에 크게 못 사게 한다.
+    private const int MaxSupplyQuantity = 5;
+
+    /// <summary>보급 상자 값 (한 개). 0이면 팔지 않는 물건. 값은 모두가 아는 정보라 화면에 보여 준다.</summary>
+    public int GetSupplyPrice(ItemKind kind)
+    {
+        return rules.GetSupplyPrice(kind);
+    }
+
+    /// <summary>
+    /// 이 PC의 내가 보급 상자에서 사려고 한다. 참가자 PC는 요청만 보내고, 혼자 하기·방장은 바로 판정한다.
+    /// 반환값은 "요청을 보냈다/처리했다"일 뿐이다. 실제로 샀는지는 SupplyPurchased/SupplyDenied로 알려 준다.
+    /// </summary>
+    public bool TryBuySupply(int playerId, ItemKind kind, int quantity)
+    {
+        if (quantity < 1 || quantity > MaxSupplyQuantity || rules.GetSupplyPrice(kind) <= 0)
+        {
+            return false;
+        }
+        if (clientMode)
+        {
+            if (localChannel == null)
+            {
+                return false;
+            }
+            localChannel.RequestBuySupply((byte)kind, quantity);
+            return true;
+        }
+        ServerBuySupply(playerId, kind, quantity);
+        return true;
+    }
+
+    private void ServerBuySupply(int slot, ItemKind kind, int quantity)
+    {
+        int price = rules.GetSupplyPrice(kind);
+        if (price <= 0 || quantity < 1 || quantity > MaxSupplyQuantity || !ledger.TrySpend(slot, price * quantity))
+        {
+            RespondSupply(slot, kind, 0);
+            return;
+        }
+        SendPocket(slot);
+        RespondSupply(slot, kind, quantity);
+    }
+
+    // 결과를 그 사람에게만 알린다. quantity 0 = 거절
+    private void RespondSupply(int slot, ItemKind kind, int quantity)
+    {
+        if (slot == RewardPlayerSlots.LocalSlot)
+        {
+            RaiseSupplyResult(kind, quantity);
+        }
+        else if (TryGetChannel(slot, out RewardNetworkChannel channel))
+        {
+            channel.SendSupplyResult((byte)kind, quantity);
+        }
+    }
+
+    private void RaiseSupplyResult(ItemKind kind, int quantity)
+    {
+        if (quantity > 0 && ItemKindInfo.IsLoot(kind))
+        {
+            LootGranted?.Invoke(kind); // 산 것이 아니라 주운 보물
+        }
+        else if (quantity > 0)
+        {
+            SupplyPurchased?.Invoke(kind, quantity);
+        }
+        else
+        {
+            SupplyDenied?.Invoke(kind);
+        }
+    }
+
+    /// <summary>방장 PC: 참가자의 구매 요청. 보내는 사람이 캠프 근처에 있을 때만 받는다.</summary>
+    public void ServerHandleBuySupply(ulong clientId, byte kindValue, int quantity, Vector3 senderPosition)
+    {
+        int slot = RemoteSlotOf(clientId);
+        if (slot == RewardPlayerSlots.NoSlot || !ItemKindInfo.IsValid(kindValue))
+        {
+            return;
+        }
+        ItemKind kind = (ItemKind)kindValue;
+        // 캠프에서 멀리 떨어진 곳에서 사려는 요청은 거절한다 (캠프 반지름 + 조금 여유)
+        if (!IsNearCamp(senderPosition, deliverPositionTolerance))
+        {
+            RespondSupply(slot, kind, 0);
+            return;
+        }
+        ServerBuySupply(slot, kind, quantity);
+    }
+
+    /// <summary>참가자 PC: 방장 PC가 보낸 구매 결과 (개수 0 = 거절).</summary>
+    public void ClientReceiveSupplyResult(byte kindValue, int quantity)
+    {
+        if (ItemKindInfo.IsValid(kindValue))
+        {
+            RaiseSupplyResult((ItemKind)kindValue, quantity);
+        }
+    }
+
+    /// <summary>보물 종류별 판매 값 (한 개). 값표는 모두가 아는 정보라 화면에 보여 준다.</summary>
+    public int GetLootValue(LootKind kind)
+    {
+        return rules.GetLootValue(kind);
+    }
+
+    /// <summary>보물 가방 칸 수.</summary>
+    public int LootBagCapacity => rules.LootBagCapacity;
+
+    /// <summary>
+    /// 이 PC의 내가 들고 있는 보물을 전부 팔려고 한다. 참가자 PC는 요청만 보내고, 혼자 하기·방장은 바로 판정한다.
+    /// 무엇을 얼마에 팔았는지는 서버 장부가 정한다 (가방 화면의 개수를 믿지 않는다). 결과는 LootSold로 알려 준다.
+    /// </summary>
+    public bool TrySellAllLoot(int playerId)
+    {
+        if (clientMode)
+        {
+            if (localChannel == null)
+            {
+                return false;
+            }
+            localChannel.RequestSellLoot();
+            return true;
+        }
+        ServerSellAllLoot(playerId);
+        return true;
+    }
+
+    private void ServerSellAllLoot(int slot)
+    {
+        if (!ledger.TrySellAllLoot(slot, out int soldCount, out int gold))
+        {
+            RespondLootSold(slot, 0, 0); // 팔 보물이 없다
+            return;
+        }
+        SendPocket(slot);
+        RespondLootSold(slot, soldCount, gold);
+    }
+
+    private void RespondLootSold(int slot, int soldCount, int gold)
+    {
+        if (slot == RewardPlayerSlots.LocalSlot)
+        {
+            LootSold?.Invoke(soldCount, gold);
+        }
+        else if (TryGetChannel(slot, out RewardNetworkChannel channel))
+        {
+            channel.SendLootSold(soldCount, gold);
+        }
+    }
+
+    /// <summary>방장 PC: 참가자의 보물 판매 요청. 캠프 근처에 있을 때만 받는다.</summary>
+    public void ServerHandleSellLoot(ulong clientId, Vector3 senderPosition)
+    {
+        int slot = RemoteSlotOf(clientId);
+        if (slot == RewardPlayerSlots.NoSlot)
+        {
+            return;
+        }
+        if (!IsNearCamp(senderPosition, deliverPositionTolerance))
+        {
+            RespondLootSold(slot, 0, 0);
+            return;
+        }
+        ServerSellAllLoot(slot);
+    }
+
+    /// <summary>참가자 PC: 방장 PC가 보낸 판매 결과 (판 개수 0 = 팔 것이 없거나 거절).</summary>
+    public void ClientReceiveLootSold(int soldCount, int gold)
+    {
+        LootSold?.Invoke(soldCount, gold);
+    }
+
+    // 캠프 가운데에서 (반지름 + 여유) 안인지. 높이는 보지 않는다.
+    private bool IsNearCamp(Vector3 position, float extra)
+    {
+        if (campCenter == null)
+        {
+            return false;
+        }
+        float dx = position.x - campCenter.position.x;
+        float dz = position.z - campCenter.position.z;
+        float limit = campRadius + extra;
+        return dx * dx + dz * dz <= limit * limit;
     }
 
     // ---------------------------------------------------------------- 물체 등록
@@ -367,11 +589,20 @@ public class RewardAuthority : MonoBehaviour
 
     private bool ServerClaimPickup(int slot, int pickupId)
     {
-        if (!ledger.TryClaimPickup(slot, pickupId, out int _))
+        if (!ledger.TryClaimPickup(slot, pickupId, out LootKind lootKind))
         {
-            return false; // 이미 누가 주웠다. 참가자 화면은 "주워졌다" 소식으로 정리된다.
+            return false; // 이미 누가 주웠다 (참가자 화면은 "주워졌다" 소식으로 정리된다) 또는 보물 가방이 가득 찼다.
         }
-        SendPocket(slot);
+        if (LootKindInfo.PaysGoldImmediately(lootKind))
+        {
+            SendPocket(slot); // 떨어진 돈: 바로 주머니로
+        }
+        else
+        {
+            // 보물: 돈은 아직 안 준다. 줍는 사람의 가방에 들어갈 뿐이고, 야영지 상자에서 팔아야 주머니로 들어간다.
+            // 가방 화면용 알림은 "산 것" 알림 길을 같이 쓴다 (종류가 보물이면 LootGranted로 나뉜다).
+            RespondSupply(slot, LootKindInfo.ToItemKind(lootKind), 1);
+        }
         if (slot != RewardPlayerSlots.LocalSlot)
         {
             world.ApplyPickupTaken(pickupId); // 방장 화면에서도 사라지게
@@ -427,6 +658,7 @@ public class RewardAuthority : MonoBehaviour
             return false;
         }
         ulong carrierClientId = slots.GetClientId(slot);
+        RelicCarryChanged?.Invoke(slot, relicId, true);
         if (slot != RewardPlayerSlots.LocalSlot)
         {
             world.ApplyRelicCarried(relicId, carrierClientId); // 방장 화면: 그 사람 대원이 들고 간다
@@ -446,6 +678,7 @@ public class RewardAuthority : MonoBehaviour
         }
         ledger.ReleaseRelic(slot, relicId);
         PublishRelicPlaced(slot, relicId, position, yaw, false);
+        RelicCarryChanged?.Invoke(slot, relicId, false);
     }
 
     private bool ServerDeliverRelic(int slot, int relicId, Vector3 position, float yaw, bool isInsideCamp)
@@ -456,6 +689,8 @@ public class RewardAuthority : MonoBehaviour
         }
         SendPocket(slot);
         PublishRelicPlaced(slot, relicId, position, yaw, true);
+        RelicCarryChanged?.Invoke(slot, relicId, false);
+        OnRelicDelivered(slot, relicId);
         return true;
     }
 
@@ -470,6 +705,87 @@ public class RewardAuthority : MonoBehaviour
         {
             Broadcaster.BroadcastRelicPlaced(relicId, position, yaw, delivered, slots.GetClientId(slot));
         }
+    }
+
+    // =====================================================================================
+    // 유물 보상: 길잡이(다음 지역의 길 밝히기), 속삭임(바친 사람만 받는 정보), 숨은 보물방
+    // 무엇을 얼마나 밝힐지는 서버만 정한다. 길잡이 칸 수와 "조각을 다 모았는지"는 모두가 아는 팀 정보라서
+    // 모두에게 보내고, 속삭임은 바친 사람에게만 보낸다 (CLAUDE.md 7번).
+    // =====================================================================================
+
+    private RelicProgress relicProgress;
+
+    /// <summary>이 PC 화면의 유물 상태가 바뀌었을 때 (바친 조각 수, 전체 조각 수, 다음 지역용 칸, 지금 지역 칸). 길잡이와 보물방이 듣는다.</summary>
+    public event Action<int, int, int, int> RelicStatusChanged;
+
+    /// <summary>이 PC의 내가 유물을 바쳐 속삭임을 받았을 때 (종류, a, b). 숫자 뜻은 HallucinationAuthority.ResolveWhisper 참고. 가방이 안내 글자로 바꾼다.</summary>
+    public event Action<WhisperKind, int, int> RelicWhisper;
+
+    /// <summary>
+    /// (서버 쪽 전용) 누군가 유물을 들거나 내려놓았을 때 (칸 번호, 유물 번호, 들었는지). 몬스터가 "유물을 든 사람을 쫓기"에 쓴다.
+    /// 몬스터 기능이 합쳐질 때 여기에 연결한다 (README의 "유물 보상" 참고).
+    /// </summary>
+    public event Action<int, int, bool> RelicCarryChanged;
+
+    public int RelicDeliveredCount => relicProgress != null ? relicProgress.DeliveredCount : 0;
+    public int RelicTotalCount => relicProgress != null ? relicProgress.TotalCount : 0;
+    public int RelicActiveSegments => relicProgress != null ? relicProgress.ActiveSegments : 0;
+    public int RelicPendingSegments => relicProgress != null ? relicProgress.PendingSegments : 0;
+    public bool AllRelicsCollected => relicProgress != null && relicProgress.AllCollected;
+
+    // 방장·혼자 PC에서만 불린다. 새 지역이 시작되었다: 모아 둔 길잡이 칸이 이 지역에서 밝아진다.
+    public void ServerBeginRegion()
+    {
+        if (relicProgress == null || clientMode)
+        {
+            return;
+        }
+        relicProgress.BeginRegion();
+        PublishRelicStatus();
+    }
+
+    private void PublishRelicStatus()
+    {
+        RelicStatusChanged?.Invoke(relicProgress.DeliveredCount, relicProgress.TotalCount, relicProgress.PendingSegments, relicProgress.ActiveSegments);
+        if (Broadcaster != null)
+        {
+            Broadcaster.BroadcastRelicStatus(relicProgress.DeliveredCount, relicProgress.TotalCount, relicProgress.PendingSegments, relicProgress.ActiveSegments);
+        }
+    }
+
+    // 유물을 바친 직후: 길잡이 칸을 더하고, 바친 사람에게만 속삭임을 보낸다.
+    private void OnRelicDelivered(int slot, int relicId)
+    {
+        if (!relicProgress.TryDeliver(relicId, out RelicDeliveryOutcome outcome))
+        {
+            return;
+        }
+        PublishRelicStatus();
+        if (hallucination == null)
+        {
+            return;
+        }
+        hallucination.ResolveWhisper(slots.GetClientId(slot), outcome.whisper, out int a, out int b);
+        if (slot == RewardPlayerSlots.LocalSlot)
+        {
+            RelicWhisper?.Invoke(outcome.whisper, a, b);
+        }
+        else if (TryGetChannel(slot, out RewardNetworkChannel channel))
+        {
+            channel.SendRelicWhisper((byte)outcome.whisper, a, b);
+        }
+    }
+
+    /// <summary>참가자 PC: 방장 PC가 알려 준 유물 상태.</summary>
+    public void ClientApplyRelicStatus(int delivered, int total, int pending, int active)
+    {
+        RelicStatusChanged?.Invoke(delivered, total, pending, active);
+    }
+
+    /// <summary>참가자 PC: 방장 PC가 보낸 속삭임.</summary>
+    public void ClientReceiveRelicWhisper(byte whisperValue, int a, int b)
+    {
+        RelicWhisper?.Invoke((WhisperKind)whisperValue, a, b);
     }
 
     // ---------------------------------------------------------------- 서버: 한 사람에게만 보내기
@@ -561,6 +877,7 @@ public class RewardAuthority : MonoBehaviour
         for (int i = 0; i < count && i < releasedRelicBuffer.Length; i++)
         {
             int relicId = releasedRelicBuffer[i];
+            RelicCarryChanged?.Invoke(slot, relicId, false);
             if (world.DropRelicOfLeaver(relicId, out Vector3 position, out float yaw) && Broadcaster != null)
             {
                 Broadcaster.BroadcastRelicPlaced(relicId, position, yaw, false, clientId);
