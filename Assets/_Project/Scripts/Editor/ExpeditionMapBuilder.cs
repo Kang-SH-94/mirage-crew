@@ -16,7 +16,8 @@
 // 지켜야 할 것 (CLAUDE.md 4번):
 //   - 만든 씬은 결과물이라 git에 올리지 않는다 (.gitignore: Scenes/Expedition.unity).
 //   - 씬 GUID는 아래 고정 값을 쓴다. "저장할까요?" 창을 띄우지 않는다.
-//   - 빌드 설정(Build Settings)에는 아직 넣지 않는다 (게임 시작 씬은 테스트 맵 그대로).
+//   - 빌드 설정(Build Settings) 맨 뒤에 넣는다. 멀티플레이(Netcode)는 빌드 설정에 있는 씬만 쓸 수 있다.
+//     같은 줄을 ProjectSettings/EditorBuildSettings.asset에 미리 넣어 두어, 메뉴를 눌러도 변경 목록이 생기지 않는다.
 // =============================================================================
 using System.Collections.Generic;
 using UnityEditor;
@@ -64,7 +65,7 @@ public static class ExpeditionMapBuilder
         List<NatureDecorator.ClearSpot> extraClear = new List<NatureDecorator.ClearSpot>
         {
             new NatureDecorator.ClearSpot(TowerPosition, 3.5f),
-            new NatureDecorator.ClearSpot(CanyonExitPosition, 3.5f),
+            new NatureDecorator.ClearSpot(CanyonExitPosition, 9f),
         };
         TestMapBuilder.OutdoorRegionParts canyon = TestMapBuilder.BuildOutdoorRegion(canyonRoot, canyonMaterials, extraClear);
         Vector3 towerTop = LookoutTowerBuilder.Build(canyonRoot, canyonMaterials, TowerPosition,
@@ -149,11 +150,17 @@ public static class ExpeditionMapBuilder
         // ------------------------------------------------ 9) 통로 (암전 + 순간이동 + 분위기 바꾸기)
         Transform caveArrival = CreateArrival(world, "CaveArrival", cave.entrance, cave.exit);
         Transform dungeonArrival = CreateArrival(world, "DungeonArrival", dungeon.entrance, dungeon.exit);
-        Transform ruinsArrival = CreateArrival(world, "RuinsArrival", ruins.entrance, ruins.exit);
+        // 유적 도착: 캠프 2 북쪽 굴과 같은 모양의 굴에서 걸어 나온다 (돌아보면 무너진 굴 = 지나온 길)
+        Vector3 ruinsInward = ruins.exit - ruins.entrance;
+        float ruinsYaw = Mathf.Atan2(ruinsInward.x, ruinsInward.z) * Mathf.Rad2Deg + 180f; // 굴 안쪽 = 유적 반대쪽
+        Vector3 ruinsMouthPosition = ruins.entrance - new Vector3(ruinsInward.x, 0f, ruinsInward.z).normalized * 1.5f;
+        Transform ruinsArrival = PassageMouthBuilder.Build(ruinsRoot, "RuinsArrivalMouth", MouthRole.Arrival,
+            ruinsMouthPosition, ruinsYaw, ruinsMaterials, ruinsMaterials.cliffRock, 4.6f, 6.5f, 6f, 31).arrivalPoint;
         ConnectPassage(canyonExitTrigger, camp1.ArrivalPoint, LookCanyon, lookSwitcher, fader);
         ConnectPassage(camp1.PassageTrigger, caveArrival, LookCave, lookSwitcher, fader);
         ConnectPassage(CreateExitTrigger(cave.root, "CaveExitPassage", cave.exit), dungeonArrival, LookDungeon, lookSwitcher, fader);
-        ConnectPassage(CreateExitTrigger(dungeon.root, "DungeonExitPassage", dungeon.exit), camp2.ArrivalPoint, LookRuins, lookSwitcher, fader);
+        // 던전 출구: 햇빛이 드는 짧은 통로 안쪽까지 걸어 들어가야 넘어간다 (층계참에서 바로 넘어가지 않게 0.6m 안쪽)
+        ConnectPassage(CreateExitTrigger(dungeon.root, "DungeonExitPassage", dungeon.exit + new Vector3(0f, 0f, 0.6f)), camp2.ArrivalPoint, LookRuins, lookSwitcher, fader);
         ConnectPassage(camp2.PassageTrigger, ruinsArrival, LookRuins, lookSwitcher, fader);
 
         // ------------------------------------------------ 10) 모이는 곳 네 개와 판 진행
@@ -180,16 +187,23 @@ public static class ExpeditionMapBuilder
         EditorAssetUtility.SetReference(director, "rewards", Object.FindFirstObjectByType<RewardAuthority>());
         EditorAssetUtility.SetReference(director, "lookSwitcher", lookSwitcher);
 
-        // 화면 위 가운데 안내 한 줄 ("목표: 중간 캠프 1", "모두 모이면 출발 (2/3)", "출발까지 7" ...)
+        // 화면 위 가운데 첫 줄 (y 12~44): "목표: 중간 캠프 1", "모두 모이면 출발 (2/3)", "출발까지 7" ...
+        // 둘째 줄(y 48~76)은 네트워크 상태 글자, 그 아래(y 80부터)는 개발용 상자라서 서로 겹치지 않는다.
+        // 왼쪽 체력 막대(x 30~450)와 오른쪽 골드를 피해 가운데 860 폭 안에만 쓰고, 길면 칸에 맞춰 줄인다.
         Text statusText = TestMapBuilder.CreateHudText("RunStatusText", hud, Vector2.zero);
         RectTransform statusRect = statusText.rectTransform;
         statusRect.anchorMin = new Vector2(0.5f, 1f);
         statusRect.anchorMax = new Vector2(0.5f, 1f);
         statusRect.pivot = new Vector2(0.5f, 1f);
-        statusRect.anchoredPosition = new Vector2(0f, -24f);
-        statusRect.sizeDelta = new Vector2(900f, 50f);
-        statusText.alignment = TextAnchor.UpperCenter;
-        statusText.fontSize = 30;
+        statusRect.anchoredPosition = new Vector2(0f, -12f);
+        statusRect.sizeDelta = new Vector2(860f, 32f);
+        statusText.alignment = TextAnchor.MiddleCenter;
+        statusText.fontSize = 28;
+        statusText.horizontalOverflow = HorizontalWrapMode.Wrap;
+        statusText.verticalOverflow = VerticalWrapMode.Truncate;
+        statusText.resizeTextForBestFit = true;
+        statusText.resizeTextMinSize = 16;
+        statusText.resizeTextMaxSize = 28;
         RunStatusView statusView = hud.gameObject.AddComponent<RunStatusView>();
         EditorAssetUtility.SetReference(statusView, "director", director);
         EditorAssetUtility.SetReference(statusView, "statusText", statusText);
@@ -202,63 +216,75 @@ public static class ExpeditionMapBuilder
         AssetDatabase.SaveAssets();
         TestMapBuilder.EnsureSceneMetaWithFixedGuid(ScenePath, SceneGuid);
         EditorSceneManager.SaveScene(scene, ScenePath);
+        TestMapBuilder.AppendSceneToBuildSettings(ScenePath);
         Debug.Log("[ExpeditionMapBuilder] 15분 원정 맵을 만들었습니다: " + ScenePath + "  Play 버튼을 눌러 보세요.");
     }
 
     // ---------------------------------------------------------------- 협곡 끝 통로
 
     // 길 끝: 돌무더기(케언) 두 개와 나무 표지판이 "여기서 다음 캠프로 간다"를 알린다. 그 사이가 통로다.
+    // 협곡 길 끝: 길이 바위 언덕 속 굴로 들어간다 (PassageMouthBuilder). 굴 앞 양옆에 등불 기둥과 깃발,
+    // 길가에 돌탑(케언)과 표지판. 굴 안으로 걸어 들어가다 어두워지며 캠프 1 남쪽 굴(같은 모양)에서 걸어 나온다.
     private static Transform BuildCanyonExit(Transform parent, TestMapMaterials materials)
     {
-        float ground = TestMapLayout.GetSurfaceHeight(CanyonExitPosition.x, CanyonExitPosition.y);
         // 길이 들어오는 방향 (마지막 두 길 점)
         Vector2[] path = TestMapLayout.PathPoints;
         Vector2 direction = (path[path.Length - 1] - path[path.Length - 2]).normalized;
         float yaw = Mathf.Atan2(direction.x, direction.y) * Mathf.Rad2Deg;
+        Vector2 right = new Vector2(direction.y, -direction.x);
 
-        Transform exit = new GameObject("CanyonExit").transform;
-        exit.SetParent(parent, false);
-        exit.SetPositionAndRotation(new Vector3(CanyonExitPosition.x, ground, CanyonExitPosition.y), Quaternion.Euler(0f, yaw, 0f));
+        // 굴 바닥 높이: 굴이 덮는 땅 중 가장 높은 곳에 맞춘다 (땅이 굴 바닥을 뚫고 올라오지 않게)
+        float floorY = float.MinValue;
+        for (float along = 0f; along <= 7f; along += 1f)
+        {
+            for (float side = -1.8f; side <= 1.8f; side += 0.9f)
+            {
+                Vector2 p = CanyonExitPosition + direction * along + right * side;
+                floorY = Mathf.Max(floorY, TestMapLayout.GetSurfaceHeight(p.x, p.y));
+            }
+        }
+        Vector3 mouthPosition = new Vector3(CanyonExitPosition.x, floorY + 0.02f, CanyonExitPosition.y);
+        PassageMouthBuilder.Result mouth = PassageMouthBuilder.Build(parent, "CanyonExit", MouthRole.Departure,
+            mouthPosition, yaw, materials, materials.cliffRock, 5.6f, 6.8f, 7f, 21);
+        Transform exit = mouth.root;
 
         Mesh stone = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);
         for (int side = -1; side <= 1; side += 2)
         {
-            // 케언: 아래가 큰 돌 세 개를 쌓는다 (높이 약 1.1m)
+            // 케언: 아래가 큰 돌 세 개를 쌓는다 (높이 약 1.1m). 굴 앞 4m, 길 양옆.
+            Vector2 at = CanyonExitPosition - direction * 4f + right * (side * 2.6f);
+            float ground = TestMapLayout.GetSurfaceHeight(at.x, at.y);
             float y = 0f;
             for (int i = 0; i < 3; i++)
             {
                 float size = 0.42f - i * 0.1f;
                 y += size * (i == 0 ? 0.3f : 0.85f);
                 NatureDecorator.CreateMeshObject("CairnStone", exit, stone, i == 1 ? materials.boulderMoss : materials.boulder,
-                    new Vector3(side * 2.2f, y, 0f), Quaternion.Euler(0f, i * 50f + side * 20f, 0f), new Vector3(size * 1.2f, size * 0.8f, size), local: true);
+                    new Vector3(at.x, ground + y, at.y), Quaternion.Euler(0f, i * 50f + side * 20f, 0f), new Vector3(size * 1.2f, size * 0.8f, size));
                 y += size * 0.4f;
             }
         }
-        // 표지판: 기둥은 땅에 박히고, 판은 다음 길 쪽(앞)을 가리킨다
+        // 표지판: 기둥은 땅에 박히고, 판은 굴 쪽(앞)을 가리킨다
+        Vector2 signAt = CanyonExitPosition - direction * 5f - right * 3.4f;
+        float signGround = TestMapLayout.GetSurfaceHeight(signAt.x, signAt.y);
         GameObject post = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
         post.name = "SignPost";
         post.transform.SetParent(exit, false);
-        post.transform.localPosition = new Vector3(-2.9f, 0.7f, -0.6f);
+        post.transform.position = new Vector3(signAt.x, signGround + 0.7f, signAt.y);
         post.transform.localScale = new Vector3(0.1f, 0.85f, 0.1f);
         post.GetComponent<MeshRenderer>().sharedMaterial = materials.bark;
         Object.DestroyImmediate(post.GetComponent<Collider>());
         GameObject board = GameObject.CreatePrimitive(PrimitiveType.Cube);
         board.name = "SignBoard";
         board.transform.SetParent(exit, false);
-        board.transform.localPosition = new Vector3(-2.9f, 1.3f, -0.35f);
-        board.transform.localRotation = Quaternion.Euler(0f, 0f, -6f);
+        board.transform.position = new Vector3(signAt.x, signGround + 1.3f, signAt.y) + new Vector3(direction.x, 0f, direction.y) * 0.25f;
+        board.transform.rotation = Quaternion.Euler(0f, yaw, -6f);
         board.transform.localScale = new Vector3(0.08f, 0.22f, 0.7f);
         board.GetComponent<MeshRenderer>().sharedMaterial = materials.plankLight;
         Object.DestroyImmediate(board.GetComponent<Collider>());
 
-        GameObject trigger = new GameObject("PassageTrigger");
-        trigger.transform.SetParent(exit, false);
-        trigger.transform.localPosition = new Vector3(0f, 1.2f, 0.6f);
-        BoxCollider box = trigger.AddComponent<BoxCollider>();
-        box.isTrigger = true;
-        box.size = new Vector3(4f, 2.4f, 1.2f);
         NatureDecorator.MarkStatic(exit.gameObject);
-        return trigger.transform;
+        return mouth.passageTrigger;
     }
 
     // ---------------------------------------------------------------- 탈출구 표시

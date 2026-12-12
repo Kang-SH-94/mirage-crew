@@ -245,6 +245,24 @@ public class RunDirector : MonoBehaviour
         }
         nextCheckTime = Time.time + checkInterval;
 
+        // 모두가 지금 목표를 지나쳐 다음 모이는 곳(다음 캠프)에 와 있으면, 지금 목표에서 출발한 것으로 치고 넘어간다.
+        // (예: 시작 깃발에서 10초를 기다리지 않고 바로 떠나면, 다음 캠프 문이 안 열려 막혔다)
+        if (Phase == RunPhase.Exploring && TargetWaypoint + 1 < WaypointCount)
+        {
+            CountPlayers(waypoints[TargetWaypoint + 1], out int aheadInside, out int aheadTotal);
+            if (aheadTotal > 0 && aheadInside >= aheadTotal && progress.SkipAhead(Time.time))
+            {
+                if (runStartTime < 0f)
+                {
+                    runStartTime = progress.RunStartTime;
+                }
+                ApplyDepartures(progress.TargetWaypoint, true);
+                BroadcastState();
+                StateChanged?.Invoke();
+                return; // 다음 확인(0.25초 뒤)부터 새 목표에서 초 세기가 시작된다
+            }
+        }
+
         CountPlayers(waypoints[TargetWaypoint], out int inside, out int total);
         bool countsChanged = inside != PlayersInside || total != PlayersTotal;
         PlayersInside = inside;

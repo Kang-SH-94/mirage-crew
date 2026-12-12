@@ -114,6 +114,26 @@ public class RunProgress
         return RunStep.Departed;
     }
 
+    /// <summary>
+    /// 모두가 지금 목표를 건너뛰고 "다음" 모이는 곳에 이미 와 있을 때 부른다 (예: 시작 깃발에서 기다리지 않고 바로 길을 떠남).
+    /// 지금 목표에서 출발한 것으로 치고 목표를 하나 넘긴다. 탈출구로 가는 중이거나 끝났으면 아무것도 안 한다.
+    /// 이게 없으면 뒤 캠프의 문이 영영 안 열려 길이 막힌다 (첫 테스트에서 실제로 막혔다).
+    /// </summary>
+    public bool SkipAhead(float now)
+    {
+        if (Phase == RunPhase.Finished || IsHeadingToExit)
+        {
+            return false;
+        }
+        if (TargetWaypoint == 0)
+        {
+            RunStartTime = now;
+        }
+        TargetWaypoint++;
+        Phase = RunPhase.Exploring;
+        return true;
+    }
+
     /// <summary>출발부터 지금(끝났으면 탈출)까지 걸린 초. 출발 전이면 0.</summary>
     public float GetElapsedSeconds(float now)
     {
