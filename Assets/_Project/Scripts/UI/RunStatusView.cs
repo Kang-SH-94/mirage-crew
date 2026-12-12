@@ -27,6 +27,7 @@ public class RunStatusView : MonoBehaviour
     private const string GatherKey = "run.gather";             // "{0}에 모이세요 ({1}/{2})"
     private const string DepartCountdownKey = "run.countdown.depart"; // "출발까지 {0}초"
     private const string EscapeCountdownKey = "run.countdown.escape"; // "탈출까지 {0}초"
+    private const string FailedKey = "run.failed";             // "원정 실패… {0}초 뒤 처음부터"
     private const string EscapedKey = "run.escaped";           // "탈출 성공! 걸린 시간 {0}"
 
     // 지난번에 보여 준 값. 같으면 글자를 다시 만들지 않는다.
@@ -69,7 +70,7 @@ public class RunStatusView : MonoBehaviour
         }
 
         // 초 단위로 바뀌는 숫자 하나만 고른다: 초 세기 중이면 남은 초, 아니면 걸린 시간.
-        int seconds = director.Phase == RunPhase.Gathering
+        int seconds = director.Phase == RunPhase.Gathering || director.Phase == RunPhase.Failed
             ? Mathf.CeilToInt(Mathf.Max(0f, director.CountdownEndTime - Time.time))
             : Mathf.FloorToInt(director.ElapsedSeconds);
 
@@ -98,6 +99,8 @@ public class RunStatusView : MonoBehaviour
         string placeName = Localization.Get(director.TargetNameKey);
         switch (director.Phase)
         {
+            case RunPhase.Failed:
+                return string.Format(Localization.Get(FailedKey), seconds);
             case RunPhase.Finished:
                 return string.Format(Localization.Get(EscapedKey), FormatClock(seconds));
             case RunPhase.Gathering:

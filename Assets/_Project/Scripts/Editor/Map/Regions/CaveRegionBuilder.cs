@@ -74,6 +74,7 @@ public static class CaveRegionBuilder
 
     private static Tunnel main;
     private static Tunnel branch;
+    private static Vector3[] ceilingHoles; // 일부러 뚫은 천장 구멍 (점검에서 뺀다)
 
     public static RegionBuildResult Build(Transform parent, Vector3 origin, TestMapMaterials materials)
     {
@@ -87,10 +88,11 @@ public static class CaveRegionBuilder
         Vector3 entranceHole = PointAt(main, EntranceHoleDistance, 0f);
         Vector3 exitHole = PointAt(main, ExitHoleDistance - 4f, 0f);
         Vector3[] holes = { entranceHole, exitHole };
+        ceilingHoles = holes;
 
         // 1) 굴 (벽·천장·바닥). 본굴과 곁굴이 만나는 곳은 서로의 벽을 뚫어 이어 준다.
-        main.ring = BuildRingPoints(main);
-        branch.ring = BuildRingPoints(branch);
+        main.ring = BuildRingPoints(main, branch);
+        branch.ring = BuildRingPoints(branch, main);
         BuildTubeMeshes(root, main, branch, holes, materials);
         BuildTubeMeshes(root, branch, main, holes, materials);
         BuildEndPlugs(root, main, true, true, materials);
@@ -103,13 +105,16 @@ public static class CaveRegionBuilder
         RegionMeshKit.LightShaft(root, exitHole, exitCeiling - exitHole.y + 1.5f, 1.4f);
         AddShaftMoss(root, entranceHole, materials, 11);
         AddShaftMoss(root, exitHole, materials, 12);
+        // 천장 구멍 테두리: 바위 덩어리 고리 + 위로 이어지는 바위 굴뚝 (잘린 천장 면이 종이처럼 보이지 않게)
+        BuildHoleRim(root, entranceHole, entranceCeiling, materials, 21);
+        BuildHoleRim(root, exitHole, exitCeiling, materials, 22);
         BuildHoleLadder(root, "ExitLadder", ExitHoleDistance - 4f, exitHole, exitCeiling, materials, true);
         // 들어온 구멍에도 사다리: 도착한 뒤 돌아보면(올려다보면) "저 구멍으로 내려왔다"가 보인다 (CLAUDE.md 11번)
         BuildHoleLadder(root, "EntranceLadder", EntranceHoleDistance, entranceHole, entranceCeiling, materials, false);
 
         // 3) 바위 장식: 종유석, 석순, 굴러 떨어진 바위 (벽 밑에 덩어리로)
-        BuildStalactites(root, main, holes, materials, 5, 70);
-        BuildStalactites(root, branch, holes, materials, 6, 20);
+        BuildStalactites(root, main, branch, holes, 5, 26);
+        BuildStalactites(root, branch, main, holes, 6, 8);
         BuildWallBaseRocks(root, materials);
         BuildGlowMushrooms(root);
 
@@ -237,13 +242,25 @@ public static class CaveRegionBuilder
         return da <= db ? main.centers[a].y : branch.centers[b].y;
     }
 
+    // 다른 굴 가까이(그 굴 반지름의 1.0배 안)는 0, 1.8배 밖은 1. 그 사이는 부드럽게.
+    private static float JunctionNoiseFade(Tunnel other, Vector3 p)
+    {
+        int i = NearestIndex(other, p.x, p.z, out float squared);
+        float reach = other.radii[i] * WidthScale;
+        return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(reach * 1.0f, reach * 1.8f, Mathf.Sqrt(squared)));
+    }
+
+    // 벽 칸을 지울 때 다른 굴 타원을 이만큼(미터) 줄여서 잰다.
+    // 벽 칸 크기가 약 0.6m라서, 칸 가운데로만 판단하면 이음매에 반 칸(0.3m)짜리 틈이 생긴다.
+    // 0.45m 줄이면 양쪽 벽이 조금씩 겹쳐서(바위 턱처럼) 틈이 남지 않는다.
+    private const float JunctionOverlap = 0.45f;
+
     // 점이 다른 굴 속(벽 안쪽)에 있는지. 두 굴이 만나는 곳에서 서로의 벽을 뚫을 때 쓴다.
-    // 벽 노이즈만큼 여유(0.8배)를 두어, 이음매에 틈이 덜 생기게 한다.
     private static bool IsInsideTunnel(Tunnel tunnel, Vector3 p)
     {
         int i = NearestIndex(tunnel, p.x, p.z, out float squared);
-        float rx = tunnel.radii[i] * WidthScale * 0.8f;
-        float ry = tunnel.radii[i] * 0.8f;
+        float rx = tunnel.radii[i] * WidthScale - JunctionOverlap;
+        float ry = tunnel.radii[i] - JunctionOverlap;
         Vector3 axis = tunnel.centers[i] + Vector3.up * (tunnel.radii[i] * 0.6f);
         float lateral = Mathf.Sqrt(squared);
         float up = p.y - axis.y;
@@ -258,7 +275,7 @@ public static class CaveRegionBuilder
     // ------------------------------------------------------------------ 굴 메시
 
     // 고리 점들 [고리 번호, 둘레 번호]. 둘레 마지막 점(RingSides)은 첫 점과 같은 자리 (텍스처 이음매용).
-    private static Vector3[,] BuildRingPoints(Tunnel tunnel)
+    private static Vector3[,] BuildRingPoints(Tunnel tunnel, Tunnel other)
     {
         List<Vector3> centers = tunnel.centers;
         List<Vector3> sides = tunnel.sides;
@@ -282,6 +299,9 @@ public static class CaveRegionBuilder
                 {
                     // 벽·천장: 바닥 가까이는 노이즈를 줄여 바닥과 벽이 자연스럽게 만난다
                     float weight = Mathf.Clamp01((p.y - floor.y) / 0.9f);
+                    // 두 굴이 만나는 곳 근처는 울퉁불퉁함을 없앤다. 벽 모양이 매끈한 타원이어야 서로의 벽을 잘라 낸 자리가
+                    // 정확히 맞물려서 틈(바깥 허공이 보이는 구멍)이 생기지 않는다.
+                    weight *= JunctionNoiseFade(other, p);
                     float n = (Mathf.PerlinNoise(p.x * 0.3f + p.y * 0.17f, p.z * 0.3f) - 0.5f) * 2f
                               + (Mathf.PerlinNoise(p.x * 1.1f + 7f, p.z * 1.1f + p.y * 0.9f) - 0.5f) * 0.4f;
                     p += (p - axis).normalized * (n * NoiseStrength * weight);
@@ -367,16 +387,16 @@ public static class CaveRegionBuilder
                 {
                     continue; // 천장 틈: 이 칸은 비워 둔다 (위로 하늘이 보인다)
                 }
-                if (IsInsideTunnel(other, quadCenter))
+                // 안쪽(굴 속)에서 봤을 때 시계 방향 = 앞면. 그래서 굴 안에서 벽이 보인다.
+                bool isFloor = Mathf.Abs(ring[i, j].y - centers[i].y) < 0.01f && Mathf.Abs(ring[i, j + 1].y - centers[i].y) < 0.01f;
+                if (isFloor ? IsCoveredByOtherFloor(tunnel, other, quadCenter) : IsInsideTunnel(other, quadCenter))
                 {
-                    continue; // 다른 굴과 만나는 곳: 벽을 뚫어 이어 준다
+                    continue; // 다른 굴과 만나는 곳: 벽을 뚫어 이어 준다 (바닥은 아래 규칙)
                 }
                 int v00 = (i - start) * cols + j;
                 int v01 = v00 + 1;
                 int v10 = v00 + cols;
                 int v11 = v10 + 1;
-                // 안쪽(굴 속)에서 봤을 때 시계 방향 = 앞면. 그래서 굴 안에서 벽이 보인다.
-                bool isFloor = Mathf.Abs(ring[i, j].y - centers[i].y) < 0.01f && Mathf.Abs(ring[i, j + 1].y - centers[i].y) < 0.01f;
                 List<int> target = isFloor ? floorTriangles : wallTriangles;
                 target.Add(v00); target.Add(v10); target.Add(v01);
                 target.Add(v01); target.Add(v10); target.Add(v11);
@@ -393,6 +413,20 @@ public static class CaveRegionBuilder
         mesh.RecalculateTangents(); // 사진 질감의 노멀맵(울퉁불퉁함)에 필요
         mesh.RecalculateBounds();
         return RegionMeshKit.SaveMesh(mesh);
+    }
+
+    // 바닥 칸을 지울지: 본굴 바닥은 절대 지우지 않는다 (구멍이 생기면 떨어진다).
+    // 곁굴 바닥은 본굴 바닥이 이미 깔린 자리(본굴 바닥 폭 안, 높이가 비슷한 곳)만 지운다 → 두 바닥이 이어지고 겹쳐 깜빡이지 않는다.
+    private static bool IsCoveredByOtherFloor(Tunnel tunnel, Tunnel other, Vector3 p)
+    {
+        if (tunnel == main)
+        {
+            return false;
+        }
+        int i = NearestIndex(other, p.x, p.z, out float squared);
+        // 본굴 바닥 반폭: 타원 가운데가 바닥 위 0.6r이라, 바닥 높이에서 타원 폭은 rx × 0.8
+        float floorHalfWidth = other.radii[i] * WidthScale * 0.8f - 0.1f;
+        return squared < floorHalfWidth * floorHalfWidth && Mathf.Abs(p.y - other.centers[i].y) < 0.4f;
     }
 
     private static bool IsInHole(Vector3 point, float floorY, Vector3[] holes)
@@ -487,18 +521,53 @@ public static class CaveRegionBuilder
         }
     }
 
-    // 출구: 틈 가장자리에 걸친 나무 사다리. 아래 끝은 바닥에 닿고 위 끝은 틈 가장자리 바위에 걸친다.
+    // 굴뚝 아래쪽 반지름: 천장을 자른 들쭉날쭉한 가장자리(구멍 반지름 + 사각 반 칸)를 다 덮을 만큼
+    private const float ChimneyRadius = HoleRadius + 0.5f;
+
+    // 천장 구멍 테두리. (1) 위로 3.5m 이어지는 울퉁불퉁한 바위 굴뚝 (안·밖 면 모두 있음, 위로 갈수록 넓어져 하늘이 보인다)
+    // (2) 구멍 둘레에 천장에 반쯤 박힌 바위 덩어리 고리: 잘린 천장 가장자리와 굴뚝 아래 끝을 가린다.
+    private static void BuildHoleRim(Transform root, Vector3 holeFloor, float ceilingY, TestMapMaterials materials, int seed)
+    {
+        Transform rim = new GameObject("HoleRim").transform;
+        rim.SetParent(root, false);
+        System.Random random = new System.Random(seed);
+        Mesh rock = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_Big", 2, 0.18f, 61);
+        const int rocks = 10;
+        for (int k = 0; k < rocks; k++)
+        {
+            float angle = (k + (float)random.NextDouble() * 0.4f) / rocks * Mathf.PI * 2f;
+            Vector3 dir = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+            Vector3 below = holeFloor + dir * (ChimneyRadius - 0.1f) + Vector3.up * 1.2f;
+            // 그 자리 천장 높이를 실제 메시로 잰다 (아치 모양이라 가장자리는 가운데보다 낮다)
+            float y = RegionMeshKit.CastToSurface(below, Vector3.up, 8f, out RaycastHit hit) ? hit.point.y : ceilingY;
+            float size = 0.55f + (float)random.NextDouble() * 0.3f;
+            GameObject piece = RegionMeshKit.Place("RimRock", rim, rock, materials.cliffRock, new Vector3(below.x, y + 0.08f, below.z),
+                Quaternion.Euler((float)random.NextDouble() * 30f, (float)random.NextDouble() * 360f, 0f), RegionMeshKit.ColliderKind.None, false);
+            piece.transform.localScale = new Vector3(size * 1.3f, size * 0.7f, size);
+        }
+        Vector3 chimneyBase = new Vector3(holeFloor.x, ceilingY - 0.5f, holeFloor.z);
+        RegionMeshKit.Place("HoleChimney", rim, OrganicMeshKit.Chimney(seed, ChimneyRadius, 3.6f), materials.cliffRock,
+            chimneyBase, Quaternion.identity, RegionMeshKit.ColliderKind.Mesh);
+    }
+
+    // 천장 구멍 사다리: 아래 끝은 바닥 돌 위, 위 끝은 굴뚝 벽에 기대고 말뚝에 밧줄로 묶였다.
+    // climbable = false면 보이기만 한다 (들어온 구멍: 뒤를 돌아보면 "저기로 내려왔다"가 보이게).
     private static void BuildHoleLadder(Transform root, string name, float holeDistance, Vector3 holeFloor, float ceilingY, TestMapMaterials materials, bool climbable)
     {
         Transform ladder = new GameObject(name).transform;
         ladder.SetParent(root, false);
         List<Vector3> sides = main.sides;
         int i = IndexAt(main, holeDistance);
-        Vector3 forward = Vector3.Cross(sides[i], Vector3.up).normalized; // 굴이 향하는 쪽 (오른쪽 × 위 = 앞... 방향만 쓰므로 부호는 상관없다)
-        Vector3 bottom = holeFloor - forward * 1.2f;
-        Vector3 top = new Vector3(holeFloor.x, ceilingY + 0.4f, holeFloor.z) + forward * (HoleRadius - 0.1f);
+        Vector3 forward = Vector3.Cross(sides[i], Vector3.up).normalized; // 굴이 향하는 쪽 (방향만 쓰므로 부호는 상관없다)
+        Vector3 bottom = RegionMeshKit.SnapToFloor(holeFloor - forward * 1.2f);
+        // 위 끝: 굴뚝 안쪽 벽(반지름 - 울퉁불퉁함)에 닿는 자리, 천장 위 0.7m
+        Vector3 top = new Vector3(holeFloor.x, ceilingY + 0.7f, holeFloor.z) + forward * (ChimneyRadius - 0.3f);
+        if (RegionMeshKit.CastToSurface(new Vector3(holeFloor.x, top.y, holeFloor.z), forward, ChimneyRadius + 1f, out RaycastHit wall))
+        {
+            top = wall.point - forward * 0.08f; // 벽에 기댄다 (레일 두께만큼 띄운다)
+        }
         Vector3 up = (top - bottom).normalized;
-        float length = Vector3.Distance(bottom, top);
+        float length = Vector3.Distance(bottom, top) + 0.15f; // 레일 끝이 기댄 곳보다 조금 위로 나온다
         Quaternion along = Quaternion.FromToRotation(Vector3.up, up);
         Quaternion across = Quaternion.FromToRotation(Vector3.up, sides[i]);
         Mesh rung = RegionMeshKit.Cylinder(0.03f, 0.03f, 0.5f, 6);
@@ -507,11 +576,31 @@ public static class CaveRegionBuilder
         // (CLAUDE.md 11번: 되돌아가기를 막을 때는 보이는 이유를 둔다).
         float startD = climbable ? 0f : length * 0.55f;
         Mesh rail = RegionMeshKit.Cylinder(0.045f, 0.04f, length - startD, 8);
+        Mesh peg = RegionMeshKit.Cylinder(0.05f, 0.03f, 0.4f, 6);
+        Mesh lash = RegionMeshKit.Cylinder(0.06f, 0.06f, 0.1f, 8);
+        Material rope = EditorAssetUtility.CreateOrLoadLitMaterial("Assets/_Project/Art/Materials/Map/RegionProps", "M_Region_Rope",
+            TestMapMaterials.HexColor("#8A7656"), 0.05f, null);
         for (int s = -1; s <= 1; s += 2)
         {
             RegionMeshKit.Place("Rail", ladder, rail, materials.plankDark, bottom + up * startD + sides[i] * (s * 0.24f) - Vector3.up * 0.05f, along, RegionMeshKit.ColliderKind.None);
+            // 위 끝 고정: 벽에 박은 나무 말뚝 + 레일과 말뚝을 감은 밧줄 매듭 (부러진 사다리도 위 토막은 매달려 있다)
+            Vector3 railTop = top + sides[i] * (s * 0.24f);
+            RegionMeshKit.Place("WallPeg", ladder, peg, materials.plankDark, railTop + forward * 0.25f + Vector3.up * 0.05f,
+                Quaternion.FromToRotation(Vector3.up, -forward), RegionMeshKit.ColliderKind.None, false);
+            RegionMeshKit.Place("RopeLash", ladder, lash, rope, railTop - up * 0.05f, along, RegionMeshKit.ColliderKind.None, false);
         }
-        for (float d = 0.35f; d < length - 0.2f; d += 0.35f)
+        if (climbable)
+        {
+            // 아래 끝 받침돌 두 개 (사다리가 미끄러지지 않게 괸 돌)
+            Mesh stone = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);
+            for (int s = -1; s <= 1; s += 2)
+            {
+                GameObject chock = RegionMeshKit.Place("LadderChock", ladder, stone, materials.boulder, bottom + sides[i] * (s * 0.34f) - forward * 0.12f,
+                    Quaternion.Euler(0f, s * 50f, 0f), RegionMeshKit.ColliderKind.None, false);
+                chock.transform.localScale = new Vector3(0.16f, 0.1f, 0.14f);
+            }
+        }
+        for (float d = 0.35f; d < length - 0.3f; d += 0.35f)
         {
             if (d < startD + 0.1f)
             {
@@ -566,35 +655,80 @@ public static class CaveRegionBuilder
             Quaternion.FromToRotation(Vector3.up, (lieDirection + across * 0.6f).normalized), RegionMeshKit.ColliderKind.None, false);
     }
 
-    // 천장의 종유석: 천장 점에서 아래로. 틈 근처와 양 끝은 비운다. 머리에 닿지 않게 끝은 바닥 위 2.4m보다 높게.
-    private static void BuildStalactites(Transform root, Tunnel tunnel, Vector3[] holes, TestMapMaterials materials, int seed, int count)
+    // 천장의 종유석: 천장에서 아래로. 틈 근처, 두 굴이 만나는 곳, 양 끝은 비운다. 머리에 닿지 않게 끝은 바닥 위 2.4m보다 높게.
+    // 모양은 OrganicMeshKit.Dripstone (뿌리가 천장에 녹아 붙고, 마디와 흘러내린 골이 있는 모양). 큰 것 하나 곁에 작은 것들이 무리 짓는다.
+    // 천장 높이는 실제 천장 메시에 광선을 쏘아 잰다 (점 사이 울퉁불퉁한 면에 정확히 붙이려고).
+    private static void BuildStalactites(Transform root, Tunnel tunnel, Tunnel other, Vector3[] holes, int seed, int clusterCount)
     {
         Transform group = new GameObject("Stalactites_" + tunnel.name).transform;
         group.SetParent(root, false);
         System.Random random = new System.Random(seed);
-        Vector3[,] ring = tunnel.ring;
         List<Vector3> centers = tunnel.centers;
-        int top = RingSides / 4;
-        for (int k = 0; k < count; k++)
+        for (int c = 0; c < clusterCount; c++)
         {
             int i = 4 + random.Next(centers.Count - 8);
-            int j = top + random.Next(-4, 5);
-            Vector3 p = ring[i, j];
-            if (IsInHole(p, centers[i].y, holes) || IsNearHole(p, holes, HoleRadius + 1.2f))
+            Vector3 floor = centers[i];
+            // 무리 가운데: 굴 가운데에서 옆으로 조금 비켜난 천장
+            float lateral = ((float)random.NextDouble() - 0.5f) * tunnel.radii[i] * WidthScale * 0.9f;
+            Vector3 clusterBase = floor + tunnel.sides[i] * lateral;
+            int pieces = 2 + random.Next(4);
+            for (int k = 0; k < pieces; k++)
             {
-                continue;
+                Vector3 offset = k == 0 ? Vector3.zero : new Vector3((float)random.NextDouble() - 0.5f, 0f, (float)random.NextDouble() - 0.5f) * 1.4f;
+                Vector3 start = clusterBase + offset + Vector3.up * 1.2f;
+                if (IsNearHole(start, holes, HoleRadius + 1.4f) || IsNearJunction(other, start)
+                    || !RegionMeshKit.CastToSurface(start, Vector3.up, 12f, out RaycastHit ceiling))
+                {
+                    continue;
+                }
+                float room = ceiling.point.y - (floor.y + 2.4f);
+                if (room < 0.3f)
+                {
+                    continue;
+                }
+                // 무리의 첫째가 가장 크다. 나머지는 작다 (자연에서 큰 종유석 둘레에 작은 것이 자란다).
+                float length = Mathf.Min(room, k == 0 ? 0.8f + (float)random.NextDouble() * 1.6f : 0.25f + (float)random.NextDouble() * 0.7f);
+                float thickness = length * (0.13f + (float)random.NextDouble() * 0.07f) + 0.04f;
+                // 뿌리는 천장 면보다 0.12m 위(바위 속)에서 시작해 떠 보이지 않는다
+                GameObject drip = RegionMeshKit.Place("Stalactite", group, OrganicMeshKit.Dripstone(random.Next(8), true), DripstoneMaterial(),
+                    ceiling.point + Vector3.up * 0.12f, Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f), RegionMeshKit.ColliderKind.None, k == 0);
+                drip.transform.localScale = new Vector3(thickness, length + 0.12f, thickness);
+                if (k == 0 && length > 1.2f)
+                {
+                    AddDripMark(group, floor + tunnel.sides[i] * lateral + offset, random); // 큰 종유석 아래 바닥의 젖은 자국
+                }
             }
-            float room = p.y - (centers[i].y + 2.4f);
-            if (room < 0.4f)
-            {
-                continue;
-            }
-            float length = Mathf.Min(room, 0.4f + (float)random.NextDouble() * 1.8f);
-            float radius = 0.1f + (float)random.NextDouble() * 0.22f;
-            // 원기둥은 바닥이 기준점이라, 뒤집으면(X축 180도) 기준점에서 아래로 뻗는다. 위쪽 0.3m는 천장에 박힌다.
-            RegionMeshKit.Place("Stalactite", group, RegionMeshKit.Cylinder(radius, 0.01f, length + 0.3f, 7), materials.boulderMoss,
-                p + Vector3.up * 0.3f, Quaternion.Euler(180f, (float)random.NextDouble() * 360f, 0f), RegionMeshKit.ColliderKind.None, false);
         }
+    }
+
+    // 다른 굴과 만나는 곳 근처인지 (그곳은 벽을 잘라 이었으므로 장식을 두지 않는다)
+    private static bool IsNearJunction(Tunnel other, Vector3 p)
+    {
+        int i = NearestIndex(other, p.x, p.z, out float squared);
+        float reach = other.radii[i] * WidthScale + 1.0f;
+        return squared < reach * reach;
+    }
+
+    // 종유석 재질: 굴 벽과 같은 바위 사진 질감에 석회의 밝은 빛을 조금 섞고, 물에 젖어 살짝 번들거린다.
+    private static Material DripstoneMaterial()
+    {
+        return EditorAssetUtility.CreateOrLoadPhotoMaterial("Assets/_Project/Art/Materials/Map/RegionProps", "M_Cave_Dripstone",
+            "cave-rock-wall", TestMapMaterials.HexColor("#B8B2A6"), 0.42f, 1f, 1.4f);
+    }
+
+    // 큰 종유석 아래 바닥: 떨어진 물이 고인 짙고 번들거리는 얼룩 (바닥에서 5mm 위, 그림자 없음)
+    private static void AddDripMark(Transform parent, Vector3 approximateFloor, System.Random random)
+    {
+        if (!RegionMeshKit.CastToSurface(approximateFloor + Vector3.up * 1.0f, Vector3.down, 3f, out RaycastHit floor))
+        {
+            return;
+        }
+        Material wet = EditorAssetUtility.CreateOrLoadPhotoMaterial("Assets/_Project/Art/Materials/Map/RegionProps", "M_Cave_WetPatch",
+            "dark-wet-rock", TestMapMaterials.HexColor("#5E5A56"), 0.75f, 1f, 1f);
+        float radius = 0.18f + (float)random.NextDouble() * 0.15f;
+        GameObject patch = RegionMeshKit.Place("DripMark", parent, OrganicMeshKit.FlatBlob(random.Next(4)), wet,
+            floor.point + floor.normal * 0.005f, Quaternion.FromToRotation(Vector3.up, floor.normal), RegionMeshKit.ColliderKind.None, false);
+        patch.transform.localScale = new Vector3(radius, 1f, radius * 0.85f);
     }
 
     private static bool IsNearHole(Vector3 p, Vector3[] holes, float radius)
@@ -633,20 +767,29 @@ public static class CaveRegionBuilder
                 p.y = centers[i].y;
                 if (k < 2)
                 {
-                    // 석순: 아래가 굵고 위가 뾰족. 바닥에 10cm 박힌다. 부딪히게 둥근 기둥 충돌체를 단다.
+                    // 석순: 바닥에서 위로 자란 돌 (종유석과 같은 모양·재질). 뿌리는 바닥 속 0.1m부터. 부딪히게 둥근 기둥 충돌체.
+                    if (!RegionMeshKit.CastToSurface(p + Vector3.up * 1.0f, Vector3.down, 3f, out RaycastHit floorHit))
+                    {
+                        continue;
+                    }
                     float height = 0.5f + (float)random.NextDouble() * 1.3f;
-                    float radius = 0.16f + (float)random.NextDouble() * 0.18f;
-                    GameObject spike = RegionMeshKit.Place("Stalagmite", group, RegionMeshKit.Cylinder(radius, 0.03f, height, 7), materials.boulderMoss,
-                        p - Vector3.up * 0.1f, Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f), RegionMeshKit.ColliderKind.None);
+                    float thickness = height * 0.18f + 0.08f;
+                    GameObject spike = RegionMeshKit.Place("Stalagmite", group, OrganicMeshKit.Dripstone(random.Next(8), false), DripstoneMaterial(),
+                        floorHit.point - Vector3.up * 0.1f, Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f), RegionMeshKit.ColliderKind.None);
+                    spike.transform.localScale = new Vector3(thickness, height + 0.1f, thickness);
                     CapsuleCollider capsule = spike.AddComponent<CapsuleCollider>();
-                    capsule.radius = radius * 0.7f;
-                    capsule.height = height;
-                    capsule.center = new Vector3(0f, height * 0.5f, 0f);
+                    capsule.radius = 0.7f;            // 메시 기준(배율 전) 값. 굵기 배율이 곱해진다
+                    capsule.height = 1f;
+                    capsule.center = new Vector3(0f, 0.5f, 0f);
                 }
                 else
                 {
                     // 굴러 떨어진 바위: 반쯤 묻힌다 (뜨지 않게)
                     float size = 0.35f + (float)random.NextDouble() * 0.5f;
+                    if (RegionMeshKit.CastToSurface(p + Vector3.up * 1.0f, Vector3.down, 3f, out RaycastHit rockFloor))
+                    {
+                        p = rockFloor.point;
+                    }
                     GameObject boulder = RegionMeshKit.Place("FallenRock", group, rock, materials.boulder, p + Vector3.up * (size * 0.3f),
                         Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f), RegionMeshKit.ColliderKind.None);
                     boulder.transform.localScale = new Vector3(size, size * 0.75f, size * 0.9f);
@@ -707,10 +850,11 @@ public static class CaveRegionBuilder
         Material chalk = EditorAssetUtility.CreateOrLoadLitMaterial("Assets/_Project/Art/Materials/Map/RegionProps", "M_Region_Chalk",
             TestMapMaterials.HexColor("#D6D0C2"), 0f, null);
 
+        // 확실한 안내(출구 쪽 화살표)는 크고 분명하게, 곁굴의 X는 "이미 가 본 막다른 길"이라는 앞선 탐험가의 표시.
         ChalkMark(group, main, 9f, false, chalk, false);   // 입구 방을 나서며: 왼쪽 벽 → 앞으로
         ChalkMark(group, main, 18.5f, false, chalk, false); // 큰 방 갈림길: 왼쪽 벽 → 앞(출구)으로
         ChalkMark(group, main, 31f, true, chalk, false);    // 출구 가는 좁은 굴: 오른쪽 벽 → 앞으로
-        ChalkMark(group, branch, 4f, false, chalk, true);   // 곁굴 입구: 분필 X (막다른 길이라는 표시)
+        ChalkMark(group, branch, 5.5f, false, chalk, true); // 곁굴 들머리(이음매 지나서): 분필 X (막다른 길 표시)
 
         // 갈림길 바닥 돌무더기 (출구 쪽 길 가장자리)
         Cairn(group, PointAt(main, 23.5f, -2.6f), materials, 3);
@@ -718,40 +862,62 @@ public static class CaveRegionBuilder
     }
 
     // 굴 벽에 분필 표시 하나. rightWall = 오른쪽 벽, cross = X 표시 (아니면 굴 앞쪽을 가리키는 화살표).
+    // 굴 가운데 눈높이(바닥 + 1.5m)에서 옆으로 광선을 쏘아 실제 벽 면을 찾고, 획을 짧은 조각으로 나눠
+    // 조각마다 다시 벽 면에 붙인다 (울퉁불퉁한 벽에서 획 끝이 떠 보이지 않게). 두 굴이 만나는 곳은 피한다.
     private static void ChalkMark(Transform parent, Tunnel tunnel, float distance, bool rightWall, Material chalk, bool cross)
     {
-        int i = IndexAt(tunnel, distance);
-        int j = rightWall ? 1 : RingSides / 2 - 1; // 바닥에서 1.3~2m 높이의 벽 점 (눈높이 근처)
-        Vector3 wall = tunnel.ring[i, j];
-        Vector3 axis = tunnel.centers[i] + Vector3.up * wall.y - Vector3.up * tunnel.centers[i].y;
-        Vector3 inward = axis - wall;
-        inward.y = 0f;
-        inward.Normalize();
-        // 표시 판의 앞쪽(z)을 굴 안쪽으로. 그러면 표시의 오른쪽(x)은 벽을 따라 수평이다.
-        Quaternion facing = Quaternion.LookRotation(inward, Vector3.up);
-        Transform mark = new GameObject(cross ? "ChalkCross" : "ChalkArrow").transform;
-        mark.SetParent(parent, false);
-        mark.SetPositionAndRotation(wall + inward * 0.12f, facing);
-
-        if (cross)
+        Tunnel other = tunnel == main ? branch : main;
+        for (int attempt = 0; attempt < 6; attempt++, distance += 0.6f)
         {
-            AddChalkStroke(mark, chalk, Vector3.zero, 45f, 0.4f);
-            AddChalkStroke(mark, chalk, Vector3.zero, -45f, 0.4f);
+            int i = IndexAt(tunnel, distance);
+            Vector3 side = tunnel.sides[i] * (rightWall ? 1f : -1f);
+            Vector3 eye = tunnel.centers[i] + Vector3.up * 1.5f;
+            if (!RegionMeshKit.CastToSurface(eye, side, tunnel.radii[i] * WidthScale * 2f + 1f, out RaycastHit hit)
+                || IsNearJunction(other, hit.point) || Mathf.Abs(hit.normal.y) > 0.5f)
+            {
+                continue; // 벽이 없거나(이음매) 천장·바닥에 맞았으면 조금 앞에서 다시
+            }
+            Transform mark = new GameObject(cross ? "ChalkCross" : "ChalkArrow").transform;
+            mark.SetParent(parent, false);
+            Vector3 normal = new Vector3(hit.normal.x, 0f, hit.normal.z).normalized; // 표시는 똑바로 선다
+            mark.SetPositionAndRotation(hit.point, Quaternion.LookRotation(normal, Vector3.up));
+            if (cross)
+            {
+                AddChalkStroke(mark, chalk, Vector3.zero, 45f, 0.45f);
+                AddChalkStroke(mark, chalk, Vector3.zero, -45f, 0.45f);
+                return;
+            }
+            // 화살표가 굴 앞쪽(출구)을 가리키게: 표시의 오른쪽이 앞쪽과 반대면 뒤집는다
+            Vector3 forward = Vector3.Cross(tunnel.sides[i], Vector3.up);
+            float d = Vector3.Dot(mark.right, forward) >= 0f ? 1f : -1f;
+            AddChalkStroke(mark, chalk, Vector3.zero, 0f, 0.7f);                              // 몸통
+            AddChalkStroke(mark, chalk, new Vector3(d * 0.25f, 0.075f, 0f), -d * 35f, 0.3f);  // 위 날개
+            AddChalkStroke(mark, chalk, new Vector3(d * 0.25f, -0.075f, 0f), d * 35f, 0.3f);  // 아래 날개
             return;
         }
-        // 화살표가 굴 앞쪽(출구)을 가리키게: 표시의 오른쪽이 앞쪽과 반대면 뒤집는다
-        Vector3 forward = Vector3.Cross(tunnel.sides[i], Vector3.up);
-        float d = Vector3.Dot(mark.right, forward) >= 0f ? 1f : -1f;
-        AddChalkStroke(mark, chalk, Vector3.zero, 0f, 0.5f);                              // 몸통
-        AddChalkStroke(mark, chalk, new Vector3(d * 0.17f, 0.055f, 0f), -d * 35f, 0.22f); // 위 날개
-        AddChalkStroke(mark, chalk, new Vector3(d * 0.17f, -0.055f, 0f), d * 35f, 0.22f); // 아래 날개
+        Debug.LogWarning("[CaveRegionBuilder] 분필 표시를 붙일 벽을 찾지 못했습니다: " + tunnel.name + " " + distance + "m");
     }
 
+    // 획 하나를 10cm 조각으로 나눠, 조각마다 벽 면을 다시 찾아 반쯤 묻어 붙인다 (긁어 칠한 분필 자국처럼).
     private static void AddChalkStroke(Transform mark, Material chalk, Vector3 localPosition, float angle, float length)
     {
         Quaternion rotation = mark.rotation * Quaternion.Euler(0f, 0f, angle);
-        RegionMeshKit.Place("Stroke", mark, RegionMeshKit.Box(new Vector3(length, 0.045f, 0.015f)), chalk,
-            mark.TransformPoint(localPosition), rotation, RegionMeshKit.ColliderKind.None, false);
+        Vector3 along = rotation * Vector3.right;
+        Vector3 center = mark.TransformPoint(localPosition);
+        int pieces = Mathf.Max(2, Mathf.CeilToInt(length / 0.1f));
+        float pieceLength = length / pieces;
+        Mesh piece = RegionMeshKit.Box(new Vector3(pieceLength + 0.012f, 0.05f, 0.04f));
+        for (int k = 0; k < pieces; k++)
+        {
+            Vector3 p = center + along * ((k + 0.5f) * pieceLength - length * 0.5f);
+            // 벽 앞 30cm에서 벽 쪽으로 쏴서 그 자리 벽 면을 찾는다
+            if (!RegionMeshKit.CastToSurface(p + mark.forward * 0.3f, -mark.forward, 0.8f, out RaycastHit hit))
+            {
+                continue;
+            }
+            // 두께 4cm 중 절반은 벽 속 (벽이 조금 휘어도 뜨지 않는다)
+            RegionMeshKit.Place("Stroke", mark, piece, chalk, hit.point, rotation, RegionMeshKit.ColliderKind.None, false);
+        }
     }
 
     // 돌무더기: 큰 돌부터 작은 돌까지 쌓는다. 맨 아래 돌은 바닥에 조금 묻는다.
@@ -793,23 +959,91 @@ public static class CaveRegionBuilder
         }
     }
 
-    // 곁굴 오르막 중간의 바위 턱: 평평한 윗면 바위 두 개를 계단처럼 (0.45m, 0.9m). 점프로 오른다 (점프 높이 1.2m 안).
+    /// <summary>
+    /// 자동 점검: 굴 안 여러 자리(1.5m마다)에서 단면 방향으로 광선 16개 + 아래로 1개를 쏜다.
+    /// 굴은 닫힌 관이라 모든 광선이 40m 안에서 벽·바닥·천장에 맞아야 한다 (곁굴 쪽으로 간 광선도 곁굴 벽이나 끝 바위에 맞는다).
+    /// 맞지 않고 빠져나간 광선 = 메시가 뚫린 곳. 일부러 뚫은 천장 구멍 근처의 위쪽 광선은 뺀다.
+    /// RegionSanityCheck가 동굴을 만든 직후 부른다. 돌려주는 값 = 뚫린 곳 수.
+    /// </summary>
+    public static int CountOpenings()
+    {
+        if (main == null || branch == null)
+        {
+            return 0;
+        }
+        int openings = 0;
+        Tunnel[] tunnels = { main, branch };
+        for (int t = 0; t < tunnels.Length; t++)
+        {
+            Tunnel tunnel = tunnels[t];
+            float lastChecked = -10f;
+            for (int i = 2; i < tunnel.centers.Count - 2; i++)
+            {
+                if (tunnel.distances[i] - lastChecked < 1.5f)
+                {
+                    continue;
+                }
+                lastChecked = tunnel.distances[i];
+                Vector3 origin = tunnel.centers[i] + Vector3.up * 1.2f;
+                bool nearHole = IsNearHole(origin, ceilingHoles, ChimneyRadius + 1.5f);
+                for (int k = 0; k <= 16; k++)
+                {
+                    Vector3 dir;
+                    if (k == 16)
+                    {
+                        dir = Vector3.down;
+                    }
+                    else
+                    {
+                        float a = k / 16f * Mathf.PI * 2f;
+                        dir = tunnel.sides[i] * Mathf.Cos(a) + Vector3.up * Mathf.Sin(a);
+                    }
+                    if (nearHole && dir.y > 0.2f)
+                    {
+                        continue; // 일부러 뚫은 천장 구멍
+                    }
+                    if (!RegionMeshKit.CastToSurface(origin, dir, 40f, out RaycastHit _))
+                    {
+                        openings++;
+                        Debug.LogWarning("  뚫린 곳: " + tunnel.name + " " + tunnel.distances[i].ToString("F1") + "m, 방향 " + dir.ToString("F1"));
+                    }
+                }
+            }
+        }
+        return openings;
+    }
+
+    // 곁굴 오르막 중간의 바위 턱: 윗면이 평평한 큰 바위 두 개를 계단처럼 (0.45m, 0.9m). 점프로 오른다 (점프 높이 1.2m 안).
     // 굴 바닥 자체는 비탈이라 걸어서도 오를 수 있지만, 턱이 있으면 "기어오르는" 느낌이 난다.
+    // 예전에는 평평한 상자였는데, 비탈 위에서 한쪽 끝이 떠서 "공중에 걸친 판"으로 보였다 (테스트 지적).
+    // 이제는 울퉁불퉁한 바위(굴 벽과 같은 질감)를 앞·뒤 바닥 중 낮은 쪽보다 더 아래까지 묻고, 발 딛는 면은 보이지 않는 상자 충돌체로 평평하게 한다.
     private static void BuildBranchLedge(Transform root, TestMapMaterials materials)
     {
         Transform group = new GameObject("BranchLedge").transform;
         group.SetParent(root, false);
+        Mesh rock = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_Big", 2, 0.18f, 61);
         float[] distances = { 7.5f, 8.6f };
         float[] heights = { 0.45f, 0.9f };
         for (int k = 0; k < distances.Length; k++)
         {
-            Vector3 p = PointAt(branch, distances[k], 0f);
             int i = IndexAt(branch, distances[k]);
-            Quaternion facing = Quaternion.LookRotation(Vector3.Cross(branch.sides[i], Vector3.up), Vector3.up);
-            // 바닥 아래 0.3m부터 올라온다 (뜨지 않게). 폭은 굴 바닥을 거의 다 막는다.
-            Vector3 size = new Vector3(branch.radii[i] * 1.6f, heights[k] + 0.3f, 1.1f);
-            RegionMeshKit.Place("LedgeRock", group, RegionMeshKit.Box(size), materials.boulder,
-                p + Vector3.up * (size.y * 0.5f - 0.3f), facing, RegionMeshKit.ColliderKind.Box);
+            Vector3 forward = Vector3.Cross(branch.sides[i], Vector3.up).normalized;
+            Quaternion facing = Quaternion.LookRotation(forward, Vector3.up);
+            Vector3 p = RegionMeshKit.SnapToFloor(PointAt(branch, distances[k], 0f));
+            // 앞·뒤 끝 바닥 높이 중 낮은 쪽 (비탈이라 다르다)
+            float lowFloor = Mathf.Min(RegionMeshKit.SnapToFloor(p - forward * 0.55f).y, RegionMeshKit.SnapToFloor(p + forward * 0.55f).y);
+            float topY = p.y + heights[k];
+            float halfWidth = branch.radii[i] * WidthScale * 0.8f; // 굴 바닥 폭을 거의 다 막는다 (끝은 벽 속에 묻힌다)
+            float halfHeight = (topY - (lowFloor - 0.25f)) * 0.5f;
+            GameObject ledge = RegionMeshKit.Place("LedgeRock", group, rock, materials.cliffRock,
+                new Vector3(p.x, topY - halfHeight + 0.04f, p.z), facing * Quaternion.Euler(0f, k * 40f, 0f), RegionMeshKit.ColliderKind.None);
+            // 둥근 바위의 꼭대기를 조금 눌러 평평하게 보이도록 위아래로 납작하게, 앞뒤로 두껍게
+            ledge.transform.localScale = new Vector3(halfWidth, halfHeight, 0.75f);
+            // 발 딛는 면: 바위 윗면 높이의 평평한 상자 (바위 모양보다 조금 작게, 모서리에서 미끄러지지 않게)
+            GameObject step = new GameObject("LedgeStep");
+            step.transform.SetParent(group, false);
+            step.transform.SetPositionAndRotation(new Vector3(p.x, (topY + lowFloor - 0.25f) * 0.5f, p.z), facing);
+            step.AddComponent<BoxCollider>().size = new Vector3(halfWidth * 1.7f, topY - (lowFloor - 0.25f), 1.1f);
         }
     }
 }

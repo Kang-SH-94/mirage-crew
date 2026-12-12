@@ -71,6 +71,8 @@ public static class NetworkSetupBuilder
         root.AddComponent<HallucinationNetworkChannel>();
         // 보상(줍기·상자·유물·잔액)을 주고받는 통로
         root.AddComponent<RewardNetworkChannel>();
+        // 몬스터·돌·랜턴을 주고받는 통로 (가짜 몬스터와 털린 금액은 이 사람에게만)
+        root.AddComponent<MonsterNetworkChannel>();
         // 판 진행(캠프 모이기·출발·탈출)을 주고받는 통로. 원정 맵이 아닌 씬에서는 아무 일도 하지 않는다
         root.AddComponent<RunNetworkChannel>();
         // 울타리 기믹(매듭 풀기·같이 들기·부수기)을 주고받는 통로. 울타리가 없는 씬에서는 아무 일도 하지 않는다
@@ -86,6 +88,13 @@ public static class NetworkSetupBuilder
 
         EditorAssetUtility.SetReference(avatar, "visualRoot", visual);
         EditorAssetUtility.SetReference(avatar, "bodyCollider", body);
+
+        // 쓰러지면 몸은 그 자리에 남고, 반투명 유령이 빠져나와 돌아다닌다. 유령은 산 사람 길을 막지 않는다.
+        GameObject ghost = GhostVisualBuilder.BuildFrom(visual, root.transform);
+        CrewGhostForm ghostForm = root.AddComponent<CrewGhostForm>();
+        EditorAssetUtility.SetReference(ghostForm, "body", visual.transform);
+        EditorAssetUtility.SetReference(ghostForm, "ghostVisual", ghost);
+        EditorAssetUtility.SetReference(ghostForm, "blockingCollider", body);
 
         EditorAssetUtility.EnsureFolder(PrefabFolder);
         GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, AvatarPrefabPath);

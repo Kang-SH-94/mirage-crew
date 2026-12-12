@@ -212,6 +212,9 @@ public static class TestMapBuilder
         // 7) 보상: 상자, 무거운 유물, E키 상호작용, 판 끝 결과 화면 (환각 시스템과 플레이어가 다 만들어진 뒤에)
         RewardSystemBuilder.Build(materials, world, player, hud, realTreasures, TreasureKinds);
 
+        // 7-0) 몬스터 다섯 종 + 랜턴·던지는 돌 (보상·환각 시스템과 연결하므로 그 뒤에)
+        MonsterSystemBuilder.BuildForTestMap(materials, world, player, hud);
+
         // 7-1) 멀티플레이 기본 틀: 네트워크 대원 프리팹, NetworkManager, 상태 글자 (혼자 할 때는 아무 일도 안 한다)
         NetworkSetupBuilder.Build(hud);
 
@@ -294,6 +297,7 @@ public static class TestMapBuilder
             clearSpots.Add(new NatureDecorator.ClearSpot(TrailBushPositions[i], 1.0f)); // 덤불 자리엔 나무를 세우지 않는다
         }
         clearSpots.AddRange(RewardSystemBuilder.GetClearSpots()); // 상자·유물 자리
+        clearSpots.AddRange(MonsterSystemBuilder.GetTestMapClearSpots()); // 몬스터·돌무더기·가짜 몬스터 자리
         if (extraClearSpots != null)
         {
             clearSpots.AddRange(extraClearSpots); // 부르는 쪽이 더 놓을 것 (원정 맵의 망루 등)

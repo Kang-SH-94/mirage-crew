@@ -1,0 +1,88 @@
+// =============================================================================
+// FoxPose.cs
+// 역할: 모래 도둑 여우의 자세. 걷기·달리기 다리, 살금살금(몸 낮추기), 헐떡임(고개 숙이고 빠른 숨),
+//       어지러움(고개 흔들기), 입에 문 돈 주머니(도망·헐떡일 때만 보인다).
+// 붙이는 곳: 여우 몬스터 루트 (MonsterShapeBuilder가 붙이고 조각을 연결한다).
+// =============================================================================
+using UnityEngine;
+
+public class FoxPose : MonsterPose
+{
+    [SerializeField, Tooltip("몸통 (다리·머리·꼬리의 부모)")] private Transform body;
+    [SerializeField, Tooltip("머리")] private Transform head;
+    [SerializeField, Tooltip("꼬리")] private Transform tail;
+    [SerializeField, Tooltip("다리 넷: 앞왼, 앞오, 뒤왼, 뒤오")] private Transform[] legs;
+    [SerializeField, Tooltip("입에 문 돈 주머니")] private GameObject pouch;
+    [SerializeField, Tooltip("다리를 흔드는 빠르기 (빠르기 1m/s당)")] private float strideRate = 2.6f;
+
+    private Quaternion bodyRest, headRest, tailRest;
+    private Quaternion[] legRest;
+    private Vector3 bodyRestPosition;
+    private float crouch; // 0 = 보통, 1 = 바짝 낮춤 (살금살금)
+    private float gaitPhase;
+
+    private void Awake()
+    {
+        bodyRest = Rest(body);
+        headRest = Rest(head);
+        tailRest = Rest(tail);
+        bodyRestPosition = body != null ? body.localPosition : Vector3.zero;
+        legRest = new Quaternion[legs.Length];
+        for (int i = 0; i < legs.Length; i++)
+        {
+            legRest[i] = Rest(legs[i]);
+        }
+    }
+
+    public override void Animate(MonsterState state, float stateTime, float moveSpeed, float time)
+    {
+        bool carrying = state == MonsterState.Flee || state == MonsterState.Tired;
+        if (pouch != null && pouch.activeSelf != carrying)
+        {
+            pouch.SetActive(carrying);
+        }
+
+        crouch = Approach(crouch, state == MonsterState.Act ? 1f : 0f, 6f);
+        gaitPhase += moveSpeed * strideRate * Time.deltaTime * Mathf.PI;
+
+        // 다리: 대각선 다리끼리 같이 움직인다 (네발짐승 걸음). 빠를수록 크게.
+        float swing = Mathf.Clamp(moveSpeed * 6f, 0f, 40f);
+        for (int i = 0; i < legs.Length; i++)
+        {
+            float phase = (i == 0 || i == 3) ? 0f : Mathf.PI;
+            Turn(legs[i], legRest[i], Mathf.Sin(gaitPhase + phase) * swing, 0f, 0f);
+        }
+
+        // 몸: 달리면 위아래로 출렁, 살금살금이면 낮게. 헐떡이면 배가 빠르게 들썩.
+        float bob = Mathf.Abs(Mathf.Sin(gaitPhase)) * Mathf.Clamp01(moveSpeed / 6f) * 0.05f;
+        float breathe = state == MonsterState.Tired ? Mathf.Sin(time * 14f) * 0.012f : 0f;
+        if (body != null)
+        {
+            body.localPosition = bodyRestPosition + new Vector3(0f, bob + breathe - crouch * 0.1f, 0f);
+        }
+        Turn(body, bodyRest, crouch * 4f, 0f, 0f);
+
+        // 머리
+        float headPitch = 0f, headYaw = 0f, headRoll = 0f;
+        switch (state)
+        {
+            case MonsterState.Idle:
+                headYaw = Mathf.Sin(time * 0.7f) * 25f; // 두리번
+                break;
+            case MonsterState.Act:
+                headPitch = 8f; // 목을 빼고 노려본다
+                break;
+            case MonsterState.Tired:
+                headPitch = 22f; // 고개를 숙이고 헐떡
+                break;
+            case MonsterState.Stunned:
+                headRoll = Mathf.Sin(time * 9f) * 18f; // 어질어질
+                break;
+        }
+        Turn(head, headRest, headPitch, headYaw, headRoll);
+
+        // 꼬리: 평소엔 천천히 살랑, 달리면 뒤로 쭉
+        float tailLift = Mathf.Clamp01(moveSpeed / 5f) * -20f;
+        Turn(tail, tailRest, tailLift, Mathf.Sin(time * 2.2f) * 15f, 0f);
+    }
+}

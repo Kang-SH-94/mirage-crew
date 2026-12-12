@@ -9,7 +9,8 @@
 //
 // 왜 시작할 때 한 번만 하나:
 //   조각을 숨기는 설정은 한 번 바꾸면 계속 유지된다. 매 프레임 할 일이 없어서 Update를 쓰지 않는다 (성능).
-//   개발용 3인칭 보기(F1, PlayerCameraController)를 켜고 끌 때만 SetHidden을 다시 부른다.
+//   개발용 3인칭 보기(F1, PlayerCameraController)를 켜고 끌 때, 그리고 쓰러져 몸이 땅에 남을 때(CrewGhostForm)
+//   SetHidden을 다시 부른다.
 // =============================================================================
 using UnityEngine;
 using UnityEngine.Rendering;

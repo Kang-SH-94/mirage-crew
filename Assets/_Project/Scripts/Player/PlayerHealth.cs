@@ -1,21 +1,24 @@
 // =============================================================================
 // PlayerHealth.cs
 // 역할: 플레이어 체력. 피해를 받고, 체력이 0이 되거나 맵 밖으로 떨어지면 "쓰러진다".
-//       쓰러진 뒤 잠시 기다렸다가 부활 지점에서 다시 일어난다.
+//       쓰러지고 잠시 뒤(쓰러지는 동작이 끝날 즈음) 몸은 그 자리에 남고 "유령"이 되어 계속 움직인다.
+//       체크포인트 부활은 없다 (기획: 죽으면 유령으로 계속 플레이). 다시 살아나는 건 Revive()를 부를 때뿐이다
+//       (원정 실패 뒤 새 판, 나중에 넣을 "캠프에서 돈 내고 부활" 등).
 // 붙이는 곳: 플레이어 오브젝트 (PlayerMovement와 같이).
 //
 // 다른 스크립트가 쓰는 입구:
 //   - 피해 주기: TakeDamage(피해량), TakeDamage(피해량, 맞은 곳 위치), TakeDamage(피해량, 위치, 맞는 방식)
 //     위치를 넘겨주면 맞은 방향에 맞춰 몸이 젖혀지고 카메라가 밀린다. (함정, 낙석 등에서 쓰기 좋다)
 //     맞는 방식(HitStyle)을 넘겨주면 가시는 펄쩍, 올가미는 휘청처럼 자세가 달라진다.
-//   - 소식 받기: Damaged(맞음), Died(쓰러짐), Respawned(다시 일어남) 이벤트
+//   - 소식 받기: Damaged(맞음), Died(쓰러짐), BecameGhost(몸을 떠나 유령이 됨), Respawned(다시 살아남) 이벤트
+//   - 살리기: Revive(위치)
 //
 // 멀티플레이 준비 (CLAUDE.md 7번):
 //   체력 계산(깎기, 쓰러짐 판정)은 나중에 서버가 할 일이다. 그래서 계산은 이 파일에만 두고,
 //   화면 효과(움찔, 붉은 가장자리, HUD)는 이벤트로 "결과만" 받아서 보여 준다.
 //
-// 지금은 프로토타입이라 쓰러지면 몇 초 뒤 바로 부활한다.
-// 기획서의 "유령" 상태(죽은 뒤 작은 동물에 빙의)는 Died 이벤트를 받아서 붙이면 된다.
+// 유령이 할 수 있는 것: 둥실둥실 돌아다니기, 지역 통로 지나가기. 할 수 없는 것: 줍기·상자·함정 발동(IsDead를 보고 막는다).
+// 기획서의 빙의(작은 동물), 유령 의뢰는 아직 없다 (LATER.md).
 // =============================================================================
 using System;
 using UnityEngine;
@@ -61,14 +64,11 @@ public class PlayerHealth : MonoBehaviour, ICrewHealthEvents
     [SerializeField, Tooltip("이 높이(y)보다 아래로 떨어지면 쓰러진 것으로 처리한다")]
     private float fallDeathHeight = -10f;
 
-    [Header("쓰러짐과 부활")]
-    [SerializeField, Tooltip("체력이 0이 되어 쓰러진 뒤 다시 일어나기까지 기다리는 시간 (초). 쓰러지는 동작을 볼 시간")]
-    private float respawnDelay = 3f;
+    [Header("쓰러짐과 유령")]
+    [SerializeField, Tooltip("쓰러진 뒤 유령이 되어 다시 움직일 수 있기까지의 시간 (초). 쓰러지는 동작(약 1.2초)을 볼 시간. CrewGhostForm의 같은 값과 맞춘다")]
+    private float becomeGhostDelay = 1.6f;
 
-    [SerializeField, Tooltip("맵 밖으로 떨어졌을 때 다시 일어나기까지 기다리는 시간 (초). 몸이 안 보이므로 짧게")]
-    private float fallRespawnDelay = 1f;
-
-    [SerializeField, Tooltip("부활 위치. 비워 두면 게임 시작 위치에서 부활한다")]
+    [SerializeField, Tooltip("Revive()에 위치를 안 주었을 때 살아나는 자리. 비워 두면 게임 시작 위치")]
     private Transform respawnPoint;
 
     // event: 상태가 바뀌면 "구독한" 쪽(HUD, 화면 효과 등)에 알려 준다.
@@ -83,14 +83,20 @@ public class PlayerHealth : MonoBehaviour, ICrewHealthEvents
     /// <summary>쓰러졌을 때. 나중에 유령 상태로 바꾸는 코드가 여기에 붙는다.</summary>
     public event Action<DeathCause> Died;
 
-    /// <summary>부활 지점에서 다시 일어났을 때.</summary>
+    /// <summary>쓰러진 몸을 떠나 유령이 되었을 때 (다시 움직일 수 있다).</summary>
+    public event Action BecameGhost;
+
+    /// <summary>다시 살아났을 때 (Revive).</summary>
     public event Action Respawned;
 
     public int CurrentHealth => currentHealth;
     public int MaxHealth => maxHealth;
 
-    /// <summary>쓰러져 있는지. 쓰러진 동안은 피해를 받지 않고 조작도 막힌다.</summary>
+    /// <summary>쓰러져 있는지 (유령 포함). 쓰러진 동안은 피해를 받지 않고, 줍기·함정 같은 상호작용을 하지 않는다.</summary>
     public bool IsDead => isDead;
+
+    /// <summary>몸을 떠나 유령으로 돌아다니는 중인지. (쓰러지는 동작 중에는 false)</summary>
+    public bool IsGhost => isGhost;
 
     private PlayerMovement movement;
     private int currentHealth;
@@ -98,23 +104,33 @@ public class PlayerHealth : MonoBehaviour, ICrewHealthEvents
     private Vector3 startPosition;
 
     private bool isDead;
-    private float respawnAtTime;
+    private bool isGhost;
+    private float becomeGhostAtTime;
+    private DeathCause deathCause;
+    // 마지막으로 땅을 딛고 서 있던 자리. 맵 밖으로 떨어지면 유령은 여기서 나타난다.
+    private Vector3 lastSafePosition;
 
     private void Awake()
     {
         movement = GetComponent<PlayerMovement>();
         currentHealth = maxHealth;
         startPosition = transform.position;
+        lastSafePosition = startPosition;
     }
 
     private void Update()
     {
-        // 아래 둘 다 숫자 비교라서 매 프레임 해도 비용이 거의 없다.
+        // 아래는 모두 숫자 비교·값 복사라서 매 프레임 해도 비용이 거의 없다.
         if (isDead)
         {
-            if (Time.time >= respawnAtTime)
+            if (!isGhost && Time.time >= becomeGhostAtTime)
             {
-                Respawn();
+                BecomeGhost();
+            }
+            else if (isGhost && transform.position.y < fallDeathHeight)
+            {
+                // 유령이 맵 밖으로 떨어지면 마지막으로 서 있던 곳으로 되돌린다 (두 번 죽지는 않는다).
+                movement.TeleportTo(lastSafePosition);
             }
             return;
         }
@@ -122,6 +138,11 @@ public class PlayerHealth : MonoBehaviour, ICrewHealthEvents
         if (transform.position.y < fallDeathHeight)
         {
             Die(DeathCause.Fall);
+            return;
+        }
+        if (movement.IsGrounded)
+        {
+            lastSafePosition = transform.position;
         }
     }
 
@@ -186,7 +207,7 @@ public class PlayerHealth : MonoBehaviour, ICrewHealthEvents
 
     /// <summary>
     /// 체력을 채운다 (야영지 모닥불 쉬기 등). 최대 체력을 넘지 않고, 쓰러져 있으면 채워지지 않는다
-    /// (쓰러진 사람은 부활 시간이 되면 일어난다). 실제로 채워진 양을 돌려준다.
+    /// (쓰러진 사람은 유령이라 채워지지 않는다). 실제로 채워진 양을 돌려준다.
     /// </summary>
     public int Heal(int amount)
     {
@@ -201,8 +222,8 @@ public class PlayerHealth : MonoBehaviour, ICrewHealthEvents
     }
 
     /// <summary>
-    /// 부활 위치를 바꾼다. 15분 원정 맵에서 새 지역으로 출발할 때 판 진행(RunDirector)이 부른다
-    /// (지나간 지역은 꺼지므로 그쪽에서 일어나면 안 된다).
+    /// Revive()에 위치를 안 줬을 때 살아날 자리를 바꾼다. 15분 원정 맵에서 새 지역으로 출발할 때 판 진행(RunDirector)이 부른다.
+    /// 쓰러져도 저절로 여기서 살아나지는 않는다 (체크포인트 없음). 나중에 "캠프에서 부활"을 넣을 때 쓴다.
     /// </summary>
     public void SetRespawnPoint(Transform point)
     {
@@ -216,7 +237,9 @@ public class PlayerHealth : MonoBehaviour, ICrewHealthEvents
             return;
         }
         isDead = true;
-        respawnAtTime = Time.time + (cause == DeathCause.Fall ? fallRespawnDelay : respawnDelay);
+        deathCause = cause;
+        // 떨어져 죽었으면 보여 줄 쓰러지는 동작이 없으니 바로 유령이 된다.
+        becomeGhostAtTime = Time.time + (cause == DeathCause.Fall ? 0f : becomeGhostDelay);
 
         // 쓰러진 동안은 움직이거나 점프할 수 없다. (중력과 넉백은 계속 받아서 몸이 땅에 떨어진다)
         movement.SetControlEnabled(false);
@@ -224,18 +247,48 @@ public class PlayerHealth : MonoBehaviour, ICrewHealthEvents
         Died?.Invoke(cause);
     }
 
-    private void Respawn()
+    // 쓰러진 몸을 떠나 유령이 된다: 다시 움직일 수 있고, 중력이 약하다. 체력은 0 그대로다.
+    private void BecomeGhost()
     {
-        Vector3 respawnPosition = respawnPoint != null ? respawnPoint.position : startPosition;
-        movement.TeleportTo(respawnPosition);
+        isGhost = true;
+        if (deathCause == DeathCause.Fall)
+        {
+            // 맵 밖에서 나타나면 또 떨어지니, 마지막으로 서 있던 곳 조금 위에서 나타난다.
+            movement.TeleportTo(lastSafePosition + Vector3.up * 0.5f);
+        }
+        movement.SetGhostMode(true);
         movement.SetControlEnabled(true);
+        BecameGhost?.Invoke();
+    }
 
+    /// <summary>
+    /// 다시 살린다: position에서 체력을 가득 채워 일어난다. 쓰러지지 않았으면 체력만 채운다.
+    /// (원정 실패 뒤 새 판을 시작할 때 RunDirector가 부른다. 나중에 "캠프에서 돈 내고 부활"도 이걸 쓴다)
+    /// </summary>
+    public void Revive(Vector3 position)
+    {
+        movement.TeleportTo(position);
+        movement.SetGhostMode(false);
+        movement.SetControlEnabled(true);
+        lastSafePosition = position;
+
+        bool wasDead = isDead;
         isDead = false;
+        isGhost = false;
         currentHealth = maxHealth;
         // 일어나자마자 같은 함정에 또 맞지 않도록 무적 시간을 준다.
         invincibleUntilTime = Time.time + invincibleDuration;
 
         HealthChanged?.Invoke(currentHealth, maxHealth);
-        Respawned?.Invoke();
+        if (wasDead)
+        {
+            Respawned?.Invoke();
+        }
+    }
+
+    /// <summary>위치를 주지 않으면 respawnPoint(없으면 게임 시작 위치)에서 살아난다.</summary>
+    public void Revive()
+    {
+        Revive(respawnPoint != null ? respawnPoint.position : startPosition);
     }
 }

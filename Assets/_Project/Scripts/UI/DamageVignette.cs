@@ -50,6 +50,12 @@ public class DamageVignette : MonoBehaviour
     [SerializeField, Tooltip("쓰러져 있는 동안 진하기 (0~1)")]
     private float downedAlpha = 0.55f;
 
+    [SerializeField, Tooltip("유령으로 돌아다니는 동안 가장자리 색 (차가운 옅은 푸른빛. 살아 있을 때와 한눈에 구분되게)")]
+    private Color ghostColor = new Color(0.55f, 0.66f, 0.78f);
+
+    [SerializeField, Tooltip("유령인 동안 진하기 (0~1). 오래 보는 화면이라 옅게")]
+    private float ghostAlpha = 0.3f;
+
     /// <summary>설정 메뉴에서 켜고 끈다.</summary>
     public bool EffectEnabled
     {
@@ -67,6 +73,7 @@ public class DamageVignette : MonoBehaviour
     private float hitTime = -100f;  // 마지막으로 맞은 시각
     private bool isLowHealth;
     private bool isDowned;
+    private bool isGhost; // 쓰러진 뒤 몸을 떠나 유령으로 돌아다니는 중
     private float currentAlpha;
     private Color currentColor;
 
@@ -99,6 +106,7 @@ public class DamageVignette : MonoBehaviour
         playerHealth.Damaged += OnDamaged;
         playerHealth.HealthChanged += OnHealthChanged;
         playerHealth.Died += OnDied;
+        playerHealth.BecameGhost += OnBecameGhost;
         playerHealth.Respawned += OnRespawned;
     }
 
@@ -109,6 +117,7 @@ public class DamageVignette : MonoBehaviour
             playerHealth.Damaged -= OnDamaged;
             playerHealth.HealthChanged -= OnHealthChanged;
             playerHealth.Died -= OnDied;
+            playerHealth.BecameGhost -= OnBecameGhost;
             playerHealth.Respawned -= OnRespawned;
         }
     }
@@ -128,9 +137,15 @@ public class DamageVignette : MonoBehaviour
         isDowned = true;
     }
 
+    private void OnBecameGhost()
+    {
+        isGhost = true;
+    }
+
     private void OnRespawned()
     {
         isDowned = false;
+        isGhost = false;
         hitTime = -100f;
     }
 
@@ -139,7 +154,7 @@ public class DamageVignette : MonoBehaviour
         Refresh(Time.deltaTime);
     }
 
-    // 지금 보여야 할 색과 진하기를 정한다. 쓰러짐 > 맞음 > 체력 적음 순서로 우선한다.
+    // 지금 보여야 할 색과 진하기를 정한다. 유령 > 쓰러짐 > 맞음 > 체력 적음 순서로 우선한다.
     private void Refresh(float deltaTime)
     {
         if (!effectEnabled)
@@ -154,7 +169,12 @@ public class DamageVignette : MonoBehaviour
         float targetAlpha;
         Color targetColor;
 
-        if (isDowned)
+        if (isGhost)
+        {
+            targetAlpha = ghostAlpha;
+            targetColor = ghostColor;
+        }
+        else if (isDowned)
         {
             targetAlpha = downedAlpha;
             targetColor = downedColor;

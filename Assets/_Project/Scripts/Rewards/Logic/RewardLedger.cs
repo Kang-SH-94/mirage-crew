@@ -304,6 +304,34 @@ public class RewardLedger
         return true;
     }
 
+    // ---------------------------------------------------------------- 몬스터 (여우 도둑)
+
+    /// <summary>
+    /// 주머니에서 돈을 꺼낸다 (여우가 훔쳐 감). 있는 만큼만 꺼내고, 실제로 꺼낸 금액을 돌려준다.
+    /// 주머니가 음수가 되는 일은 없다.
+    /// </summary>
+    public int TakeFromPocket(int playerId, int amount)
+    {
+        if (!IsValid(playerId, pocketByPlayer.Length) || amount <= 0)
+        {
+            return 0;
+        }
+        int taken = Math.Min(amount, pocketByPlayer[playerId]);
+        pocketByPlayer[playerId] -= taken;
+        return taken;
+    }
+
+    /// <summary>
+    /// 주머니에 돈을 넣는다 (여우가 떨어뜨린 돈 주머니를 주움). 0 이하는 무시한다.
+    /// </summary>
+    public void AddToPocket(int playerId, int amount)
+    {
+        if (IsValid(playerId, pocketByPlayer.Length) && amount > 0)
+        {
+            pocketByPlayer[playerId] += amount;
+        }
+    }
+
     // ---------------------------------------------------------------- 그 밖의 기여도
 
     /// <summary>

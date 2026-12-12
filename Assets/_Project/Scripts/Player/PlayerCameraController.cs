@@ -222,8 +222,10 @@ public class PlayerCameraController : MonoBehaviour
             return steadyEye;
         }
 
-        // 쓰러졌거나 올가미에 매달렸으면 실제 머리를 따라간다 (땅에 엎어지면 시점도 땅 가까이로).
-        bool followHead = (playerHealth != null && playerHealth.IsDead) || (playerMovement != null && playerMovement.IsHeld);
+        // 쓰러지는 중이거나 올가미에 매달렸으면 실제 머리를 따라간다 (땅에 엎어지면 시점도 땅 가까이로).
+        // 유령이 되면 몸(머리)은 땅에 남으므로 다시 평소처럼 대원 기준점(= 유령)의 눈 높이로 돌아온다.
+        bool isFalling = playerHealth != null && playerHealth.IsDead && !playerHealth.IsGhost;
+        bool followHead = isFalling || (playerMovement != null && playerMovement.IsHeld);
         headFollowWeight = Mathf.MoveTowards(headFollowWeight, followHead ? 1f : 0f, headFollowSpeed * deltaTime);
         if (headFollowWeight <= 0f)
         {

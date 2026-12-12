@@ -93,6 +93,19 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
     // false면 키 입력을 무시한다 (쓰러졌을 때 등). 중력과 넉백은 계속 받는다.
     private bool controlEnabled = true;
 
+    [Header("유령")]
+    [SerializeField, Tooltip("유령일 때 중력 배율. 작을수록 둥실둥실 천천히 떨어진다")]
+    private float ghostGravityScale = 0.25f;
+
+    [SerializeField, Tooltip("유령일 때 이동 속도 배율")]
+    private float ghostSpeedMultiplier = 1.1f;
+
+    [SerializeField, Tooltip("유령일 때 점프 키 한 번에 떠오르는 높이 (미터). 공중에서도 누를 수 있다")]
+    private float ghostFlutterHeight = 0.9f;
+
+    // 유령 상태인지. 쓰러진 뒤 몸을 떠나면 PlayerHealth가 켠다.
+    private bool isGhost;
+
     // 함정 효과: 발이 묶인 시간(올가미, 구덩이 착지), 느려진 시간(독침).
     // "언제까지"를 시각으로 저장하면 매 프레임 남은 시간을 빼 줄 필요가 없다.
     private float immobilizedUntilTime;
@@ -103,6 +116,8 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
     // 함정의 Immobilize/ApplySlow와 따로 두는 이유: 저건 "몇 초 동안"이고, 이건 "행동이 끝날 때까지"라서.
     private bool actionLocked;
     private float carrySpeedMultiplier = 1f;
+    // 도구(랜턴 들기)를 쓰는 동안의 속도 배율. 1 = 원래 속도.
+    private float toolSpeedMultiplier = 1f;
     private bool carryBlocksJump;
 
     // 올가미에 발목이 걸려 매달린 상태. 함정이 매 프레임 "발목 위치"를 정해 주고, 몸은 그 위치를 따라간다.
@@ -220,6 +235,10 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
             targetSpeed *= slowMultiplier;
         }
         targetSpeed *= carrySpeedMultiplier;
+        if (isGhost)
+        {
+            targetSpeed *= ghostSpeedMultiplier;
+        }
         if (IsClimbing)
         {
             targetSpeed *= climbHorizontalMultiplier; // 사다리 위에서는 천천히 (꼭대기에서 발판으로 넘어가는 정도)
@@ -228,6 +247,7 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
         {
             ApplySlopeToInput(ref moveDirection, ref targetSpeed);
         }
+        targetSpeed *= toolSpeedMultiplier;
         Vector3 targetVelocity = moveDirection * targetSpeed;
 
         // MoveTowards: 현재 값에서 목표 값으로 "최대 이만큼씩만" 다가간다. 갑자기 튀지 않게 해 준다.
@@ -369,6 +389,18 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
             return; // 사다리에서는 중력을 받지 않는다
         }
 
+        if (isGhost)
+        {
+            // 유령: 중력이 약하고, 공중에서도 점프 키로 둥실 떠오른다 (날갯짓처럼). 땅에 쿵 떨어지지 않는다.
+            float ghostGravity = gravity * ghostGravityScale;
+            if (canJump && jumpAction.WasPressedThisFrame())
+            {
+                verticalVelocity = Mathf.Sqrt(ghostFlutterHeight * -2f * ghostGravity);
+            }
+            verticalVelocity += ghostGravity * deltaTime;
+            return;
+        }
+
         if (isGrounded && canJump && jumpAction.WasPressedThisFrame())
         {
             // 물리 공식 v = √(2gh): 정확히 jumpHeight 만큼 올라가는 데 필요한 처음 속도.
@@ -450,6 +482,15 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
     }
 
     /// <summary>
+    /// 도구를 쓰는 동안의 속도 배율 (랜턴을 들어 올리면 0.65 등). 1이면 원래 속도.
+    /// 짐 들기(SetCarryLimits)와 따로 둬서 둘이 겹쳐도 서로 값을 덮어쓰지 않는다.
+    /// </summary>
+    public void SetToolSpeedMultiplier(float multiplier)
+    {
+        toolSpeedMultiplier = Mathf.Clamp01(multiplier);
+    }
+
+    /// <summary>
     /// 무거운 짐을 들었을 때의 제한. speedMultiplier 0.55면 걷기·달리기 모두 55% 속도. 짐을 내려놓으면 (1, false)로 되돌린다.
     /// </summary>
     public void SetCarryLimits(float speedMultiplier, bool blocksJump)
@@ -501,6 +542,24 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
         // Move로 옮기면 땅이나 바위에 박히지 않는다 (순간이동과 달리 충돌을 계산한다).
         controller.Move(target - transform.position);
         IsGrounded = false;
+    }
+
+    /// <summary>유령인지. 화면 효과나 다른 스크립트가 읽기만 한다.</summary>
+    public bool IsGhost => isGhost;
+
+    /// <summary>
+    /// 유령 움직임을 켜고 끈다 (PlayerHealth가 부른다). 유령은 중력이 약하고 공중에서도 떠오를 수 있다.
+    /// 켜는 순간 함정에 묶인 것, 느려진 것, 들고 있던 짐 제한이 모두 풀린다.
+    /// </summary>
+    public void SetGhostMode(bool ghost)
+    {
+        isGhost = ghost;
+        isHeld = false;
+        immobilizedUntilTime = 0f;
+        slowedUntilTime = 0f;
+        carrySpeedMultiplier = 1f;
+        carryBlocksJump = false;
+        verticalVelocity = 0f;
     }
 
     /// <summary>

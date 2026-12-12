@@ -1114,7 +1114,79 @@ public class RewardAuthority : MonoBehaviour
         }
     }
 
+    // =====================================================================================
+    // 몬스터 서버 역할(MonsterDirector)이 부르는 함수. 혼자 하기·방장 PC에서만 뜻이 있다.
+    // 사람은 접속 번호(clientId)로 가리킨다. 혼자 하기와 방장 자신은 0번이다.
+    // 금액은 그 사람에게만 알린다 (잔액 갱신). 몬스터 쪽은 화면에 "얼마"를 그 사람에게만 따로 보여 준다.
+    // =====================================================================================
+
+    /// <summary>이 사람의 잔액 (여우가 얼마를 훔칠지 정할 때). 서버 역할끼리만 쓴다.</summary>
+    public int ServerGetPocket(ulong clientId)
+    {
+        int slot = ServerSlotOf(clientId);
+        return slot == RewardPlayerSlots.NoSlot ? 0 : ledger.GetPocket(slot);
+    }
+
+    /// <summary>여우가 주머니를 털었다: 최대 amount만큼 꺼내고 실제로 꺼낸 금액을 돌려준다.</summary>
+    public int ServerTakeFromPocket(ulong clientId, int amount)
+    {
+        int slot = ServerSlotOf(clientId);
+        if (slot == RewardPlayerSlots.NoSlot)
+        {
+            return 0;
+        }
+        int taken = ledger.TakeFromPocket(slot, amount);
+        if (taken > 0)
+        {
+            SendPocket(slot);
+        }
+        return taken;
+    }
+
+    /// <summary>여우가 떨어뜨린 돈 주머니를 주웠다: 주운 사람 주머니에 넣는다.</summary>
+    public void ServerAddToPocket(ulong clientId, int amount)
+    {
+        int slot = ServerSlotOf(clientId);
+        if (slot == RewardPlayerSlots.NoSlot || amount <= 0)
+        {
+            return;
+        }
+        ledger.AddToPocket(slot, amount);
+        SendPocket(slot);
+    }
+
+    /// <summary>몬스터 관련 행동(여우 잡기, 흉내 상자에서 동료 구하기)의 기여도.</summary>
+    public void ServerAddContribution(ulong clientId, int points)
+    {
+        int slot = ServerSlotOf(clientId);
+        if (slot != RewardPlayerSlots.NoSlot)
+        {
+            ledger.AddContribution(slot, points);
+        }
+    }
+
+    // 접속 번호 → 장부 칸. 참가자 PC에서는 장부가 없으니 언제나 NoSlot.
+    private int ServerSlotOf(ulong clientId)
+    {
+        return clientMode ? RewardPlayerSlots.NoSlot : slots.FindSlot(clientId);
+    }
+
     // ---------------------------------------------------------------- 판 끝
+
+    /// <summary>
+    /// 원정 실패 뒤 처음부터 다시 할 때: 혼자 하기면 돈·상자·유물을 처음 상태로 되돌린다.
+    /// 방 안(방장·참가자)에서는 아무것도 하지 않는다. 모두에게 맞춰 보낼 방법은 아직 없다 (LATER.md "로비 → 새 판 시작 흐름").
+    /// </summary>
+    public void RestartSoloRun()
+    {
+        if (clientMode || remoteChannels.Count > 0)
+        {
+            return;
+        }
+        CreateLedger();
+        world.ResetAll();
+        SetLocalMoney(0);
+    }
 
     /// <summary>
     /// 판이 끝났다 (탈출). 모두의 돈과 기여도를 처음으로 공개하고 순위를 매겨 결과 화면에 보낸다.

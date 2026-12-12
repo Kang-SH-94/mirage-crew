@@ -18,12 +18,17 @@ using UnityEngine;
 public class RunNetworkChannel : NetworkBehaviour
 {
     private RunDirector director;
+    private NetworkCrewAvatar avatar; // 같은 대원에 붙은 쓰러짐 상태 (한 번만 찾아 둔다)
 
     /// <summary>이 통로가 이 PC 주인의 것인지 (내 대원인지).</summary>
     public bool IsLocalOwner => IsSpawned && IsOwner;
 
+    /// <summary>이 대원이 쓰러졌는지 (= 유령인지). 방장 PC가 "모두 유령이면 원정 실패"와 인원 세기에 쓴다.</summary>
+    public bool IsDowned => avatar != null && avatar.IsDowned;
+
     public override void OnNetworkSpawn()
     {
+        avatar = GetComponent<NetworkCrewAvatar>();
         // 씬에서 한 번만 찾는다. 원정 맵이 아닌 씬(테스트 맵)에는 없어서 아무 일도 하지 않는다.
         director = FindAnyObjectByType<RunDirector>();
         if (director == null)
