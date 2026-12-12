@@ -7,7 +7,9 @@
         "MirageCrew.HallucinationLogic",
         "MirageCrew.RewardLogic",
         "MirageCrew.SettingsLogic",
-        "MirageCrew.MonsterLogic"
+        "MirageCrew.MonsterLogic",
+        "MirageCrew.RunLogic",
+        "MirageCrew.PuzzleLogic"
     ],
     "includePlatforms": [
         "Editor"

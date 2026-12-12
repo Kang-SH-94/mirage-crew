@@ -22,12 +22,18 @@ public static class MonsterSystemBuilder
         public MonsterKind kind;
         public Vector3 position;
         public float yaw;
+        /// <summary>여러 지역 맵에서 속한 지역 번호 (그 지역에 있을 때만 움직이고, 그 지역 가짜 종류가 된다)</summary>
+        public int region;
+        /// <summary>몸을 둘 부모 (지역 부모를 주면 지역이 꺼질 때 같이 꺼진다). null이면 MonsterSystem 아래</summary>
+        public Transform parent;
 
-        public MonsterPlacement(MonsterKind kind, Vector3 position, float yaw)
+        public MonsterPlacement(MonsterKind kind, Vector3 position, float yaw, int region = 0, Transform parent = null)
         {
             this.kind = kind;
             this.position = position;
             this.yaw = yaw;
+            this.region = region;
+            this.parent = parent;
         }
     }
 
@@ -132,6 +138,89 @@ public static class MonsterSystemBuilder
         return Build(materials, world, player, hud, monsters, piles, fakeSpots);
     }
 
+    // ---------------------------------------------------------------- 15분 원정 맵 자리
+
+    // 원정 맵: 협곡(지역 0) = 여우·산양, 지하(지역 1) = 동굴 큰 방의 빛먹이 떼, 유적(지역 2) = 수호 석상·흉내 상자.
+    // 동굴·유적 자리는 각 지역 기준점(origin)에서 잰 미터. 높이는 위에서 아래로 땅을 쏘아 맞춘다.
+    private static readonly Vector3 CaveSwarmOffset = new Vector3(5f, -1.5f, 17.5f);      // 큰 방 남쪽 (CaveRegionBuilder.PathPoints 3번 근처)
+    private static readonly Vector3[] CaveFakeOffsets = { new Vector3(0.5f, -3f, 10f), new Vector3(6f, -3.5f, 30f) };
+    private static readonly Vector3 CavePileOffset = new Vector3(1.8f, 0f, 1f);           // 입구 방 벽 밑
+    private static readonly Vector3 RuinsStatueOffset = new Vector3(5f, 3f, 21f);          // 신전 단 위 동쪽, 계단 쪽을 본다
+    private static readonly Vector3 RuinsMimicOffset = new Vector3(-3f, 3f, 30f);          // 무너진 뒷벽 너머 뒤뜰 (출구 앞)
+    private static readonly Vector3[] RuinsFakeOffsets = { new Vector3(0.5f, 0f, -6f), new Vector3(-7f, 0f, 2f), new Vector3(-4f, 3f, 15f) };
+    private static readonly Vector3 RuinsPileOffset = new Vector3(2f, 0f, -10f);           // 숲길 입구 쪽
+
+    /// <summary>
+    /// 15분 원정 맵용. 지역 부모(regionRoots: 협곡, 지하, 유적 순서)와 동굴·유적 기준점을 받아 몬스터를 지역마다 나눠 놓는다.
+    /// 지역 땅을 다 만든 뒤, 플레이어·HUD·보상·환각 시스템도 만든 뒤에 부른다.
+    /// </summary>
+    public static MonsterDirector BuildForExpedition(TestMapMaterials materials, Transform world, GameObject player, Transform hud,
+        Transform[] regionRoots, Vector3 caveOrigin, Vector3 ruinsOrigin)
+    {
+        Physics.SyncTransforms(); // 방금 만든 땅 충돌체를 레이캐스트가 찾을 수 있게 한다
+        List<MonsterPlacement> monsters = new List<MonsterPlacement>();
+        List<Vector3> piles = new List<Vector3>();
+        List<Transform> pileParents = new List<Transform>();
+        List<Vector3> fakes = new List<Vector3>();
+        List<int> fakeRegions = new List<int>();
+
+        // 지역 0: 협곡 (테스트 맵과 같은 땅). 여우·산양 자리와 돌무더기·가짜 자리를 그대로 쓴다.
+        for (int i = 0; i < TestMapMonsters.Length; i++)
+        {
+            MonsterKind kind = TestMapMonsters[i].kind;
+            if (kind == MonsterKind.SandFox || kind == MonsterKind.HornGoat)
+            {
+                monsters.Add(new MonsterPlacement(kind, Grounded(TestMapMonsters[i].position), TestMapMonsters[i].yaw, 0, regionRoots[0]));
+            }
+        }
+        for (int i = 0; i < TestMapStonePiles.Length; i++)
+        {
+            piles.Add(Grounded(TestMapStonePiles[i]));
+            pileParents.Add(regionRoots[0]);
+        }
+        for (int i = 0; i < TestMapFakeSpots.Length; i++)
+        {
+            fakes.Add(Grounded(TestMapFakeSpots[i]));
+            fakeRegions.Add(0);
+        }
+
+        // 지역 1: 지하 (동굴 큰 방의 빛먹이 떼)
+        monsters.Add(new MonsterPlacement(MonsterKind.LightEaters, GroundedByRay(caveOrigin + CaveSwarmOffset), 0f, 1, regionRoots[1]));
+        piles.Add(GroundedByRay(caveOrigin + CavePileOffset));
+        pileParents.Add(regionRoots[1]);
+        for (int i = 0; i < CaveFakeOffsets.Length; i++)
+        {
+            fakes.Add(GroundedByRay(caveOrigin + CaveFakeOffsets[i]));
+            fakeRegions.Add(1);
+        }
+
+        // 지역 2: 유적 (석상, 흉내 상자)
+        monsters.Add(new MonsterPlacement(MonsterKind.WatcherStatue, GroundedByRay(ruinsOrigin + RuinsStatueOffset), 225f, 2, regionRoots[2]));
+        monsters.Add(new MonsterPlacement(MonsterKind.MimicChest, GroundedByRay(ruinsOrigin + RuinsMimicOffset), 90f, 2, regionRoots[2]));
+        piles.Add(GroundedByRay(ruinsOrigin + RuinsPileOffset));
+        pileParents.Add(regionRoots[2]);
+        for (int i = 0; i < RuinsFakeOffsets.Length; i++)
+        {
+            fakes.Add(GroundedByRay(ruinsOrigin + RuinsFakeOffsets[i]));
+            fakeRegions.Add(2);
+        }
+
+        return Build(materials, world, player, hud, monsters.ToArray(), piles.ToArray(), fakes.ToArray(),
+            fakeRegions.ToArray(), pileParents.ToArray());
+    }
+
+    // 대략의 점 위 4m에서 아래로 쏘아 맞은 땅 위에 놓는다 (동굴·유적은 높이 공식이 없어서).
+    // 못 맞히면(땅이 없으면) 준 높이 그대로 두고 경고를 남긴다.
+    private static Vector3 GroundedByRay(Vector3 roughPoint)
+    {
+        if (Physics.Raycast(roughPoint + Vector3.up * 4f, Vector3.down, out RaycastHit hit, 12f, ~(1 << IgnoreRaycastLayer), QueryTriggerInteraction.Ignore))
+        {
+            return hit.point - Vector3.up * 0.02f;
+        }
+        Debug.LogWarning("[MonsterSystemBuilder] 땅을 못 찾았습니다: " + roughPoint + " (자리 숫자를 확인하세요)");
+        return roughPoint;
+    }
+
     // 둘레 네 점 중 가장 낮은 땅 높이에 놓는다: 비탈에서 한쪽이 떠 보이지 않게 (조금 묻히는 쪽을 택한다).
     private static Vector3 Grounded(Vector2 position)
     {
@@ -151,9 +240,11 @@ public static class MonsterSystemBuilder
 
     /// <summary>
     /// 몬스터 시스템을 만든다. 위치는 모두 땅 위 점(월드 좌표). 플레이어·HUD·보상·환각 시스템을 만든 뒤에 부른다.
+    /// 여러 지역 맵이면 fakeSpotRegions(가짜 자리마다 지역 번호)와 pileParents(돌무더기마다 지역 부모)를 준다. 한 지역이면 null.
     /// </summary>
     public static MonsterDirector Build(TestMapMaterials materials, Transform world, GameObject player, Transform hud,
-        MonsterPlacement[] monsters, Vector3[] stonePiles, Vector3[] fakeSpotPositions)
+        MonsterPlacement[] monsters, Vector3[] stonePiles, Vector3[] fakeSpotPositions,
+        int[] fakeSpotRegions = null, Transform[] pileParents = null)
     {
         GameObject systemObject = new GameObject("MonsterSystem");
         MonsterDirector director = systemObject.AddComponent<MonsterDirector>();
@@ -165,13 +256,14 @@ public static class MonsterSystemBuilder
         for (int i = 0; i < monsters.Length; i++)
         {
             MonsterPlacement placement = monsters[i];
-            MonsterView view = MonsterShapeBuilder.Create(placement.kind, placement.kind + "_" + (i + 1), realRoot, materials);
+            Transform parent = placement.parent != null ? placement.parent : realRoot;
+            MonsterView view = MonsterShapeBuilder.Create(placement.kind, placement.kind + "_" + (i + 1), parent, materials);
             view.transform.SetPositionAndRotation(placement.position, Quaternion.Euler(0f, placement.yaw, 0f));
             realViews[i] = view;
             if (placement.kind == MonsterKind.WatcherStatue)
             {
                 // 받침돌은 지형 장식이라 World 아래에 둔다 (석상이 떠나도 제자리에 남는다)
-                MonsterShapeBuilder.CreateStatuePlinth(world, placement.position + Vector3.down * 0.18f, placement.yaw, materials);
+                MonsterShapeBuilder.CreateStatuePlinth(placement.parent != null ? placement.parent : world, placement.position + Vector3.down * 0.18f, placement.yaw, materials);
                 // 석상은 받침돌 위에 서 있다가, 처음 움직일 때 땅으로 내려온다 (두뇌가 땅 높이를 따라간다)
             }
             if (placement.kind == MonsterKind.MimicChest)
@@ -222,7 +314,8 @@ public static class MonsterSystemBuilder
         Transform pileRoot = Group("StonePiles", system);
         for (int i = 0; i < stonePiles.Length; i++)
         {
-            GameObject pile = MonsterShapeBuilder.CreateStonePile("StonePile_" + (i + 1), pileRoot, stonePiles[i], materials, 300 + i);
+            Transform parent = pileParents != null && i < pileParents.Length && pileParents[i] != null ? pileParents[i] : pileRoot;
+            GameObject pile = MonsterShapeBuilder.CreateStonePile("StonePile_" + (i + 1), parent, stonePiles[i], materials, 300 + i);
             pile.AddComponent<StonePile>();
         }
 
@@ -257,6 +350,13 @@ public static class MonsterSystemBuilder
         EditorAssetUtility.SetReferenceArray(director, "fakePool", fakes.ToArray());
         EditorAssetUtility.SetReferenceArray(director, "fakeSpots", fakeSpots);
         EditorAssetUtility.SetReferenceArray(director, "dropPool", drops);
+        int[] monsterRegions = new int[monsters.Length];
+        for (int i = 0; i < monsters.Length; i++)
+        {
+            monsterRegions[i] = monsters[i].region;
+        }
+        SetIntArray(director, "monsterRegions", fakeSpotRegions != null ? monsterRegions : new int[0]); // 한 지역 맵이면 비워 둔다
+        SetIntArray(director, "fakeSpotRegions", fakeSpotRegions ?? new int[0]);
         EditorAssetUtility.SetReference(director, "rewards", Object.FindFirstObjectByType<RewardAuthority>());
         EditorAssetUtility.SetReference(director, "hallucination", Object.FindFirstObjectByType<HallucinationAuthority>());
         EditorAssetUtility.SetReference(director, "localReceiver", receiver);
@@ -327,6 +427,12 @@ public static class MonsterSystemBuilder
         EditorAssetUtility.SetReference(lantern, "flameRenderer", flameObject.GetComponent<MeshRenderer>());
         EditorAssetUtility.SetReference(lantern, "movement", player.GetComponent<PlayerMovement>());
         EditorAssetUtility.SetReference(lantern, "health", player.GetComponent<PlayerHealth>());
+        // 지역 랜턴(동굴·던전에서 켜지는 불빛)이 이미 붙어 있으면 연결한다. 빛먹이가 불을 끄면 그 불빛도 같이 꺼진다.
+        CrewLantern regionLantern = player.GetComponentInChildren<CrewLantern>(true);
+        if (regionLantern != null)
+        {
+            EditorAssetUtility.SetReference(lantern, "regionLantern", regionLantern);
+        }
         return lantern;
     }
 
@@ -387,6 +493,18 @@ public static class MonsterSystemBuilder
         GameObject part = NatureDecorator.CreateMeshObject(name, parent, mesh, material, localPosition, Quaternion.Euler(euler), scale, local: true);
         part.layer = IgnoreRaycastLayer;
         return part;
+    }
+
+    private static void SetIntArray(Object component, string fieldName, int[] values)
+    {
+        SerializedObject serialized = new SerializedObject(component);
+        SerializedProperty property = serialized.FindProperty(fieldName);
+        property.arraySize = values.Length;
+        for (int i = 0; i < values.Length; i++)
+        {
+            property.GetArrayElementAtIndex(i).intValue = values[i];
+        }
+        serialized.ApplyModifiedPropertiesWithoutUndo();
     }
 
     private static void SetInt(Object component, string fieldName, int value)

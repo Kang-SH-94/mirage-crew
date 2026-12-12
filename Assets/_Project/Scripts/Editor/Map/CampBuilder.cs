@@ -1,22 +1,45 @@
 // =============================================================================
 // CampBuilder.cs  (에디터 전용)
-// 역할: 시작 지점의 원정대 캠프를 만든다. 천막, 모닥불(은은한 불빛), 나무 상자, 깃발.
-// 붙이는 곳: 어디에도 붙이지 않는다. TestMapBuilder가 불러 쓴다.
+// 역할: 원정대 캠프를 만든다. 천막, 모닥불(은은한 불빛), 나무 상자, 깃발,
+//       그리고 여럿이 모이는 자리: 모닥불 둘레 통나무 의자 8개(최대 8명)와 투표 돌판.
+// 붙이는 곳: 어디에도 붙이지 않는다. TestMapBuilder(시작 캠프)와 원정 맵 빌더(중간 캠프)가 불러 쓴다.
 //
 // 모든 물건은 땅에 붙어 있다 (CLAUDE.md 11번): 천막 줄은 말뚝에 매고, 깃대는 땅에 박고 돌로 괸다.
 // 크기는 2m 캐릭터 기준: 천막 높이 약 1.6m(허리 굽혀 들어가는 크기), 상자는 무릎 높이.
 // =============================================================================
+using System;
 using UnityEngine;
+using Object = UnityEngine.Object; // System.Object와 헷갈리지 않게 (DestroyImmediate를 쓴다)
 
 public class CampBuilder
 {
     private readonly TestMapMaterials materials;
     private readonly System.Random random = new System.Random(55);
+    private readonly Func<float, float, float> heightAt; // (x, z) → 땅 높이
     private Mesh stoneMesh;
 
-    public CampBuilder(TestMapMaterials materials)
+    // 모닥불 둘레 의자: 최대 인원(8명)만큼. 반지름은 불에서 엉덩이까지 (불에 너무 가깝지 않게)
+    public const int SeatCount = 8;
+    private const float SeatRadius = 2.3f;
+    // 투표 돌판 자리 (모닥불 기준). 의자 바깥, 천막·깃발과 겹치지 않는 쪽
+    private static readonly Vector2 VoteStoneFromFire = new Vector2(-3.2f, 1.6f);
+
+    /// <summary>시작 캠프: 테스트 맵 지형 위에 만든다.</summary>
+    public CampBuilder(TestMapMaterials materials) : this(materials, TestMapLayout.GetSurfaceHeight)
+    {
+    }
+
+    /// <summary>다른 땅 위에 만들 때 (원정 맵의 중간 캠프). groundHeight = (x, z) → 땅 높이</summary>
+    public CampBuilder(TestMapMaterials materials, Func<float, float, float> groundHeight)
     {
         this.materials = materials;
+        heightAt = groundHeight;
+    }
+
+    /// <summary>모닥불 가운데 (월드 x, z). 원정 맵이 "모이는 곳" 중심으로 쓴다.</summary>
+    public static Vector2 FireCenter(Vector2 campCenter)
+    {
+        return campCenter + FireOffset;
     }
 
     // 캠프 안 물건 위치 (캠프 중심 기준, 미터)
@@ -27,16 +50,22 @@ public class CampBuilder
 
     public void Build(Transform parent)
     {
+        Build(parent, TestMapLayout.CampCenter);
+    }
+
+    public void Build(Transform parent, Vector2 center)
+    {
         stoneMesh = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);
 
         GameObject camp = new GameObject("Camp");
         camp.transform.SetParent(parent, false);
-        Vector2 center = TestMapLayout.CampCenter;
 
         BuildTent(camp.transform, center + TentOffset, 70f);
         BuildCampfire(camp.transform, center + FireOffset);
         BuildCrates(camp.transform, center + CrateOffset);
         BuildFlag(camp.transform, center + FlagOffset);
+        BuildSeats(camp.transform, center + FireOffset);
+        BuildVoteStone(camp.transform, center + FireOffset + VoteStoneFromFire);
 
         // 모닥불 빛(Light)은 움직이지 않지만 정적 배칭 대상은 아니므로, 메시만 Static으로 표시한다.
         NatureDecorator.MarkStatic(camp);
@@ -46,50 +75,93 @@ public class CampBuilder
 
     private void BuildTent(Transform parent, Vector2 position, float yaw)
     {
-        float ground = TestMapLayout.GetSurfaceHeight(position.x, position.y);
+        float ground = heightAt(position.x, position.y);
         GameObject tent = new GameObject("Tent");
         tent.transform.SetParent(parent, false);
         tent.transform.position = new Vector3(position.x, ground, position.y);
         tent.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
 
-        // 정육면체를 45도 돌려 절반을 땅에 묻으면, 땅 위로는 지붕 모양(삼각기둥)만 남는다.
-        // 높이 1.6m가 되려면 대각선 절반이 1.6 → 한 변 = 1.6 x √2 ≈ 2.26
-        GameObject roof = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        roof.name = "Canvas";
-        roof.transform.SetParent(tent.transform, false);
-        roof.transform.localPosition = Vector3.zero;
-        roof.transform.localRotation = Quaternion.Euler(0f, 0f, 45f);
-        roof.transform.localScale = new Vector3(2.26f, 2.26f, 2.6f);
-        roof.GetComponent<MeshRenderer>().sharedMaterial = materials.tentCanvas;
-        // 경사면에 막히도록 상자 충돌체를 그대로 둔다 (땅에 묻힌 부분은 상관없다)
+        float height = TentMeshLibrary.Height;
+        float halfWidth = TentMeshLibrary.HalfWidth;
+        float halfLength = TentMeshLibrary.HalfLength;
 
-        // 입구: 앞면에 어두운 삼각형 (천막 속 그늘). 얇은 상자를 돌려서 만든다.
-        GameObject door = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        door.name = "DoorShadow";
-        door.transform.SetParent(tent.transform, false);
-        door.transform.localPosition = new Vector3(0f, 0f, 1.305f);
-        door.transform.localRotation = Quaternion.Euler(0f, 0f, 45f);
-        door.transform.localScale = new Vector3(1.3f, 1.3f, 0.02f);
-        door.GetComponent<MeshRenderer>().sharedMaterial = materials.tentShadow;
-        Object.DestroyImmediate(door.GetComponent<Collider>());
+        // 천: 처진 지붕 두 장 + 뒷벽 + 젖혀 묶은 문 자락 (TentMeshLibrary 참고)
+        // 재질 두 개: 0번 = 바깥 천, 1번 = 안쪽 그늘. 열린 문 안이 어둡게 보인다.
+        GameObject canvas = new GameObject("Canvas");
+        canvas.transform.SetParent(tent.transform, false);
+        Mesh canvasMesh = TentMeshLibrary.GetTentCanvas();
+        canvas.AddComponent<MeshFilter>().sharedMesh = canvasMesh;
+        canvas.AddComponent<MeshRenderer>().sharedMaterials = new Material[] { materials.tentCanvas, materials.tentShadow };
+        // 충돌체는 볼록(Convex) 메시 하나. 문 안으로는 못 들어가지만, 계산이 가장 싸다.
+        MeshCollider canvasCollider = canvas.AddComponent<MeshCollider>();
+        canvasCollider.sharedMesh = canvasMesh;
+        canvasCollider.convex = true;
 
-        // 꼭대기 앞뒤 기둥과 당김줄 + 말뚝
+        // 앞뒤 기둥 (천 바로 안쪽, 땅에 10cm 박힌다) + 꼭대기를 잇는 용마루 막대
         for (int end = -1; end <= 1; end += 2)
         {
-            float z = end * 1.4f;
-            CreateWoodPole(tent.transform, new Vector3(0f, 0.85f, z), 1.9f, 0.05f, "TentPole");
-            Vector3 ridge = new Vector3(0f, 1.65f, z);
-            Vector3 stake = new Vector3(0f, 0.05f, z + end * 1.3f);
-            CreateLocalRope(tent.transform, ridge, stake, 0.015f);
-            CreateWoodPole(tent.transform, stake + Vector3.down * 0.1f, 0.35f, 0.035f, "Stake");
+            float z = end * (halfLength - 0.03f);
+            CreateWoodPole(tent.transform, new Vector3(0f, (height + 0.12f) * 0.5f - 0.1f, z), height + 0.12f, 0.035f, "TentPole");
         }
+        CreateLocalLog(tent.transform, new Vector3(0f, height + 0.01f, -halfLength - 0.08f),
+            new Vector3(0f, height + 0.01f, halfLength + 0.08f), 0.025f).name = "RidgePole";
+
+        // 앞뒤 당김줄: 기둥 꼭대기 → 비스듬히 박은 말뚝 (줄이 팽팽해야 지붕이 선다)
+        for (int end = -1; end <= 1; end += 2)
+        {
+            Vector3 top = new Vector3(0f, height + 0.04f, end * (halfLength + 0.04f));
+            Vector3 stake = new Vector3(NextRange(-0.08f, 0.08f), 0.06f, end * (halfLength + 1.15f));
+            CreateLocalRope(tent.transform, top, stake, 0.012f);
+            CreateStake(tent.transform, stake, new Vector3(0f, 0f, end));
+        }
+
+        // 옆 당김줄: 지붕 옆 아래 끝(앞, 가운데, 뒤)에서 바깥 말뚝으로. 짧고 낮게 당긴다.
+        for (int side = -1; side <= 1; side += 2)
+        {
+            for (int i = -1; i <= 1; i++)
+            {
+                float z = i * (halfLength - 0.15f);
+                Vector3 edge = new Vector3(side * (halfWidth + 0.08f), 0.12f, z);
+                Vector3 stake = new Vector3(side * (halfWidth + 0.55f), 0.04f, z + NextRange(-0.06f, 0.06f));
+                CreateLocalRope(tent.transform, edge, stake, 0.01f);
+                CreateStake(tent.transform, stake, new Vector3(side, 0f, 0f));
+            }
+        }
+
+        // 네 귀퉁이를 누르는 돌 (바람에 날리지 않게). 반쯤 묻는다.
+        for (int side = -1; side <= 1; side += 2)
+        {
+            for (int end = -1; end <= 1; end += 2)
+            {
+                float size = NextRange(0.14f, 0.2f);
+                Vector3 local = new Vector3(side * (halfWidth + 0.05f), size * 0.25f, end * (halfLength - 0.05f));
+                NatureDecorator.CreateMeshObject("CornerStone", tent.transform, stoneMesh, materials.boulder,
+                    local, Quaternion.Euler(0f, NextRange(0f, 360f), 0f), new Vector3(size * 1.3f, size, size * 1.1f), local: true);
+            }
+        }
+
+        // 문 앞에 말아 둔 침낭 (누가 쓰는 천막인지 보이는 생활감). 땅에 눕혀 반지름만큼 띄운다.
+        GameObject bedroll = CreateLocalLog(tent.transform, new Vector3(-0.35f, 0.11f, halfLength + 0.45f),
+            new Vector3(0.35f, 0.11f, halfLength + 0.5f), 0.11f);
+        bedroll.name = "Bedroll";
+        bedroll.GetComponent<MeshRenderer>().sharedMaterial = materials.flagCloth;
+    }
+
+    // 말뚝: 줄이 당기는 반대쪽(바깥)으로 20도쯤 기울여 박는다. 실제로 그렇게 박아야 빠지지 않는다.
+    private void CreateStake(Transform parent, Vector3 ropeEnd, Vector3 outward)
+    {
+        const float length = 0.32f;
+        Vector3 tilt = (Vector3.up + outward.normalized * 0.36f).normalized;
+        Vector3 bottom = ropeEnd - tilt * (length - 0.06f);
+        GameObject stake = CreateLocalLog(parent, bottom, bottom + tilt * length, 0.022f);
+        stake.name = "Stake";
     }
 
     // ---------------------------------------------------------------- 모닥불
 
     private void BuildCampfire(Transform parent, Vector2 position)
     {
-        float ground = TestMapLayout.GetSurfaceHeight(position.x, position.y);
+        float ground = heightAt(position.x, position.y);
         GameObject fire = new GameObject("Campfire");
         fire.transform.SetParent(parent, false);
         fire.transform.position = new Vector3(position.x, ground, position.y);
@@ -142,7 +214,7 @@ public class CampBuilder
 
     private void PlaceCrate(Transform parent, Vector2 position, float size, float yaw, float stackHeight)
     {
-        float ground = TestMapLayout.GetSurfaceHeight(position.x, position.y);
+        float ground = heightAt(position.x, position.y);
         GameObject crate = GameObject.CreatePrimitive(PrimitiveType.Cube);
         crate.name = "Crate";
         crate.transform.SetParent(parent, false);
@@ -155,7 +227,7 @@ public class CampBuilder
 
     private void BuildFlag(Transform parent, Vector2 position)
     {
-        float ground = TestMapLayout.GetSurfaceHeight(position.x, position.y);
+        float ground = heightAt(position.x, position.y);
         GameObject flag = new GameObject("CrewFlag");
         flag.transform.SetParent(parent, false);
         flag.transform.position = new Vector3(position.x, ground, position.y);
@@ -184,6 +256,65 @@ public class CampBuilder
         }
     }
 
+    // ---------------------------------------------------------------- 모이는 자리
+
+    // 통나무 의자 8개: 불을 둘러싸게 접선 방향으로 눕히고, 반쯤 땅에 묻어 구르지 않게 한다 (접지).
+    // 충돌체(캡슐)는 남긴다: 통나무를 뚫고 지나가면 이상하다. 높이가 낮아(약 0.3m) 걸어서 넘을 수 있다.
+    private void BuildSeats(Transform parent, Vector2 fire)
+    {
+        Transform seats = new GameObject("Seats").transform;
+        seats.SetParent(parent, false);
+        for (int i = 0; i < SeatCount; i++)
+        {
+            float angle = i * Mathf.PI * 2f / SeatCount + 0.2f;
+            Vector2 seat = fire + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * SeatRadius;
+            float ground = heightAt(seat.x, seat.y);
+            Vector3 center = new Vector3(seat.x, ground + 0.12f, seat.y);
+            // 접선 방향 = 반지름 방향을 90도 돌린 것
+            Vector3 along = new Vector3(-Mathf.Sin(angle), 0f, Mathf.Cos(angle)) * 0.52f;
+            GameObject log = CreateLocalLog(seats, center - along, center + along, 0.19f);
+            log.name = "SeatLog_" + (i + 1);
+            log.AddComponent<CapsuleCollider>(); // 원통 방향(로컬 Y)과 같은 방향의 캡슐
+        }
+    }
+
+    // 투표 돌판: 무릎 위 높이의 납작한 선돌. 앞에 조약돌 8개(한 사람에 하나)를 놓는다.
+    // 투표 기능 자체는 나중(신기루 모드, 4명 이상)에 붙인다. 지금은 자리와 모양만.
+    private void BuildVoteStone(Transform parent, Vector2 position)
+    {
+        float ground = heightAt(position.x, position.y);
+        GameObject vote = new GameObject("VoteStone");
+        vote.transform.SetParent(parent, false);
+        vote.transform.position = new Vector3(position.x, ground, position.y);
+        vote.transform.rotation = Quaternion.Euler(0f, 35f, 0f);
+
+        // 돌판: 땅에 20cm 박힌 상자 모양 바위
+        GameObject slab = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        slab.name = "Slab";
+        slab.transform.SetParent(vote.transform, false);
+        slab.transform.localPosition = new Vector3(0f, 0.45f, 0f);
+        slab.transform.localRotation = Quaternion.Euler(4f, 0f, 2f);
+        slab.transform.localScale = new Vector3(0.75f, 1.1f, 0.22f);
+        slab.GetComponent<MeshRenderer>().sharedMaterial = materials.boulderMoss;
+
+        // 밑동을 괴는 돌 두 개
+        for (int i = -1; i <= 1; i += 2)
+        {
+            float size = NextRange(0.18f, 0.24f);
+            NatureDecorator.CreateMeshObject("BaseStone", vote.transform, stoneMesh, materials.boulder,
+                new Vector3(i * 0.42f, size * 0.25f, NextRange(-0.1f, 0.1f)), Quaternion.Euler(0f, NextRange(0f, 360f), 0f),
+                new Vector3(size * 1.3f, size, size * 1.1f), local: true);
+        }
+
+        // 조약돌 8개: 돌판 앞 바닥에 두 줄로
+        for (int i = 0; i < SeatCount; i++)
+        {
+            Vector3 local = new Vector3(-0.3f + (i % 4) * 0.2f, 0.025f, 0.35f + (i / 4) * 0.2f);
+            NatureDecorator.CreateMeshObject("Pebble", vote.transform, stoneMesh, materials.boulder,
+                local, Quaternion.Euler(0f, i * 47f, 0f), new Vector3(0.07f, 0.045f, 0.06f), local: true);
+        }
+    }
+
     // ---------------------------------------------------------------- 도움 함수
 
     private void CreateWoodPole(Transform parent, Vector3 localCenter, float length, float radius, string name)
@@ -197,7 +328,7 @@ public class CampBuilder
         Object.DestroyImmediate(pole.GetComponent<Collider>());
     }
 
-    private void CreateLocalLog(Transform parent, Vector3 from, Vector3 to, float radius)
+    private GameObject CreateLocalLog(Transform parent, Vector3 from, Vector3 to, float radius)
     {
         Vector3 direction = to - from;
         GameObject log = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -208,6 +339,7 @@ public class CampBuilder
         log.transform.localScale = new Vector3(radius * 2f, direction.magnitude * 0.5f, radius * 2f);
         log.GetComponent<MeshRenderer>().sharedMaterial = materials.bark;
         Object.DestroyImmediate(log.GetComponent<Collider>());
+        return log;
     }
 
     private void CreateLocalRope(Transform parent, Vector3 from, Vector3 to, float thickness)

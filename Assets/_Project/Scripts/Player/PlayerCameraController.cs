@@ -94,6 +94,15 @@ public class PlayerCameraController : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// 보는 방향을 한 번에 바꾼다 (지역 통로로 순간이동한 뒤 새 길 쪽을 보게 할 때). 위아래는 수평으로 되돌린다.
+    /// </summary>
+    public void SnapView(float newYaw)
+    {
+        yaw = Mathf.Repeat(newYaw + 180f, 360f) - 180f;
+        pitch = 0f;
+    }
+
     private void Start()
     {
         SetCursorLocked(true);

@@ -113,6 +113,12 @@ public class NetworkCrewAvatar : NetworkBehaviour, ICrewMotionSource, ICrewHealt
         if (visualRoot != null)
         {
             visualRoot.SetActive(!isMine);
+            // 접속 번호대로 대원 생김새(가면 모양·옷 색)를 고른다. 모든 PC에서 같은 번호 → 같은 모습으로 보인다
+            CrewAppearance appearance = visualRoot.GetComponent<CrewAppearance>();
+            if (appearance != null)
+            {
+                appearance.ApplyLook((int)(OwnerClientId % 1000));
+            }
         }
         if (bodyCollider != null)
         {

@@ -38,6 +38,13 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
     [SerializeField, Tooltip("중력 가속도. 음수여야 아래로 떨어진다. 현실은 -9.81이지만 게임은 조금 세게 해야 덜 둥둥 뜬다")]
     private float gravity = -20f;
 
+    [Header("사다리")]
+    [SerializeField, Tooltip("사다리를 오르내리는 속도 (초당 미터). W = 오르기, S = 내리기")]
+    private float climbSpeed = 2.4f;
+
+    [SerializeField, Tooltip("사다리에 붙어 있을 때 앞뒤좌우로 움직이는 속도 배율. 꼭대기에서 발판으로 넘어가거나 옆으로 내릴 때 쓴다")]
+    private float climbHorizontalMultiplier = 0.5f;
+
     [Header("넉백(밀려남)")]
     [SerializeField, Tooltip("함정에 맞고 밀려난 힘이 줄어드는 빠르기. 클수록 빨리 멈춘다")]
     private float knockbackDamping = 8f;
@@ -85,6 +92,10 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
     private Vector3 heldAnklePosition;
     private float heldUpsideDown; // 0 = 똑바로, 1 = 거꾸로. 발목에서 몸 가운데까지 방향을 정한다
 
+    // 지금 겹쳐 있는 사다리 구역 수 (LadderZone이 들어올 때 +1, 나갈 때 -1).
+    // 개수로 세는 이유: 사다리 구역 두 개가 맞닿은 곳을 지날 때 "나감"이 먼저 와도 사다리에서 떨어지지 않게.
+    private int ladderZoneCount;
+
     // ---- 애니메이션 등 다른 스크립트가 "읽기만" 하는 현재 상태 ----
     // 값을 바꾸는 건 이 스크립트만 한다. (멀티플레이에서는 다른 사람 캐릭터의 이 값들을 서버에서 받아 채우게 된다)
 
@@ -114,6 +125,9 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
 
     /// <summary>매달린 몸이 얼마나 뒤집혔는지 (0 = 똑바로, 1 = 완전히 거꾸로). 매달린 자세가 읽는다.</summary>
     public float HeldUpsideDown => heldUpsideDown;
+
+    /// <summary>사다리에 붙어 있는지. 붙어 있으면 중력 대신 W/S로 오르내린다.</summary>
+    public bool IsClimbing => ladderZoneCount > 0 && !isHeld;
 
     private void Awake()
     {
@@ -175,6 +189,10 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
             targetSpeed *= slowMultiplier;
         }
         targetSpeed *= carrySpeedMultiplier;
+        if (IsClimbing)
+        {
+            targetSpeed *= climbHorizontalMultiplier; // 사다리 위에서는 천천히 (꼭대기에서 발판으로 넘어가는 정도)
+        }
         targetSpeed *= toolSpeedMultiplier;
         Vector3 targetVelocity = moveDirection * targetSpeed;
 
@@ -237,6 +255,13 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
         }
 
         bool canJump = controlEnabled && !IsImmobilized && !actionLocked && !carryBlocksJump;
+
+        if (IsClimbing)
+        {
+            UpdateClimbVelocity(canJump);
+            return; // 사다리에서는 중력을 받지 않는다
+        }
+
         if (isGrounded && canJump && jumpAction.WasPressedThisFrame())
         {
             // 물리 공식 v = √(2gh): 정확히 jumpHeight 만큼 올라가는 데 필요한 처음 속도.
@@ -244,6 +269,35 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
         }
 
         verticalVelocity += gravity * deltaTime;
+    }
+
+    // 사다리: W(앞)를 누르면 오르고 S(뒤)를 누르면 내려간다. 손을 놓으면(키를 떼면) 그 자리에 멈춘다.
+    // 점프 키를 누르면 사다리에서 손을 떼고 뒤로 살짝 뛰어내린다.
+    private void UpdateClimbVelocity(bool canJump)
+    {
+        bool canMove = controlEnabled && !IsImmobilized && !actionLocked;
+        float input = canMove ? moveAction.ReadValue<Vector2>().y : 0f;
+        verticalVelocity = input * climbSpeed;
+        IsGrounded = false;
+
+        if (canJump && jumpAction.WasPressedThisFrame())
+        {
+            ladderZoneCount = 0; // 손을 뗐다. 구역을 다시 들어오면 다시 붙는다
+            verticalVelocity = Mathf.Sqrt(jumpHeight * -1f * gravity); // 보통 점프의 약 70% 높이
+            knockbackVelocity = -transform.forward * 2.5f; // 사다리 반대쪽(뒤)으로
+        }
+    }
+
+    /// <summary>사다리 구역에 들어왔다 (LadderZone이 부른다).</summary>
+    public void EnterLadder()
+    {
+        ladderZoneCount++;
+    }
+
+    /// <summary>사다리 구역에서 나갔다 (LadderZone이 부른다).</summary>
+    public void ExitLadder()
+    {
+        ladderZoneCount = Mathf.Max(0, ladderZoneCount - 1);
     }
 
     /// <summary>
@@ -371,8 +425,9 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
         verticalVelocity = 0f;
         knockbackVelocity = Vector3.zero;
 
-        // 부활하면 함정 효과도 풀린다.
+        // 부활하면 함정 효과도 풀린다. 사다리에서도 떨어진다 (순간이동하면 구역 "나감"이 오지 않을 수 있다).
         isHeld = false;
+        ladderZoneCount = 0;
         immobilizedUntilTime = 0f;
         slowedUntilTime = 0f;
     }

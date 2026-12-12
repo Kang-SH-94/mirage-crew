@@ -28,3 +28,11 @@
 | moss (ambientCG `Moss002`) `Assets/_Project/Art/Textures/Regions/moss/` | 사진 질감 (색, 노멀, 그늘) | https://ambientcg.com/view?id=Moss002 | CC0 1.0 (퍼블릭 도메인) | 아니오 | 2026-12-12 |
 | rope (ambientCG `Rope001`) `Assets/_Project/Art/Textures/Regions/rope/` | 사진 질감 (색, 노멀, 그늘) | https://ambientcg.com/view?id=Rope001 | CC0 1.0 (퍼블릭 도메인) | 아니오 | 2026-12-12 |
 | canvas (ambientCG `Fabric001`) `Assets/_Project/Art/Textures/Regions/canvas/` | 사진 질감 (색, 노멀, 그늘) | https://ambientcg.com/view?id=Fabric001 | CC0 1.0 (퍼블릭 도메인) | 아니오 | 2026-12-12 |
+| cave-rock-wall (Poly Haven `rock_wall_08`) `Assets/_Project/Art/Textures/Regions/cave-rock-wall/` | 사진 질감 (색, 노멀, 그늘) | https://polyhaven.com/a/rock_wall_08 | CC0 1.0 (퍼블릭 도메인) | 아니오 | 2026-12-12 |
+| cave-floor (Poly Haven `rocky_terrain_02`) `Assets/_Project/Art/Textures/Regions/cave-floor/` | 사진 질감 (색, 노멀, 그늘) | https://polyhaven.com/a/rocky_terrain_02 | CC0 1.0 (퍼블릭 도메인) | 아니오 | 2026-12-12 |
+| dark-wet-rock (Poly Haven `dark_rock`) `Assets/_Project/Art/Textures/Regions/dark-wet-rock/` | 사진 질감 (색, 노멀, 그늘) | https://polyhaven.com/a/dark_rock | CC0 1.0 (퍼블릭 도메인) | 아니오 | 2026-12-12 |
+| dungeon-brick (Poly Haven `castle_brick_07`) `Assets/_Project/Art/Textures/Regions/dungeon-brick/` | 사진 질감 (색, 노멀, 그늘) | https://polyhaven.com/a/castle_brick_07 | CC0 1.0 (퍼블릭 도메인) | 아니오 | 2026-12-12 |
+| dungeon-floor (Poly Haven `cobblestone_floor_03`) `Assets/_Project/Art/Textures/Regions/dungeon-floor/` | 사진 질감 (색, 노멀, 그늘) | https://polyhaven.com/a/cobblestone_floor_03 | CC0 1.0 (퍼블릭 도메인) | 아니오 | 2026-12-12 |
+| ruin-mossy-wall (Poly Haven `mossy_stone_wall`) `Assets/_Project/Art/Textures/Regions/ruin-mossy-wall/` | 사진 질감 (색, 노멀, 그늘) | https://polyhaven.com/a/mossy_stone_wall | CC0 1.0 (퍼블릭 도메인) | 아니오 | 2026-12-12 |
+| ruin-sandstone-block (Poly Haven `sandstone_blocks_08`) `Assets/_Project/Art/Textures/Regions/ruin-sandstone-block/` | 사진 질감 (색, 노멀, 그늘) | https://polyhaven.com/a/sandstone_blocks_08 | CC0 1.0 (퍼블릭 도메인) | 아니오 | 2026-12-12 |
+| ruin-mossy-floor (Poly Haven `mossy_cobblestone`) `Assets/_Project/Art/Textures/Regions/ruin-mossy-floor/` | 사진 질감 (색, 노멀, 그늘) | https://polyhaven.com/a/mossy_cobblestone | CC0 1.0 (퍼블릭 도메인) | 아니오 | 2026-12-12 |

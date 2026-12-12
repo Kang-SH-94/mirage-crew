@@ -26,6 +26,9 @@ public class LanternRaise : MonoBehaviour
     [SerializeField, Tooltip("불꽃 모양 (불이 꺼지면 숨긴다)")]
     private Renderer flameRenderer;
 
+    [SerializeField, Tooltip("동굴·던전에서 켜지는 지역 랜턴 불빛 (있으면). 불이 꺼질 때 같이 끈다")]
+    private CrewLantern regionLantern;
+
     [SerializeField, Tooltip("느려지게 할 이동 스크립트")]
     private PlayerMovement movement;
 
@@ -119,6 +122,10 @@ public class LanternRaise : MonoBehaviour
             if (flameRenderer != null)
             {
                 flameRenderer.enabled = lit;
+            }
+            if (regionLantern != null)
+            {
+                regionLantern.SetSnuffed(!lit);
             }
             LitChanged?.Invoke(lit);
         }

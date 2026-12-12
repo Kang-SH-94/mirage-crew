@@ -115,10 +115,21 @@ public static class TestMapBuilder
     [MenuItem("Mirage Crew/Build Test Map")]
     public static void Build()
     {
+        // 기본 테스트 맵: C 노을 산악으로 시작하고 F6으로 세 바깥 지역을 돌려 본다. 게임 시작 씬(빌드 설정 맨 앞).
+        Build(RegionLightingSetup.StartRegion, ScenePath, SceneGuid, true);
+    }
+
+    /// <summary>
+    /// 테스트 맵을 만든다. 바깥 지역(협곡·고원·산악)마다 따로 테스트할 때는 RegionTestSceneBuilder가
+    /// 시작 지역과 씬 경로를 바꿔서 부른다. 맵 모양은 같고 머티리얼·하늘·빛이 그 지역 것으로 시작한다.
+    /// addToBuildSettings: 게임 시작 씬으로 빌드 설정 맨 앞에 넣을지 (지역별 테스트 씬은 넣지 않는다: 빌드 용량)
+    /// </summary>
+    public static void Build(RegionStyle startRegion, string scenePath, string sceneGuid, bool addToBuildSettings)
+    {
         // 테스트 맵은 이 메뉴가 매번 새로 만드는 결과물이라, 열려 있는 테스트 맵의 변경은 묻지 않고 버린다.
         // (예전에는 "저장할까요?", "덮어쓸까요?" 창이 떠서 테스트할 때마다 눌러야 했다)
         // 다른 씬(손으로 만든 씬)을 열어 둔 경우에만 저장할지 묻는다.
-        if (!IsOnlyTestMapOpen() && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+        if (!IsOnlyGeneratedSceneOpen(scenePath) && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
         {
             return;
         }
@@ -126,8 +137,80 @@ public static class TestMapBuilder
         // 기본 카메라와 조명이 들어 있는 새 씬에서 시작한다.
         Scene scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
 
-        TestMapMaterials materials = TestMapMaterials.CreateOrLoad(RegionLightingSetup.StartRegion);
+        TestMapMaterials materials = TestMapMaterials.CreateOrLoad(startRegion);
         Transform world = new GameObject("World").transform;
+
+        // 1~5) 땅, 다리, 캠프, 자연물, 함정, 보물, 환각 후보 자리 (원정 맵도 첫 지역으로 같은 함수를 쓴다)
+        OutdoorRegionParts parts = BuildOutdoorRegion(world, materials, null);
+        TrapEffectsSetup.Build(); // 함정이 터질 때의 흙먼지·파편·소리 (씬에 하나)
+        new GameObject("TrapDebugLabels").AddComponent<TrapDebugLabels>(); // F10: 함정 이름표 (개발용)
+        Trap[] traps = parts.traps;
+        TreasurePickup[] realTreasures = parts.treasures;
+
+        // 5-1) 환각 시스템 (서버 역할 + 이 컴퓨터 화면 쪽 + 가짜 물체 풀)
+        BuildHallucinationSystem(materials, traps, parts.fakeTrapSpots, parts.fakeTreasureSpots);
+
+        // 6) 플레이어, 카메라, 하늘·조명, HUD
+        Vector2 spawn = TestMapLayout.CampCenter + new Vector2(1.5f, -1f);
+        Transform spawnPoint = CreateSpawnPoint(new Vector3(spawn.x, TestMapLayout.GetSurfaceHeight(spawn.x, spawn.y) + 1.1f, spawn.y));
+        GameObject player = CreatePlayer(spawnPoint);
+        SetupCamera(player.transform);
+        // 지역 분위기 세 벌 (A 협곡, B 고원, C 산악). 맵은 시작 지역 머티리얼로 만들었고, F6으로 나머지로 바꿔 볼 수 있다.
+        // (CreateOrLoad는 이미 있는 머티리얼 파일을 불러오므로, 시작 지역 벌은 위의 materials와 같은 파일이다)
+        TestMapMaterials[] regionMaterials =
+        {
+            TestMapMaterials.CreateOrLoad(RegionStyle.Canyon),
+            TestMapMaterials.CreateOrLoad(RegionStyle.Highland),
+            TestMapMaterials.CreateOrLoad(RegionStyle.Alpine),
+        };
+        RegionLightingSetup.Apply(Camera.main, FindSun(), regionMaterials, Object.FindFirstObjectByType<InstancedGrassRenderer>(), startRegion);
+        Transform hud = CreateHud(player);
+        DamageFeedbackBuilder.Build(player, Camera.main, hud); // 맞았을 때·쓰러졌을 때 효과
+        // 올가미에 거꾸로 매달린 자세 (함정이 PlayerMovement를 "매달림" 상태로 바꾸면 이 스크립트가 몸을 뒤집는다)
+        player.transform.Find("Visual").gameObject.AddComponent<CharacterHangPose>();
+
+        // 7) 보상: 상자, 무거운 유물, E키 상호작용, 판 끝 결과 화면 (환각 시스템과 플레이어가 다 만들어진 뒤에)
+        RewardSystemBuilder.Build(materials, world, player, hud, realTreasures, TreasureKinds);
+
+        // 7-0) 몬스터 다섯 종 + 랜턴·던지는 돌 (보상·환각 시스템과 연결하므로 그 뒤에)
+        MonsterSystemBuilder.BuildForTestMap(materials, world, player, hud);
+
+        // 7-1) 멀티플레이 기본 틀: 네트워크 대원 프리팹, NetworkManager, 상태 글자 (혼자 할 때는 아무 일도 안 한다)
+        NetworkSetupBuilder.Build(hud);
+
+        // 7-2) Esc 옵션 메뉴 (HUD 안에 따로 Canvas를 두고, 클릭을 받기 위한 EventSystem도 만든다)
+        OptionsMenuBuilder.Build(hud);
+
+        // 8) HUD 글자를 모두 게임 글꼴로 (다른 빌더가 만든 글자까지 한 번에)
+        HudStyle.ApplyFontToAll(hud);
+
+        AssetDatabase.SaveAssets();
+        EnsureSceneMetaWithFixedGuid(scenePath, sceneGuid);
+        EditorSceneManager.SaveScene(scene, scenePath);
+        if (addToBuildSettings)
+        {
+            AddSceneToBuildSettings(scenePath);
+        }
+
+        Debug.Log("[TestMapBuilder] 테스트 맵을 만들었습니다: " + scenePath + "  Play 버튼을 눌러 보세요.");
+    }
+
+    /// <summary>테스트 맵 바깥 지역(협곡)을 만든 결과: 함정, 보물, 환각 후보 자리.</summary>
+    internal class OutdoorRegionParts
+    {
+        public Trap[] traps;
+        public TreasurePickup[] treasures;
+        public LootKind[] treasureKinds;
+        public Transform[] fakeTrapSpots;
+        public Transform[] fakeTreasureSpots;
+    }
+
+    /// <summary>
+    /// 테스트 맵의 땅과 그 위의 모든 것(다리, 시작 캠프, 자연물, 함정, 보물, 환각 후보 자리)을 parent 아래에 만든다.
+    /// 테스트 맵과 15분 원정 맵(첫 지역)이 같이 쓴다. extraClearSpots: 나무·풀을 비워 둘 자리를 더 줄 때 (없으면 null)
+    /// </summary>
+    internal static OutdoorRegionParts BuildOutdoorRegion(Transform world, TestMapMaterials materials, List<NatureDecorator.ClearSpot> extraClearSpots)
+    {
 
         // 1) 땅과 경계
         TerrainMeshBuilder.Build(world, materials.grass, materials.path, materials.cliffRock);
@@ -169,6 +252,10 @@ public static class TestMapBuilder
 
         clearSpots.AddRange(RewardSystemBuilder.GetClearSpots()); // 상자·유물 자리
         clearSpots.AddRange(MonsterSystemBuilder.GetTestMapClearSpots()); // 몬스터·돌무더기·가짜 몬스터 자리
+        if (extraClearSpots != null)
+        {
+            clearSpots.AddRange(extraClearSpots); // 부르는 쪽이 더 놓을 것 (원정 맵의 망루 등)
+        }
 
         // 4) 자연물. 바위 계단을 먼저 놓아야 그 주변에 풀이 자란다.
         NatureDecorator nature = new NatureDecorator(materials, clearSpots);
@@ -184,54 +271,14 @@ public static class TestMapBuilder
         }
         nature.Build(world);
 
-        // 5) 함정과 보물
-        Trap[] traps = BuildTraps(materials, trapPlacements, world);
-        TrapEffectsSetup.Build(); // 함정이 터질 때의 흙먼지·파편·소리 (씬에 하나)
-        new GameObject("TrapDebugLabels").AddComponent<TrapDebugLabels>(); // F10: 함정 이름표 (개발용)
-        TreasurePickup[] realTreasures = BuildTreasures(materials, treasurePositions);
+        // 5) 함정, 보물, 환각 후보 자리
+        OutdoorRegionParts parts = new OutdoorRegionParts();
+        parts.traps = BuildTraps(materials, trapPlacements, world);
+        parts.treasures = BuildTreasures(materials, treasurePositions, world);
+        parts.treasureKinds = TreasureKinds;
+        CreateFakeSpots(world, out parts.fakeTrapSpots, out parts.fakeTreasureSpots);
+        return parts;
 
-        // 5-1) 환각 시스템 (서버 역할 + 이 컴퓨터 화면 쪽 + 가짜 물체 풀)
-        BuildHallucinationSystem(materials, traps);
-
-        // 6) 플레이어, 카메라, 하늘·조명, HUD
-        Vector2 spawn = TestMapLayout.CampCenter + new Vector2(1.5f, -1f);
-        Transform spawnPoint = CreateSpawnPoint(new Vector3(spawn.x, TestMapLayout.GetSurfaceHeight(spawn.x, spawn.y) + 1.1f, spawn.y));
-        GameObject player = CreatePlayer(spawnPoint);
-        SetupCamera(player.transform);
-        // 지역 분위기 세 벌 (A 협곡, B 고원, C 산악). 맵은 C 머티리얼로 만들었고, F6으로 나머지로 바꿔 볼 수 있다.
-        TestMapMaterials[] regionMaterials =
-        {
-            TestMapMaterials.CreateOrLoad(RegionStyle.Canyon),
-            TestMapMaterials.CreateOrLoad(RegionStyle.Highland),
-            materials,
-        };
-        RegionLightingSetup.Apply(Camera.main, FindSun(), regionMaterials, Object.FindFirstObjectByType<InstancedGrassRenderer>());
-        Transform hud = CreateHud(player);
-        DamageFeedbackBuilder.Build(player, Camera.main, hud); // 맞았을 때·쓰러졌을 때 효과
-        // 올가미에 거꾸로 매달린 자세 (함정이 PlayerMovement를 "매달림" 상태로 바꾸면 이 스크립트가 몸을 뒤집는다)
-        player.transform.Find("Visual").gameObject.AddComponent<CharacterHangPose>();
-
-        // 7) 보상: 상자, 무거운 유물, E키 상호작용, 판 끝 결과 화면 (환각 시스템과 플레이어가 다 만들어진 뒤에)
-        RewardSystemBuilder.Build(materials, world, player, hud, realTreasures, TreasureKinds);
-
-        // 7-0) 몬스터 다섯 종 + 랜턴·던지는 돌 (보상·환각 시스템과 연결하므로 그 뒤에)
-        MonsterSystemBuilder.BuildForTestMap(materials, world, player, hud);
-
-        // 7-1) 멀티플레이 기본 틀: 네트워크 대원 프리팹, NetworkManager, 상태 글자 (혼자 할 때는 아무 일도 안 한다)
-        NetworkSetupBuilder.Build(hud);
-
-        // 7-2) Esc 옵션 메뉴 (HUD 안에 따로 Canvas를 두고, 클릭을 받기 위한 EventSystem도 만든다)
-        OptionsMenuBuilder.Build(hud);
-
-        // 8) HUD 글자를 모두 게임 글꼴로 (다른 빌더가 만든 글자까지 한 번에)
-        HudStyle.ApplyFontToAll(hud);
-
-        AssetDatabase.SaveAssets();
-        EnsureSceneMetaWithFixedGuid();
-        EditorSceneManager.SaveScene(scene, ScenePath);
-        AddSceneToBuildSettings(ScenePath);
-
-        Debug.Log("[TestMapBuilder] 테스트 맵을 만들었습니다: " + ScenePath + "  Play 버튼을 눌러 보세요.");
     }
 
     // ---------------------------------------------------------------- 경계
@@ -264,6 +311,7 @@ public static class TestMapBuilder
     private static Trap[] BuildTraps(TestMapMaterials materials, TrapPlacement[] placements, Transform world)
     {
         Transform parent = new GameObject("Traps").transform;
+        parent.SetParent(world, false); // 지역을 끌 때 같이 꺼지게
         Transform supports = new GameObject("TrapSupports").transform; // 함정 주변 나무·바위 (환각과 상관없이 늘 보임)
         supports.SetParent(world, false);
         Trap[] traps = new Trap[placements.Length];
@@ -331,9 +379,10 @@ public static class TestMapBuilder
         return positions;
     }
 
-    private static TreasurePickup[] BuildTreasures(TestMapMaterials materials, List<Vector3> positions)
+    private static TreasurePickup[] BuildTreasures(TestMapMaterials materials, List<Vector3> positions, Transform world)
     {
         Transform parent = new GameObject("Treasures").transform;
+        parent.SetParent(world, false); // 지역을 끌 때 같이 꺼지게 지역 아래에 둔다
         TreasurePickup[] pickups = new TreasurePickup[positions.Count];
         for (int i = 0; i < positions.Count; i++)
         {
@@ -358,18 +407,20 @@ public static class TestMapBuilder
 
     // ---------------------------------------------------------------- 환각 시스템
 
-    private static void BuildHallucinationSystem(TestMapMaterials materials, Trap[] traps)
+    // 테스트 맵의 환각 후보 자리(빈 오브젝트)를 만든다.
+    private static void CreateFakeSpots(Transform parent, out Transform[] fakeTrapSpots, out Transform[] fakeTreasureSpots)
     {
         // 후보 자리: 위치와 회전만 있는 빈 오브젝트
         Transform spots = new GameObject("HallucinationSpots").transform;
-        Transform[] fakeTrapSpots = new Transform[FakeTrapSpotPositions.Length];
+        spots.SetParent(parent, false);
+        fakeTrapSpots = new Transform[FakeTrapSpotPositions.Length];
         for (int i = 0; i < FakeTrapSpotPositions.Length; i++)
         {
             Vector2 p = FakeTrapSpotPositions[i];
             fakeTrapSpots[i] = CreateSpot("FakeTrapSpot_" + (i + 1), spots,
                 new Vector3(p.x, TestMapLayout.GetSurfaceHeight(p.x, p.y), p.y), i * 61f + 20f);
         }
-        Transform[] fakeTreasureSpots = new Transform[FakeTreasureSpotPositions.Length];
+        fakeTreasureSpots = new Transform[FakeTreasureSpotPositions.Length];
         for (int i = 0; i < FakeTreasureSpotPositions.Length; i++)
         {
             Vector2 p = FakeTreasureSpotPositions[i];
@@ -377,7 +428,14 @@ public static class TestMapBuilder
             fakeTreasureSpots[i] = CreateSpot("FakeTreasureSpot_" + (i + 1), spots,
                 new Vector3(p.x, TestMapLayout.GetSurfaceHeight(p.x, p.y), p.y), i * 67f);
         }
+    }
 
+    /// <summary>
+    /// 환각 시스템 (서버 역할 + 이 컴퓨터 화면 쪽 + 가짜 물체 풀)을 만들고 연결한다.
+    /// 지역별 테스트 씬(RegionTestSceneBuilder)도 자기 지역의 함정·후보 자리를 넘겨서 쓴다.
+    /// </summary>
+    internal static void BuildHallucinationSystem(TestMapMaterials materials, Trap[] traps, Transform[] fakeTrapSpots, Transform[] fakeTreasureSpots)
+    {
         // 화면 쪽 + 가짜 물체 풀
         GameObject viewObject = new GameObject("LocalHallucinationView");
         HallucinationWobble wobble = viewObject.AddComponent<HallucinationWobble>();
@@ -436,14 +494,14 @@ public static class TestMapBuilder
 
     // ---------------------------------------------------------------- 플레이어
 
-    private static Transform CreateSpawnPoint(Vector3 position)
+    internal static Transform CreateSpawnPoint(Vector3 position)
     {
         Transform spawnPoint = new GameObject("SpawnPoint").transform;
         spawnPoint.position = position;
         return spawnPoint;
     }
 
-    private static GameObject CreatePlayer(Transform spawnPoint)
+    internal static GameObject CreatePlayer(Transform spawnPoint)
     {
         // 빈 오브젝트에 CharacterController(높이 2m)를 붙이고, 겉모습은 자식 "Visual"로 따로 만든다.
         // 이렇게 나누면 겉모습을 바꿔도 이동/충돌 코드는 그대로 둘 수 있다.
@@ -487,7 +545,7 @@ public static class TestMapBuilder
         });
     }
 
-    private static void SetupCamera(Transform player)
+    internal static void SetupCamera(Transform player)
     {
         Camera camera = Camera.main;
         camera.transform.position = player.position + new Vector3(0f, 0.7f, 0f);
@@ -509,7 +567,7 @@ public static class TestMapBuilder
 
     // ---------------------------------------------------------------- HUD
 
-    private static Transform CreateHud(GameObject player)
+    internal static Transform CreateHud(GameObject player)
     {
         GameObject canvasObject = new GameObject("HUD");
         Canvas canvas = canvasObject.AddComponent<Canvas>();
@@ -537,7 +595,7 @@ public static class TestMapBuilder
         return canvasObject.transform;
     }
 
-    private static Text CreateHudText(string name, Transform parent, Vector2 topLeftOffset)
+    internal static Text CreateHudText(string name, Transform parent, Vector2 topLeftOffset)
     {
         GameObject textObject = new GameObject(name, typeof(RectTransform));
         textObject.transform.SetParent(parent, false);
@@ -566,7 +624,7 @@ public static class TestMapBuilder
 
     // 새 씬에 기본으로 들어 있는 해(Directional Light)를 찾는다.
     // 모닥불 빛(Point Light)도 있으므로 종류를 확인해서 고른다.
-    private static Light FindSun()
+    internal static Light FindSun()
     {
         Light[] lights = Object.FindObjectsByType<Light>(FindObjectsSortMode.None);
         for (int i = 0; i < lights.Length; i++)
@@ -579,13 +637,15 @@ public static class TestMapBuilder
         return null;
     }
 
-    // 열려 있는 씬이 테스트 맵 하나뿐인지 (또는 저장 안 한 새 씬뿐인지).
-    private static bool IsOnlyTestMapOpen()
+    // 열려 있는 씬이 이 도구가 만드는 씬 하나뿐인지 (또는 저장 안 한 새 씬뿐인지).
+    // 지역별 테스트 씬도 같은 규칙을 쓴다 (매번 새로 만드는 결과물이라 변경을 묻지 않고 버린다).
+    internal static bool IsOnlyGeneratedSceneOpen(string scenePath)
     {
         for (int i = 0; i < SceneManager.sceneCount; i++)
         {
             Scene open = SceneManager.GetSceneAt(i);
-            bool isGenerated = open.path == ScenePath || string.IsNullOrEmpty(open.path);
+            bool isGenerated = open.path == scenePath || open.path == ScenePath
+                || open.path.StartsWith("Assets/_Project/Scenes/Regions/") || string.IsNullOrEmpty(open.path);
             if (!isGenerated && open.isDirty)
             {
                 return false;
@@ -598,22 +658,22 @@ public static class TestMapBuilder
     // 유니티는 씬을 저장하면서 옆에 있는 .meta의 GUID를 그대로 쓴다. 그래서 .meta를 먼저 써 두면 몇 번을 새로 만들어도 번호가 같다.
     // 이미 다른 번호로 만들어진 씬(예전 버전에서 만든 것)이 있으면 지우고 다시 맞춘다.
     // (지금 열린 씬은 저장 안 한 새 씬이라 옛 파일을 지워도 안전하다)
-    private static void EnsureSceneMetaWithFixedGuid()
+    internal static void EnsureSceneMetaWithFixedGuid(string scenePath, string sceneGuid)
     {
-        if (AssetDatabase.AssetPathToGUID(ScenePath) == SceneGuid)
+        if (AssetDatabase.AssetPathToGUID(scenePath) == sceneGuid)
         {
             return;
         }
-        if (File.Exists(ScenePath))
+        if (File.Exists(scenePath))
         {
-            AssetDatabase.DeleteAsset(ScenePath); // 씬과 .meta를 같이 지운다
+            AssetDatabase.DeleteAsset(scenePath); // 씬과 .meta를 같이 지운다
         }
 
         // 유니티 에디터의 현재 폴더는 프로젝트 폴더라서 "Assets/..." 경로를 그대로 쓸 수 있다.
-        string metaPath = ScenePath + ".meta";
+        string metaPath = scenePath + ".meta";
         File.WriteAllText(metaPath,
             "fileFormatVersion: 2\n" +
-            "guid: " + SceneGuid + "\n" +
+            "guid: " + sceneGuid + "\n" +
             "DefaultImporter:\n" +
             "  externalObjects: {}\n" +
             "  userData: \n" +

@@ -36,6 +36,12 @@ public class MonsterDirector : MonoBehaviour, IMonsterWorld
     [SerializeField, Tooltip("가짜 몬스터가 나타날 수 있는 자리 (땅 위 점)")]
     private Transform[] fakeSpots;
 
+    [SerializeField, Tooltip("여러 지역 맵에서 진짜 몬스터마다 속한 지역 번호 (realMonsters와 같은 순서). 비워 두면 모두 한 지역")]
+    private int[] monsterRegions;
+
+    [SerializeField, Tooltip("여러 지역 맵에서 가짜 자리마다 속한 지역 번호 (fakeSpots와 같은 순서). 비워 두면 모두 한 지역")]
+    private int[] fakeSpotRegions;
+
     [SerializeField, Tooltip("여우가 떨어뜨리는 돈 주머니 풀")]
     private MonsterLootDrop[] dropPool;
 
@@ -263,6 +269,10 @@ public class MonsterDirector : MonoBehaviour, IMonsterWorld
         MonsterNetworkChannel broadcaster = Broadcaster;
         for (int i = 0; i < realBrains.Length; i++)
         {
+            if (!IsInCurrentRegion(monsterRegions, i))
+            {
+                continue; // 다른 지역(꺼진 지역) 몬스터는 생각하지 않는다. 땅도 꺼져 있고, 연산도 아낀다
+            }
             TrackedBrain tracked = realBrains[i];
             tracked.brain.Tick(deltaTime);
             MonsterBrain brain = tracked.brain;
@@ -365,24 +375,27 @@ public class MonsterDirector : MonoBehaviour, IMonsterWorld
         for (int i = 0; i < realBrains.Length; i++)
         {
             MonsterKind kind = realBrains[i].brain.kind;
-            if (kind != MonsterKind.MimicChest && !fakeKindChoices.Contains(kind))
+            if (IsInCurrentRegion(monsterRegions, i) && kind != MonsterKind.MimicChest && !fakeKindChoices.Contains(kind))
             {
                 fakeKindChoices.Add(kind);
             }
         }
-        int spotCount = fakeSpots != null ? fakeSpots.Length : 0;
+        // 지금 지역의 가짜 자리만 카드로 모은다. 섞어서 앞에서부터 쓴다 (같은 자리에 둘이 겹치지 않게). 지역 시작 때 한 번이라 가볍다.
+        spotDeck.Clear();
+        int allSpots = fakeSpots != null ? fakeSpots.Length : 0;
+        for (int i = 0; i < allSpots; i++)
+        {
+            if (IsInCurrentRegion(fakeSpotRegions, i))
+            {
+                spotDeck.Add(i);
+            }
+        }
+        int spotCount = spotDeck.Count;
         if (fakeKindChoices.Count == 0 || spotCount == 0)
         {
             return;
         }
         int count = MonsterRuleMath.PickFakeCount(rules.fakes.minFakes, rules.fakes.maxFakes, spotCount, Random.value * 0.9999);
-
-        // 자리 카드를 섞어 앞에서부터 쓴다 (같은 자리에 둘이 겹치지 않게). 지역 시작 때 한 번이라 가볍다.
-        spotDeck.Clear();
-        for (int i = 0; i < spotCount; i++)
-        {
-            spotDeck.Add(i);
-        }
         if (!phantomsByViewer.TryGetValue(viewer, out List<TrackedBrain> list))
         {
             list = new List<TrackedBrain>(4);
@@ -400,6 +413,16 @@ public class MonsterDirector : MonoBehaviour, IMonsterWorld
             MonsterBrain brain = CreateBrain(kind, nextFakeId++, spot.position, spot.eulerAngles.y, true, viewer);
             list.Add(new TrackedBrain { brain = brain });
         }
+    }
+
+    // 여러 지역 맵에서 index번째 물체가 지금 지역에 있는지. 지역 번호표가 없으면(한 지역 맵) 늘 true.
+    private bool IsInCurrentRegion(int[] regionTable, int index)
+    {
+        if (regionTable == null || index >= regionTable.Length || hallucination == null)
+        {
+            return true;
+        }
+        return regionTable[index] == hallucination.CurrentRegionIndex;
     }
 
     // 그 사람의 가짜를 모두 지운다. tellViewer = 그 사람 화면에서도 사라지게 알릴지.
