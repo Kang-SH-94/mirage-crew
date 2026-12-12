@@ -71,9 +71,26 @@ public static class MonsterSystemBuilder
         new TestSpot(MonsterKind.LightEaters, new Vector2(-15f, 19f), 0f),
         // 수호 석상: 언덕 상자(21.5, -6)를 지킨다. 언덕 아래 남동쪽 받침돌.
         new TestSpot(MonsterKind.WatcherStatue, new Vector2(25f, -13f), 320f),
-        // 흉내 상자: 다리 건너 북동쪽 숲, 진짜 상자(9, 26)에서 조금 떨어진 곳. 둘 중 하나가 가짜.
-        new TestSpot(MonsterKind.MimicChest, new Vector2(15f, 23.5f), 235f),
+        // 흉내 상자: 다리 건너 북동쪽 숲, 진짜 상자(9, 26) 바로 곁에 같은 방향으로 나란히. 둘 중 하나가 가짜.
+        // (상자가 아무것도 없는 곳에 홀로 있으면 어울리지 않고 의심도 덜 된다. 진짜 상자 곁이어야 "어느 쪽?"이 생긴다)
+        new TestSpot(MonsterKind.MimicChest, new Vector2(12.3f, 24.7f), 250f),
     };
+
+    // 장식 석상: 진짜 수호 석상 양옆에 똑같이 생긴 석상 둘 (길가 사당). 셋 중 어느 것이 움직이는지 의심하게 한다.
+    private static readonly TestSpot[] TestMapDecoyStatues =
+    {
+        new TestSpot(MonsterKind.WatcherStatue, new Vector2(26.85f, -11.46f), 320f),
+        new TestSpot(MonsterKind.WatcherStatue, new Vector2(23.15f, -14.54f), 320f),
+    };
+
+    // 여우 굴: 여우 자리 뒤 큰 굴 하나 + 근처 빈 굴 둘 (여우가 숨었다 다시 나오는 동네로 보이게). z = 크기 배율
+    private static readonly Vector3[] TestMapBurrows =
+    {
+        new Vector3(-18.6f, -4.1f, 1f),
+        new Vector3(-15.8f, -1.2f, 0.7f),
+        new Vector3(-21.4f, -0.6f, 0.6f),
+    };
+    private static readonly float[] TestMapBurrowYaws = { 160f, 210f, 120f };
 
     // 돌무더기: 캠프, 다리 남쪽, 몬스터마다 근처 하나씩
     private static readonly Vector2[] TestMapStonePiles =
@@ -110,6 +127,14 @@ public static class MonsterSystemBuilder
         {
             spots.Add(new NatureDecorator.ClearSpot(TestMapStonePiles[i], 0.8f));
         }
+        for (int i = 0; i < TestMapDecoyStatues.Length; i++)
+        {
+            spots.Add(new NatureDecorator.ClearSpot(TestMapDecoyStatues[i].position, 1.6f));
+        }
+        for (int i = 0; i < TestMapBurrows.Length; i++)
+        {
+            spots.Add(new NatureDecorator.ClearSpot(new Vector2(TestMapBurrows[i].x, TestMapBurrows[i].y), 1.2f));
+        }
         for (int i = 0; i < TestMapFakeSpots.Length; i++)
         {
             spots.Add(new NatureDecorator.ClearSpot(TestMapFakeSpots[i], 1.2f));
@@ -135,7 +160,23 @@ public static class MonsterSystemBuilder
         {
             fakeSpots[i] = Grounded(TestMapFakeSpots[i]);
         }
+        BuildCanyonMonsterHomes(materials, world);
         return Build(materials, world, player, hud, monsters, piles, fakeSpots);
+    }
+
+    // 협곡 몬스터가 사는 자리를 꾸민다: 여우 굴 셋, 수호 석상 양옆의 장식 석상 둘.
+    // 테스트 맵과 원정 맵의 협곡이 같은 땅이라 둘 다 이 함수를 쓴다.
+    private static void BuildCanyonMonsterHomes(TestMapMaterials materials, Transform parent)
+    {
+        for (int i = 0; i < TestMapBurrows.Length; i++)
+        {
+            Vector2 spot = new Vector2(TestMapBurrows[i].x, TestMapBurrows[i].y);
+            MonsterShapeBuilder.CreateFoxBurrow("FoxBurrow_" + (i + 1), parent, Grounded(spot), TestMapBurrowYaws[i], TestMapBurrows[i].z, materials);
+        }
+        for (int i = 0; i < TestMapDecoyStatues.Length; i++)
+        {
+            MonsterShapeBuilder.CreateStatueDecoy(parent, Grounded(TestMapDecoyStatues[i].position), TestMapDecoyStatues[i].yaw, materials);
+        }
     }
 
     // ---------------------------------------------------------------- 15분 원정 맵 자리
@@ -145,8 +186,9 @@ public static class MonsterSystemBuilder
     private static readonly Vector3 CaveSwarmOffset = new Vector3(5f, -1.5f, 17.5f);      // 큰 방 남쪽 (CaveRegionBuilder.PathPoints 3번 근처)
     private static readonly Vector3[] CaveFakeOffsets = { new Vector3(0.5f, -3f, 10f), new Vector3(6f, -3.5f, 30f) };
     private static readonly Vector3 CavePileOffset = new Vector3(1.8f, 0f, 1f);           // 입구 방 벽 밑
-    private static readonly Vector3 RuinsStatueOffset = new Vector3(5f, 3f, 21f);          // 신전 단 위 동쪽, 계단 쪽을 본다
-    private static readonly Vector3 RuinsMimicOffset = new Vector3(-3f, 3f, 30f);          // 무너진 뒷벽 너머 뒤뜰 (출구 앞)
+    // 신전 단 동쪽 줄: 기둥(x 4.2, z 10·14·18·22) 사이마다 석상 하나씩. 담(x 7.05)과 기둥 받침(x 4.8) 사이에 받침돌(폭 1.1m)이 들어간다.
+    private static readonly Vector3 RuinsStatueOffset = new Vector3(5.9f, 3f, 20f);
+    private static readonly Vector3[] RuinsDecoyStatueOffsets = { new Vector3(5.9f, 3f, 12f), new Vector3(5.9f, 3f, 16f) };
     private static readonly Vector3[] RuinsFakeOffsets = { new Vector3(0.5f, 0f, -6f), new Vector3(-7f, 0f, 2f), new Vector3(-4f, 3f, 15f) };
     private static readonly Vector3 RuinsPileOffset = new Vector3(2f, 0f, -10f);           // 숲길 입구 쪽
 
@@ -165,10 +207,16 @@ public static class MonsterSystemBuilder
         List<int> fakeRegions = new List<int>();
 
         // 지역 0: 협곡 (테스트 맵과 같은 땅). 여우·산양 자리와 돌무더기·가짜 자리를 그대로 쓴다.
+        // 흉내 상자도 협곡의 진짜 상자(9, 26) 곁에 둔다 (상자가 있는 곳에 섞여 있어야 어울린다). 여우 굴도 같다.
+        for (int i = 0; i < TestMapBurrows.Length; i++)
+        {
+            Vector2 spot = new Vector2(TestMapBurrows[i].x, TestMapBurrows[i].y);
+            MonsterShapeBuilder.CreateFoxBurrow("FoxBurrow_" + (i + 1), regionRoots[0], Grounded(spot), TestMapBurrowYaws[i], TestMapBurrows[i].z, materials);
+        }
         for (int i = 0; i < TestMapMonsters.Length; i++)
         {
             MonsterKind kind = TestMapMonsters[i].kind;
-            if (kind == MonsterKind.SandFox || kind == MonsterKind.HornGoat)
+            if (kind == MonsterKind.SandFox || kind == MonsterKind.HornGoat || kind == MonsterKind.MimicChest)
             {
                 monsters.Add(new MonsterPlacement(kind, Grounded(TestMapMonsters[i].position), TestMapMonsters[i].yaw, 0, regionRoots[0]));
             }
@@ -195,8 +243,12 @@ public static class MonsterSystemBuilder
         }
 
         // 지역 2: 유적 (석상, 흉내 상자)
-        monsters.Add(new MonsterPlacement(MonsterKind.WatcherStatue, GroundedByRay(ruinsOrigin + RuinsStatueOffset), 225f, 2, regionRoots[2]));
-        monsters.Add(new MonsterPlacement(MonsterKind.MimicChest, GroundedByRay(ruinsOrigin + RuinsMimicOffset), 90f, 2, regionRoots[2]));
+        // 석상: 신전 단 동쪽 줄의 석상 셋 중 하나가 진짜다 (나머지 둘은 똑같이 생긴 장식). 모두 가운데 통로를 본다.
+        monsters.Add(new MonsterPlacement(MonsterKind.WatcherStatue, GroundedByRay(ruinsOrigin + RuinsStatueOffset), 270f, 2, regionRoots[2]));
+        for (int i = 0; i < RuinsDecoyStatueOffsets.Length; i++)
+        {
+            MonsterShapeBuilder.CreateStatueDecoy(regionRoots[2], GroundedByRay(ruinsOrigin + RuinsDecoyStatueOffsets[i]), 270f, materials);
+        }
         piles.Add(GroundedByRay(ruinsOrigin + RuinsPileOffset));
         pileParents.Add(regionRoots[2]);
         for (int i = 0; i < RuinsFakeOffsets.Length; i++)

@@ -381,82 +381,121 @@ public static class MonsterShapeBuilder
     // ---------------------------------------------------------------- 석상
 
     // 특징: 키 2.2m의 오래된 수호자 석상. 투구를 쓴 길쭉한 가면 얼굴(이마 골, 콧날), 깊은 눈구멍 속 희미한 불씨,
-    //       넓은 어깨 갑옷, 두 팔을 앞으로 뻗어 "잡으려는" 자세, 허리띠와 깊은 옷 주름. 금 간 자국.
-    //       몸·옷자락·어깨·팔·손가락은 하나로 깎은 매끈한 돌 덩어리(MonsterBlobMesh) → 원기둥을 꽂은 이음새가 없다.
-    //       움직이는 몬스터라 이끼·흙·붙은 돌은 두지 않는다 (사용자 지적: 움직이는 것에 흙·돌이 붙어 있으면 이상하다).
+    //       넓은 어깨 갑옷, 두 팔을 앞으로 뻗어 "잡으려는" 자세, 허리띠와 칼로 깎은 듯한 옷 주름.
+    //       테스트 지적("석상 질감이 너무 말랑하다"): 둥근 덩어리 대신 모서리가 선 상자 조각을 깎아 맞추고(Box),
+    //       면을 각지게 칠해(flatShaded) 끌로 쪼아 낸 면이 보이게 한다. 귀퉁이는 이가 빠지게 파낸다(Carve).
+    //       팔은 같은 덩어리라 어깨에서 이음새 없이 이어진다. 움직이는 몬스터라 이끼·흙·붙은 돌은 두지 않는다.
+    //       유적의 다른 석상(CreateStatueDecoy)과 똑같이 생겨서, 어느 것이 움직이는지 의심하게 만든다.
     private static void BuildStatue(GameObject root, Transform visual)
+    {
+        Transform body = Group("Body", visual, Vector3.zero);
+        BuildStatueShape(body);
+        StatuePose pose = root.AddComponent<StatuePose>();
+        EditorAssetUtility.SetReference(pose, "body", body);
+    }
+
+    // 석상 모양 (움직이는 석상과 장식 석상이 함께 쓴다 → 늘 똑같이 생긴다)
+    private static void BuildStatueShape(Transform body)
     {
         Mesh smooth = NatureMeshLibrary.GetLumpySphere("Lumpy_StatueHead", 2, 0.03f, 63);
         Mesh plate = ProceduralMeshLibrary.GetRoundedBox("RBox_StatuePlate", new Vector3(1f, 1f, 1f), 0.15f, 2);
-        Mesh belt = ProceduralMeshLibrary.GetTorus("Torus_StatueBelt", 0.31f, 0.04f, 28, 8);
 
-        Transform body = Group("Body", visual, Vector3.zero);
-        MonsterBlobMesh stone = new MonsterBlobMesh(0.024f, 0.07f);
-        // 옷자락: 바닥에서 살짝 퍼진 치마 + 위로 좁아지는 몸
-        stone.Ellipsoid(new Vector3(0f, 0.1f, 0f), new Vector3(0.4f, 0.11f, 0.36f), Vector3.zero, 0);
-        stone.Capsule(new Vector3(0f, 0.32f, 0f), new Vector3(0f, 0.95f, 0f), 0.34f, 0.28f, 0); // 둥근 밑동이 땅 아래로 내려가지 않게 시작을 올린다
+        MonsterBlobMesh stone = new MonsterBlobMesh(0.03f, 0.025f);
+        stone.flatShaded = true;
+        // 옷자락: 바닥의 넓은 단 + 위로 좁아지는 세 단 (팔각 기둥처럼 두 상자를 45도 엇갈려 겹친다)
+        for (int turn = 0; turn < 2; turn++)
+        {
+            Vector3 twist = new Vector3(0f, turn * 45f, 0f);
+            stone.Box(new Vector3(0f, 0.12f, 0f), new Vector3(0.37f, 0.12f, 0.34f), twist, 0.02f, 0);
+            stone.Box(new Vector3(0f, 0.5f, 0f), new Vector3(0.32f, 0.27f, 0.29f), twist, 0.02f, 0);
+            stone.Box(new Vector3(0f, 0.86f, 0f), new Vector3(0.28f, 0.1f, 0.26f), twist, 0.02f, 0);
+        }
         for (int i = 0; i < 7; i++)
         {
-            // 옷 주름: 몸 겉에 세로로 솟은 둥근 띠 (녹아 붙어 깊은 골이 생긴다)
-            float angle = (-90f + i * 30f) * Mathf.Deg2Rad;
-            Vector3 dir = new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle));
-            stone.Capsule(dir * 0.36f + new Vector3(0f, 0.12f, 0f), dir * 0.28f + new Vector3(0f, 0.9f, 0f), 0.05f, 0.03f, 0);
+            // 옷 주름: 칼로 깎은 세로 띠. 아래가 넓고 위가 좁게 살짝 기울인다.
+            float angle = -90f + i * 30f;
+            Vector3 dir = Quaternion.Euler(0f, angle, 0f) * Vector3.forward;
+            stone.Box(dir * 0.33f + new Vector3(0f, 0.45f, 0f), new Vector3(0.03f, 0.4f, 0.035f), new Vector3(-4f, angle, 0f), 0.01f, 0);
         }
-        stone.Ellipsoid(new Vector3(0f, 1.15f, 0.02f), new Vector3(0.33f, 0.26f, 0.24f), Vector3.zero, 0);   // 가슴
-        stone.Capsule(new Vector3(0f, 1.3f, 0f), new Vector3(0f, 1.55f, 0.02f), 0.11f, 0.1f, 0);             // 목
-        stone.Ellipsoid(new Vector3(0f, 1.72f, 0.01f), new Vector3(0.2f, 0.24f, 0.21f), Vector3.zero, 0);    // 투구
-        stone.Ellipsoid(new Vector3(0f, 1.65f, 0.13f), new Vector3(0.14f, 0.2f, 0.1f), Vector3.zero, 0);     // 얼굴
-        stone.Capsule(new Vector3(0f, 1.55f, 0.15f), new Vector3(0f, 1.46f, 0.14f), 0.06f, 0.035f, 0);       // 턱
+        // 가슴 갑옷: 넓은 판 + 가운데 솟은 등줄
+        stone.Box(new Vector3(0f, 1.13f, 0.02f), new Vector3(0.31f, 0.22f, 0.21f), Vector3.zero, 0.05f, 0);
+        stone.Box(new Vector3(0f, 1.15f, 0.21f), new Vector3(0.05f, 0.18f, 0.03f), Vector3.zero, 0.01f, 0);
+        stone.Box(new Vector3(0f, 0.95f, 0f), new Vector3(0.31f, 0.045f, 0.28f), new Vector3(0f, 22.5f, 0f), 0.01f, 0); // 허리띠
+        stone.Capsule(new Vector3(0f, 1.3f, 0f), new Vector3(0f, 1.52f, 0.02f), 0.1f, 0.09f, 0);                       // 목
+        // 투구와 얼굴: 모서리가 선 상자 투구 + 길쭉한 가면 + 각진 턱
+        stone.Box(new Vector3(0f, 1.74f, 0f), new Vector3(0.18f, 0.2f, 0.19f), Vector3.zero, 0.07f, 0);
+        stone.Box(new Vector3(0f, 1.64f, 0.12f), new Vector3(0.13f, 0.17f, 0.08f), Vector3.zero, 0.03f, 0);
+        stone.Box(new Vector3(0f, 1.47f, 0.14f), new Vector3(0.07f, 0.05f, 0.05f), new Vector3(15f, 0f, 0f), 0.01f, 0);
         for (int side = -1; side <= 1; side += 2)
         {
-            stone.Ellipsoid(new Vector3(0.36f * side, 1.33f, 0f), new Vector3(0.17f, 0.11f, 0.17f), new Vector3(0f, 0f, -20f * side), 0); // 어깨 갑옷
-            // 팔: 어깨에서 앞·조금 아래로 뻗어 "잡으려는" 자세. 위팔 → 팔꿈치 → 아래팔 → 손 → 굽은 손가락 넷
+            // 어깨 갑옷: 겹친 두 장의 판
+            stone.Box(new Vector3(0.35f * side, 1.33f, 0f), new Vector3(0.16f, 0.06f, 0.17f), new Vector3(0f, 0f, -22f * side), 0.02f, 0);
+            stone.Box(new Vector3(0.4f * side, 1.25f, 0f), new Vector3(0.12f, 0.05f, 0.15f), new Vector3(0f, 0f, -35f * side), 0.02f, 0);
+            // 팔: 어깨에서 앞·조금 아래로 뻗어 "잡으려는" 자세. 위팔 → 팔꿈치 → 아래팔(팔찌) → 손 → 굽은 손가락 넷
             Quaternion armTurn = Quaternion.Euler(70f, -8f * side, 0f);
             Vector3 along = armTurn * Vector3.up;
             Vector3 across = armTurn * Vector3.right;
-            Vector3 palmDown = armTurn * Vector3.back; // 손등 반대쪽 (손가락이 굽는 쪽)
+            Vector3 palmDown = armTurn * Vector3.back; // 손가락이 굽는 쪽
             Vector3 shoulder = new Vector3(0.37f * side, 1.3f, 0.02f);
             Vector3 elbow = shoulder + along * 0.34f;
             Vector3 wrist = shoulder + along * 0.64f;
-            stone.Capsule(shoulder, elbow, 0.1f, 0.083f, 0);
-            stone.Ellipsoid(elbow, new Vector3(0.085f, 0.085f, 0.085f), Vector3.zero, 0);
-            stone.Capsule(elbow, wrist, 0.083f, 0.066f, 0);
-            stone.Ellipsoid(wrist + along * 0.06f, new Vector3(0.075f, 0.085f, 0.04f), new Vector3(70f, -8f * side, 0f), 0);
+            stone.Capsule(shoulder, elbow, 0.095f, 0.08f, 0);
+            stone.Capsule(elbow, wrist, 0.08f, 0.064f, 0);
+            stone.Box(elbow + along * 0.16f, new Vector3(0.085f, 0.06f, 0.085f), new Vector3(70f, -8f * side, 0f), 0.01f, 0); // 팔찌
+            stone.Box(wrist + along * 0.06f, new Vector3(0.07f, 0.07f, 0.03f), new Vector3(70f, -8f * side, 0f), 0.01f, 0);   // 손바닥
             for (int finger = 0; finger < 4; finger++)
             {
-                Vector3 knuckle = wrist + along * 0.13f + across * (-0.045f + finger * 0.03f);
+                Vector3 knuckle = wrist + along * 0.12f + across * (-0.045f + finger * 0.03f);
                 Vector3 middle = knuckle + along * 0.05f + palmDown * 0.01f;
                 Vector3 tip = middle + along * 0.03f + palmDown * 0.035f;
-                stone.Capsule(knuckle, middle, 0.017f, 0.015f, 0);
+                stone.Capsule(knuckle, middle, 0.016f, 0.015f, 0);
                 stone.Capsule(middle, tip, 0.015f, 0.011f, 0);
             }
             Vector3 thumbBase = wrist + along * 0.07f - across * 0.06f * side + palmDown * 0.02f;
-            stone.Capsule(thumbBase, thumbBase + along * 0.05f + palmDown * 0.03f, 0.018f, 0.012f, 0);
+            stone.Capsule(thumbBase, thumbBase + along * 0.05f + palmDown * 0.03f, 0.017f, 0.012f, 0);
         }
+        // 이 빠진 자리: 옷자락 앞 귀퉁이, 왼쪽 어깨 판 끝, 투구 오른쪽 위 (오래된 돌)
+        stone.Carve(new Vector3(0.4f, 0.26f, 0.36f), 0.12f); // 중심을 모서리 바깥에 두어 둥근 구멍이 아니라 귀퉁이가 떨어져 나간 모양
+        stone.Carve(new Vector3(-0.5f, 1.38f, 0.12f), 0.07f);
+        stone.Carve(new Vector3(0.17f, 1.92f, 0.1f), 0.06f);
         BlobPart("Carved", body, stone.Build("Blob_StatueBody", 1, Vector3.up, 1.2f), new[] { statueStone });
-        Part("Belt", body, belt, statueStone, new Vector3(0f, 0.95f, 0f), Vector3.zero, Vector3.one);
-        Part("BeltBuckle", body, plate, statueStone, new Vector3(0f, 0.95f, 0.33f), Vector3.zero, new Vector3(0.12f, 0.1f, 0.04f));
-        Part("Emblem", body, plate, statueDark, new Vector3(0f, 1.18f, 0.245f), new Vector3(0f, 0f, 45f), new Vector3(0.09f, 0.09f, 0.02f));
+        Part("BeltBuckle", body, plate, statueStone, new Vector3(0f, 0.95f, 0.31f), Vector3.zero, new Vector3(0.12f, 0.1f, 0.04f));
+        Part("Emblem", body, plate, statueDark, new Vector3(0f, 1.2f, 0.236f), new Vector3(0f, 0f, 45f), new Vector3(0.07f, 0.07f, 0.02f));
 
-        // 머리 장식: 투구 볏, 이마 골, 콧날 (날카로운 깎은 면은 따로 붙인다)
+        // 머리 장식: 투구 볏, 이마 골, 콧날 (날카로운 깎은 면)
         Transform head = Group("Head", body, new Vector3(0f, 1.68f, 0.03f));
         Part("Crest", head, plate, statueStone, new Vector3(0f, 0.25f, -0.03f), Vector3.zero, new Vector3(0.04f, 0.12f, 0.3f));
-        Part("Brow", head, plate, statueStone, new Vector3(0f, 0.06f, 0.19f), new Vector3(10f, 0f, 0f), new Vector3(0.24f, 0.04f, 0.06f));
-        Part("NoseRidge", head, plate, statueStone, new Vector3(0f, -0.02f, 0.2f), new Vector3(-8f, 0f, 0f), new Vector3(0.03f, 0.12f, 0.04f));
+        Part("Brow", head, plate, statueStone, new Vector3(0f, 0.06f, 0.17f), new Vector3(10f, 0f, 0f), new Vector3(0.24f, 0.04f, 0.06f));
+        Part("NoseRidge", head, plate, statueStone, new Vector3(0f, -0.03f, 0.18f), new Vector3(-8f, 0f, 0f), new Vector3(0.03f, 0.12f, 0.04f));
         for (int side = -1; side <= 1; side += 2)
         {
             // 깊은 눈구멍 + 그 속의 희미한 불씨
-            Part(side < 0 ? "EyeHollowL" : "EyeHollowR", head, smooth, statueDark, new Vector3(0.055f * side, 0.015f, 0.19f), Vector3.zero, new Vector3(0.042f, 0.028f, 0.03f));
-            Part(side < 0 ? "EyeEmberL" : "EyeEmberR", head, smooth, statueGlow, new Vector3(0.055f * side, 0.015f, 0.208f), Vector3.zero, new Vector3(0.016f, 0.011f, 0.01f));
+            Part(side < 0 ? "EyeHollowL" : "EyeHollowR", head, smooth, statueDark, new Vector3(0.055f * side, 0.01f, 0.17f), Vector3.zero, new Vector3(0.042f, 0.026f, 0.03f));
+            Part(side < 0 ? "EyeEmberL" : "EyeEmberR", head, smooth, statueGlow, new Vector3(0.055f * side, 0.01f, 0.188f), Vector3.zero, new Vector3(0.016f, 0.011f, 0.01f));
             // 볼 보호대: 얼굴 양옆을 감싼 투구 판
-            Part(side < 0 ? "CheekGuardL" : "CheekGuardR", head, plate, statueStone, new Vector3(0.13f * side, -0.06f, 0.09f), new Vector3(0f, 25f * side, 0f), new Vector3(0.04f, 0.18f, 0.12f));
+            Part(side < 0 ? "CheekGuardL" : "CheekGuardR", head, plate, statueStone, new Vector3(0.13f * side, -0.06f, 0.08f), new Vector3(0f, 25f * side, 0f), new Vector3(0.04f, 0.18f, 0.12f));
         }
 
-        // 가슴의 금 간 자국: 오래된 돌로 보이게 (새긴 홈이라 붙은 물건이 아니다)
-        Part("Crack", body, plate, statueDark, new Vector3(-0.15f, 1.15f, 0.245f), new Vector3(0f, 0f, 70f), new Vector3(0.006f, 0.16f, 0.01f));
+        // 금 간 자국: 가슴·옷자락·투구에 새겨진 어두운 홈 (붙은 물건이 아니라 표면에 난 금)
+        Part("Crack", body, plate, statueDark, new Vector3(-0.15f, 1.15f, 0.233f), new Vector3(0f, 0f, 70f), new Vector3(0.006f, 0.16f, 0.01f));
+        Part("Crack", body, plate, statueDark, new Vector3(-0.12f, 0.42f, 0.298f), new Vector3(0f, 0f, -20f), new Vector3(0.006f, 0.22f, 0.01f));
+        Part("Crack", body, plate, statueDark, new Vector3(-0.1f, 1.82f, 0.17f), new Vector3(-30f, 0f, 35f), new Vector3(0.005f, 0.1f, 0.01f));
+    }
 
-        StatuePose pose = root.AddComponent<StatuePose>();
-        EditorAssetUtility.SetReference(pose, "body", body);
+    /// <summary>
+    /// 움직이지 않는 장식 석상 (받침돌 포함). 진짜 수호 석상과 똑같이 생겨서 "셋 중 어느 것이 움직이나"를 의심하게 한다.
+    /// 몬스터가 아니라 유적 장식이라 두뇌·자세 스크립트가 없다.
+    /// </summary>
+    public static void CreateStatueDecoy(Transform parent, Vector3 groundPosition, float yaw, TestMapMaterials materials)
+    {
+        LoadMaterials(materials);
+        GameObject root = new GameObject("GuardianStatue");
+        root.transform.SetParent(parent, false);
+        root.transform.SetPositionAndRotation(groundPosition, Quaternion.Euler(0f, yaw, 0f));
+        Transform body = Group("Body", root.transform, Vector3.zero);
+        BuildStatueShape(body);
+        SetLayerRecursively(root, IgnoreRaycastLayer); // 진짜 석상과 같은 레이어 (돌·시선 검사에서 똑같이 다뤄진다)
+        CreateStatuePlinth(parent, groundPosition + Vector3.down * 0.18f, yaw, materials);
     }
 
     /// <summary>석상의 받침돌 (제자리에 남는 장식). 석상이 떠나면 빈 받침돌이 "여기 뭔가 있었다"는 단서가 된다.</summary>
@@ -522,6 +561,34 @@ public static class MonsterShapeBuilder
         MimicPose pose = root.AddComponent<MimicPose>();
         EditorAssetUtility.SetReference(pose, "lid", lid);
         EditorAssetUtility.SetReference(pose, "mouthParts", mouth);
+    }
+
+    /// <summary>
+    /// 여우 굴 (땅 장식): 파낸 흙으로 솟은 둔덕 + 비스듬히 내려가는 굴 입구 + 앞에 흘린 흙. 굴 속 끝은 어둡다.
+    /// 여우가 나오고 숨는 자리가 "여우가 사는 곳"으로 읽히게 한다 (테스트 지적: 출몰 위치가 배경과 어울려야 한다).
+    /// 루트 = 땅 위 점, 입구는 루트의 앞(+z)을 본다. size = 크기 배율 (빈 굴은 작게).
+    /// </summary>
+    public static void CreateFoxBurrow(string name, Transform parent, Vector3 groundPosition, float yaw, float size, TestMapMaterials materials)
+    {
+        LoadMaterials(materials);
+        MonsterBlobMesh soil = new MonsterBlobMesh(0.03f, 0.12f);
+        soil.Ellipsoid(new Vector3(0f, -0.08f, 0f), new Vector3(0.65f, 0.26f, 0.55f), Vector3.zero, 0);           // 둔덕
+        soil.Ellipsoid(new Vector3(0.1f, -0.1f, 0.7f), new Vector3(0.4f, 0.13f, 0.35f), new Vector3(0f, 20f, 0f), 0); // 앞에 흘린 흙
+        soil.Ellipsoid(new Vector3(-0.45f, -0.08f, -0.25f), new Vector3(0.3f, 0.16f, 0.3f), Vector3.zero, 0);      // 옆으로 퍼진 흙
+        // 굴 입구: 앞에서 둔덕 속으로 비스듬히 내려가는 굴 (구 셋으로 파낸다)
+        soil.Carve(new Vector3(0f, 0.06f, 0.42f), 0.17f);
+        soil.Carve(new Vector3(0f, -0.02f, 0.25f), 0.16f);
+        soil.Carve(new Vector3(0f, -0.1f, 0.08f), 0.15f);
+        Mesh mound = soil.Build("Blob_FoxBurrow", 1, Vector3.up, 2f);
+        Mesh lump = NatureMeshLibrary.GetLumpySphere("Lumpy_Smooth", 2, 0.03f, 41);
+
+        GameObject root = new GameObject(name);
+        root.transform.SetParent(parent, false);
+        root.transform.SetPositionAndRotation(groundPosition, Quaternion.Euler(0f, yaw, 0f));
+        root.transform.localScale = Vector3.one * size;
+        BlobPart("Mound", root.transform, mound, new[] { materials.path });
+        // 굴 속 어둠: 파낸 굴 맨 안쪽에 깊은 그늘 (안을 들여다보면 맨흙 대신 어두운 굴이 보인다)
+        Part("BurrowDark", root.transform, lump, materials.trapHole, new Vector3(0f, -0.1f, 0.05f), Vector3.zero, new Vector3(0.14f, 0.13f, 0.1f));
     }
 
     /// <summary>흉내 상자 옆 땅의 작은 돌 (진짜 상자와 같은 모양). 몬스터 밖 땅 장식이라 움직여도 따라가지 않는다.</summary>

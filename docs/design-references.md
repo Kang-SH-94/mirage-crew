@@ -12,4 +12,9 @@
 - 출처: [Spelunky 2 함정 목록 (fandom)](https://spelunky.fandom.com/wiki/Sticky_Trap_(2)), [Spelunky 2 화살 함정 피하기 (Attack of the Fanboy)](https://attackofthefanboy.com/guides/spelunky-2-how-to-avoid-arrow-traps/), [Lethal Company 위험도 설명 (PC Invasion)](https://www.pcinvasion.com/hazard-levels-in-lethal-company-explained/), [Deep Rock Galactic 지역 순위 (TheGamer)](https://www.thegamer.com/deep-rock-galactic-every-biome-hoxxes-iv-ranked/)
 - 핵심: ① Spelunky 화살 함정은 "생김새로 방향을 알 수 있고(입이 화살 방향)" 즉사가 아니며, 물건을 던져 미리 터뜨릴 수 있다 ② 밟는 곳과 터지는 곳이 떨어진 장치(화살·통나무·굴러오는 바위)가 많다 ③ 협동 게임 함정은 "누가 걸렸나"보다 "무리에게 어떤 일이 생기나"가 재미.
 - 우리가 따른 것: 벽 창 = 벽의 틈 줄이 방향 단서, 딸깍 뒤 0.35초 예고, 즉사 없음. 굴러오는 바위·벽 창은 밟는 곳과 맞는 곳을 3m 넘게 떨어뜨려 "뒤사람이 밟으면 앞사람이 맞는" 의심을 만든다(게임 본질 = 심리전). 포자 버섯은 연막(구름 속 행동이 안 보임), 이빨 덫은 한 사람을 묶어 "기다려 줄까"를 고르게 한다. 맞는 장치는 환각으로 숨지 않는다(보이지 않는 것에 이유 없이 맞지 않게).
+
+## 넓은 던전·동굴·유적 (지역당 약 15분) — 2026-12-13
+- 출처: [Spelunky 레벨 생성 해설 (Tiny Subversions, Darius Kazemi)](https://tinysubversions.com/spelunkyGen/), [미로 생성 "자라는 나무" 방식 (Jamis Buck)](https://weblog.jamisbuck.com/2011/1/27/maze-generation-growing-tree-algorithm), Deep Rock Galactic 동굴(큰 방을 굴로 잇고 곁굴은 막다른 보상), Valheim 지하 묘지(방·복도·막다른 방의 보물)
+- 핵심: ① 격자 칸마다 방을 두고 "반드시 이어지는 본길"을 먼저 판 뒤 곁가지를 붙이면 늘 끝까지 갈 수 있다 ② 깊이 우선만 쓰면 한 줄 길, 무작위 선택을 섞으면 갈림길·막다른 방이 생긴다 ③ 막다른 곳에 보상을 두면 "갈지 말지"를 고르게 된다.
+- 우리가 따른 것: 던전 = 5×6 칸 "자라는 나무"(절반은 최근 방, 절반은 아무 방) + 고리 길 3개, 막다른 방 = 상자·비싼 보물 + 그 앞 함정. 같은 맵 씨앗이면 같은 던전(버그 재현). 심리전: 막다른 방은 본길에서 안 보여서 "누가 혼자 상자를 열고 왔나"를 아무도 모른다.
 - 1인칭 손·조준점 (2026-12-12): PEAK는 E로 상호작용하고 조준점이 화면 UI라 상황에 따라 바뀐다(조준점 모드 사례: thunderstore.io/c/peak/p/Nixi/RescueClawCrosshairMod). 사용자 설명대로 손은 평소 화면 밖, 손이 닿는 물건을 보면 조준점이 손 모양으로 바뀐다(AimHandIcon). 랜턴은 장비라 기본 맨손.
