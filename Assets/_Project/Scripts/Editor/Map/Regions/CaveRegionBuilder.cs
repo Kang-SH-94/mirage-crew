@@ -130,7 +130,7 @@ public static class CaveRegionBuilder
             look = RegionLightingSetup.CreateLook(RegionStyle.Cave, materials),
         };
         result.traps = RegionContentBuilder.BuildSpikeTraps(root, materials,
-            new[] { PointAt(main, 13f, 0.3f), PointAt(main, 29f, -0.6f), PointAt(branch, 9f, 0.2f) },
+            new[] { PointAt(main, 13f, 0.3f), PointAt(main, 29f, -0.6f), PointAt(branch, 13.8f, 0.2f) }, // 곁굴 함정은 막다른 끝 보물(15.5) 바로 앞 (욕심 테스트)
             new[] { 10f, 75f, 40f });
         // 막다른 곁굴 끝 보물이 가장 비싸다 (우상 조각). 길 위 보물은 싸게.
         result.treasureKinds = new[] { LootKind.OldCoins, LootKind.RoughGem, LootKind.ExplorerPouch, LootKind.IdolFragment };
