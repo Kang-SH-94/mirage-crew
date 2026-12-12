@@ -328,12 +328,22 @@ public static class MaskCrewCharacterBuilder
         AddMesh(RoundedBox("RBox_Buckle", 0.11f, 0.09f, 0.03f, 0.01f), "Buckle", upperBody, new Vector3(0f, 0.22f, 0.38f), Vector3.zero, Vector3.one, p.brass, false);
         AddMesh(RoundedBox("RBox_Pouch", 0.17f, 0.16f, 0.10f, 0.03f), "Pouch", upperBody, new Vector3(0.33f, 0.16f, 0.24f), new Vector3(0f, 45f, 0f), Vector3.one, p.leather);
 
-        // 배낭 어깨끈 두 줄: 어깨 위에서 가슴 앞으로 내려와 허리띠에 걸린다 (배낭이 몸에 매달린 것이 보이게)
+        // 배낭 어깨끈 두 줄: 허리띠에서 가슴 앞을 타고 올라가 어깨를 넘어 등 뒤 배낭 윗부분으로 들어간다.
+        // 점들은 몸통 캡슐 표면에서 1.5cm 바깥에 찍었다 (x = ±0.2 단면). 판을 세우면 몸에서 튀어나와 보여서 몸을 따라 휘는 끈으로 만든다.
         for (int i = -1; i <= 1; i += 2)
         {
-            Transform strap = CreatePivot("StrapPivot", upperBody, new Vector3(i * 0.2f, 0.5f, 0.32f));
-            strap.localRotation = Quaternion.Euler(-12f, 0f, i * 6f);
-            AddMesh(RoundedBox("RBox_Strap", 0.07f, 0.5f, 0.025f, 0.01f), "Strap", strap, Vector3.zero, Vector3.zero, Vector3.one, p.leather, false);
+            float x = i * 0.2f;
+            Mesh strap = CrewBodyMeshLibrary.GetSweptTube(i < 0 ? "Crew_StrapL" : "Crew_StrapR",
+                new[]
+                {
+                    new Vector3(x, 0.22f, 0.352f), new Vector3(x, 0.45f, 0.352f), new Vector3(x, 0.67f, 0.352f),
+                    new Vector3(x, 0.806f, 0.288f), new Vector3(x, 0.892f, 0.12f), new Vector3(x, 0.903f, -0.061f),
+                    new Vector3(x, 0.851f, -0.226f), new Vector3(x, 0.8f, -0.31f),
+                },
+                // (가로 반폭, 두께 반) — 폭 7cm, 두께 1.6cm 납작한 끈
+                new[] { new Vector2(0.035f, 0.008f), new Vector2(0.035f, 0.008f), new Vector2(0.035f, 0.008f), new Vector2(0.035f, 0.008f),
+                        new Vector2(0.035f, 0.008f), new Vector2(0.035f, 0.008f), new Vector2(0.035f, 0.008f), new Vector2(0.035f, 0.008f) });
+            AddMesh(strap, "Strap", upperBody, Vector3.zero, Vector3.zero, Vector3.one, p.leather, false);
         }
 
         // 목에 두른 목도리 (대원 색). 머리가 돌아도 목도리는 몸에 붙어 있다.
