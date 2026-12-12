@@ -288,6 +288,16 @@ public class HallucinationView : MonoBehaviour
             PlayCrumbleEffects(phantom.Visual.position);
             phantom.BeginCrumble();
         }
+        else if (result == SightingTouchResult.SecretTreasure)
+        {
+            // 진짜였다! 나만 본 숨은 보물. 줍는 소리와 함께 사라지고, 나에게만 안내가 뜬다 (골드는 서버가 이미 줬다)
+            AudioDirector.PlaySfx(SfxNames.Coin, phantom.Visual.position, 0.9f);
+            phantom.BeginDispel();
+            if (PlayerInventory.Local != null)
+            {
+                PlayerInventory.Local.ShowNotice("hallucination.secretTreasure");
+            }
+        }
         else if (IsInPool(trapPool, phantom))
         {
             // 가짜 함정: 밟은 사람이 "가짜였구나"를 확실히 알 수 있게 모래 아지랑이로 흩어지며 땅에 녹아든다.

@@ -37,6 +37,10 @@ public static class RuinsRegionBuilder
     private static Vector3 origin;
     private static TestMapMaterials m;
 
+    // 구덩이 사당 바닥 윗면 높이 (사당 기준). BuildPitShrine이 정하고, 사당 앞벽·문(RuinsPuzzleBuilder)과 보물 자리가 쓴다.
+    internal static float ShrineFloorTop { get; private set; }
+    internal const float ShrineWallTop = 2.95f;  // 바닥 윗면에서 벽 꼭대기(= 지붕 밑면)까지. 2.2m 대원이 안에서 설 수 있게
+
     public static RegionBuildResult Build(Transform parent, Vector3 regionOrigin, TestMapMaterials materials)
     {
         RegionMeshKit.ResetCache();
@@ -78,7 +82,7 @@ public static class RuinsRegionBuilder
             new[] { 5f, -40f });
         result.treasureKinds = new[] { LootKind.OldCoins, LootKind.RoughGem, LootKind.ExplorerPouch, LootKind.IdolFragment };
         result.treasures = RegionContentBuilder.BuildTreasures(root, materials,
-            new[] { Ground(-2.6f, -7f), W(5.6f, PlatformTop, 21.8f), Ground(-12.5f, 13.5f), Ground(PitCenter.x, PitCenter.y + 0.6f) },
+            new[] { Ground(-2.6f, -7f), W(5.6f, PlatformTop, 21.8f), Ground(-12.5f, 13.5f), ShrineTreasurePoint() },
             result.treasureKinds);
         result.fakeTrapSpots = RegionContentBuilder.CreateSpots(root, "FakeTrapSpot",
             new[] { Ground(0.3f, -8f), Ground(-7.5f, 3f), Ground(-14f, 11.5f) });
@@ -307,7 +311,11 @@ public static class RuinsRegionBuilder
         }
     }
 
-    // 서쪽 구덩이의 작은 사당: 세 벽 + 한쪽이 무너져 기울어진 지붕 돌판. 입구는 오솔길 쪽(남동).
+    // 서쪽 구덩이의 작은 사당: 네 벽(앞벽과 문은 RuinsPuzzleBuilder) + 평평한 지붕 돌판. 입구는 오솔길 쪽(남동).
+    // 퍼즐 점검 때 고친 점:
+    //   - 예전 바닥판은 구덩이 비탈 땅에 대부분 묻혀 안이 흙 비탈로 보였다 → 바닥 윗면을 안쪽 땅의 가장 높은 곳보다 위로.
+    //   - 예전 문 높이(1.9m)와 지붕이 2.2m 대원보다 낮아 문이 열려도 들어가지 못했고, 안의 보물에 손이 닿지 않았다
+    //     → 문 2.5m, 지붕 밑 2.95m. 기울어진 지붕은 벽 위에 틈이 생겨 평평하게 바꿨다.
     private static Transform BuildPitShrine(Transform temple)
     {
         Transform shrine = new GameObject("PitShrine").transform;
@@ -316,15 +324,34 @@ public static class RuinsRegionBuilder
         shrine.position = W(PitCenter.x, floorY, PitCenter.y);
         shrine.rotation = Quaternion.Euler(0f, 145f, 0f); // 앞(+z)이 오솔길 쪽
 
-        // 사당 기준 좌표의 상자 (아래는 땅에 0.4m 묻는다)
-        PlaceLocal(shrine, "ShrineFloor", new Vector3(0f, -0.2f, 0f), new Vector3(3.2f, 0.5f, 3.2f), m.path);
-        PlaceLocal(shrine, "ShrineBack", new Vector3(0f, 1.0f, -1.45f), new Vector3(3.2f, 2.8f, 0.4f), m.cliffRock);
-        PlaceLocal(shrine, "ShrineLeft", new Vector3(-1.45f, 1.0f, 0f), new Vector3(0.4f, 2.8f, 3.2f), m.cliffRock);
-        PlaceLocal(shrine, "ShrineRight", new Vector3(1.45f, 0.6f, -0.4f), new Vector3(0.4f, 2.0f, 2.4f), m.cliffRock); // 무너져 낮다
-        // 지붕 돌판: 왼쪽 벽 위에 걸치고 오른쪽은 무너진 벽에 기대 기울어졌다
-        GameObject roof = PlaceLocal(shrine, "ShrineRoof", new Vector3(0.1f, 2.35f, -0.1f), new Vector3(3.6f, 0.3f, 3.4f), m.boulder);
-        roof.transform.localRotation = Quaternion.Euler(0f, 0f, -14f);
+        // 바닥 높이: 벽 안쪽(가로세로 2.5m)의 땅 높이를 25cm 간격으로 재서 가장 높은 곳보다 3cm 위
+        float highest = float.MinValue;
+        for (float x = -1.25f; x <= 1.251f; x += 0.25f)
+        {
+            for (float z = -1.25f; z <= 1.251f; z += 0.25f)
+            {
+                Vector3 p = shrine.TransformPoint(new Vector3(x, 0f, z));
+                highest = Mathf.Max(highest, GroundHeight(p.x, p.z) - shrine.position.y);
+            }
+        }
+        ShrineFloorTop = highest + 0.03f;
+        float top = ShrineFloorTop + ShrineWallTop;
+        const float bottom = -0.45f; // 벽·바닥 아래는 땅에 묻는다
+
+        // 사당 기준 좌표의 상자
+        PlaceLocal(shrine, "ShrineFloor", new Vector3(0f, (bottom + ShrineFloorTop) * 0.5f, 0f), new Vector3(3.2f, ShrineFloorTop - bottom, 3.2f), m.path);
+        PlaceLocal(shrine, "ShrineBack", new Vector3(0f, (bottom + top) * 0.5f, -1.45f), new Vector3(3.2f, top - bottom, 0.4f), m.cliffRock);
+        PlaceLocal(shrine, "ShrineLeft", new Vector3(-1.45f, (bottom + top) * 0.5f, 0f), new Vector3(0.4f, top - bottom, 3.2f), m.cliffRock);
+        PlaceLocal(shrine, "ShrineRight", new Vector3(1.45f, (bottom + top) * 0.5f, -0.4f), new Vector3(0.4f, top - bottom, 2.4f), m.cliffRock);
+        // 지붕 돌판: 네 벽 위에 얹힌다 (벽 꼭대기 = 지붕 밑면, 틈 없음). 사방으로 조금 튀어나와 처마가 된다.
+        PlaceLocal(shrine, "ShrineRoof", new Vector3(0.1f, top + 0.15f, -0.05f), new Vector3(3.6f, 0.3f, 3.5f), m.boulder);
         return shrine;
+    }
+
+    // 사당 안 보물 자리: 사당 바닥 위 (사당 가운데에서 북쪽 0.6m). 문 안쪽에서 손이 닿는 거리.
+    private static Vector3 ShrineTreasurePoint()
+    {
+        return W(PitCenter.x, LocalHeight(PitCenter.x, PitCenter.y) + ShrineFloorTop, PitCenter.y + 0.6f);
     }
 
     private static GameObject PlaceLocal(Transform parent, string name, Vector3 localCenter, Vector3 size, Material material)

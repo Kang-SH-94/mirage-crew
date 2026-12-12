@@ -1,0 +1,128 @@
+// =============================================================================
+// ContractBookTests.cs
+// 역할: 비밀 의뢰 장부(ContractBook)와 인원별 모드(CrewModeRules) 자동 테스트.
+// 붙이는 곳: 붙이지 않는다. Window(창) → General(일반) → Test Runner(테스트 실행기) → EditMode에서 돌린다.
+// =============================================================================
+using NUnit.Framework;
+
+public class ContractBookTests
+{
+    private static ContractRules Rules(float conflictChance) =>
+        new ContractRules(2, 1, 2, 2, 4, 150, 40, conflictChance);
+
+    private static readonly bool[] FourActive = { true, true, true, true, false, false, false, false };
+
+    [Test]
+    public void Mode_ByPlayerCount()
+    {
+        Assert.AreEqual(CrewMode.Solo, CrewModeRules.ForPlayerCount(1));
+        Assert.AreEqual(CrewMode.Coop, CrewModeRules.ForPlayerCount(2));
+        Assert.AreEqual(CrewMode.Coop, CrewModeRules.ForPlayerCount(3));
+        Assert.AreEqual(CrewMode.Mirage, CrewModeRules.ForPlayerCount(4));
+        Assert.AreEqual(CrewMode.Mirage, CrewModeRules.ForPlayerCount(8));
+        Assert.IsFalse(CrewModeRules.HasSecretContracts(CrewMode.Solo));
+        Assert.IsTrue(CrewModeRules.HasSecretContracts(CrewMode.Coop));
+        Assert.IsFalse(CrewModeRules.HasMirageRole(CrewMode.Coop));
+        Assert.IsTrue(CrewModeRules.HasExileVote(CrewMode.Mirage));
+    }
+
+    [Test]
+    public void Assign_SameSeedSameResult_AndKeepsExisting()
+    {
+        ContractBook a = new ContractBook(8, Rules(0.25f));
+        ContractBook b = new ContractBook(8, Rules(0.25f));
+        Assert.AreEqual(a.Assign(1, 1234, FourActive), b.Assign(1, 1234, FourActive));
+        ContractKind first = a.GetKind(1);
+        Assert.AreEqual(first, a.Assign(1, 999, FourActive), "이미 받은 의뢰는 바뀌지 않는다");
+    }
+
+    [Test]
+    public void Assign_AvoidsDuplicatesWhenPossible()
+    {
+        ContractBook book = new ContractBook(8, Rules(0f)); // 해가 없는 의뢰 5종에서만
+        for (int slot = 0; slot < 4; slot++)
+        {
+            book.Assign(slot, 42, FourActive); // 같은 씨앗이어도 남이 가진 종류는 피한다
+        }
+        for (int i = 0; i < 4; i++)
+        {
+            for (int j = i + 1; j < 4; j++)
+            {
+                Assert.AreNotEqual(book.GetKind(i), book.GetKind(j));
+            }
+        }
+    }
+
+    [Test]
+    public void Assign_ConflictChanceOne_GivesConflictKind()
+    {
+        ContractBook book = new ContractBook(8, Rules(1f));
+        ContractKind kind = book.Assign(0, 7, FourActive);
+        Assert.IsTrue(ContractKindInfo.ConflictsWithTeam(kind));
+    }
+
+    [Test]
+    public void Record_OnlyMatchingEventsCount()
+    {
+        ContractBook book = new ContractBook(8, Rules(0f));
+        // 원하는 종류가 나올 때까지 씨앗을 바꿔 본다 (테스트를 씨앗 결과에 묶지 않으려고)
+        int slot = 0;
+        for (int seed = 0; book.GetKind(slot) != ContractKind.OpenChests && seed < 200; seed++)
+        {
+            book.Clear(slot);
+            book.Assign(slot, seed, FourActive);
+        }
+        Assert.AreEqual(ContractKind.OpenChests, book.GetKind(slot));
+        Assert.IsFalse(book.Record(slot, ContractEvent.GemPicked, 1));
+        Assert.IsTrue(book.Record(slot, ContractEvent.ChestOpened, 1));
+        int[] pockets = new int[8];
+        Assert.IsFalse(book.IsComplete(slot, pockets, FourActive));
+        book.Record(slot, ContractEvent.ChestOpened, 1);
+        Assert.IsTrue(book.IsComplete(slot, pockets, FourActive));
+    }
+
+    [Test]
+    public void EndRichest_StrictlyMostGold()
+    {
+        ContractBook book = new ContractBook(8, Rules(1f));
+        int slot = 2;
+        for (int seed = 0; book.GetKind(slot) != ContractKind.EndRichest && seed < 200; seed++)
+        {
+            book.Clear(slot);
+            book.Assign(slot, seed, FourActive);
+        }
+        Assert.AreEqual(ContractKind.EndRichest, book.GetKind(slot));
+        int[] pockets = { 50, 80, 100, 99, 500, 0, 0, 0 }; // 4번은 방에 없으니 세지 않는다
+        Assert.IsTrue(book.IsComplete(slot, pockets, FourActive));
+        pockets[1] = 100; // 같으면 실패
+        Assert.IsFalse(book.IsComplete(slot, pockets, FourActive));
+    }
+
+    [Test]
+    public void KeepGold_UsesTarget()
+    {
+        ContractBook book = new ContractBook(8, Rules(1f));
+        int slot = 0;
+        for (int seed = 0; book.GetKind(slot) != ContractKind.KeepGold && seed < 200; seed++)
+        {
+            book.Clear(slot);
+            book.Assign(slot, seed, FourActive);
+        }
+        Assert.AreEqual(150, book.GetTarget(slot));
+        int[] pockets = new int[8];
+        pockets[0] = 149;
+        Assert.IsFalse(book.IsComplete(slot, pockets, FourActive));
+        pockets[0] = 150;
+        Assert.IsTrue(book.IsComplete(slot, pockets, FourActive));
+    }
+
+    [Test]
+    public void Clear_RemovesContract()
+    {
+        ContractBook book = new ContractBook(8, Rules(0f));
+        book.Assign(3, 1, FourActive);
+        book.Clear(3);
+        Assert.IsFalse(book.HasContract(3));
+        Assert.IsFalse(book.IsComplete(3, new int[8], FourActive));
+    }
+}

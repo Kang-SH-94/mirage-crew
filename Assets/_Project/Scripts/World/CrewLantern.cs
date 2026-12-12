@@ -22,6 +22,16 @@ public class CrewLantern : MonoBehaviour
     [SerializeField, Tooltip("켜지고 꺼지는 데 걸리는 시간 (초). 갑자기 번쩍이지 않게 천천히")]
     private float fadeSeconds = 0.6f;
 
+    [Header("유령")]
+    [SerializeField, Tooltip("유령일 때 몸에 두르는 옅은 빛의 밝기 (어두운 지역에서만). 랜턴은 몸과 함께 땅에 남지만, 유령도 길은 보여야 한다")]
+    private float ghostGlowIntensity = 0.9f;
+
+    [SerializeField, Tooltip("유령 빛 색 (옅은 푸른 회색, 눈이 편하게 채도 낮게)")]
+    private Color ghostGlowColor = new Color(0.62f, 0.72f, 0.85f);
+
+    private bool isGhost;
+    private Color lanternColor; // 원래 랜턴 불빛 색 (유령에서 돌아올 때 되돌린다)
+
     private float targetIntensity;
 
     // 빛먹이 떼가 불을 꺼뜨린 동안 true. 지역이 어두워도 불을 켜지 않는다 (LanternRaise가 알려 준다).
@@ -39,14 +49,21 @@ public class CrewLantern : MonoBehaviour
     /// <summary>빛먹이 떼가 불을 꺼뜨린 상태인지 (꺼진 동안은 연료도 줄지 않는다).</summary>
     public bool IsSnuffed => isSnuffed;
 
-    // 지금 다가가야 할 밝기: 꺼뜨려졌거나 스위치가 꺼져 있으면 0, 아니면 지역이 정한 밝기 x 연료 배율
-    private float EffectiveTarget => (isSnuffed || !isPlayerOn) ? 0f : targetIntensity * fuelFactor;
+    // 지금 다가가야 할 밝기: 꺼뜨려졌거나 스위치가 꺼져 있으면 0, 아니면 지역이 정한 밝기 x 연료 배율.
+    // 유령이면 랜턴 대신 옅은 빛 (꺼뜨림·스위치·연료와 상관없다. 랜턴은 몸과 함께 땅에 남았다)
+    private float EffectiveTarget => isGhost
+        ? (targetIntensity > 0f ? ghostGlowIntensity : 0f)
+        : ((isSnuffed || !isPlayerOn) ? 0f : targetIntensity * fuelFactor);
 
     private void Awake()
     {
         if (lanternLight == null)
         {
             lanternLight = GetComponent<Light>();
+        }
+        if (lanternLight != null)
+        {
+            lanternColor = lanternLight.color;
         }
         // Awake/OnDestroy에서 등록·해제한다. (OnEnable에서 하면, 다 켜진 뒤 enabled = false로 쉴 때 알림을 못 받는다)
         RegionLookSwitcher.LanternNeedChanged += OnLanternNeedChanged;
@@ -102,6 +119,21 @@ public class CrewLantern : MonoBehaviour
     public void SetSnuffed(bool snuffed)
     {
         isSnuffed = snuffed;
+        enabled = true; // 바뀌는 동안만 Update를 돌린다
+    }
+
+    /// <summary>
+    /// 쓰러져 유령이 되면(true) 랜턴 불빛 대신 옅은 푸른 빛을 두르고, 살아나면(false) 랜턴으로 돌아간다.
+    /// 랜턴은 몸과 함께 땅에 남았다는 뜻이다. LanternRaise가 쓰러짐을 보고 부른다.
+    /// </summary>
+    public void SetGhostGlow(bool ghost)
+    {
+        if (ghost == isGhost || lanternLight == null)
+        {
+            return;
+        }
+        isGhost = ghost;
+        lanternLight.color = ghost ? ghostGlowColor : lanternColor;
         enabled = true; // 바뀌는 동안만 Update를 돌린다
     }
 
