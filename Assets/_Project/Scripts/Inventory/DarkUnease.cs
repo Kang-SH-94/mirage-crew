@@ -33,7 +33,8 @@ public class DarkUnease : MonoBehaviour
     private PlayerHealth health;
     private PlayerInventory inventory;
 
-    private float unease;          // 0~1
+    private float unease;          // 0~1 (계산은 DarkUneaseState가 한다)
+    private DarkUneaseState state;
     private int shownStage;        // 0, 1(눈이 흐려진다), 2(불안이 극에 달함): 안내 글을 한 번씩만 띄우려고
     private Image overlay;
     private Texture2D vignetteTexture;
@@ -50,6 +51,7 @@ public class DarkUnease : MonoBehaviour
     private void Awake()
     {
         optionOn = PlayerPrefs.GetInt(OptionKey, 1) == 1;
+        state = new DarkUneaseState(secondsToFull, secondsToCalm, dimLightRate);
         BuildOverlay();
         RegionLookSwitcher.LanternNeedChanged += OnLanternNeedChanged;
     }
@@ -74,20 +76,16 @@ public class DarkUnease : MonoBehaviour
     private void Update()
     {
         bool dark = RegionLookSwitcher.LanternNeeded && optionOn && (health == null || !health.IsDead);
-        float rate = 0f; // 초당 변화량 (+ 불안 증가, - 감소)
+        bool lit = false;
+        bool fuelEmpty = false;
         if (dark)
         {
             CrewLantern lantern = fuel != null ? fuel.Lantern : null;
-            bool lit = lantern != null && lantern.IsPlayerOn && !lantern.IsSnuffed;
-            if (!lit) { rate = 1f / secondsToFull; }
-            else if (fuel.IsEmpty) { rate = dimLightRate / secondsToFull; } // 기름이 떨어져 희미한 불: 천천히 차오른다
-            else { rate = -1f / secondsToCalm; }
+            lit = lantern != null && lantern.IsPlayerOn && !lantern.IsSnuffed;
+            fuelEmpty = fuel != null && fuel.IsEmpty;
         }
-        else
-        {
-            rate = -1f / secondsToCalm;
-        }
-        unease = Mathf.Clamp01(unease + rate * Time.deltaTime);
+        state.Step(Time.deltaTime, dark, lit, fuelEmpty);
+        unease = state.Value;
         ShowStageNotice();
 
         // 가장자리만 어두워진다. 아주 느린 숨(약 6초 주기, 변화폭 4%)만 넣고 깜빡임은 없다.
