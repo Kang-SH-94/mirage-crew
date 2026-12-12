@@ -72,7 +72,23 @@ public static class NatureMeshLibrary
             AddFlatQuad(vertices, normals, triangles, bottomA, bottomB, topB, topA, outward);
         }
 
-        // 윗면 (아랫면은 땅에 묻혀 안 보이므로 만들지 않는다 = 삼각형 절약)
+        // 아랫면: 예전에는 "땅에 묻혀 안 보인다"며 빼먹었지만, 같은 메시를 눕힌 통나무·막대·결정에도 써서
+        // 끝이 뚫려 보였다 (테스트 지적). 삼각형 몇 개라 비용은 거의 없으니 항상 닫는다.
+        int bottomCenter = vertices.Count;
+        vertices.Add(Vector3.zero);
+        normals.Add(Vector3.down);
+        for (int i = 0; i <= sides; i++)
+        {
+            float angle = i * Mathf.PI * 2f / sides;
+            vertices.Add(new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * bottomRadius);
+            normals.Add(Vector3.down);
+        }
+        for (int i = 0; i < sides; i++)
+        {
+            AddTriangleFacing(triangles, vertices, bottomCenter, bottomCenter + 1 + i, bottomCenter + 2 + i, Vector3.down);
+        }
+
+        // 윗면
         int center = vertices.Count;
         vertices.Add(Vector3.up * height);
         normals.Add(Vector3.up);
@@ -275,11 +291,28 @@ public static class NatureMeshLibrary
         mesh.SetVertices(vertices);
         mesh.SetNormals(normals);
         mesh.SetTriangles(triangles, 0);
-        // UV는 위치로 대충 만든다. 옅은 결 무늬 텍스처만 쓰므로 이 정도면 충분하다.
+        // UV: 면이 바라보는 방향에 따라 위치를 세 방향 중 하나로 비춘다 (상자 투영).
+        //   위·아래를 보는 면 → (x, z), 옆(X)을 보는 면 → (z, y), 앞뒤(Z)를 보는 면 → (x, y).
+        // 예전처럼 모든 면에 (x+z, y)를 쓰면 뚜껑·옆을 보는 면에서 한쪽 값이 거의 안 변해
+        // 질감이 길게 늘어난 줄무늬로 보였다 (테스트 지적: 통나무 끝, 바위 옆면).
         Vector2[] uvs = new Vector2[vertices.Count];
         for (int i = 0; i < vertices.Count; i++)
         {
-            uvs[i] = new Vector2(vertices[i].x + vertices[i].z, vertices[i].y);
+            Vector3 p = vertices[i];
+            Vector3 n = normals[i];
+            float ax = Mathf.Abs(n.x), ay = Mathf.Abs(n.y), az = Mathf.Abs(n.z);
+            if (ay >= ax && ay >= az)
+            {
+                uvs[i] = new Vector2(p.x, p.z);
+            }
+            else if (ax >= az)
+            {
+                uvs[i] = new Vector2(p.z, p.y);
+            }
+            else
+            {
+                uvs[i] = new Vector2(p.x, p.y);
+            }
         }
         mesh.uv = uvs;
         mesh.RecalculateBounds();
