@@ -75,6 +75,18 @@ public class LanternFuel : MonoBehaviour
         return true;
     }
 
+    /// <summary>연료를 한꺼번에 쓴다 (랜턴 비추기 같은 특별한 사용). 남은 연료가 모자라면 아무것도 쓰지 않고 false.</summary>
+    public bool TrySpend(float seconds)
+    {
+        if (state.CurrentSeconds < seconds)
+        {
+            return false;
+        }
+        state.Drain(seconds);
+        Publish();
+        return true;
+    }
+
     /// <summary>큰 기름통: 연료를 가득 채운다. 이미 가득이면 false.</summary>
     public bool TryRefillFull()
     {

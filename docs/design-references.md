@@ -18,6 +18,7 @@
 - 핵심: ① 격자 칸마다 방을 두고 "반드시 이어지는 본길"을 먼저 판 뒤 곁가지를 붙이면 늘 끝까지 갈 수 있다 ② 깊이 우선만 쓰면 한 줄 길, 무작위 선택을 섞으면 갈림길·막다른 방이 생긴다 ③ 막다른 곳에 보상을 두면 "갈지 말지"를 고르게 된다.
 - 우리가 따른 것: 던전 = 5×6 칸 "자라는 나무"(절반은 최근 방, 절반은 아무 방) + 고리 길 3개, 막다른 방 = 상자·비싼 보물 + 그 앞 함정. 같은 맵 씨앗이면 같은 던전(버그 재현). 심리전: 막다른 방은 본길에서 안 보여서 "누가 혼자 상자를 열고 왔나"를 아무도 모른다.
 - 1인칭 손·조준점 (2026-12-12): PEAK는 E로 상호작용하고 조준점이 화면 UI라 상황에 따라 바뀐다(조준점 모드 사례: thunderstore.io/c/peak/p/Nixi/RescueClawCrosshairMod). 사용자 설명대로 손은 평소 화면 밖, 손이 닿는 물건을 보면 조준점이 손 모양으로 바뀐다(AimHandIcon). 랜턴은 장비라 기본 맨손.
+- 랜턴·어둠 (2026-12-12): Phasmophobia는 어둠 속에서 정신력이 빨리 닳고 밝은 곳에서는 느리게 닳는다 ([ScreenRant](https://screenrant.com/phasmophobia-sanity-effect-guide/)). 따라서 어둠 불안(DarkUnease): 불 없이 어두운 곳에 오래 있으면 시야 가장자리가 어두워지고, 불을 들면 빨리 가라앉는다. Colina: Legacy는 손전등으로 숨은 글자·단서를 드러낸다 → 랜턴 불빛으로 가짜 확인(LATER).
 
 ## 수호 석상 모양·흉내 상자 (2026-12-12)
 - 출처: [Remnant 2 Stalking Statue](https://remnant2.wiki.fextralife.com/Stalking+Statue)(안 볼 때만 다가오고 공격 예고 동작이 약점), [TV Tropes: Living Motion Detector](https://tvtropes.org/pmwiki/pmwiki.php/Main/LivingMotionDetector), 수·당 무덤 문지기상([대만 중앙연구원 박물관](https://museum.sinica.edu.tw/en/collection/34/item/414/): 넓은 소매 옷에 갑옷, 칼을 몸 앞에 세워 두 손으로 잡음), 왕릉 무인석([Google Arts & Culture 장군석](https://artsandculture.google.com/asset/장군석/DwEn639ALZdnPA)).

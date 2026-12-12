@@ -28,6 +28,8 @@ public class RunResultsView : MonoBehaviour
     // 줄 끝에 붙일 글자 (비밀 의뢰 결과 "· 의뢰 성공"). 플레이어 번호 순서. 없으면 아무것도 안 붙인다.
     // 결과와 의뢰 결과가 네트워크로 따로 와서 순서가 바뀔 수 있으니, 둘 중 늦게 온 쪽이 화면을 다시 그린다.
     private string[] rowSuffixes;
+    // 두 번째 줄 끝 글자 (신기루 정체 공개 "· 신기루 승리"). 의뢰 결과 뒤에 붙는다.
+    private string[] roleSuffixes;
     private int[] lastRanking;
     private int[] lastMoney;
     private int[] lastContribution;
@@ -65,6 +67,10 @@ public class RunResultsView : MonoBehaviour
             {
                 builder.Append(rowSuffixes[player]);
             }
+            if (roleSuffixes != null && player < roleSuffixes.Length && !string.IsNullOrEmpty(roleSuffixes[player]))
+            {
+                builder.Append(roleSuffixes[player]);
+            }
         }
         titleText.text = Localization.Get("results.title");
         rowsText.text = builder.ToString();
@@ -79,6 +85,18 @@ public class RunResultsView : MonoBehaviour
     public void SetRowSuffixes(string[] suffixByPlayer)
     {
         rowSuffixes = suffixByPlayer;
+        if (IsShown && lastRanking != null)
+        {
+            Show(lastRanking, lastMoney, lastContribution);
+        }
+    }
+
+    /// <summary>
+    /// 신기루 정체 공개 글자를 정한다. 결과가 이미 떠 있으면 다시 그린다.
+    /// </summary>
+    public void SetRoleSuffixes(string[] suffixByPlayer)
+    {
+        roleSuffixes = suffixByPlayer;
         if (IsShown && lastRanking != null)
         {
             Show(lastRanking, lastMoney, lastContribution);

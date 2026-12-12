@@ -137,6 +137,34 @@ public class HallucinationNetworkChannel : NetworkBehaviour, IHallucinationViewS
         }
     }
 
+    // ---------------------------------------------------------------- 랜턴으로 비춰 보기
+
+    /// <summary>참가자 PC에서 부른다: 이 번호 물체에 랜턴을 비췄다고 방장에게 알린다.</summary>
+    public void RequestInspect(int sightingId)
+    {
+        InspectRpc(sightingId);
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void InspectRpc(int sightingId)
+    {
+        if (authority == null || (avatar != null && avatar.IsDowned))
+        {
+            return;
+        }
+        // 누가 보냈는지는 이 통로의 주인(OwnerClientId)으로 안다. 결과는 보낸 사람에게만 돌려준다.
+        ReceiveInspectRpc(sightingId, authority.ResolveInspect(OwnerClientId, sightingId));
+    }
+
+    [Rpc(SendTo.Owner)]
+    private void ReceiveInspectRpc(int sightingId, byte result)
+    {
+        if (localView != null)
+        {
+            localView.ApplyInspectResult(sightingId, result);
+        }
+    }
+
     // ---------------------------------------------------------------- 방장 → 주인: 판정 결과
 
     [Rpc(SendTo.Owner)]

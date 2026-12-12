@@ -47,6 +47,19 @@ public class ItemUser : MonoBehaviour
     [SerializeField, Min(1), Tooltip("붕대 하나가 채우는 체력")]
     private int bandageHeal = 35;
 
+    [Header("랜턴으로 가짜 확인 (X 키)")]
+    [SerializeField, Min(1f), Tooltip("불빛으로 비춰 보는 데 드는 연료 (초). 연료가 240초 기준이라 35초면 약 15%다. 확인은 공짜가 아니다")]
+    private float inspectFuelSeconds = 35f;
+
+    [SerializeField, Min(1f), Tooltip("비춰 볼 수 있는 최대 거리 (미터)")]
+    private float inspectDistance = 9f;
+
+    [SerializeField, Min(0.1f), Tooltip("겨냥이 너그럽도록 쓰는 둥근 광선의 반지름 (미터)")]
+    private float inspectRadius = 0.7f;
+
+    private HallucinationView hallucinationView;
+    private float nextInspectTime;
+
     // 다음에 심리전 도구를 쓸 수 있는 시각 (화면 쪽 대기)
     private float nextSignalTime;
 
@@ -60,6 +73,23 @@ public class ItemUser : MonoBehaviour
     private void OnDestroy()
     {
         RegionLookSwitcher.LanternNeedChanged -= OnLanternNeedChanged;
+        if (hallucinationView != null)
+        {
+            hallucinationView.InspectResolved -= OnInspectResolved;
+        }
+    }
+
+    private void Start()
+    {
+        // 랜턴으로 가짜 확인: 환각 화면 담당을 한 번만 찾아 두고 판정 결과를 안내 글로 보여 준다.
+        hallucinationView = FindAnyObjectByType<HallucinationView>();
+        if (hallucinationView != null)
+        {
+            hallucinationView.InspectResolved += OnInspectResolved;
+        }
+        // 어둠 불안 (랜턴이 없으면 시야가 흐려진다)을 여기서 만들어 붙인다. 씬 만들기 도구를 바꾸지 않아도 된다.
+        DarkUnease darkUnease = gameObject.AddComponent<DarkUnease>();
+        darkUnease.Bind(lanternFuel, health, inventory);
     }
 
     private void OnLanternNeedChanged(bool needed)
@@ -86,6 +116,10 @@ public class ItemUser : MonoBehaviour
         {
             ToggleLantern();
         }
+        if (keyboard != null && keyboard.xKey.wasPressedThisFrame)
+        {
+            InspectWithLantern();
+        }
         if (keyboard != null && keyboard.hKey.wasPressedThisFrame)
         {
             TryUse(ItemKind.Bandage);
@@ -102,6 +136,66 @@ public class ItemUser : MonoBehaviour
         {
             TryUse(ItemKind.TruthPowder);
         }
+    }
+
+    /// <summary>
+    /// 랜턴 불빛을 정면의 수상한 물체에 비춘다 (X 키). 가짜(신기루)면 불빛 속에서 흩어지고, 진짜 숨은 보물이면 그대로 남는다.
+    /// 연료를 쓰고, 비출 물체가 없어도 연료는 똑같이 쓴다 (환각이 아닌 사람은 비출 물체가 없어서, 연료 소모로 환각 여부가 드러나면 안 된다).
+    /// </summary>
+    private void InspectWithLantern()
+    {
+        if (inventory == null || lanternFuel == null || (health != null && health.IsDead) || Time.time < nextInspectTime)
+        {
+            return;
+        }
+        CrewLantern lantern = lanternFuel.Lantern;
+        if (lantern == null || !lantern.IsPlayerOn || lantern.IsSnuffed)
+        {
+            inventory.ShowNotice("lantern.inspectNeedLight");
+            return;
+        }
+        if (!lanternFuel.TrySpend(inspectFuelSeconds))
+        {
+            inventory.ShowNotice("lantern.inspectNoFuel");
+            return;
+        }
+        nextInspectTime = Time.time + 1.5f;
+
+        Camera view = Camera.main; // 쓸 때 한 번만 찾는다 (매 프레임이 아니다)
+        PhantomObject target = null;
+        if (view != null && hallucinationView != null)
+        {
+            // 닿는 것 중 가장 가까운 신기루 물체를 고른다 (다른 트리거가 앞을 가려도 상관없다). 쓸 때 한 번만 도는 코드라 배열 할당은 괜찮다.
+            RaycastHit[] hits = Physics.SphereCastAll(view.transform.position, inspectRadius, view.transform.forward, inspectDistance,
+                Physics.AllLayers, QueryTriggerInteraction.Collide);
+            float nearest = float.MaxValue;
+            for (int i = 0; i < hits.Length; i++)
+            {
+                PhantomObject candidate = hits[i].collider.GetComponentInParent<PhantomObject>();
+                if (candidate != null && hits[i].distance < nearest)
+                {
+                    nearest = hits[i].distance;
+                    target = candidate;
+                }
+            }
+        }
+        if (target != null)
+        {
+            hallucinationView.RequestInspect(target);
+        }
+        else
+        {
+            inventory.ShowNotice("lantern.inspectNothing");
+        }
+    }
+
+    // 판정 결과를 안내 글로: 가짜는 "흩어졌다"(신기루였다), 진짜 숨은 보물은 "그대로다"
+    private void OnInspectResolved(byte result)
+    {
+        if (inventory == null) { return; }
+        if (result >= 1 && result <= 3) { inventory.ShowNotice("lantern.inspectFake"); }
+        else if (result == 4) { inventory.ShowNotice("lantern.inspectReal"); }
+        else { inventory.ShowNotice("lantern.inspectNothing"); }
     }
 
     /// <summary>랜턴을 손에 들거나 배낭에 넣는다. 가방 창의 버튼도 여기를 부른다.</summary>
