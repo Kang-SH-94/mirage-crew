@@ -147,4 +147,33 @@ public class HallucinationNetworkChannel : NetworkBehaviour, IHallucinationViewS
             localView.ApplyNetworkTouchResult(sightingId, (SightingTouchResult)result);
         }
     }
+
+    // ---------------------------------------------------------------- 야영지 지도 탁자
+
+    /// <summary>참가자 PC: 지도 탁자를 썼다고 방장에게 알린다 (정답은 방장 PC에만 있다).</summary>
+    public void RequestCampReveal()
+    {
+        CampRevealRpc();
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void CampRevealRpc()
+    {
+        if (authority == null || (avatar != null && avatar.IsDowned))
+        {
+            return;
+        }
+        CampRevealOutcome outcome = authority.ResolveCampReveal(OwnerClientId, out int sightingId, out SightingKind kind);
+        ReceiveCampRevealRpc((byte)outcome, sightingId, (byte)kind);
+    }
+
+    // 결과는 이 사람에게만 간다. 어떤 물체가 가짜였는지는 이 사람 화면 몫의 번호뿐이다.
+    [Rpc(SendTo.Owner)]
+    private void ReceiveCampRevealRpc(byte outcome, int sightingId, byte kind)
+    {
+        if (localView != null)
+        {
+            localView.ApplyCampRevealResult(outcome, sightingId, kind);
+        }
+    }
 }

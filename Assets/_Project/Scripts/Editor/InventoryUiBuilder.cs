@@ -1,0 +1,336 @@
+// =============================================================================
+// InventoryUiBuilder.cs  (에디터 전용)
+// 역할: 가방 기능을 맵에 붙인다. 플레이어에 가방·랜턴 연료·아이템 사용 스크립트를 붙이고,
+//       화면(HUD)에 왼쪽 아래 가방 요약, 아래쪽 안내 한 줄, 가방 창(Tab), 보급 상자 구매 창을 만든다.
+// 사용법: CampActivityBuilder.Build()가 부른다. 원정 맵 빌더에서 직접 부르지 않는다.
+//
+// 화면 배치(1920x1080 기준, 겹치지 않게 정한 자리):
+//   - 왼쪽 아래: 가방 요약 (x 30, y 30, 크기 560x190)
+//   - 아래 가운데: 안내 한 줄 (y 320). E 안내(y 190), 상자 금액(y 250)보다 위
+//   - 가운데: 창 (가방 창 1000x600, 구매 창 900x470). 열려 있는 동안 뒤 화면을 어둡게 덮는다
+// 창은 따로 Canvas를 두고 GraphicRaycaster(클릭 감지)를 붙인다. HUD 자체에는 클릭 감지가 없어서 가볍다.
+// =============================================================================
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.UI;
+
+public static class InventoryUiBuilder
+{
+    // 눈이 편한 따뜻한 어두운 색 (옵션 메뉴와 같은 계열)
+    private static readonly Color DimColor = new Color(0f, 0f, 0f, 0.45f);
+    private static readonly Color WindowColor = new Color(0.16f, 0.12f, 0.10f, 0.94f);
+    private static readonly Color RowColor = new Color(1f, 1f, 1f, 0.05f);
+    private static readonly Color ButtonColor = new Color(0.32f, 0.27f, 0.23f, 1f);
+    private static readonly Color AccentButtonColor = new Color(0.55f, 0.36f, 0.26f, 1f);
+    private static readonly Color TextColor = new Color(0.94f, 0.90f, 0.84f, 1f);
+    private static readonly Color SubTextColor = new Color(0.80f, 0.74f, 0.66f, 1f);
+
+    // 파는 물건 (가방 창은 ItemKind 1~3 전부, 구매 창은 값이 있는 것만)
+    private static readonly ItemKind[] BagKinds = { ItemKind.LanternOil, ItemKind.Stone, ItemKind.WoodPiece };
+    private static readonly ItemKind[] SoldKinds = { ItemKind.LanternOil, ItemKind.Stone };
+
+    private static Font font;
+
+    public struct Result
+    {
+        public SupplyBoxMenu supplyMenu;
+        public PlayerInventory inventory;
+    }
+
+    public static Result Build(GameObject player, Transform hud, RewardAuthority rewards)
+    {
+        font = HudStyle.LoadFont();
+        EnsureEventSystem();
+
+        // ---- 플레이어에 붙이는 것 ----
+        PlayerInventory inventory = player.AddComponent<PlayerInventory>();
+        EditorAssetUtility.SetReference(inventory, "rewards", rewards);
+
+        LanternFuel fuel = player.AddComponent<LanternFuel>();
+        EditorAssetUtility.SetReference(fuel, "lantern", player.GetComponentInChildren<CrewLantern>(true));
+
+        ItemUser itemUser = player.AddComponent<ItemUser>();
+        EditorAssetUtility.SetReference(itemUser, "inventory", inventory);
+        EditorAssetUtility.SetReference(itemUser, "lanternFuel", fuel);
+        EditorAssetUtility.SetReference(itemUser, "health", player.GetComponent<PlayerHealth>());
+
+        InventoryDebugTools debugTools = player.AddComponent<InventoryDebugTools>();
+        EditorAssetUtility.SetReference(debugTools, "inventory", inventory);
+
+        // ---- 화면: 요약과 안내 ----
+        BuildStrip(hud, inventory, fuel);
+        BuildNotice(hud, inventory);
+
+        // ---- 창 ----
+        BuildInventoryWindow(hud, inventory, itemUser, fuel);
+        SupplyBoxMenu supplyMenu = BuildSupplyMenu(hud, inventory, rewards, player.GetComponent<PlayerWallet>());
+
+        return new Result { supplyMenu = supplyMenu, inventory = inventory };
+    }
+
+    // ---------------------------------------------------------------- 요약과 안내
+
+    private static void BuildStrip(Transform hud, PlayerInventory inventory, LanternFuel fuel)
+    {
+        Text strip = MakeText("InventoryStrip", hud, new Vector2(0f, 0f), new Vector2(30f, 30f), new Vector2(560f, 190f), 24,
+            TextAnchor.LowerLeft, TextColor, new Vector2(0f, 0f), true);
+        InventoryStripView view = hud.gameObject.AddComponent<InventoryStripView>();
+        EditorAssetUtility.SetReference(view, "inventory", inventory);
+        EditorAssetUtility.SetReference(view, "lanternFuel", fuel);
+        EditorAssetUtility.SetReference(view, "stripText", strip);
+    }
+
+    private static void BuildNotice(Transform hud, PlayerInventory inventory)
+    {
+        // 긴 번역도 칸을 넘지 않게 글자 크기를 자동으로 줄인다 (resizeTextForBestFit)
+        Text notice = MakeText("ItemNotice", hud, new Vector2(0.5f, 0f), new Vector2(0f, 320f), new Vector2(1200f, 48f), 32,
+            TextAnchor.MiddleCenter, TextColor, new Vector2(0.5f, 0f), true);
+        notice.resizeTextForBestFit = true;
+        notice.resizeTextMinSize = 20;
+        notice.resizeTextMaxSize = 32;
+        ItemNoticeView view = hud.gameObject.AddComponent<ItemNoticeView>();
+        EditorAssetUtility.SetReference(view, "inventory", inventory);
+        EditorAssetUtility.SetReference(view, "noticeText", notice);
+    }
+
+    // ---------------------------------------------------------------- 가방 창
+
+    private static void BuildInventoryWindow(Transform hud, PlayerInventory inventory, ItemUser itemUser, LanternFuel fuel)
+    {
+        GameObject root = CreateWindowCanvas("InventoryWindow", hud, 40, out GameObject panel, out GameObject window, new Vector2(1000f, 600f));
+        InventoryWindow component = root.AddComponent<InventoryWindow>();
+
+        Text title = MakeLabel("Title", window.transform, "inventory.title", new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(900f, 56f), 42,
+            TextAnchor.MiddleCenter, TextColor);
+
+        SerializedObject serialized = new SerializedObject(component);
+        SerializedProperty rowsProperty = serialized.FindProperty("rows");
+        rowsProperty.arraySize = BagKinds.Length;
+
+        for (int i = 0; i < BagKinds.Length; i++)
+        {
+            ItemKind kind = BagKinds[i];
+            GameObject row = MakeImage("Row_" + kind, window.transform, RowColor, false);
+            RectTransform rowRect = row.GetComponent<RectTransform>();
+            rowRect.anchorMin = new Vector2(0.5f, 1f);
+            rowRect.anchorMax = new Vector2(0.5f, 1f);
+            rowRect.pivot = new Vector2(0.5f, 1f);
+            rowRect.anchoredPosition = new Vector2(0f, -100f - i * 130f);
+            rowRect.sizeDelta = new Vector2(920f, 120f);
+
+            Text nameText = MakeText("Name", row.transform, new Vector2(0f, 1f), new Vector2(20f, -8f), new Vector2(380f, 44f), 34,
+                TextAnchor.MiddleLeft, TextColor, new Vector2(0f, 1f), false);
+            Text countText = MakeText("Count", row.transform, new Vector2(0f, 1f), new Vector2(410f, -8f), new Vector2(160f, 44f), 32,
+                TextAnchor.MiddleLeft, SubTextColor, new Vector2(0f, 1f), false);
+            Text descText = MakeText("Description", row.transform, new Vector2(0f, 1f), new Vector2(20f, -56f), new Vector2(700f, 58f), 24,
+                TextAnchor.UpperLeft, SubTextColor, new Vector2(0f, 1f), false);
+            descText.resizeTextForBestFit = true; // 긴 번역은 줄여서 두 줄 안에 맞춘다
+            descText.resizeTextMinSize = 16;
+            descText.resizeTextMaxSize = 24;
+
+            Button useButton = null;
+            if (kind == ItemKind.LanternOil)
+            {
+                useButton = MakeButton("Use", row.transform, "inventory.use", AccentButtonColor, new Vector2(1f, 0.5f), new Vector2(-24f, 0f), new Vector2(170f, 60f));
+            }
+
+            SerializedProperty element = rowsProperty.GetArrayElementAtIndex(i);
+            element.FindPropertyRelative("kind").enumValueIndex = (int)kind;
+            element.FindPropertyRelative("nameText").objectReferenceValue = nameText;
+            element.FindPropertyRelative("countText").objectReferenceValue = countText;
+            element.FindPropertyRelative("descriptionText").objectReferenceValue = descText;
+            element.FindPropertyRelative("useButton").objectReferenceValue = useButton;
+        }
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+
+        Text fuelText = MakeText("FuelText", window.transform, new Vector2(0f, 0f), new Vector2(40f, 28f), new Vector2(520f, 44f), 28,
+            TextAnchor.MiddleLeft, TextColor, new Vector2(0f, 0f), false);
+        Button close = MakeButton("Close", window.transform, "inventory.close", ButtonColor, new Vector2(1f, 0f), new Vector2(-40f, 28f), new Vector2(200f, 56f));
+
+        EditorAssetUtility.SetReference(component, "panelRoot", panel);
+        EditorAssetUtility.SetReference(component, "inventory", inventory);
+        EditorAssetUtility.SetReference(component, "itemUser", itemUser);
+        EditorAssetUtility.SetReference(component, "lanternFuel", fuel);
+        EditorAssetUtility.SetReference(component, "fuelText", fuelText);
+        EditorAssetUtility.SetReference(component, "closeButton", close);
+        panel.SetActive(false);
+    }
+
+    // ---------------------------------------------------------------- 보급 상자 구매 창
+
+    private static SupplyBoxMenu BuildSupplyMenu(Transform hud, PlayerInventory inventory, RewardAuthority rewards, PlayerWallet wallet)
+    {
+        GameObject root = CreateWindowCanvas("SupplyBoxMenu", hud, 41, out GameObject panel, out GameObject window, new Vector2(900f, 470f));
+        SupplyBoxMenu component = root.AddComponent<SupplyBoxMenu>();
+
+        MakeLabel("Title", window.transform, "supply.title", new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(800f, 56f), 42,
+            TextAnchor.MiddleCenter, TextColor);
+
+        SerializedObject serialized = new SerializedObject(component);
+        SerializedProperty rowsProperty = serialized.FindProperty("rows");
+        rowsProperty.arraySize = SoldKinds.Length;
+
+        for (int i = 0; i < SoldKinds.Length; i++)
+        {
+            ItemKind kind = SoldKinds[i];
+            GameObject row = MakeImage("Row_" + kind, window.transform, RowColor, false);
+            RectTransform rowRect = row.GetComponent<RectTransform>();
+            rowRect.anchorMin = new Vector2(0.5f, 1f);
+            rowRect.anchorMax = new Vector2(0.5f, 1f);
+            rowRect.pivot = new Vector2(0.5f, 1f);
+            rowRect.anchoredPosition = new Vector2(0f, -100f - i * 120f);
+            rowRect.sizeDelta = new Vector2(820f, 104f);
+
+            Text nameText = MakeText("Name", row.transform, new Vector2(0f, 0.5f), new Vector2(24f, 0f), new Vector2(330f, 50f), 34,
+                TextAnchor.MiddleLeft, TextColor, new Vector2(0f, 0.5f), false);
+            Text priceText = MakeText("Price", row.transform, new Vector2(0f, 1f), new Vector2(380f, -10f), new Vector2(230f, 40f), 30,
+                TextAnchor.MiddleLeft, TextColor, new Vector2(0f, 1f), false);
+            Text stockText = MakeText("Stock", row.transform, new Vector2(0f, 1f), new Vector2(380f, -54f), new Vector2(230f, 36f), 24,
+                TextAnchor.MiddleLeft, SubTextColor, new Vector2(0f, 1f), false);
+            Button buy = MakeButton("Buy", row.transform, "supply.buy", AccentButtonColor, new Vector2(1f, 0.5f), new Vector2(-24f, 0f), new Vector2(170f, 60f));
+
+            SerializedProperty element = rowsProperty.GetArrayElementAtIndex(i);
+            element.FindPropertyRelative("kind").enumValueIndex = (int)kind;
+            element.FindPropertyRelative("nameText").objectReferenceValue = nameText;
+            element.FindPropertyRelative("priceText").objectReferenceValue = priceText;
+            element.FindPropertyRelative("stockText").objectReferenceValue = stockText;
+            element.FindPropertyRelative("buyButton").objectReferenceValue = buy;
+        }
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+
+        Text moneyText = MakeText("MoneyText", window.transform, new Vector2(0f, 0f), new Vector2(40f, 28f), new Vector2(420f, 44f), 30,
+            TextAnchor.MiddleLeft, TextColor, new Vector2(0f, 0f), false);
+        Button close = MakeButton("Close", window.transform, "inventory.close", ButtonColor, new Vector2(1f, 0f), new Vector2(-40f, 28f), new Vector2(200f, 56f));
+
+        EditorAssetUtility.SetReference(component, "panelRoot", panel);
+        EditorAssetUtility.SetReference(component, "rewards", rewards);
+        EditorAssetUtility.SetReference(component, "inventory", inventory);
+        EditorAssetUtility.SetReference(component, "wallet", wallet);
+        EditorAssetUtility.SetReference(component, "moneyText", moneyText);
+        EditorAssetUtility.SetReference(component, "closeButton", close);
+        panel.SetActive(false);
+        return component;
+    }
+
+    // ---------------------------------------------------------------- 도움 함수
+
+    // 창 전용 Canvas: 옵션 메뉴(정렬 50)보다 아래에 그리고 클릭 감지를 붙인다.
+    // 반환: 창 루트(스크립트를 붙일 곳), panel = 켜고 끄는 덮개, window = 가운데 창
+    private static GameObject CreateWindowCanvas(string name, Transform hud, int sortingOrder, out GameObject panel, out GameObject window, Vector2 windowSize)
+    {
+        GameObject root = new GameObject(name, typeof(RectTransform));
+        root.transform.SetParent(hud, false);
+        Stretch(root.GetComponent<RectTransform>());
+        Canvas canvas = root.AddComponent<Canvas>();
+        canvas.overrideSorting = true;
+        canvas.sortingOrder = sortingOrder;
+        root.AddComponent<GraphicRaycaster>();
+
+        // 화면 전체를 어둡게 덮는 판. 창 뒤 게임 화면을 클릭해도 아무 일이 없게 막는다.
+        panel = MakeImage("Panel", root.transform, DimColor, true);
+        Stretch(panel.GetComponent<RectTransform>());
+
+        window = MakeImage("Window", panel.transform, WindowColor, true);
+        window.GetComponent<RectTransform>().sizeDelta = windowSize;
+        return root;
+    }
+
+    private static Text MakeLabel(string name, Transform parent, string key, Vector2 anchor, Vector2 position, Vector2 size, int fontSize,
+        TextAnchor alignment, Color color)
+    {
+        Text text = MakeText(name, parent, anchor, position, size, fontSize, alignment, color, anchor, false);
+        AttachKey(text, key);
+        return text;
+    }
+
+    private static Button MakeButton(string name, Transform parent, string labelKey, Color color, Vector2 anchor, Vector2 position, Vector2 size)
+    {
+        GameObject buttonObject = MakeImage(name, parent, color, true);
+        RectTransform rect = buttonObject.GetComponent<RectTransform>();
+        rect.anchorMin = anchor;
+        rect.anchorMax = anchor;
+        rect.pivot = anchor;
+        rect.anchoredPosition = position;
+        rect.sizeDelta = size;
+        Button button = buttonObject.AddComponent<Button>();
+        button.targetGraphic = buttonObject.GetComponent<Image>();
+
+        Text label = MakeText("Label", buttonObject.transform, new Vector2(0.5f, 0.5f), Vector2.zero, size, 30,
+            TextAnchor.MiddleCenter, TextColor, new Vector2(0.5f, 0.5f), false);
+        Stretch(label.rectTransform);
+        AttachKey(label, labelKey);
+        return button;
+    }
+
+    // 번역표 키를 붙이면 언어가 바뀔 때 글자가 따라 바뀐다 (LocalizedText)
+    private static void AttachKey(Text text, string key)
+    {
+        LocalizedText localized = text.gameObject.AddComponent<LocalizedText>();
+        SerializedObject serialized = new SerializedObject(localized);
+        serialized.FindProperty("key").stringValue = key;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+        text.text = Localization.Get(key); // 씬 화면에서도 보이게 지금 언어로 미리 채워 둔다
+    }
+
+    private static Text MakeText(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size, int fontSize,
+        TextAnchor alignment, Color color, Vector2 pivot, bool shadow)
+    {
+        GameObject textObject = new GameObject(name, typeof(RectTransform));
+        textObject.transform.SetParent(parent, false);
+        RectTransform rect = textObject.GetComponent<RectTransform>();
+        rect.anchorMin = anchor;
+        rect.anchorMax = anchor;
+        rect.pivot = pivot;
+        rect.anchoredPosition = position;
+        rect.sizeDelta = size;
+
+        Text text = textObject.AddComponent<Text>();
+        text.font = font;
+        text.fontSize = fontSize;
+        text.alignment = alignment;
+        text.color = color;
+        text.raycastTarget = false; // 글자는 클릭을 받을 필요가 없다 (UI 검사 비용 절약)
+        text.horizontalOverflow = HorizontalWrapMode.Wrap;
+        text.verticalOverflow = VerticalWrapMode.Truncate;
+        if (shadow)
+        {
+            // 밝은 바닥 위에서도 읽히도록 부드러운 그림자
+            Shadow textShadow = textObject.AddComponent<Shadow>();
+            textShadow.effectDistance = new Vector2(2f, -2f);
+        }
+        return text;
+    }
+
+    private static GameObject MakeImage(string name, Transform parent, Color color, bool raycastTarget)
+    {
+        GameObject imageObject = new GameObject(name, typeof(RectTransform));
+        imageObject.transform.SetParent(parent, false);
+        Image image = imageObject.AddComponent<Image>();
+        image.color = color;
+        image.raycastTarget = raycastTarget;
+        return imageObject;
+    }
+
+    private static void Stretch(RectTransform rect)
+    {
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = Vector2.zero;
+        rect.offsetMax = Vector2.zero;
+    }
+
+    // 버튼 클릭을 받으려면 씬에 EventSystem이 하나 있어야 한다 (옵션 메뉴 빌더와 같은 방식)
+    private static void EnsureEventSystem()
+    {
+        if (Object.FindAnyObjectByType<EventSystem>() != null)
+        {
+            return;
+        }
+        GameObject eventSystemObject = new GameObject("EventSystem");
+        eventSystemObject.AddComponent<EventSystem>();
+        InputSystemUIInputModule module = eventSystemObject.AddComponent<InputSystemUIInputModule>();
+        module.AssignDefaultActions();
+    }
+}

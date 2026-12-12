@@ -24,6 +24,12 @@ public class CrewLantern : MonoBehaviour
 
     private float targetIntensity;
 
+    // 연료 배율 (0~1). 연료가 있으면 1. LanternFuel이 SetFuelFactor로 바꾼다.
+    private float fuelFactor = 1f;
+
+    // 지금 다가가야 할 밝기: 지역이 정한 밝기 x 연료 배율
+    private float EffectiveTarget => targetIntensity * fuelFactor;
+
     private void Awake()
     {
         if (lanternLight == null)
@@ -43,7 +49,7 @@ public class CrewLantern : MonoBehaviour
     {
         // 처음에는 지금 지역 값으로 바로 맞춘다 (시작부터 동굴이면 켜진 채로)
         targetIntensity = RegionLookSwitcher.LanternNeeded ? litIntensity : 0f;
-        SetIntensity(targetIntensity);
+        SetIntensity(EffectiveTarget);
         enabled = false;
     }
 
@@ -56,11 +62,25 @@ public class CrewLantern : MonoBehaviour
     private void Update()
     {
         float step = litIntensity / Mathf.Max(0.01f, fadeSeconds) * Time.deltaTime;
-        float next = Mathf.MoveTowards(lanternLight.intensity, targetIntensity, step);
+        float next = Mathf.MoveTowards(lanternLight.intensity, EffectiveTarget, step);
         SetIntensity(next);
-        if (Mathf.Approximately(next, targetIntensity))
+        if (Mathf.Approximately(next, EffectiveTarget))
         {
             enabled = false;
+        }
+    }
+
+    /// <summary>
+    /// 연료에 따른 밝기 배율 (0~1). 연료가 떨어지면 LanternFuel이 1보다 작게 해서 불빛이 약해진다.
+    /// 지역이 정한 밝기에 곱해진다. 꺼진 불은 0이라 곱해도 0이다.
+    /// </summary>
+    public void SetFuelFactor(float factor)
+    {
+        fuelFactor = Mathf.Clamp01(factor);
+        if (lanternLight != null)
+        {
+            // 깜빡이지 않게 천천히 맞춘다. 켜져 있을 때만 Update를 다시 돌린다.
+            enabled = true;
         }
     }
 

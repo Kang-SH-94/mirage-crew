@@ -100,6 +100,8 @@ public class HallucinationAuthority : MonoBehaviour
         public readonly Dictionary<int, MaskedSighting> phantoms = new Dictionary<int, MaskedSighting>(8);
         // 디버그(F7/F8)용 정답표. 내 몫만 들고, 남의 몫은 보내고 나면 버린다 (메모리에 덜 남기려고).
         public HallucinationPlan plan = HallucinationPlan.None;
+        // 야영지 지도 탁자를 이 지역에서 이미 썼는지. 새 지역이 시작되면(PlanAndSend) 다시 false가 된다.
+        public bool campRevealUsed;
     }
 
     // 섞어 둔 신기루 정보. kind는 HiddenValueMask로 섞은 값이다.
@@ -314,6 +316,52 @@ public class HallucinationAuthority : MonoBehaviour
         }
     }
 
+    // ---------------------------------------------------------------- 야영지 지도 탁자
+
+    /// <summary>
+    /// 야영지 지도 탁자: 이 사람이 지나온 지역에서 본 가짜(신기루) 중 하나를 알려 준다. 한 지역에 한 번만.
+    /// 판정과 정답(무엇이 가짜인가)은 서버 역할만 안다. 알려 줄 때는 그 번호를 이 사람 목록에서 지워서,
+    /// 나중에 그 물체를 만져도 피해가 없게 한다 (가짜인 줄 알게 됐으니 이제 속지 않는다).
+    /// 가짜가 없거나 다 처리된 사람도 "비교해 봤지만 다른 곳이 없었다"를 똑같이 받고, 그 지역의 한 번을 쓴 것으로 친다.
+    /// </summary>
+    public CampRevealOutcome ResolveCampReveal(ulong playerKey, out int sightingId, out SightingKind kind)
+    {
+        sightingId = -1;
+        kind = SightingKind.Trap;
+        if (IsClientOnly || !players.TryGetValue(playerKey, out PlayerHallucination player))
+        {
+            return CampRevealOutcome.NothingFound;
+        }
+
+        CampRevealOutcome outcome = CampRevealDecision.Decide(player.campRevealUsed, player.phantoms.Count,
+            UnityEngine.Random.Range(0, int.MaxValue), out int pickedIndex);
+        if (outcome == CampRevealOutcome.AlreadyUsed)
+        {
+            return outcome;
+        }
+        player.campRevealUsed = true;
+        if (outcome != CampRevealOutcome.Revealed)
+        {
+            return outcome;
+        }
+
+        // 몇 번째 가짜인지 찾는다. 가짜는 많아야 몇 개라서 순서대로 세어도 비용이 거의 없다.
+        // (foreach는 Dictionary 안을 도는 일반적인 방법이다)
+        int index = 0;
+        foreach (KeyValuePair<int, MaskedSighting> pair in player.phantoms)
+        {
+            if (index == pickedIndex)
+            {
+                sightingId = pair.Key;
+                kind = (SightingKind)kindMask.Unmask(pair.Value.maskedKind, pair.Key);
+                break;
+            }
+            index++;
+        }
+        player.phantoms.Remove(sightingId);
+        return outcome;
+    }
+
     // ---------------------------------------------------------------- 배정과 보내기
 
     // 한 사람의 정답표를 만들고, 그 사람에게만 "보여 줄 목록"을 보낸다.
@@ -324,6 +372,7 @@ public class HallucinationAuthority : MonoBehaviour
             rules, forceMode, hideableTrapIds.Count, Count(CurrentFakeTrapSpots), Count(CurrentFakeTreasureSpots));
 
         player.phantoms.Clear();
+        player.campRevealUsed = false; // 새 지역: 지도 탁자를 다시 한 번 쓸 수 있다
         viewData.Clear();
         for (int i = 0; i < plan.HiddenRealTrapIndices.Count; i++)
         {

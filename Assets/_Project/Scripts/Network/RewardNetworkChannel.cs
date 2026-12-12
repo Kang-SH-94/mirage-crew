@@ -294,4 +294,32 @@ public class RewardNetworkChannel : NetworkBehaviour
             authority.ClientShowRunResults(shownRanking, money, contribution);
         }
     }
+
+    // =====================================================================================
+    // 야영지 보급 상자
+    // =====================================================================================
+
+    public void RequestBuySupply(byte kind, int quantity) => BuySupplyRpc(kind, quantity);
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void BuySupplyRpc(byte kind, int quantity)
+    {
+        // 쓰러진 사람은 살 수 없다. 위치는 메시지가 아니라 방장 PC가 아는 이 대원의 몸 위치를 쓴다.
+        if (authority != null && !IsSenderDowned)
+        {
+            authority.ServerHandleBuySupply(OwnerClientId, kind, quantity, transform.position);
+        }
+    }
+
+    // 방장 PC에서 부른다: 산 결과를 이 사람에게만 보낸다 (quantity 0 = 거절).
+    public void SendSupplyResult(byte kind, int quantity) => ReceiveSupplyResultRpc(kind, quantity);
+
+    [Rpc(SendTo.Owner)]
+    private void ReceiveSupplyResultRpc(byte kind, int quantity)
+    {
+        if (authority != null)
+        {
+            authority.ClientReceiveSupplyResult(kind, quantity);
+        }
+    }
 }
