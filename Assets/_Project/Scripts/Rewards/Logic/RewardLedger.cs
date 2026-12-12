@@ -108,6 +108,20 @@ public class RewardLedger
         return IsValid(pickupId, pickupTaken.Length) && pickupTaken[pickupId];
     }
 
+    /// <summary>
+    /// 아무도 안 주운 보물을 "없어짐"으로 적는다 (오래 머문 지역에서 땅속으로 가라앉음). 누구의 돈도 바뀌지 않는다.
+    /// 이미 주웠거나 번호가 틀리면 false.
+    /// </summary>
+    public bool MarkPickupGone(int pickupId)
+    {
+        if (!IsValid(pickupId, pickupTaken.Length) || pickupTaken[pickupId])
+        {
+            return false;
+        }
+        pickupTaken[pickupId] = true;
+        return true;
+    }
+
     public bool IsRelicDelivered(int relicId)
     {
         return IsValid(relicId, relicDelivered.Length) && relicDelivered[relicId];

@@ -89,6 +89,18 @@ public class HallucinationAuthority : MonoBehaviour
     [SerializeField, Range(0.1f, 1f), Tooltip("느려졌을 때 속도 배율. 0.6이면 60% 속도")]
     private float fakeTreasureSlowMultiplier = 0.6f;
 
+    [Header("오래 머문 지역 (RegionLingerPressure가 단계마다 부른다)")]
+    [SerializeField, Range(0f, 1f), Tooltip("신기루가 짙어질 때마다 환각에 안 걸린 사람에게도 무해한 가짜 함정이 하나 생길 확률. " +
+                                            "환각자만 가짜가 늘면 '짙어진 뒤 이상한 걸 본 사람 = 환각자'로 바로 확정되니 정상인에게도 가끔 섞는다")]
+    private float deepenMisperceptionChance = 0.25f;
+
+    [SerializeField, Range(0f, 1f), Tooltip("진짜 보물이 하나 가라앉을 때, 각자 눈의 가짜 보물도 하나 같이 가라앉을 확률. " +
+                                            "진짜만 가라앉으면 '끝까지 남은 보물 = 가짜'라는 판별법이 생긴다")]
+    private float phantomTreasureFadeChance = 0.5f;
+
+    [SerializeField, Min(0f), Tooltip("짙어질 때 새 가짜는 그 사람에게서 이만큼(미터) 먼 자리에만 생긴다. 눈앞에서 갑자기 생기면 가짜인 티가 난다")]
+    private float deepenMinSpawnDistance = 35f;
+
     [Header("연결")]
     [SerializeField, Tooltip("이 컴퓨터 플레이어의 화면 쪽. 혼자 하기와 방장 자신은 여기로 바로 보낸다")]
     private HallucinationView localPlayerView;
@@ -159,6 +171,9 @@ public class HallucinationAuthority : MonoBehaviour
         && (launcher.State == NetworkSessionLauncher.SessionState.Client
             || launcher.State == NetworkSessionLauncher.SessionState.Connecting);
 
+    // 오래 머문 지역에서 쓰는 난수 (지역마다 새로)
+    private System.Random lingerRandom = new System.Random(1);
+
     // 진짜 숨은 보물의 골드를 줄 보상 서버 역할 (씬에 없으면 골드 없이 줍는 연출만)
     private RewardAuthority rewards;
 
@@ -228,6 +243,7 @@ public class HallucinationAuthority : MonoBehaviour
         }
         currentSeed = seed;
         kindMask.Reseed(NewRandomSeed()); // 지역마다 섞는 열쇠도 바꾼다
+        lingerRandom = new System.Random(unchecked(seed * 31 + 977)); // 지역에 한 번 만든다 (같은 씨앗이면 같은 결과)
         CollectHideableTraps();
 
         // foreach는 Dictionary를 돌 때 쓴다. 지역 시작 때 한 번이라 비용 문제는 없다.
@@ -554,6 +570,179 @@ public class HallucinationAuthority : MonoBehaviour
         }
         viewData.Clear();
         PlayerPlanned?.Invoke(playerKey);
+    }
+
+    // ---------------------------------------------------------------- 오래 머문 지역 (RegionLingerPressure)
+
+    /// <summary>
+    /// 신기루가 한 단계 짙어졌다. 환각자 눈에는 먼 자리에 가짜가 하나 더 생기고(보물·함정 번갈아),
+    /// 정상인도 가끔 무해한 가짜 함정을 하나 본다. 모두에게 "짙어졌다" 소식을 같이 보내서
+    /// 소식이 왔다는 것만으로는 내 눈에 무엇이 늘었는지 모르게 한다. 방장·혼자 PC에서만 일한다.
+    /// </summary>
+    public void ServerDeepen(int level)
+    {
+        if (IsClientOnly || level <= 0)
+        {
+            return;
+        }
+        // 단계가 바뀔 때 한 번이라 Dictionary를 foreach로 도는 비용은 괜찮다.
+        foreach (KeyValuePair<ulong, PlayerHallucination> pair in players)
+        {
+            PlayerHallucination player = pair.Value;
+            viewData.Clear();
+            viewData.additive = true;
+            viewData.deepenLevel = (byte)Mathf.Min(level, 255);
+            bool hasPosition = TryGetPlayerPosition(player, out Vector3 position);
+            if (player.hallucinatedThisRegion)
+            {
+                // 홀수 단계 = 보물, 짝수 단계 = 함정. 자리가 없으면 다른 종류로 한 번 더 찾아본다.
+                bool treasureFirst = level % 2 == 1;
+                if (!TryAddFarSighting(player, treasureFirst, hasPosition, position))
+                {
+                    TryAddFarSighting(player, !treasureFirst, hasPosition, position);
+                }
+            }
+            else if (lingerRandom.NextDouble() < deepenMisperceptionChance)
+            {
+                TryAddFarSighting(player, false, hasPosition, position);
+            }
+            SendViewTo(player);
+        }
+    }
+
+    /// <summary>
+    /// 진짜 보물 하나가 가라앉을 때 같이 부른다: 사람마다 확률로, 그 사람 눈의 가짜 보물(또는 숨은 보물) 하나를
+    /// 진짜와 똑같은 모습으로 가라앉힌다. minDistance보다 가까운 것은 건드리지 않는다 (진짜 쪽 규칙과 같게).
+    /// </summary>
+    public void ServerFadePhantomTreasures(float minDistance)
+    {
+        if (IsClientOnly)
+        {
+            return;
+        }
+        float minSqr = minDistance * minDistance;
+        foreach (KeyValuePair<ulong, PlayerHallucination> pair in players)
+        {
+            PlayerHallucination player = pair.Value;
+            if (lingerRandom.NextDouble() >= phantomTreasureFadeChance)
+            {
+                continue;
+            }
+            bool hasPosition = TryGetPlayerPosition(player, out Vector3 position);
+            int fadeId = FindFarTreasureSighting(player, hasPosition, position, minSqr);
+            if (fadeId < 0)
+            {
+                continue;
+            }
+            player.phantoms.Remove(fadeId);
+            player.secrets.Remove(fadeId);
+            viewData.Clear();
+            viewData.additive = true;
+            viewData.removedSightingIds.Add(fadeId);
+            SendViewTo(player);
+        }
+    }
+
+    // 그 사람 눈에 있는 보물 모양(가짜 보물, 숨은 보물) 중 minSqr보다 먼 첫 번호. 없으면 -1.
+    private int FindFarTreasureSighting(PlayerHallucination player, bool hasPosition, Vector3 position, float minSqr)
+    {
+        foreach (KeyValuePair<int, MaskedSighting> pair in player.phantoms)
+        {
+            if ((SightingKind)kindMask.Unmask(pair.Value.maskedKind, pair.Key) == SightingKind.Treasure
+                && (!hasPosition || (pair.Value.position - position).sqrMagnitude >= minSqr))
+            {
+                return pair.Key;
+            }
+        }
+        foreach (KeyValuePair<int, Vector3> pair in player.secrets)
+        {
+            if (!hasPosition || (pair.Value - position).sqrMagnitude >= minSqr)
+            {
+                return pair.Key;
+            }
+        }
+        return -1;
+    }
+
+    // 후보 자리 중 그 사람에게서 멀고, 이미 무언가 보이는 자리가 아닌 곳에 가짜 하나를 더한다.
+    private bool TryAddFarSighting(PlayerHallucination player, bool treasure, bool hasPosition, Vector3 position)
+    {
+        Transform[] spots = treasure ? CurrentFakeTreasureSpots : CurrentFakeTrapSpots;
+        if (spots == null || spots.Length == 0)
+        {
+            return false;
+        }
+        float minSqr = deepenMinSpawnDistance * deepenMinSpawnDistance;
+        int start = lingerRandom.Next(0, spots.Length);
+        for (int i = 0; i < spots.Length; i++)
+        {
+            Transform spot = spots[(start + i) % spots.Length];
+            if (spot == null || (hasPosition && (spot.position - position).sqrMagnitude < minSqr) || IsSpotTaken(player, spot.position))
+            {
+                continue;
+            }
+            int id = nextSightingId++;
+            SightingKind kind = treasure ? SightingKind.Treasure : SightingKind.Trap;
+            player.phantoms.Add(id, new MaskedSighting { maskedKind = kindMask.Mask((int)kind, id), position = spot.position });
+            viewData.sightings.Add(new Sighting(id, kind, spot.position, spot.eulerAngles.y));
+            return true;
+        }
+        return false;
+    }
+
+    // 이 자리(0.5m 안)에 이미 그 사람 눈의 가짜나 숨은 보물이 있는지
+    private static bool IsSpotTaken(PlayerHallucination player, Vector3 spotPosition)
+    {
+        foreach (KeyValuePair<int, MaskedSighting> pair in player.phantoms)
+        {
+            if ((pair.Value.position - spotPosition).sqrMagnitude < 0.25f)
+            {
+                return true;
+            }
+        }
+        foreach (KeyValuePair<int, Vector3> pair in player.secrets)
+        {
+            if ((pair.Value - spotPosition).sqrMagnitude < 0.25f)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // 그 사람의 지금 위치. 이 PC의 나는 내 가방(PlayerInventory.Local)의 위치, 참가자는 그 사람 대원 통로의 위치.
+    private static bool TryGetPlayerPosition(PlayerHallucination player, out Vector3 position)
+    {
+        if (player.sender == null)
+        {
+            PlayerInventory local = PlayerInventory.Local;
+            position = local != null ? local.transform.position : Vector3.zero;
+            return local != null;
+        }
+        if (player.sender is Component component && component != null)
+        {
+            position = component.transform.position;
+            return true;
+        }
+        position = Vector3.zero;
+        return false;
+    }
+
+    // 이 사람에게 지금 채운 viewData를 보내고 비운다.
+    private void SendViewTo(PlayerHallucination player)
+    {
+        if (player.sender == null)
+        {
+            if (localPlayerView != null)
+            {
+                localPlayerView.ApplyView(viewData);
+            }
+        }
+        else
+        {
+            player.sender.SendView(viewData);
+        }
+        viewData.Clear();
     }
 
     /// <summary>

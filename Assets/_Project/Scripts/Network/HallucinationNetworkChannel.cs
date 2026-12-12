@@ -91,12 +91,13 @@ public class HallucinationNetworkChannel : NetworkBehaviour, IHallucinationViewS
             positions[i] = sighting.position;
             yaws[i] = sighting.yawDegrees;
         }
-        ReceiveViewRpc(hiddenTrapIds, ids, kinds, positions, yaws);
+        ReceiveViewRpc(hiddenTrapIds, ids, kinds, positions, yaws, data.additive, data.deepenLevel, data.removedSightingIds.ToArray());
     }
 
     // SendTo.Owner: 이 대원의 주인 PC에서만 실행된다. 다른 사람 PC로는 가지 않는다.
     [Rpc(SendTo.Owner)]
-    private void ReceiveViewRpc(int[] hiddenTrapIds, int[] ids, byte[] kinds, Vector3[] positions, float[] yaws)
+    private void ReceiveViewRpc(int[] hiddenTrapIds, int[] ids, byte[] kinds, Vector3[] positions, float[] yaws,
+        bool additive, byte deepenLevel, int[] removedSightingIds)
     {
         if (localView == null)
         {
@@ -109,6 +110,9 @@ public class HallucinationNetworkChannel : NetworkBehaviour, IHallucinationViewS
         {
             data.sightings.Add(new Sighting(ids[i], (SightingKind)kinds[i], positions[i], yaws[i]));
         }
+        data.additive = additive;
+        data.deepenLevel = deepenLevel;
+        data.removedSightingIds.AddRange(removedSightingIds);
         localView.ApplyView(data);
     }
 

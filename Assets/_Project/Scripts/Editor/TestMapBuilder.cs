@@ -149,8 +149,9 @@ public static class TestMapBuilder
         new Vector2(-14f, 16f),
     };
 
-    // 가짜 물체 풀 크기. HallucinationRules의 최대 개수(기본 2)보다 넉넉하게.
-    private const int PhantomPoolSize = 3;
+    // 가짜 물체 풀 크기. 지역 시작 때 최대(가짜 2 + 숨은 보물 1)에 "오래 머문 지역"에서 짙어지며 늘어나는 가짜(최대 2~3개)를 더해 넉넉하게.
+    // 꺼 둔 물체라 평소 그리기 비용은 없다.
+    private const int PhantomPoolSize = 6;
 
     [MenuItem("Mirage Crew/Build Test Map")]
     public static void Build()
