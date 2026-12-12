@@ -296,6 +296,12 @@ public class CharacterActionPose : MonoBehaviour
     {
         // 목표의 "옆 방향". 두 손을 목표 양옆에 둔다. 목표가 없으면 캐릭터 기준 옆.
         Vector3 side = target != null ? target.right : transform.right;
+        // 목표의 오른쪽이 내 오른쪽과 반대면 뒤집는다. 상자처럼 앞쪽(+Z)에서 마주 보고 서면 목표의 오른쪽은 내 왼쪽이라,
+        // 그대로 쓰면 왼손이 오른쪽으로, 오른손이 왼쪽으로 가서 팔이 X자로 엇갈려 몸을 뚫었다 (테스트 지적).
+        if (Vector3.Dot(side, transform.right) < 0f)
+        {
+            side = -side;
+        }
         leftHandRoll = 0f;
         rightHandRoll = 0f;
 

@@ -190,13 +190,18 @@ public static class TestMapLayout
             float along = Vector2.Dot(offset, direction);
             float across = Mathf.Abs(offset.x * direction.y - offset.y * direction.x);
             // 굴 끝 뒤 0.5m(지형 칸 하나)까지만 판다. 그 뒤는 굴 뒤 바위 어깨가 덮는다.
-            if (along > 0f && along < CanyonExitTunnelDepth + 0.5f && across < PassageMouthBuilder.CutHalfWidth)
+            // 굴 뒤 언덕: 굴이 빈 골짜기에 따로 선 바위가 아니라 언덕 속으로 뚫려 들어가게 한다.
+            // 예전엔 골짜기 바닥이 굴 뒤로 12m 더 평평하게 이어져, 굴이 튀어나와 보이고 "굴 뒤가 안 이어진다"고 느껴졌다 (테스트 지적).
+            // 입구(along 0)부터 뒤로 솟아 8m 뒤에 약 8m 높이, 옆으로는 굴 바위(반폭 5.6m)를 감싸며 14m 밖에서 사라진다.
+            float behindMouth = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.5f, 8f, along));
+            float acrossMouth = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(6f, 14f, across));
+            height += 8f * behindMouth * acrossMouth;
+
+            // 굴 속 땅은 굴 바닥 아래로 판다. 내려가기 전 구간(drop 0)도 판다: 그러지 않으면 뒤 언덕이 굴 입구 안쪽 바닥을 뚫고 올라온다.
+            if (along > -0.5f && along < CanyonExitTunnelDepth + 0.5f && across < PassageMouthBuilder.CutHalfWidth)
             {
                 float drop = PassageMouthBuilder.FloorDrop(Mathf.Clamp01(along / CanyonExitTunnelDepth));
-                if (drop > 0f)
-                {
-                    height = Mathf.Min(height, PathEndFloorHeight - drop - 0.08f);
-                }
+                height = Mathf.Min(height, PathEndFloorHeight - drop - 0.08f);
             }
         }
 
@@ -286,7 +291,9 @@ public static class TestMapLayout
         Vector2 offset = new Vector2(x, z) - end;
         float along = Vector2.Dot(offset, direction);
         float side = Mathf.Abs(offset.x * direction.y - offset.y * direction.x);
-        float alongMask = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-4f, -1f, along)) * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(10f, 13f, along)));
+        // 원정 맵(굴이 있음)에서는 골짜기가 굴 입구에서 끝난다. 그 뒤는 굴 뒤 언덕이다 (GetHeightBeforePits).
+        float notchEnd = CarveCanyonExitTunnel ? 1f : 10f;
+        float alongMask = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-4f, -1f, along)) * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(notchEnd, notchEnd + 3f, along)));
         float sideMask = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(3.2f, 4.8f, side));
         return alongMask * sideMask;
     }
