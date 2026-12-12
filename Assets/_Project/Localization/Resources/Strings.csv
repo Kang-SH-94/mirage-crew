@@ -225,3 +225,7 @@ menu.joinHint,"친구가 초대하면 Steam 초대 알림을 수락하세요. �
 menu.version,"버전 {0}","Version {0}","バージョン {0}","版本 {0}"
 interact.held,"[{0}] 가방에 넣기 · 클릭 던지기 · Q 내려놓기","[{0}] Put in bag · Click to throw · Q put down","[{0}] 袋に入れる · クリックで投げる · Q 置く","[{0}] 放入背包 · 点击投掷 · Q 放下"
 loot.returned,"{0}이(가) 멀리 떨어져 가방으로 돌아왔어요","{0} fell away and returned to your bag","{0}は遠くへ落ちて袋に戻った","{0}掉远了，已回到背包"
+relic.0.desc,"바치면 길잡이 +1. 바친 사람에게 "누가 환각 중인지" 속삭인다. 안고 있으면 가짜가 또렷이 흔들린다.","Delivering adds 1 route step and whispers who is hallucinating. While carried, fakes wobble more clearly.","届けると道しるべ+1。誰が幻覚中かささやく。抱えている間、偽物がはっきり揺れる。","送达后路标+1，并低语谁在幻觉中。抱着时假象晃动更明显。"
+relic.1.desc,"바치면 길잡이 +1. 바친 사람에게 "가짜가 몇 개 남았는지" 속삭인다. 안고 있으면 가짜가 또렷이 흔들린다.","Delivering adds 1 route step and whispers how many fakes remain. While carried, fakes wobble more clearly.","届けると道しるべ+1。偽物の残り数をささやく。抱えている間、偽物がはっきり揺れる。","送达后路标+1，并低语剩余假象数量。抱着时假象晃动更明显。"
+relic.2.desc,"바치면 길잡이 +1. 바친 사람에게 "가짜 함정·보물 수"를 속삭인다. 안고 있으면 가짜가 또렷이 흔들린다.","Delivering adds 1 route step and whispers the fake trap and treasure counts. While carried, fakes wobble more clearly.","届けると道しるべ+1。偽の罠と宝の数をささやく。抱えている間、偽物がはっきり揺れる。","送达后路标+1，并低语假陷阱与假宝物数量。抱着时假象晃动更明显。"
+relic.3.desc,"바치면 길잡이 +2 (가장 귀한 유물). 가짜 개수를 속삭인다. 안고 있으면 가짜가 또렷이 흔들린다.","Delivering adds 2 route steps (the rarest relic) and whispers the fake count. While carried, fakes wobble more clearly.","届けると道しるべ+2（最も貴重）。偽物の数をささやく。抱えている間、偽物がはっきり揺れる。","送达后路标+2（最珍贵），并低语假象数量。抱着时假象晃动更明显。"

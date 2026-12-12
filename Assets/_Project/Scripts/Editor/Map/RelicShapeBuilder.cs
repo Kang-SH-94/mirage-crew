@@ -2,7 +2,8 @@
 // RelicShapeBuilder.cs  (에디터 전용)
 // 역할: 유물 네 가지의 겉모습을 코드로 만든다. 모두 고대 유적에서 나온 낡고 신비로운 물건이고,
 //       멀리서 실루엣만 봐도 서로 다르게 보이게 모양·재질·문양을 달리했다.
-//         금이 간 가면 조각 / 문자가 새겨진 석판 / 이끼 낀 우상 머리 / 별자리 원반
+//         뾰족한 관의 청동 가면 / 아치형 석비(태양 문양, 문자 칸) / 깃털관 우상 / 속이 뚫린 별자리 천문 고리
+//       재질: 닳은 사암빛 돌, 푸르게 녹슨 청동, 금 상감, 이끼. 모두 균열과 이 빠진 조각이 있다.
 // 붙이는 곳: 붙이지 않는다. RewardSystemBuilder.BuildRelic이 유물을 만들 때 부른다.
 //
 // 규칙(CLAUDE.md 11번): 단순 도형(큐브, 원기둥)을 그대로 쓰지 않는다 → 둥근 모서리, 금, 이 빠진 조각, 새긴 홈, 받침돌을 단다.
@@ -22,15 +23,23 @@ public static class RelicShapeBuilder
         public float gripHeight;
     }
 
-    public static Result Build(RelicKind kind, Transform visual, TestMapMaterials m, Material clay)
+    /// <summary>유물 재질 묶음: 닳은 돌, 푸르게 녹슨 청동, 구운 흙. 금과 어둠(새긴 홈)은 맵 재질을 쓴다.</summary>
+    public struct RelicMaterials
+    {
+        public Material stone;   // 오래 묻혀 있던 닳은 사암빛 돌
+        public Material bronze;  // 푸른 녹이 슨 청동
+        public Material clay;    // 구운 흙
+    }
+
+    public static Result Build(RelicKind kind, Transform visual, TestMapMaterials m, RelicMaterials r)
     {
         Result result;
         switch (kind)
         {
-            case RelicKind.InscribedTablet: result = BuildTablet(visual, m); break;
-            case RelicKind.IdolHead: result = BuildIdolHead(visual, m); break;
-            case RelicKind.StarDisc: result = BuildStarDisc(visual, m); break;
-            default: result = BuildCrackedMask(visual, m, clay); break;
+            case RelicKind.InscribedTablet: result = BuildStele(visual, m, r); break;
+            case RelicKind.IdolHead: result = BuildIdol(visual, m, r); break;
+            case RelicKind.StarDisc: result = BuildAstrolabe(visual, m, r); break;
+            default: result = BuildRitualMask(visual, m, r); break;
         }
         if (kind != RelicKind.StarDisc)
         {
@@ -40,158 +49,254 @@ public static class RelicShapeBuilder
         return result;
     }
 
-    // ---------------------------------------------------------------- 금이 간 가면 조각
+    // ---------------------------------------------------------------- 1. 의식용 청동 가면 (뾰족한 관을 쓴 갸름한 얼굴)
 
-    private static Result BuildCrackedMask(Transform v, TestMapMaterials m, Material clay)
+    private static Result BuildRitualMask(Transform v, TestMapMaterials m, RelicMaterials r)
     {
-        // 받침돌: 가면을 세워 두는 낮은 돌
-        Place(v, "Stand", NatureMeshLibrary.GetTaperedCylinder("Taper_RelicMaskStand", 0.17f, 0.13f, 0.12f, 10), m.boulder,
-            Vector3.zero, Vector3.zero, Vector3.one);
-        // 가면 얼굴: 둥글게 부푼 껍데기. 위로 갸름하고 조금 뒤로 젖혔다.
-        Transform mask = Group("Mask", v, new Vector3(0f, 0.31f, 0f), new Vector3(-8f, 0f, 0f));
-        Place(mask, "Shell", NatureMeshLibrary.GetLumpySphere("Lumpy_RelicMaskShell", 1, 0.025f, 61), clay,
-            Vector3.zero, Vector3.zero, new Vector3(0.16f, 0.21f, 0.085f));
-        Mesh slit = ProceduralMeshLibrary.GetRoundedBox("RBox_RelicMaskSlit", new Vector3(0.07f, 0.022f, 0.03f), 0.008f, 2);
+        // 받침: 두 단 돌 단상 (아래 넓고 위 좁게), 이끼가 낀 모서리
+        Place(v, "StandLow", NatureMeshLibrary.GetTaperedCylinder("Taper_RelicMaskStandLow", 0.2f, 0.17f, 0.07f, 12), r.stone, Vector3.zero, Vector3.zero, Vector3.one);
+        Place(v, "StandHigh", NatureMeshLibrary.GetTaperedCylinder("Taper_RelicMaskStandHigh", 0.14f, 0.11f, 0.08f, 12), r.stone,
+            new Vector3(0f, 0.07f, 0f), Vector3.zero, Vector3.one);
+        Place(v, "StandMoss", NatureMeshLibrary.GetLumpySphere("Lumpy_RelicMaskMoss", 1, 0.08f, 62), m.leavesOlive,
+            new Vector3(-0.14f, 0.06f, 0.06f), Vector3.zero, new Vector3(0.06f, 0.03f, 0.05f));
+        // 얼굴 판: 길쭉하게 휜 청동 껍데기, 뒤로 살짝 젖힘
+        Transform mask = Group("Mask", v, new Vector3(0f, 0.37f, 0f), new Vector3(-6f, 0f, 0f));
+        Place(mask, "Shell", NatureMeshLibrary.GetLumpySphere("Lumpy_RelicMaskShell2", 1, 0.02f, 63), r.bronze,
+            Vector3.zero, Vector3.zero, new Vector3(0.14f, 0.24f, 0.075f));
+        // 턱: 아래로 뾰족하게 내려온 긴 턱과 수염 판
+        Place(mask, "Chin", ProceduralMeshLibrary.GetCone("Cone_RelicMaskChin", 0.08f, 0.14f, 8), r.bronze,
+            new Vector3(0f, -0.2f, 0.01f), new Vector3(180f, 0f, 0f), new Vector3(1f, 1f, 0.55f));
+        // 이마의 관: 부채꼴로 뻗은 다섯 갈래 (실루엣을 위로 뾰족하게)
+        for (int i = -2; i <= 2; i++)
+        {
+            float length = 0.17f - Mathf.Abs(i) * 0.035f;
+            Place(mask, "CrestFin", ProceduralMeshLibrary.GetCone("Cone_RelicMaskFin", 0.03f, length, 6), r.bronze,
+                new Vector3(i * 0.055f, 0.2f + (2 - Mathf.Abs(i)) * 0.01f, 0.0f), new Vector3(0f, 0f, -i * 16f), new Vector3(1f, 0.5f, 1f));
+        }
+        // 금 이마띠와 이마 한가운데의 둥근 금 장식
+        Place(mask, "GoldBand", ProceduralMeshLibrary.GetRoundedBox("RBox_RelicMaskGold2", new Vector3(0.2f, 0.022f, 0.035f), 0.008f, 2), m.treasure,
+            new Vector3(0f, 0.15f, 0.055f), Vector3.zero, Vector3.one);
+        Place(mask, "GoldBoss", NatureMeshLibrary.GetLumpySphere("Lumpy_RelicMaskBoss", 1, 0.01f, 64), m.treasure,
+            new Vector3(0f, 0.15f, 0.085f), Vector3.zero, new Vector3(0.024f, 0.024f, 0.012f));
+        // 눈: 비스듬히 뚫린 눈구멍 + 금 테두리 + 안쪽 어둠
+        Mesh slit = ProceduralMeshLibrary.GetRoundedBox("RBox_RelicMaskSlit2", new Vector3(0.075f, 0.03f, 0.03f), 0.01f, 2);
+        Mesh eyeRim = ProceduralMeshLibrary.GetRoundedBox("RBox_RelicMaskEyeRim", new Vector3(0.092f, 0.044f, 0.02f), 0.012f, 2);
+        Mesh cheek = ProceduralMeshLibrary.GetRoundedBox("RBox_RelicMaskCheekLine", new Vector3(0.012f, 0.09f, 0.014f), 0.004f, 2);
         for (int side = -1; side <= 1; side += 2)
         {
-            // 뚫린 눈 (기울어진 홈) — 안쪽이 어둡다
-            Place(mask, "Eye", slit, m.trapHole, new Vector3(side * 0.062f, 0.04f, 0.072f), new Vector3(0f, 0f, side * -16f), Vector3.one);
-            // 볼의 가는 줄무늬
-            Place(mask, "CheekLine", ProceduralMeshLibrary.GetRoundedBox("RBox_RelicMaskLine", new Vector3(0.01f, 0.07f, 0.012f), 0.004f, 2),
-                m.plankDark, new Vector3(side * 0.085f, -0.05f, 0.062f), new Vector3(0f, 0f, side * 12f), Vector3.one);
+            Place(mask, "EyeRim", eyeRim, m.treasure, new Vector3(side * 0.06f, 0.07f, 0.064f), new Vector3(0f, 0f, side * -18f), Vector3.one);
+            Place(mask, "Eye", slit, m.trapHole, new Vector3(side * 0.06f, 0.07f, 0.074f), new Vector3(0f, 0f, side * -18f), Vector3.one);
+            // 광대의 줄무늬 세 줄 (눈물 자국처럼 아래로)
+            for (int line = 0; line < 3; line++)
+            {
+                Place(mask, "CheekLine", cheek, m.plankDark, new Vector3(side * (0.07f + line * 0.016f), -0.06f, 0.062f - line * 0.004f),
+                    new Vector3(0f, 0f, side * (8f + line * 6f)), Vector3.one);
+            }
+            // 귀 날개: 옆으로 펼쳐진 둥근 판 (구멍 하나)
+            Place(mask, "EarFlange", NatureMeshLibrary.GetLumpySphere("Lumpy_RelicMaskEar", 1, 0.03f, 65 + side), r.bronze,
+                new Vector3(side * 0.15f, 0.0f, -0.01f), new Vector3(0f, 0f, side * 8f), new Vector3(0.025f, 0.075f, 0.05f));
         }
-        // 콧대와 입 (길쭉한 틈)
-        Place(mask, "NoseRidge", ProceduralMeshLibrary.GetRoundedBox("RBox_RelicMaskNose", new Vector3(0.035f, 0.11f, 0.04f), 0.012f, 2),
-            clay, new Vector3(0f, -0.01f, 0.078f), Vector3.zero, Vector3.one);
-        Place(mask, "Mouth", ProceduralMeshLibrary.GetRoundedBox("RBox_RelicMaskMouth", new Vector3(0.075f, 0.016f, 0.03f), 0.006f, 2),
-            m.trapHole, new Vector3(0f, -0.1f, 0.068f), Vector3.zero, Vector3.one);
-        // 이마의 금빛 띠 (낡아서 폭이 좁다)
-        Place(mask, "GoldBand", ProceduralMeshLibrary.GetRoundedBox("RBox_RelicMaskGold", new Vector3(0.15f, 0.014f, 0.03f), 0.005f, 2),
-            m.treasure, new Vector3(0f, 0.125f, 0.066f), Vector3.zero, Vector3.one);
-        // 가로지르는 큰 금: 어둡고 가는 홈이 비스듬히 간다
-        Place(mask, "Crack", ProceduralMeshLibrary.GetRoundedBox("RBox_RelicMaskCrack", new Vector3(0.012f, 0.24f, 0.016f), 0.004f, 2),
-            m.trapHole, new Vector3(0.035f, 0.01f, 0.083f), new Vector3(0f, 0f, 16f), Vector3.one);
-        // 떨어져 나온 파편이 받침 앞에 놓여 있다 (이 빠진 느낌)
-        Place(v, "Chip", NatureMeshLibrary.GetLumpySphere("Lumpy_RelicMaskChip", 1, 0.05f, 77), clay,
-            new Vector3(0.15f, 0.03f, -0.07f), new Vector3(0f, 40f, 0f), new Vector3(0.07f, 0.035f, 0.05f));
-
-        return new Result { colliderCenter = new Vector3(0f, 0.27f, 0f), colliderSize = new Vector3(0.4f, 0.54f, 0.34f), gripHeight = 0.3f };
-    }
-
-    // ---------------------------------------------------------------- 문자가 새겨진 석판
-
-    private static Result BuildTablet(Transform v, TestMapMaterials m)
-    {
-        // 받침: 석판이 꽂힌 낮은 돌 받침
-        Place(v, "Plinth", ProceduralMeshLibrary.GetRoundedBox("RBox_RelicTabletPlinth", new Vector3(0.42f, 0.08f, 0.17f), 0.02f, 2), m.boulder,
-            new Vector3(0f, 0.04f, 0f), Vector3.zero, Vector3.one);
-        // 석판 본체: 둥근 모서리, 살짝 기울어 선 돌판
-        Transform slab = Group("Slab", v, new Vector3(0f, 0.08f, 0f), new Vector3(-6f, 0f, 0f));
-        Place(slab, "Body", ProceduralMeshLibrary.GetRoundedBox("RBox_RelicTablet", new Vector3(0.34f, 0.44f, 0.07f), 0.02f, 3), m.cliffRock,
-            new Vector3(0f, 0.22f, 0f), Vector3.zero, Vector3.one);
-        // 새긴 글자 줄: 길이가 제각각인 어두운 홈을 위에서 아래로
-        float[] widths = { 0.22f, 0.15f, 0.24f, 0.18f, 0.2f };
-        for (int row = 0; row < widths.Length; row++)
+        // 코: 길고 날카로운 능선
+        Place(mask, "NoseRidge", ProceduralMeshLibrary.GetRoundedBox("RBox_RelicMaskNose2", new Vector3(0.036f, 0.14f, 0.045f), 0.014f, 2), r.bronze,
+            new Vector3(0f, 0.0f, 0.075f), Vector3.zero, Vector3.one);
+        // 입: 어두운 틈과 이빨 일곱 개
+        Place(mask, "Mouth", ProceduralMeshLibrary.GetRoundedBox("RBox_RelicMaskMouth2", new Vector3(0.1f, 0.026f, 0.03f), 0.008f, 2), m.trapHole,
+            new Vector3(0f, -0.105f, 0.062f), Vector3.zero, Vector3.one);
+        Mesh tooth = ProceduralMeshLibrary.GetRoundedBox("RBox_RelicMaskTooth", new Vector3(0.01f, 0.022f, 0.012f), 0.003f, 2);
+        for (int i = -3; i <= 3; i++)
         {
-            float y = 0.36f - row * 0.052f;
-            Place(slab, "GlyphRow", ProceduralMeshLibrary.GetRoundedBox("RBox_RelicGlyphRow", new Vector3(widths[row], 0.014f, 0.012f), 0.004f, 2),
-                m.trapHole, new Vector3((row % 2 == 0 ? -0.02f : 0.02f), y, 0.036f), Vector3.zero, Vector3.one);
-            // 줄 사이의 작은 글자 덩어리
-            Place(slab, "GlyphDot", ProceduralMeshLibrary.GetRoundedBox("RBox_RelicGlyphDot", new Vector3(0.02f, 0.02f, 0.012f), 0.005f, 2),
-                m.trapHole, new Vector3(-0.12f + row * 0.05f, y - 0.022f, 0.036f), Vector3.zero, Vector3.one);
+            Place(mask, "Tooth", tooth, m.plankDark, new Vector3(i * 0.013f, -0.1f, 0.078f), Vector3.zero, Vector3.one);
         }
-        // 맨 위 금빛 문장 (둥근 고리)
-        Place(slab, "SealRing", ProceduralMeshLibrary.GetTorus("Torus_RelicTabletSeal", 0.05f, 0.009f, 20, 6), m.treasure,
-            new Vector3(0f, 0.38f, 0.04f), new Vector3(90f, 0f, 0f), Vector3.one);
-        // 금: 모서리에서 내려오는 가는 균열, 그리고 이 빠진 오른쪽 윗모서리
-        Place(slab, "Crack", ProceduralMeshLibrary.GetRoundedBox("RBox_RelicTabletCrack", new Vector3(0.01f, 0.2f, 0.014f), 0.003f, 2),
-            m.trapHole, new Vector3(0.1f, 0.3f, 0.037f), new Vector3(0f, 0f, 24f), Vector3.one);
-        Place(v, "Chip", NatureMeshLibrary.GetLumpySphere("Lumpy_RelicTabletChip", 1, 0.05f, 83), m.cliffRock,
-            new Vector3(-0.18f, 0.03f, 0.1f), new Vector3(0f, 25f, 0f), new Vector3(0.06f, 0.035f, 0.05f));
+        // 균열과 떨어져 나온 파편
+        Place(mask, "Crack", ProceduralMeshLibrary.GetRoundedBox("RBox_RelicMaskCrack2", new Vector3(0.012f, 0.26f, 0.016f), 0.004f, 2), m.trapHole,
+            new Vector3(0.05f, 0.02f, 0.078f), new Vector3(0f, 0f, 14f), Vector3.one);
+        Place(v, "Chip", NatureMeshLibrary.GetLumpySphere("Lumpy_RelicMaskChip2", 1, 0.05f, 77), r.bronze,
+            new Vector3(0.17f, 0.025f, -0.08f), new Vector3(0f, 40f, 0f), new Vector3(0.06f, 0.03f, 0.04f));
 
-        return new Result { colliderCenter = new Vector3(0f, 0.26f, 0f), colliderSize = new Vector3(0.44f, 0.52f, 0.24f), gripHeight = 0.3f };
+        return new Result { colliderCenter = new Vector3(0f, 0.3f, 0f), colliderSize = new Vector3(0.42f, 0.62f, 0.3f), gripHeight = 0.32f };
     }
 
-    // ---------------------------------------------------------------- 우상 머리
+    // ---------------------------------------------------------------- 2. 아치형 석비 (테두리, 칸칸이 새긴 문자, 가운데 태양 문양)
 
-    private static Result BuildIdolHead(Transform v, TestMapMaterials m)
+    private static Result BuildStele(Transform v, TestMapMaterials m, RelicMaterials r)
     {
-        Place(v, "Base", NatureMeshLibrary.GetTaperedCylinder("Taper_RelicIdolBase", 0.17f, 0.13f, 0.1f, 10), m.boulder, Vector3.zero, Vector3.zero, Vector3.one);
-        Place(v, "Neck", NatureMeshLibrary.GetTaperedCylinder("Taper_RelicIdolNeck", 0.1f, 0.085f, 0.1f, 10), m.boulderMoss,
-            new Vector3(0f, 0.1f, 0f), Vector3.zero, Vector3.one);
-        Transform head = Group("Head", v, new Vector3(0f, 0.3f, 0f), Vector3.zero);
-        Place(head, "Skull", NatureMeshLibrary.GetLumpySphere("Lumpy_RelicIdolSkull", 1, 0.03f, 91), m.boulderMoss,
-            Vector3.zero, Vector3.zero, new Vector3(0.14f, 0.16f, 0.135f));
-        // 무거운 이마 능선과 감은 눈, 뭉툭한 코, 굳게 다문 입
-        Place(head, "Brow", ProceduralMeshLibrary.GetRoundedBox("RBox_RelicIdolBrow", new Vector3(0.21f, 0.04f, 0.07f), 0.015f, 2), m.boulderMoss,
-            new Vector3(0f, 0.04f, 0.085f), Vector3.zero, Vector3.one);
-        Mesh closedEye = ProceduralMeshLibrary.GetRoundedBox("RBox_RelicIdolEye", new Vector3(0.055f, 0.012f, 0.02f), 0.005f, 2);
+        // 두 단 받침
+        Place(v, "StepLow", ProceduralMeshLibrary.GetRoundedBox("RBox_RelicSteleStepLow", new Vector3(0.46f, 0.05f, 0.2f), 0.015f, 2), r.stone,
+            new Vector3(0f, 0.025f, 0f), Vector3.zero, Vector3.one);
+        Place(v, "StepHigh", ProceduralMeshLibrary.GetRoundedBox("RBox_RelicSteleStepHigh", new Vector3(0.4f, 0.05f, 0.16f), 0.015f, 2), r.stone,
+            new Vector3(0f, 0.07f, 0f), Vector3.zero, Vector3.one);
+        Transform slab = Group("Slab", v, new Vector3(0f, 0.095f, 0f), new Vector3(-4f, 0f, 0f));
+        // 몸통: 네모 판 + 위쪽 반원 (눕힌 원기둥이 아치가 된다)
+        Place(slab, "Body", ProceduralMeshLibrary.GetRoundedBox("RBox_RelicSteleBody", new Vector3(0.32f, 0.34f, 0.07f), 0.015f, 3), r.stone,
+            new Vector3(0f, 0.17f, 0f), Vector3.zero, Vector3.one);
+        Place(slab, "Arch", NatureMeshLibrary.GetTaperedCylinder("Taper_RelicSteleArch", 0.16f, 0.16f, 0.066f, 20), r.stone, // 몸통 두께보다 살짝 얇게 해서 앞면이 겹쳐 깜빡이지 않게 한다
+            new Vector3(0f, 0.34f, 0.033f), new Vector3(-90f, 0f, 0f), Vector3.one);
+        // 돋을새김 테두리: 좌우 기둥 줄 두 개와 아치를 따라 도는 고리
         for (int side = -1; side <= 1; side += 2)
         {
-            Place(head, "ClosedEye", closedEye, m.trapHole, new Vector3(side * 0.05f, 0.005f, 0.122f), new Vector3(0f, 0f, side * -8f), Vector3.one);
-            Place(head, "Ear", NatureMeshLibrary.GetLumpySphere("Lumpy_RelicIdolEar", 1, 0.05f, 93 + side), m.boulderMoss,
-                new Vector3(side * 0.138f, -0.01f, 0f), Vector3.zero, new Vector3(0.025f, 0.05f, 0.03f));
+            Place(slab, "Frame", ProceduralMeshLibrary.GetRoundedBox("RBox_RelicSteleFrame", new Vector3(0.018f, 0.32f, 0.02f), 0.006f, 2), r.bronze,
+                new Vector3(side * 0.138f, 0.17f, 0.04f), Vector3.zero, Vector3.one);
         }
-        Place(head, "Nose", ProceduralMeshLibrary.GetCone("Cone_RelicIdolNose", 0.032f, 0.07f, 6), m.boulderMoss,
-            new Vector3(0f, -0.02f, 0.1f), new Vector3(90f, 0f, 0f), Vector3.one);
-        Place(head, "Mouth", ProceduralMeshLibrary.GetRoundedBox("RBox_RelicIdolMouth", new Vector3(0.08f, 0.014f, 0.02f), 0.005f, 2), m.trapHole,
-            new Vector3(0f, -0.085f, 0.115f), Vector3.zero, Vector3.one);
-        // 금빛 관 띠와 뾰족한 세 가닥
-        Place(head, "GoldBand", ProceduralMeshLibrary.GetTorus("Torus_RelicIdolBand", 0.115f, 0.012f, 28, 6), m.treasure,
-            new Vector3(0f, 0.095f, 0f), Vector3.zero, Vector3.one);
-        for (int i = -1; i <= 1; i++)
+        // 아치 가장자리를 따라 청동 징 아홉 개 (전체 고리를 두르면 아래쪽 문자 칸을 가리므로 위쪽 반원에만 박는다)
+        Mesh rivet = NatureMeshLibrary.GetLumpySphere("Lumpy_RelicSteleRivet", 1, 0.01f, 70);
+        for (int i = 0; i < 9; i++)
         {
-            Place(head, "Spike", ProceduralMeshLibrary.GetCone("Cone_RelicIdolSpike", 0.022f, i == 0 ? 0.1f : 0.07f, 6), m.boulder,
-                new Vector3(i * 0.06f, 0.13f, 0f), new Vector3(0f, 0f, -i * 14f), Vector3.one);
+            float angle = (i - 4) * 20f;
+            Vector3 dir = new Vector3(Mathf.Sin(angle * Mathf.Deg2Rad), Mathf.Cos(angle * Mathf.Deg2Rad), 0f);
+            Place(slab, "Rivet", rivet, r.bronze, new Vector3(0f, 0.34f, 0.04f) + dir * 0.138f, Vector3.zero, new Vector3(0.012f, 0.012f, 0.008f));
         }
-        // 얼굴 한쪽에 이끼 덩어리 (오래 묻혀 있던 흔적)
-        Place(head, "Moss", NatureMeshLibrary.GetLumpySphere("Lumpy_RelicIdolMoss", 1, 0.1f, 97), m.leavesOlive,
-            new Vector3(-0.09f, 0.1f, 0.05f), Vector3.zero, new Vector3(0.05f, 0.03f, 0.045f));
-
-        return new Result { colliderCenter = new Vector3(0f, 0.27f, 0f), colliderSize = new Vector3(0.38f, 0.54f, 0.36f), gripHeight = 0.3f };
-    }
-
-    // ---------------------------------------------------------------- 별자리 원반
-
-    private static Result BuildStarDisc(Transform v, TestMapMaterials m)
-    {
-        // 받침돌과 기둥 위에 원반이 비스듬히 세워져 있다
-        Place(v, "Base", NatureMeshLibrary.GetTaperedCylinder("Taper_RelicDiscBase", 0.16f, 0.12f, 0.08f, 10), m.boulder, Vector3.zero, Vector3.zero, Vector3.one);
-        Place(v, "Post", ProceduralMeshLibrary.GetRoundedBox("RBox_RelicDiscPost", new Vector3(0.06f, 0.12f, 0.06f), 0.015f, 2), m.boulder,
-            new Vector3(0f, 0.14f, 0f), Vector3.zero, Vector3.one);
-        Transform disc = Group("Disc", v, new Vector3(0f, 0.36f, 0f), new Vector3(-12f, 0f, 0f));
-        // 원반 몸체(돌)와 바깥 금테
-        Place(disc, "Plate", NatureMeshLibrary.GetTaperedCylinder("Taper_RelicDiscPlate", 0.17f, 0.17f, 0.035f, 24), m.cliffRock,
-            new Vector3(0f, 0f, -0.0175f), new Vector3(90f, 0f, 0f), Vector3.one);
-        Place(disc, "OuterRing", ProceduralMeshLibrary.GetTorus("Torus_RelicDiscOuter", 0.172f, 0.014f, 32, 6), m.treasure,
-            Vector3.zero, new Vector3(90f, 0f, 0f), Vector3.one);
-        Place(disc, "InnerRing", ProceduralMeshLibrary.GetTorus("Torus_RelicDiscInner", 0.1f, 0.008f, 28, 6), m.treasure,
-            new Vector3(0f, 0f, 0.02f), new Vector3(90f, 0f, 0f), Vector3.one);
-        // 별자리: 크기가 다른 금빛 점 일곱 개 (큰곰자리처럼 비뚤게)
-        Vector2[] stars =
-        {
-            new Vector2(-0.09f, 0.06f), new Vector2(-0.04f, 0.075f), new Vector2(0.01f, 0.05f), new Vector2(0.05f, 0.075f),
-            new Vector2(0.09f, 0.03f), new Vector2(0.065f, -0.025f), new Vector2(0.03f, -0.06f),
-        };
-        Mesh star = NatureMeshLibrary.GetLumpySphere("Lumpy_RelicDiscStar", 1, 0.03f, 101);
-        for (int i = 0; i < stars.Length; i++)
-        {
-            float size = 0.01f + (i % 3) * 0.004f;
-            Place(disc, "Star", star, m.treasure, new Vector3(stars[i].x, stars[i].y, 0.022f), Vector3.zero, Vector3.one * size);
-        }
-        // 가장자리의 뾰족한 여덟 방위 톱니
-        Mesh tooth = ProceduralMeshLibrary.GetCone("Cone_RelicDiscTooth", 0.018f, 0.05f, 6);
+        // 아치 한가운데 태양 문양: 금 고리 + 가운데 점 + 둘레 햇살 여덟
+        Place(slab, "SunRing", ProceduralMeshLibrary.GetTorus("Torus_RelicSteleSun", 0.05f, 0.009f, 20, 6), m.treasure,
+            new Vector3(0f, 0.37f, 0.042f), new Vector3(90f, 0f, 0f), Vector3.one);
+        Place(slab, "SunCore", NatureMeshLibrary.GetLumpySphere("Lumpy_RelicSteleSunCore", 1, 0.01f, 71), m.treasure,
+            new Vector3(0f, 0.37f, 0.046f), Vector3.zero, new Vector3(0.022f, 0.022f, 0.012f));
+        Mesh ray = ProceduralMeshLibrary.GetRoundedBox("RBox_RelicSteleRay", new Vector3(0.008f, 0.03f, 0.01f), 0.003f, 2);
         for (int i = 0; i < 8; i++)
         {
             float angle = i * 45f;
-            Vector3 dir = new Vector3(Mathf.Sin(angle * Mathf.Deg2Rad), Mathf.Cos(angle * Mathf.Deg2Rad), 0f);
-            Place(disc, "Tooth", tooth, m.treasure, dir * 0.185f, new Vector3(0f, 0f, -angle), Vector3.one);
+            Vector3 dir = new Vector3(-Mathf.Sin(angle * Mathf.Deg2Rad), Mathf.Cos(angle * Mathf.Deg2Rad), 0f);
+            Place(slab, "SunRay", ray, m.treasure, new Vector3(0f, 0.37f, 0.042f) + dir * 0.078f, new Vector3(0f, 0f, angle), Vector3.one);
         }
-        // 금: 원반을 가로지르는 균열 하나
-        Place(disc, "Crack", ProceduralMeshLibrary.GetRoundedBox("RBox_RelicDiscCrack", new Vector3(0.008f, 0.16f, 0.012f), 0.003f, 2),
-            m.trapHole, new Vector3(-0.06f, -0.07f, 0.02f), new Vector3(0f, 0f, 30f), Vector3.one);
+        // 문자 칸: 3줄 × 4행. 칸마다 모양(가로줄, 세로줄, 점, 갈고리)이 달라 글자처럼 읽힌다.
+        Mesh bar = ProceduralMeshLibrary.GetRoundedBox("RBox_RelicGlyphBar", new Vector3(0.05f, 0.011f, 0.012f), 0.003f, 2);
+        Mesh stroke = ProceduralMeshLibrary.GetRoundedBox("RBox_RelicGlyphStroke", new Vector3(0.011f, 0.045f, 0.012f), 0.003f, 2);
+        Mesh dot = ProceduralMeshLibrary.GetRoundedBox("RBox_RelicGlyphDot2", new Vector3(0.016f, 0.016f, 0.012f), 0.005f, 2);
+        for (int row = 0; row < 4; row++)
+        {
+            for (int col = -1; col <= 1; col++)
+            {
+                float x = col * 0.08f;
+                float y = 0.265f - row * 0.065f;
+                int pattern = (row * 3 + col + 1) % 4;
+                Vector3 pos = new Vector3(x, y, 0.036f);
+                if (pattern == 0) { Place(slab, "GlyphBar", bar, m.trapHole, pos, Vector3.zero, Vector3.one); Place(slab, "GlyphDot", dot, m.trapHole, pos + new Vector3(0f, 0.022f, 0f), Vector3.zero, Vector3.one); }
+                else if (pattern == 1) { Place(slab, "GlyphStroke", stroke, m.trapHole, pos, Vector3.zero, Vector3.one); Place(slab, "GlyphBar", bar, m.trapHole, pos + new Vector3(0f, -0.016f, 0f), Vector3.zero, Vector3.one); }
+                else if (pattern == 2) { Place(slab, "GlyphStroke", stroke, m.trapHole, pos + new Vector3(-0.015f, 0f, 0f), new Vector3(0f, 0f, 12f), Vector3.one); Place(slab, "GlyphStroke", stroke, m.trapHole, pos + new Vector3(0.015f, 0f, 0f), new Vector3(0f, 0f, -12f), Vector3.one); }
+                else { Place(slab, "GlyphDot", dot, m.trapHole, pos + new Vector3(-0.012f, 0.012f, 0f), Vector3.zero, Vector3.one); Place(slab, "GlyphDot", dot, m.trapHole, pos + new Vector3(0.012f, -0.012f, 0f), Vector3.zero, Vector3.one); }
+            }
+        }
+        // 오래된 흔적: 비스듬한 균열, 이 빠진 오른쪽 윗부분, 아래 모서리의 이끼
+        Place(slab, "Crack", ProceduralMeshLibrary.GetRoundedBox("RBox_RelicSteleCrack", new Vector3(0.01f, 0.22f, 0.014f), 0.003f, 2), m.trapHole,
+            new Vector3(0.09f, 0.17f, 0.037f), new Vector3(0f, 0f, 22f), Vector3.one);
+        Place(slab, "Moss", NatureMeshLibrary.GetLumpySphere("Lumpy_RelicSteleMoss", 1, 0.1f, 72), m.leavesOlive,
+            new Vector3(-0.1f, 0.02f, 0.03f), Vector3.zero, new Vector3(0.07f, 0.035f, 0.04f));
+        Place(v, "Chip", NatureMeshLibrary.GetLumpySphere("Lumpy_RelicSteleChip", 1, 0.05f, 83), r.stone,
+            new Vector3(-0.2f, 0.025f, 0.12f), new Vector3(0f, 25f, 0f), new Vector3(0.06f, 0.03f, 0.045f));
 
-        return new Result { colliderCenter = new Vector3(0f, 0.3f, 0f), colliderSize = new Vector3(0.42f, 0.6f, 0.3f), gripHeight = 0.36f };
+        return new Result { colliderCenter = new Vector3(0f, 0.28f, 0f), colliderSize = new Vector3(0.46f, 0.58f, 0.22f), gripHeight = 0.3f };
+    }
+
+    // ---------------------------------------------------------------- 3. 깃털관 우상 (넓은 부채꼴 머리 장식, 큰 귀고리, 송곳니)
+
+    private static Result BuildIdol(Transform v, TestMapMaterials m, RelicMaterials r)
+    {
+        Place(v, "Base", NatureMeshLibrary.GetTaperedCylinder("Taper_RelicIdolBase2", 0.2f, 0.16f, 0.08f, 10), r.stone, Vector3.zero, Vector3.zero, Vector3.one);
+        // 몸: 허리띠 무늬가 있는 짧은 기둥 (금띠 + 홈 세 줄)
+        Place(v, "Body", NatureMeshLibrary.GetTaperedCylinder("Taper_RelicIdolBody", 0.13f, 0.1f, 0.14f, 10), r.stone,
+            new Vector3(0f, 0.08f, 0f), Vector3.zero, Vector3.one);
+        Place(v, "Belt", ProceduralMeshLibrary.GetTorus("Torus_RelicIdolBelt", 0.115f, 0.012f, 24, 6), m.treasure,
+            new Vector3(0f, 0.12f, 0f), Vector3.zero, Vector3.one);
+        for (int i = 0; i < 3; i++)
+        {
+            Place(v, "Groove", ProceduralMeshLibrary.GetTorus("Torus_RelicIdolGroove", 0.108f - i * 0.004f, 0.005f, 24, 5), m.trapHole,
+                new Vector3(0f, 0.15f + i * 0.02f, 0f), Vector3.zero, Vector3.one);
+        }
+        Transform head = Group("Head", v, new Vector3(0f, 0.34f, 0f), Vector3.zero);
+        // 머리: 네모진 큰 얼굴 (돌) + 이끼
+        Place(head, "Skull", NatureMeshLibrary.GetLumpySphere("Lumpy_RelicIdolSkull2", 1, 0.03f, 92), r.stone,
+            Vector3.zero, Vector3.zero, new Vector3(0.14f, 0.15f, 0.13f));
+        Place(head, "Brow", ProceduralMeshLibrary.GetRoundedBox("RBox_RelicIdolBrow2", new Vector3(0.24f, 0.045f, 0.075f), 0.016f, 2), r.stone,
+            new Vector3(0f, 0.05f, 0.08f), Vector3.zero, Vector3.one);
+        // 눈: 네모난 구멍 속에 금 눈동자
+        Mesh socket = ProceduralMeshLibrary.GetRoundedBox("RBox_RelicIdolSocket", new Vector3(0.06f, 0.04f, 0.03f), 0.01f, 2);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            Place(head, "EyeSocket", socket, m.trapHole, new Vector3(side * 0.055f, 0.01f, 0.115f), new Vector3(0f, 0f, side * -6f), Vector3.one);
+            Place(head, "EyeGold", NatureMeshLibrary.GetLumpySphere("Lumpy_RelicIdolEyeGold", 1, 0.01f, 94), m.treasure,
+                new Vector3(side * 0.055f, 0.01f, 0.122f), Vector3.zero, new Vector3(0.016f, 0.016f, 0.01f));
+            // 큰 귀고리: 둥근 청동 고리 (실루엣이 옆으로 넓어진다)
+            Place(head, "EarRing", ProceduralMeshLibrary.GetTorus("Torus_RelicIdolEar", 0.045f, 0.01f, 20, 6), r.bronze,
+                new Vector3(side * 0.155f, -0.04f, 0f), new Vector3(0f, 0f, 90f), Vector3.one); // 옆에서 보이게 세운 고리
+            Place(head, "Ear", NatureMeshLibrary.GetLumpySphere("Lumpy_RelicIdolEar2", 1, 0.05f, 95 + side), r.stone,
+                new Vector3(side * 0.14f, 0.0f, 0f), Vector3.zero, new Vector3(0.025f, 0.05f, 0.03f));
+        }
+        Place(head, "Nose", ProceduralMeshLibrary.GetCone("Cone_RelicIdolNose2", 0.036f, 0.07f, 6), r.stone,
+            new Vector3(0f, -0.025f, 0.105f), new Vector3(90f, 0f, 0f), Vector3.one);
+        // 입: 어두운 틈과 아래로 난 송곳니 둘
+        Place(head, "Mouth", ProceduralMeshLibrary.GetRoundedBox("RBox_RelicIdolMouth2", new Vector3(0.1f, 0.025f, 0.02f), 0.007f, 2), m.trapHole,
+            new Vector3(0f, -0.085f, 0.113f), Vector3.zero, Vector3.one);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            Place(head, "Fang", ProceduralMeshLibrary.GetCone("Cone_RelicIdolFang", 0.012f, 0.04f, 5), r.clay,
+                new Vector3(side * 0.03f, -0.1f, 0.12f), new Vector3(180f, 0f, 0f), Vector3.one);
+        }
+        // 머리 장식: 금띠 + 부채꼴로 펼쳐진 아홉 갈래 (뒤쪽이 아니라 위로 활짝 펴서 멀리서도 읽힌다)
+        Place(head, "HeadBand", ProceduralMeshLibrary.GetTorus("Torus_RelicIdolBand2", 0.12f, 0.014f, 28, 6), m.treasure,
+            new Vector3(0f, 0.1f, 0f), Vector3.zero, Vector3.one);
+        for (int i = -4; i <= 4; i++)
+        {
+            float length = 0.12f - Mathf.Abs(i) * 0.01f;
+            Material material = i % 2 == 0 ? r.bronze : r.stone;
+            Place(head, "Plume", ProceduralMeshLibrary.GetCone("Cone_RelicIdolPlume", 0.02f, length, 5), material,
+                new Vector3(i * 0.032f, 0.115f + (4 - Mathf.Abs(i)) * 0.005f, -0.01f), new Vector3(0f, 0f, -i * 15f), new Vector3(1f, 0.5f, 1f));
+        }
+        Place(head, "Moss", NatureMeshLibrary.GetLumpySphere("Lumpy_RelicIdolMoss2", 1, 0.1f, 97), m.leavesOlive,
+            new Vector3(-0.09f, 0.11f, 0.04f), Vector3.zero, new Vector3(0.05f, 0.03f, 0.045f));
+
+        return new Result { colliderCenter = new Vector3(0f, 0.3f, 0f), colliderSize = new Vector3(0.44f, 0.6f, 0.34f), gripHeight = 0.3f };
+    }
+
+    // ---------------------------------------------------------------- 4. 별자리 천문 고리 (속이 뚫린 청동 고리 + 가운데 태양구)
+
+    private static Result BuildAstrolabe(Transform v, TestMapMaterials m, RelicMaterials r)
+    {
+        // 삼발이 받침: 둥근 판과 세 다리 (돌)
+        Place(v, "Base", NatureMeshLibrary.GetTaperedCylinder("Taper_RelicAstroBase", 0.15f, 0.12f, 0.06f, 12), r.stone, Vector3.zero, Vector3.zero, Vector3.one);
+        Place(v, "Post", NatureMeshLibrary.GetTaperedCylinder("Taper_RelicAstroPost", 0.035f, 0.028f, 0.14f, 8), r.bronze,
+            new Vector3(0f, 0.06f, 0f), Vector3.zero, Vector3.one);
+        Transform ring = Group("Ring", v, new Vector3(0f, 0.38f, 0f), new Vector3(0f, 0f, 0f));
+        // 큰 바깥 고리 (청동) + 눈금 열두 개
+        Place(ring, "OuterRing", ProceduralMeshLibrary.GetTorus("Torus_RelicAstroOuter", 0.2f, 0.018f, 36, 8), r.bronze,
+            Vector3.zero, new Vector3(90f, 0f, 0f), Vector3.one);
+        Mesh tick = ProceduralMeshLibrary.GetRoundedBox("RBox_RelicAstroTick", new Vector3(0.012f, 0.03f, 0.02f), 0.004f, 2);
+        for (int i = 0; i < 12; i++)
+        {
+            float angle = i * 30f;
+            Vector3 dir = new Vector3(Mathf.Sin(angle * Mathf.Deg2Rad), Mathf.Cos(angle * Mathf.Deg2Rad), 0f);
+            Place(ring, "Tick", tick, i % 3 == 0 ? m.treasure : r.bronze, dir * 0.2f, new Vector3(0f, 0f, -angle), Vector3.one);
+        }
+        // 안쪽 고리는 비스듬히 기울어 있다 (별자리 궤도처럼) — 속이 뚫려 있어 실루엣이 다른 유물과 확 다르다
+        Transform tilted = Group("InnerRingGroup", ring, Vector3.zero, new Vector3(0f, 55f, 0f));
+        Place(tilted, "InnerRing", ProceduralMeshLibrary.GetTorus("Torus_RelicAstroInner", 0.14f, 0.011f, 32, 6), m.treasure,
+            Vector3.zero, new Vector3(90f, 0f, 0f), Vector3.one);
+        // 가로·세로 살대 (바깥 고리와 가운데를 잇는다)
+        Mesh spoke = ProceduralMeshLibrary.GetRoundedBox("RBox_RelicAstroSpoke", new Vector3(0.012f, 0.18f, 0.012f), 0.004f, 2);
+        for (int i = 0; i < 4; i++)
+        {
+            float angle = i * 90f + 45f;
+            Vector3 dir = new Vector3(Mathf.Sin(angle * Mathf.Deg2Rad), Mathf.Cos(angle * Mathf.Deg2Rad), 0f);
+            Place(ring, "Spoke", spoke, r.bronze, dir * 0.1f, new Vector3(0f, 0f, -angle), Vector3.one);
+        }
+        // 가운데 태양구 (금) + 지시침 (비스듬히 가리킨다)
+        Place(ring, "Sun", NatureMeshLibrary.GetLumpySphere("Lumpy_RelicAstroSun", 1, 0.02f, 105), m.treasure,
+            Vector3.zero, Vector3.zero, new Vector3(0.04f, 0.04f, 0.04f));
+        Place(ring, "Pointer", ProceduralMeshLibrary.GetRoundedBox("RBox_RelicAstroPointer", new Vector3(0.012f, 0.36f, 0.01f), 0.004f, 2), r.bronze,
+            Vector3.zero, new Vector3(0f, 0f, 28f), Vector3.one);
+        // 작은 별 구슬 일곱 (큰곰자리처럼 비뚤게, 안쪽 고리 둘레)
+        Mesh star = NatureMeshLibrary.GetLumpySphere("Lumpy_RelicAstroStar", 1, 0.03f, 106);
+        Vector2[] stars = { new Vector2(-0.1f, 0.06f), new Vector2(-0.05f, 0.09f), new Vector2(0.0f, 0.07f), new Vector2(0.05f, 0.1f),
+            new Vector2(0.1f, 0.05f), new Vector2(0.08f, -0.03f), new Vector2(0.03f, -0.07f) };
+        for (int i = 0; i < stars.Length; i++)
+        {
+            Place(ring, "Star", star, m.treasure, new Vector3(stars[i].x, stars[i].y, 0.02f), Vector3.zero, Vector3.one * (0.009f + (i % 3) * 0.004f));
+        }
+        // 오래된 흔적: 고리 한쪽이 끊겨 이 빠진 조각이 받침에 떨어져 있다
+        Place(v, "Chip", ProceduralMeshLibrary.GetRoundedBox("RBox_RelicAstroChip", new Vector3(0.09f, 0.02f, 0.02f), 0.007f, 2), r.bronze,
+            new Vector3(0.12f, 0.025f, 0.09f), new Vector3(0f, 35f, 0f), Vector3.one);
+        Place(v, "Moss", NatureMeshLibrary.GetLumpySphere("Lumpy_RelicAstroMoss", 1, 0.1f, 107), m.leavesOlive,
+            new Vector3(-0.1f, 0.05f, 0.04f), Vector3.zero, new Vector3(0.05f, 0.025f, 0.04f));
+
+        return new Result { colliderCenter = new Vector3(0f, 0.34f, 0f), colliderSize = new Vector3(0.46f, 0.66f, 0.18f), gripHeight = 0.38f };
     }
 
     // ---------------------------------------------------------------- 도움 함수

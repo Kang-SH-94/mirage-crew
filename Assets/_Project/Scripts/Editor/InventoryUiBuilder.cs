@@ -62,6 +62,7 @@ public static class InventoryUiBuilder
         // ---- 화면: 요약과 안내 ----
         BuildStrip(hud, inventory, fuel);
         BuildNotice(hud, inventory);
+        BuildPickupCard(hud, inventory);
 
         // ---- 창 ----
         BuildInventoryWindow(hud, inventory, itemUser, fuel);
@@ -160,6 +161,46 @@ public static class InventoryUiBuilder
         ItemNoticeView view = hud.gameObject.AddComponent<ItemNoticeView>();
         EditorAssetUtility.SetReference(view, "inventory", inventory);
         EditorAssetUtility.SetReference(view, "noticeText", notice);
+    }
+
+    // 획득 카드: 화면 아래 가운데, 한 줄 알림(ItemNotice) 바로 위. 왼쪽 색 칸 + 이름 + 한 줄 설명.
+    // 칸 크기 760x110. 이름은 글자가 길면 자동으로 줄고, 설명은 두 줄까지 들어가며 넘치면 줄어든다 (잘리지 않게).
+    private static void BuildPickupCard(Transform hud, PlayerInventory inventory)
+    {
+        GameObject card = MakeImage("PickupCard", hud, new Color(0.07f, 0.06f, 0.05f, 0.82f), false);
+        RectTransform cardRect = card.GetComponent<RectTransform>();
+        cardRect.anchorMin = new Vector2(0.5f, 0f);
+        cardRect.anchorMax = new Vector2(0.5f, 0f);
+        cardRect.pivot = new Vector2(0.5f, 0f);
+        cardRect.anchoredPosition = new Vector2(0f, 390f);
+        cardRect.sizeDelta = new Vector2(760f, 110f);
+
+        GameObject icon = MakeImage("Icon", card.transform, Color.white, false);
+        RectTransform iconRect = icon.GetComponent<RectTransform>();
+        iconRect.anchorMin = new Vector2(0f, 0.5f);
+        iconRect.anchorMax = new Vector2(0f, 0.5f);
+        iconRect.pivot = new Vector2(0f, 0.5f);
+        iconRect.anchoredPosition = new Vector2(14f, 0f);
+        iconRect.sizeDelta = new Vector2(82f, 82f);
+
+        Text title = MakeText("Title", card.transform, new Vector2(0f, 1f), new Vector2(112f, -8f), new Vector2(630f, 44f), 34,
+            TextAnchor.MiddleLeft, TextColor, new Vector2(0f, 1f), false);
+        title.resizeTextForBestFit = true;
+        title.resizeTextMinSize = 20;
+        title.resizeTextMaxSize = 34;
+        Text description = MakeText("Description", card.transform, new Vector2(0f, 1f), new Vector2(112f, -54f), new Vector2(630f, 52f), 22,
+            TextAnchor.UpperLeft, SubTextColor, new Vector2(0f, 1f), false);
+        description.resizeTextForBestFit = true;
+        description.resizeTextMinSize = 14;
+        description.resizeTextMaxSize = 22;
+
+        PickupCardView view = hud.gameObject.AddComponent<PickupCardView>();
+        EditorAssetUtility.SetReference(view, "inventory", inventory);
+        EditorAssetUtility.SetReference(view, "cardRoot", card);
+        EditorAssetUtility.SetReference(view, "backgroundImage", card.GetComponent<Image>());
+        EditorAssetUtility.SetReference(view, "iconImage", icon.GetComponent<Image>());
+        EditorAssetUtility.SetReference(view, "titleText", title);
+        EditorAssetUtility.SetReference(view, "descriptionText", description);
     }
 
     // ---------------------------------------------------------------- 가방 창

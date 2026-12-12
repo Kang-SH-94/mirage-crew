@@ -147,7 +147,16 @@ public static class RewardSystemBuilder
         Transform rewards = new GameObject("Rewards").transform;
         rewards.SetParent(world, false);
         Material relicClay = EditorAssetUtility.CreateOrLoadLitMaterial(MaterialFolder, "M_Map_RelicClay",
-            TestMapMaterials.HexColor("#9C7660"), 0.08f, ProceduralTextureLibrary.GetGrain()); // 구운 흙빛 유물
+            TestMapMaterials.HexColor("#9C7660"), 0.08f, ProceduralTextureLibrary.GetGrain()); // 구운 흙빛 (우상 송곳니)
+        // 유물 전용 재질: 닳은 사암빛 돌과 푸르게 녹슨 청동 (고대 유적 물건으로 읽히게)
+        RelicShapeBuilder.RelicMaterials relicMaterials = new RelicShapeBuilder.RelicMaterials
+        {
+            clay = relicClay,
+            stone = EditorAssetUtility.CreateOrLoadLitMaterial(MaterialFolder, "M_Map_RelicStone",
+                TestMapMaterials.HexColor("#A99C84"), 0.1f, ProceduralTextureLibrary.GetGrain()),
+            bronze = EditorAssetUtility.CreateOrLoadLitMaterial(MaterialFolder, "M_Map_RelicBronze",
+                TestMapMaterials.HexColor("#6E8F7C"), 0.35f, ProceduralTextureLibrary.GetGrain()),
+        };
 
         for (int i = 0; i < layout.chestPositions.Length; i++)
         {
@@ -155,7 +164,7 @@ public static class RewardSystemBuilder
         }
         for (int i = 0; i < layout.relicPositions.Length; i++)
         {
-            BuildRelic(rewards, i, layout.relicPositions[i], i * 47f + 15f, materials, relicClay, authority);
+            BuildRelic(rewards, i, layout.relicPositions[i], i * 47f + 15f, materials, relicMaterials, authority);
         }
         if (layout.buildRelicMat)
         {
@@ -323,7 +332,7 @@ public static class RewardSystemBuilder
     // ---------------------------------------------------------------- 유물
 
     private static void BuildRelic(Transform parent, int relicId, Vector2 position, float yaw,
-        TestMapMaterials materials, Material clay, RewardAuthority authority)
+        TestMapMaterials materials, RelicShapeBuilder.RelicMaterials relicMaterials, RewardAuthority authority)
     {
         RelicKind kind = RelicRules.KindForIndex(relicId);
         GameObject relic = new GameObject("Relic_" + (relicId + 1) + "_" + kind);
@@ -333,7 +342,7 @@ public static class RewardSystemBuilder
         // 겉모습은 Visual 아래에 모은다 (기준점 = 바닥 가운데). 네 가지 모양은 RelicShapeBuilder가 만든다.
         Transform visual = new GameObject("Visual").transform;
         visual.SetParent(relic.transform, false);
-        RelicShapeBuilder.Result shape = RelicShapeBuilder.Build(kind, visual, materials, clay);
+        RelicShapeBuilder.Result shape = RelicShapeBuilder.Build(kind, visual, materials, relicMaterials);
         Transform grip = CreatePoint("Grip", relic.transform, new Vector3(0f, shape.gripHeight, 0f));
 
         BoxCollider solid = relic.AddComponent<BoxCollider>();
