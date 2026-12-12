@@ -274,3 +274,4 @@ contract.kind.6,"탈출할 때 골드 1등","Escape with the most gold","脱出�
 contract.kind.7,"골드 {0} 이상 지닌 채 탈출","Escape with {0}+ gold","ゴールド{0}以上持って脱出","带着{0}以上金币脱出"
 contract.result.success,"   · 의뢰 성공","   · Job done","   · 依頼成功","   · 委托成功"
 contract.result.failed,"   · 의뢰 실패","   · Job failed","   · 依頼失敗","   · 委托失败"
+hallucination.secretTreasure,"진짜였다! 나만 보이던 숨은 보물 (+40 골드)","It was real! A hidden treasure only you could see (+40 gold)","本物だった！自分だけに見えた隠し宝 (+40ゴールド)","是真的！只有你能看见的隐藏宝物 (+40金币)"

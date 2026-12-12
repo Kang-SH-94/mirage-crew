@@ -69,6 +69,16 @@ public class HallucinationAuthority : MonoBehaviour
     [SerializeField, Range(0f, 1f), Tooltip("환각에 걸렸을 때 가짜 울타리가 하나 보일 확률")]
     private float fakeFenceChance = 0.6f;
 
+    [Header("환각자가 쓸모 있다 / 정상인의 착시 (기획서 환각 원칙 2, 3)")]
+    [SerializeField, Range(0f, 1f), Tooltip("환각에 걸렸을 때, 가짜 보물 사이에 '진짜 숨은 보물'이 하나 섞일 확률. 환각자 눈에만 보이고 만지면 진짜 골드가 된다")]
+    private float secretTreasureChance = 0.5f;
+
+    [SerializeField, Min(0), Tooltip("진짜 숨은 보물을 만졌을 때 받는 골드")]
+    private int secretTreasureGold = 40;
+
+    [SerializeField, Range(0f, 1f), Tooltip("환각에 안 걸린 사람에게도 가짜 함정 하나가 보일 확률 (착시). 실수 하나로 환각자라고 확정하지 못하게")]
+    private float normalMisperceptionChance = 0.2f;
+
     [Header("가짜 보물 = 신기루 함정")]
     [SerializeField, Tooltip("가짜 보물을 만졌을 때 받는 피해 (체력 100 기준). 진짜 함정(25)보다 약하게")]
     private int fakeTreasureDamage = 10;
@@ -108,6 +118,9 @@ public class HallucinationAuthority : MonoBehaviour
         public bool campRevealUsed;
         // 이 지역에서 환각에 걸렸는지 (유물의 속삭임이 알려 줄 수 있다). 남의 정답표는 버리므로 따로 기억한다.
         public bool hallucinatedThisRegion;
+        // 진짜 숨은 보물: 번호 → 위치. 화면에는 가짜 보물과 똑같은 "보물"로 보낸다 (그 사람도 진짜인지 모른다).
+        // 가짜 목록(phantoms)과 따로 두는 이유: 지도 탁자·속삭임은 "가짜"만 세고 알려 줘야 하기 때문이다.
+        public readonly Dictionary<int, Vector3> secrets = new Dictionary<int, Vector3>(2);
     }
 
     // 섞어 둔 신기루 정보. kind는 HiddenValueMask로 섞은 값이다.
@@ -146,10 +159,14 @@ public class HallucinationAuthority : MonoBehaviour
         && (launcher.State == NetworkSessionLauncher.SessionState.Client
             || launcher.State == NetworkSessionLauncher.SessionState.Connecting);
 
+    // 진짜 숨은 보물의 골드를 줄 보상 서버 역할 (씬에 없으면 골드 없이 줍는 연출만)
+    private RewardAuthority rewards;
+
     private void Awake()
     {
         // 씬에서 한 번만 찾는다.
         launcher = FindAnyObjectByType<NetworkSessionLauncher>();
+        rewards = FindAnyObjectByType<RewardAuthority>();
     }
 
     private void OnEnable()
@@ -281,6 +298,17 @@ public class HallucinationAuthority : MonoBehaviour
         if (IsClientOnly || !players.TryGetValue(playerKey, out PlayerHallucination player))
         {
             return SightingTouchResult.Nothing;
+        }
+        // 진짜 숨은 보물이었다: 골드를 그 사람 주머니에 넣는다 (잔액은 그 사람에게만 간다).
+        if (player.secrets.TryGetValue(sightingId, out Vector3 secretPosition))
+        {
+            player.secrets.Remove(sightingId);
+            sightingPosition = secretPosition;
+            if (rewards != null)
+            {
+                rewards.ServerAddToPocket(playerKey, secretTreasureGold);
+            }
+            return SightingTouchResult.SecretTreasure;
         }
         // TryGetValue + Remove: 들어 있었으면 꺼내고 지운다. 두 번째 신호는 못 찾아서 무시된다.
         if (!player.phantoms.TryGetValue(sightingId, out MaskedSighting sighting))
@@ -448,6 +476,7 @@ public class HallucinationAuthority : MonoBehaviour
             rules, forceMode, hideableTrapIds.Count, Count(CurrentFakeTrapSpots), Count(CurrentFakeTreasureSpots));
 
         player.phantoms.Clear();
+        player.secrets.Clear();
         player.campRevealUsed = false; // 새 지역: 지도 탁자를 다시 한 번 쓸 수 있다
         player.hallucinatedThisRegion = plan.IsHallucinating;
         viewData.Clear();
@@ -464,6 +493,24 @@ public class HallucinationAuthority : MonoBehaviour
             int[] fences = HallucinationPlanner.PickFakeFenceSpots(HallucinationSeeds.ForPlayer(currentSeed, playerKey),
                 Count(CurrentFakeFenceSpots), fakeFenceChance);
             AddSightings(player, fences, CurrentFakeFenceSpots, SightingKind.Fence);
+
+            // 환각자가 쓸모 있다: 가짜 보물 사이에 진짜 숨은 보물이 섞일 때가 있다
+            int secretSpot = HallucinationPlanner.PickSecretTreasureSpot(HallucinationSeeds.ForPlayer(currentSeed, playerKey),
+                Count(CurrentFakeTreasureSpots), plan.FakeTreasureSpotIndices, secretTreasureChance);
+            if (secretSpot >= 0)
+            {
+                AddSecretTreasure(player, CurrentFakeTreasureSpots[secretSpot]);
+            }
+        }
+        else
+        {
+            // 정상인의 착시: 가끔 무해한 가짜 함정 하나 (지역에 한 번이라 작은 배열을 만들어도 괜찮다)
+            int misSpot = HallucinationPlanner.PickMisperceptionSpot(HallucinationSeeds.ForPlayer(currentSeed, playerKey),
+                Count(CurrentFakeTrapSpots), normalMisperceptionChance);
+            if (misSpot >= 0)
+            {
+                AddSightings(player, new[] { misSpot }, CurrentFakeTrapSpots, SightingKind.Trap);
+            }
         }
 
         bool isLocal = player.sender == null;
@@ -509,6 +556,14 @@ public class HallucinationAuthority : MonoBehaviour
             });
             viewData.sightings.Add(new Sighting(id, kind, spot.position, spot.eulerAngles.y));
         }
+    }
+
+    // 진짜 숨은 보물을 "보여 줄 목록"에 넣는다. 화면에는 가짜 보물과 같은 종류(Treasure)로 간다.
+    private void AddSecretTreasure(PlayerHallucination player, Transform spot)
+    {
+        int id = nextSightingId++;
+        player.secrets.Add(id, spot.position);
+        viewData.sightings.Add(new Sighting(id, SightingKind.Treasure, spot.position, spot.eulerAngles.y));
     }
 
     private void CollectHideableTraps()
