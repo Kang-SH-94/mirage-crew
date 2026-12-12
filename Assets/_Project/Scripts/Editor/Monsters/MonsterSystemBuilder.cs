@@ -391,7 +391,7 @@ public static class MonsterSystemBuilder
         Transform cameraTransform = Camera.main.transform;
         Transform lanternRoot = new GameObject("HeldLantern").transform;
         lanternRoot.SetParent(cameraTransform, false);
-        lanternRoot.localPosition = new Vector3(0.3f, -0.38f, 0.55f);
+        lanternRoot.localPosition = new Vector3(0.25f, -0.33f, 0.6f);
 
         Material metal = EditorAssetUtility.CreateOrLoadLitMaterial("Assets/_Project/Art/Materials/Map/Monsters", "LanternMetal",
             TestMapMaterials.HexColor("#3E3832"), 0.35f, null);

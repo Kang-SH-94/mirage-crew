@@ -289,8 +289,8 @@ public static class MaskCrewCharacterBuilder
         Palette p = CreatePalette(CoralCrew());
         // 손 기준점(손바닥 가운데)을 손잡이 꼭대기 바로 위에 둔다. 손끝은 살짝 왼쪽 앞, 손목은 오른쪽 뒤(어깨 쪽).
         Transform hand = BuildFirstPersonHand("GripHand", lantern, 1f, p);
-        hand.localPosition = handleTop + new Vector3(0f, 0.02f, -0.01f);
-        hand.localRotation = Quaternion.Euler(8f, -18f, 0f);
+        hand.localPosition = handleTop + new Vector3(0f, 0.01f, -0.015f);
+        hand.localRotation = Quaternion.Euler(-22f, -25f, 0f); // 손목이 오른쪽 아래(어깨 쪽)로 내려가게
         // 손잡이를 감싸 쥔 손가락: 손등 앞쪽에서 아래로 말려 내려와 손잡이 아래쪽까지 덮는다
         AddPrimitive(PrimitiveType.Sphere, "GripFingers", hand, new Vector3(0f, -0.04f, 0.055f), new Vector3(-30f, 0f, 0f), new Vector3(0.09f, 0.06f, 0.05f), p.glove, false);
         SetLayerRecursively(hand.gameObject, IgnoreRaycastLayer);

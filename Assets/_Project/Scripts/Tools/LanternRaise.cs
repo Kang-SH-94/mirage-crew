@@ -40,7 +40,7 @@ public class LanternRaise : MonoBehaviour
 
     [Header("자세")]
     [SerializeField, Tooltip("평소 랜턴 자리 (카메라 기준: 오른쪽 아래)")]
-    private Vector3 loweredOffset = new Vector3(0.3f, -0.38f, 0.55f);
+    private Vector3 loweredOffset = new Vector3(0.25f, -0.33f, 0.6f);
 
     [SerializeField, Tooltip("들어 올린 랜턴 자리 (카메라 기준: 머리 위 앞)")]
     private Vector3 raisedOffset = new Vector3(0.12f, 0.16f, 0.62f);
