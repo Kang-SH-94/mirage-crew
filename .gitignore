@@ -195,3 +195,7 @@ crashlytics-build.properties
 /ProjectSettings/CommonBurstAotSettings.json
 /ProjectSettings/Packages/
 /ProjectSettings/VirtualProjectsConfig.json
+
+# 메인화면 씬: Mirage Crew → Build Main Menu 가 만드는 결과물 (Expedition.unity와 같은 이유)
+/Assets/_Project/Scenes/MainMenu.unity
+/Assets/_Project/Scenes/MainMenu.unity.meta

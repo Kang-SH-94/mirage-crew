@@ -238,7 +238,8 @@ public class SteamLobbyService : MonoBehaviour
     }
 
     // 실행 옵션에서 "+connect_lobby 123456" 을 찾는다. 게임을 켤 때 한 번만 부르므로 새 메모리를 써도 괜찮다.
-    private static bool TryGetLobbyIdFromCommandLine(out ulong lobbyId)
+    // public: 메인화면(MainMenuController)도 "친구 방에서 켜졌는지" 확인해야 해서 열어 둔다.
+    public static bool TryGetLobbyIdFromCommandLine(out ulong lobbyId)
     {
         lobbyId = 0;
         string[] arguments = Environment.GetCommandLineArgs();
