@@ -55,6 +55,7 @@ public class PlayerInventory : MonoBehaviour
             rewards.SupplyDenied += OnSupplyDenied;
             rewards.LootGranted += OnLootGranted;
             rewards.LootSold += OnLootSold;
+            rewards.RelicWhisper += OnRelicWhisper;
         }
     }
 
@@ -70,6 +71,7 @@ public class PlayerInventory : MonoBehaviour
             rewards.SupplyDenied -= OnSupplyDenied;
             rewards.LootGranted -= OnLootGranted;
             rewards.LootSold -= OnLootSold;
+            rewards.RelicWhisper -= OnRelicWhisper;
         }
     }
 
@@ -137,5 +139,29 @@ public class PlayerInventory : MonoBehaviour
         }
         Data.ClearLoot();
         ShowNotice("loot.sold", soldCount, gold);
+    }
+
+    // 유물을 바친 내게만 오는 속삭임. 서버가 정한 사실을 숫자로 받아 번역된 문장으로 바꿔 보여 준다.
+    private void OnRelicWhisper(WhisperKind kind, int a, int b)
+    {
+        switch (kind)
+        {
+            case WhisperKind.FakeCount:
+                ShowNotice("relic.whisper.count", a);
+                break;
+            case WhisperKind.FakeBreakdown:
+                ShowNotice("relic.whisper.breakdown", a, b);
+                break;
+            default: // WhoIsHallucinating: a = 0이면 나 자신, 아니면 (대원 번호)
+                if (a == 0)
+                {
+                    ShowNotice(b == 1 ? "relic.whisper.self.yes" : "relic.whisper.self.no");
+                }
+                else
+                {
+                    ShowNotice(b == 1 ? "relic.whisper.other.yes" : "relic.whisper.other.no", a);
+                }
+                break;
+        }
     }
 }
