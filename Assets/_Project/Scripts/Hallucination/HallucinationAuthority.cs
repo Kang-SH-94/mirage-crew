@@ -643,6 +643,36 @@ public class HallucinationAuthority : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// 신기루의 방해 행동 "가짜 함정 심기": 심은 사람(exceptKey)을 뺀 모두의 화면에 같은 자리 가짜 함정을 더한다.
+    /// 밟으면 다른 가짜 함정처럼 녹아 사라진다(만진 사람만 "가짜였다"를 안다). 방장·혼자 PC에서만 일한다.
+    /// 모두 같은 자리에 보이므로 "너도 보여? 나도" 하고 확인해도 진짜처럼 맞아떨어진다. 심은 사람 화면에만 없다.
+    /// </summary>
+    public int ServerAddPlantedTrap(ulong exceptKey, Vector3 position, float yawDegrees)
+    {
+        if (IsClientOnly)
+        {
+            return 0;
+        }
+        int added = 0;
+        foreach (KeyValuePair<ulong, PlayerHallucination> pair in players)
+        {
+            if (pair.Key == exceptKey)
+            {
+                continue;
+            }
+            PlayerHallucination player = pair.Value;
+            viewData.Clear();
+            viewData.additive = true;
+            int id = nextSightingId++;
+            player.phantoms.Add(id, new MaskedSighting { maskedKind = kindMask.Mask((int)SightingKind.Trap, id), position = position });
+            viewData.sightings.Add(new Sighting(id, SightingKind.Trap, position, yawDegrees));
+            SendViewTo(player);
+            added++;
+        }
+        return added;
+    }
+
     // 그 사람 눈에 있는 보물 모양(가짜 보물, 숨은 보물) 중 minSqr보다 먼 첫 번호. 없으면 -1.
     private int FindFarTreasureSighting(PlayerHallucination player, bool hasPosition, Vector3 position, float minSqr)
     {
