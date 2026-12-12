@@ -21,6 +21,8 @@ public class InventoryDebugTools : MonoBehaviour
         inventory.TryAdd(ItemKind.LanternOil, inventory.Data.GetFreeSpace(ItemKind.LanternOil), out _);
         inventory.TryAdd(ItemKind.Stone, inventory.Data.GetFreeSpace(ItemKind.Stone), out _);
         inventory.TryAdd(ItemKind.WoodPiece, inventory.Data.GetFreeSpace(ItemKind.WoodPiece), out _);
+        inventory.TryAdd(ItemKind.Bandage, inventory.Data.GetFreeSpace(ItemKind.Bandage), out _);
+        inventory.TryAdd(ItemKind.OilCan, inventory.Data.GetFreeSpace(ItemKind.OilCan), out _);
         Debug.Log("[InventoryDebugTools] F12: 가방을 가득 채웠습니다 (개발용).");
     }
 }

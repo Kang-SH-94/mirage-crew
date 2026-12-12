@@ -43,6 +43,9 @@ public class LanternFuel : MonoBehaviour
     public bool IsEmpty => state.IsEmpty;
     public float OilRefillSeconds => oilRefillSeconds;
 
+    /// <summary>연결된 랜턴 (켜기·끄기 스위치를 ItemUser가 여기로 찾는다).</summary>
+    public CrewLantern Lantern => lantern;
+
     private void Awake()
     {
         state = new LanternFuelState(fuelSeconds);
@@ -51,7 +54,8 @@ public class LanternFuel : MonoBehaviour
     private void Update()
     {
         // 밝은 지역이거나 이미 다 떨어졌으면 아무것도 하지 않는다 (비용: 비교 두 번)
-        if (!RegionLookSwitcher.LanternNeeded || state.IsEmpty)
+        // 스위치를 꺼 두었거나 빛먹이에게 꺼진 동안에도 연료는 줄지 않는다 (끄면 기름을 아낄 수 있다)
+        if (!RegionLookSwitcher.LanternNeeded || state.IsEmpty || (lantern != null && (!lantern.IsPlayerOn || lantern.IsSnuffed)))
         {
             return;
         }
@@ -67,6 +71,18 @@ public class LanternFuel : MonoBehaviour
             return false;
         }
         state.Refill(oilRefillSeconds);
+        Publish();
+        return true;
+    }
+
+    /// <summary>큰 기름통: 연료를 가득 채운다. 이미 가득이면 false.</summary>
+    public bool TryRefillFull()
+    {
+        if (state.IsFull)
+        {
+            return false;
+        }
+        state.Refill(state.MaxSeconds);
         Publish();
         return true;
     }

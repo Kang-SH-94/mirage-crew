@@ -20,12 +20,16 @@ public enum ItemKind
     ExplorerPouch = 5,   // 탐험가 주머니
     RoughGem = 6,        // 원석
     IdolFragment = 7,    // 금빛 우상 조각
+
+    // ---- 도구 (8~): 쓰면 바로 효과가 나는 것. 보물 번호(4~7) 뒤에 이어 붙인다 ----
+    Bandage = 8,         // 붕대: 쓰면 체력이 찬다 (H 키)
+    OilCan = 9,          // 큰 기름통: 쓰면 랜턴 연료가 가득 찬다 (기름 한 병은 일부만 채운다)
 }
 
 public static class ItemKindInfo
 {
     /// <summary>종류 개수 (None 포함). 배열 크기로 쓴다.</summary>
-    public const int Count = 8;
+    public const int Count = 10;
 
     /// <summary>보물 종류 번호의 시작과 끝 (ItemKind.OldCoins ~ ItemKind.IdolFragment).</summary>
     public const int FirstLoot = 4;
