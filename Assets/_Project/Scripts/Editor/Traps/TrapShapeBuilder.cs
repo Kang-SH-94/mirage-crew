@@ -84,7 +84,7 @@ public static class TrapShapeBuilder
 
     /// <summary>
     /// 받침 안에 함정이 켜고 끌 것이 있으면 진짜 함정(Trap)에 연결한다.
-    /// 지금은 꺼지는 땅의 탈출 경사로("EscapeRamp") 하나뿐이다.
+    /// 지금은 꺼지는 땅의 바위 턱 묶음("EscapeRamp") 하나뿐이다.
     /// </summary>
     public static void LinkSupport(Trap trap, Transform support)
     {
@@ -95,7 +95,7 @@ public static class TrapShapeBuilder
         Transform ramp = support.Find("EscapeRamp");
         if (ramp != null)
         {
-            EditorAssetUtility.SetReference(trap, "escapeRamp", ramp.GetComponent<Collider>());
+            EditorAssetUtility.SetReference(trap, "escapeRamp", ramp.gameObject);
         }
     }
 

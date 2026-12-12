@@ -46,7 +46,7 @@ public static class TestMapLayout
     public const float PitRimRadius = 2.3f;     // 구덩이 가장자리 반지름 (덮개 크기와 맞춘다). 지름 약 4.6m
     public const float PitFloorRadius = 1.5f;   // 바닥 반지름. 벽이 가팔라(약 70도) 걸어서 못 올라간다
     public const float PitDepth = 2.4f;         // 깊이. 키(2m)보다 깊고 점프 높이(1.2m)의 두 배라서 점프로는 못 나온다
-    // 빠져나오는 통나무 경사로가 놓인 방향 (구덩이 가운데에서 길 쪽). 떨어지면 길 쪽으로 되돌아 나와야 한다.
+    // 빠져나오는 바위 턱이 있는 벽 방향 (구덩이 가운데에서 길 쪽). 떨어지면 길 쪽 벽을 기어올라 나와야 한다.
     public static readonly Vector2 PitExitDirection = new Vector2(-0.87f, -0.49f);
 
     // 길은 꺾은선 점들을 이어 만든다 (캠프 → 다리 → 북쪽 숲).
@@ -158,7 +158,9 @@ public static class TestMapLayout
         //    예전엔 네 변이 모두 같은 폭·같은 높이(9m)라 경기장 벽처럼 보였다 (테스트 지적).
         //    지금은 방향에 따라 높이(약 2~15m)와 시작 폭(약 3.5~10.5m)이 바뀌고, 모서리는 둥글며, 능선에 바위 혹이 솟는다.
         float edgeDistance = MapHalfSize - Mathf.Max(Mathf.Abs(x), Mathf.Abs(z)); // 협곡 메우기에 쓰는 네모 거리
-        height += GetBorderRise(x, z);
+        // 길 끝(다음 지역 굴)은 경계 언덕을 파낸 골짜기 안에 있다. 그 자리는 언덕을 쌓지 않아 굴 바닥이 길과 같은 높이가 된다.
+        // (예전엔 굴을 언덕 비탈 위 가장 높은 땅에 맞춰 놓아 공중에 떠 있었다 → 테스트 지적)
+        height += GetBorderRise(x, z) * (1f - PathEndNotch(x, z));
 
         // 5) 협곡: 위쪽 폭 안으로 들어오면 아래로 파낸다. 바닥 폭 안은 모두 바닥 높이.
         //    폭은 자리마다 다르고(ChasmTopHalfWidthAt), 끝선은 남·북 벽이 따로 들쭉날쭉하다(RimBite).
@@ -204,6 +206,21 @@ public static class TestMapLayout
         float knobs = Mathf.Max(0f, Mathf.Sin(angle * 11f + 0.5f) * Mathf.Sin(angle * 5f + edgeDistance * 0.4f));
         border += knobs * 2.2f * Mathf.SmoothStep(0f, 1f, (rise - 0.5f) * 2f);
         return border;
+    }
+
+    /// <summary>
+    /// 길 끝 골짜기 안이면 1, 밖이면 0 (사이는 부드럽게). 길 마지막 방향으로 -2 ~ 12m, 폭 ±3.2m(가장자리 1.6m는 비탈).
+    /// </summary>
+    public static float PathEndNotch(float x, float z)
+    {
+        Vector2 end = PathPoints[PathPoints.Length - 1];
+        Vector2 direction = (end - PathPoints[PathPoints.Length - 2]).normalized;
+        Vector2 offset = new Vector2(x, z) - end;
+        float along = Vector2.Dot(offset, direction);
+        float side = Mathf.Abs(offset.x * direction.y - offset.y * direction.x);
+        float alongMask = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-4f, -1f, along)) * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(10f, 13f, along)));
+        float sideMask = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(3.2f, 4.8f, side));
+        return alongMask * sideMask;
     }
 
     // 모서리가 둥근 네모 거리. max(|x|,|z|)를 쓰면 대각선에 접힌 자국이 생겨 네모난 경기장처럼 보인다.

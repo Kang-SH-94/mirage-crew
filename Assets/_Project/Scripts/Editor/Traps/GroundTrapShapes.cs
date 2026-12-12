@@ -121,23 +121,24 @@ public static class GroundTrapShapes
     {
         float radius = TestMapLayout.PitRimRadius;
 
-        // 덮개: 가지를 격자로 엮고 그 위에 흙과 낙엽, 풀을 얹었다. 무너질 때 한 덩어리로 떨어진다.
+        // 덮개: 얇은 흙 판 위에 낙엽과 풀. 땅과 같은 높이·질감이라 발동 전에는 주변과 거의 구분되지 않는다.
+        // 예전엔 판이 볼록 솟고 격자 가지가 다 보여 "여기 구덩이"가 바로 보였다 (테스트 지적).
+        // 단서는 하나만: 낙엽 사이로 가지 끝 두어 개가 살짝 비친다. 판은 구덩이 가장자리보다 0.35m 넓어 파인 경계를 덮는다.
         Transform cover = TrapShapeBuilder.CreateGroup("Cover", visual, Vector3.zero);
         Mesh coverMesh = NatureMeshLibrary.GetLumpySphere("Lumpy_PitCover", 2, 0.05f, 62);
+        float coverRadius = radius + 0.35f;
         TrapShapeBuilder.CreatePart("Mat", cover, coverMesh, materials.trapCover,
-            new Vector3(0f, 0f, 0f), Quaternion.identity, new Vector3(radius + 0.05f, 0.05f, radius + 0.05f));
-        for (int i = 0; i < 5; i++)
+            new Vector3(0f, -0.01f, 0f), Quaternion.identity, new Vector3(coverRadius, 0.022f, coverRadius));
+        for (int i = 0; i < 3; i++)
         {
-            float offset = (i - 2) * 0.8f;
-            // 원 안에 들어가는 가지 길이 (가장자리로 갈수록 짧다). 피타고라스: 반현 = √(r² - d²)
-            float halfLength = Mathf.Sqrt(radius * radius - offset * offset) * 0.9f;
-            // 가로 가지와 세로 가지 (격자). 낙엽 사이로 조금 보이는 것이 단서.
-            TrapShapeBuilder.CreateStick("LatticeStick", cover, materials.trapStick,
-                new Vector3(-halfLength, 0.045f, offset), new Vector3(halfLength, 0.045f, offset + 0.08f), 0.04f, false);
-            TrapShapeBuilder.CreateStick("LatticeStick", cover, materials.trapStick,
-                new Vector3(offset, 0.05f, -halfLength), new Vector3(offset - 0.06f, 0.05f, halfLength), 0.04f, false);
+            // 판 속에 거의 묻힌 가지 (높이 1cm). 엇갈린 방향으로 세 개만
+            float offset = (i - 1) * 0.9f;
+            float halfLength = Mathf.Sqrt(radius * radius - offset * offset) * 0.8f;
+            Quaternion turn = Quaternion.Euler(0f, 35f + i * 50f, 0f);
+            TrapShapeBuilder.CreateStick("BuriedStick", cover, materials.trapStick,
+                turn * new Vector3(-halfLength, 0.008f, offset), turn * new Vector3(halfLength, 0.008f, offset + 0.05f), 0.022f, false);
         }
-        TrapShapeBuilder.AddLeafLitter(cover, materials, 34, radius * 0.95f, 0.06f, 301);
+        TrapShapeBuilder.AddLeafLitter(cover, materials, 18, radius * 0.9f, 0.025f, 301);
         TrapShapeBuilder.AddGrassRing(cover, materials, 7, radius * 0.55f, 0.7f, 302);
 
         // 둘레의 풀: 덮개 바깥 땅에 있으므로 무너지지 않는다. 덮개 가장자리 경계를 가린다.
@@ -158,9 +159,10 @@ public static class GroundTrapShapes
     }
 
     /// <summary>
-    /// 구덩이 안의 고정된 것들: 바닥의 깎은 말뚝(떨어지면 아픈 이유가 보이게)과
-    /// 빠져나오는 통나무 경사로(벽이 가팔라 점프로는 못 나온다). 환각과 상관없이 늘 보인다.
-    /// 경사로 충돌체는 "EscapeRamp"라는 이름으로 만들고, Trap이 숨어 있을 때 꺼 둔다 (TrapShapeBuilder.LinkSupport).
+    /// 구덩이 안의 고정된 것들: 바닥의 깎은 말뚝(떨어지면 아픈 이유가 보이게), 무너진 덮개 잔해(가지·흙),
+    /// 한쪽 벽의 튀어나온 바위 턱(점프로 한 칸씩 기어 올라와야 한다). 환각과 상관없이 늘 보인다.
+    /// 예전 통나무 경사로는 "빠진 사람을 친절하게 올려보내 주는 장치"라 지웠다 (테스트 지적: 함정은 벌이다).
+    /// 바위 턱 충돌체는 "EscapeRamp" 묶음에 모으고, 함정이 숨어 있을 때는 꺼 둔다 (덮개 위를 걷다 턱에 걸리지 않게).
     /// </summary>
     public static Transform BuildPitfallSupport(Transform trapRoot, Transform parent, TestMapMaterials materials)
     {
@@ -171,16 +173,16 @@ public static class GroundTrapShapes
 
         Vector3 center = trapRoot.position;
         Vector3 exit = new Vector3(TestMapLayout.PitExitDirection.x, 0f, TestMapLayout.PitExitDirection.y).normalized;
-        Vector3 side = new Vector3(-exit.z, 0f, exit.x); // 경사로의 옆 방향 (exit에 수직)
+        Vector3 side = new Vector3(-exit.z, 0f, exit.x); // 바위 턱 줄의 옆 방향 (exit에 수직)
 
         BuildPitStakes(support, center, exit, side, materials);
-        BuildEscapeRamp(support, center, exit, side, materials);
+        BuildClimbLedges(support, center, exit, side, materials);
 
         TrapShapeBuilder.MarkStatic(support.gameObject);
         return support;
     }
 
-    // 바닥 말뚝: 끝을 뾰족하게 깎은 짧은 나무 8~9개. 경사로가 지나가는 자리는 비운다.
+    // 바닥 말뚝: 끝을 뾰족하게 깎은 짧은 나무 8~9개. 바위 턱 아래 자리는 비운다.
     private static void BuildPitStakes(Transform support, Vector3 center, Vector3 exit, Vector3 side, TestMapMaterials materials)
     {
         // 위 반지름을 아주 작게 해서 끝이 뾰족한 원뿔에 가까운 말뚝.
@@ -193,9 +195,9 @@ public static class GroundTrapShapes
             float distance = 0.35f + (float)random.NextDouble() * 0.9f;
             Vector3 offset = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * distance;
 
-            // 경사로 띠(경사로 쪽, 폭 ±0.75m) 안이면 건너뛴다. 경사로를 걸을 때 말뚝이 뚫고 나오지 않게.
-            bool onRampSide = Vector3.Dot(offset, exit) > -1.0f;
-            if (onRampSide && Mathf.Abs(Vector3.Dot(offset, side)) < 0.75f)
+            // 바위 턱 쪽(폭 ±0.75m) 안이면 건너뛴다. 턱으로 뛰어오를 때 말뚝이 뚫고 나오지 않게.
+            bool onLedgeSide = Vector3.Dot(offset, exit) > 0.3f;
+            if (onLedgeSide && Mathf.Abs(Vector3.Dot(offset, side)) < 0.75f)
             {
                 continue;
             }
@@ -210,52 +212,57 @@ public static class GroundTrapShapes
             placed++;
         }
 
-        // 바닥의 흙과 마른 가지 몇 개 (말뚝 사이가 휑하지 않게)
-        Transform floorGroup = TrapShapeBuilder.CreateGroup("FloorLitter", support,
-            support.InverseTransformPoint(new Vector3(center.x, TestMapLayout.GetSurfaceHeight(center.x, center.z), center.z)));
-        TrapShapeBuilder.AddLeafLitter(floorGroup, materials, 10, TestMapLayout.PitFloorRadius * 0.9f, 0.02f, 305);
+        // 바닥: 무너진 덮개 잔해 (부러진 가지, 흙덩이, 낙엽). 덮개 자체는 떨어진 뒤 사라지고 이 잔해가 남은 것처럼 보인다.
+        // 발동 전에는 덮개 아래라 보이지 않는다.
+        Vector3 floorCenter = new Vector3(center.x, TestMapLayout.GetSurfaceHeight(center.x, center.z), center.z);
+        Transform floorGroup = TrapShapeBuilder.CreateGroup("CollapsedDebris", support, support.InverseTransformPoint(floorCenter));
+        TrapShapeBuilder.AddLeafLitter(floorGroup, materials, 22, TestMapLayout.PitFloorRadius * 0.95f, 0.04f, 305);
+        System.Random debris = new System.Random(306);
+        for (int i = 0; i < 6; i++)
+        {
+            float angle = (float)debris.NextDouble() * Mathf.PI * 2f;
+            float yaw = (float)debris.NextDouble() * 180f;
+            Vector3 mid = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * ((float)debris.NextDouble() * 0.9f);
+            Vector3 half = Quaternion.Euler(0f, yaw, 0f) * new Vector3(0.25f + (float)debris.NextDouble() * 0.3f, 0f, 0f);
+            // 부러진 가지는 한쪽 끝이 살짝 들려 있다 (흙더미에 얹힘)
+            TrapShapeBuilder.CreateStick("BrokenStick", floorGroup, materials.trapStick,
+                mid - half + new Vector3(0f, 0.03f, 0f), mid + half + new Vector3(0f, 0.09f, 0f), 0.03f, false);
+        }
+        Mesh clod = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_A", 1, 0.16f, 21);
+        for (int i = 0; i < 4; i++)
+        {
+            float angle = i * 1.7f + 0.4f;
+            TrapShapeBuilder.CreatePart("DirtClod", floorGroup, clod, materials.trapCover,
+                new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * (0.4f + i * 0.18f), Quaternion.Euler(0f, i * 50f, 0f), new Vector3(0.35f, 0.12f, 0.3f));
+        }
     }
 
-    // 통나무 경사로: 통나무 두 개를 밧줄로 묶어 바닥에서 가장자리까지 비스듬히 걸쳐 놓았다.
-    // 기울기 약 37도 (CharacterController가 오를 수 있는 45도보다 완만하다).
-    private static void BuildEscapeRamp(Transform support, Vector3 center, Vector3 exit, Vector3 side, TestMapMaterials materials)
+    // 바위 턱: 바닥에서 가장자리까지 벽에서 튀어나온 바위 세 개. 각 턱 높이 차 0.55m 안팎이라 점프(1.2m)로 한 칸씩 오른다.
+    // 걸어서는 못 오르니 시간이 걸린다 (빠진 벌). 동료가 손을 내밀어 끌어올리는 기능은 LATER.md.
+    private static void BuildClimbLedges(Transform support, Vector3 center, Vector3 exit, Vector3 side, TestMapMaterials materials)
     {
-        // 아래 끝: 가운데 너머 바닥 (0.8m 반대쪽). 위 끝: 구덩이 가장자리 바로 바깥 땅.
-        Vector3 bottom = center - exit * 0.8f;
-        bottom.y = TestMapLayout.GetSurfaceHeight(bottom.x, bottom.z) + 0.05f;
-        Vector3 top = center + exit * (TestMapLayout.PitRimRadius + 0.05f);
-        top.y = TestMapLayout.GetSurfaceHeight(top.x, top.z) + 0.05f;
-        Vector3 along = (top - bottom).normalized;
-        // 통나무 끝은 가장자리 밖으로 0.35m 더 나온다 (위에서 보면 살짝 보이는 단서).
-        Vector3 logEnd = top + along * 0.35f;
+        float floorY = TestMapLayout.GetSurfaceHeight(center.x, center.z);
+        Mesh rockMesh = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);
+        GameObject colliders = new GameObject("EscapeRamp"); // Trap이 이 이름으로 찾아 켜고 끈다
+        colliders.transform.SetParent(support, false);
 
-        const float logThickness = 0.24f;
-        for (int i = -1; i <= 1; i += 2)
+        float[] distances = { 1.05f, 1.5f, 1.95f };
+        float[] tops = { 0.55f, 1.1f, 1.65f };      // 바닥에서 턱 윗면까지 (마지막 턱에서 가장자리까지 약 0.75m)
+        float[] sideShift = { 0.25f, -0.2f, 0.15f }; // 일직선이 아니게 조금씩 엇갈린다
+        for (int i = 0; i < distances.Length; i++)
         {
-            Vector3 shift = side * (0.24f * i);
-            TrapShapeBuilder.CreateStick("RampLog", support, materials.bark,
-                support.InverseTransformPoint(bottom + shift), support.InverseTransformPoint(logEnd + shift), logThickness, true);
+            Vector3 top = center + exit * distances[i] + side * sideShift[i];
+            top.y = floorY + tops[i];
+            // 보이는 바위: 윗면이 턱 높이에 오도록 가운데를 내리고, 벽 쪽으로 반쯤 묻는다
+            Vector3 size = new Vector3(0.8f, 0.5f, 0.7f);
+            TrapShapeBuilder.CreatePart("LedgeRock", support, rockMesh, materials.cliffRock,
+                support.InverseTransformPoint(top + exit * 0.15f - Vector3.up * size.y * 0.45f),
+                Quaternion.LookRotation(exit) * Quaternion.Euler(0f, i * 40f, 0f), size);
+            // 밟는 면: 보이지 않는 얇은 상자 (윗면 = 턱 높이)
+            GameObject step = new GameObject("LedgeStep_" + (i + 1));
+            step.transform.SetParent(colliders.transform, false);
+            step.transform.SetPositionAndRotation(top - Vector3.up * 0.15f, Quaternion.LookRotation(exit));
+            step.AddComponent<BoxCollider>().size = new Vector3(0.7f, 0.3f, 0.55f);
         }
-        // 묶은 밧줄 세 군데
-        for (int k = 1; k <= 3; k++)
-        {
-            Vector3 tiePoint = Vector3.Lerp(bottom, top, k / 4f) + Vector3.up * 0.06f;
-            TrapShapeBuilder.CreateStick("RampTie", support, materials.rope,
-                support.InverseTransformPoint(tiePoint - side * 0.42f), support.InverseTransformPoint(tiePoint + side * 0.42f), 0.05f, false);
-        }
-
-        // 걷는 면: 통나무 윗면 높이에 맞춘 얇은 상자. 보이지 않고 충돌만 한다.
-        // 상자의 앞(z)을 경사 방향으로 돌리고, 가운데를 통나무 축보다 조금 아래에 둬서 윗면 = 통나무 윗면.
-        GameObject ramp = new GameObject("EscapeRamp");
-        ramp.transform.SetParent(support, false);
-        Vector3 rampUp = Vector3.Cross(along, side).normalized;
-        if (rampUp.y < 0f)
-        {
-            rampUp = -rampUp; // 위를 향하게
-        }
-        ramp.transform.SetPositionAndRotation((bottom + top) * 0.5f, Quaternion.LookRotation(along, rampUp));
-        BoxCollider box = ramp.AddComponent<BoxCollider>();
-        box.size = new Vector3(0.95f, 0.2f, Vector3.Distance(bottom, top) + 0.2f);
-        box.center = new Vector3(0f, logThickness * 0.5f - 0.1f, 0f);
     }
 }
