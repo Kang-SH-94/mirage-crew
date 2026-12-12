@@ -193,6 +193,9 @@ public static class ExpeditionMapBuilder
         MonsterSystemBuilder.BuildForExpedition(canyonMaterials, world, player, hud,
             new[] { canyonRoot, undergroundRoot, ruinsRoot }, CaveOrigin, RuinsOrigin);
 
+        // 8-4) 이야기: 앞서 온 탐험가의 기록·떨어진 가면·얼굴 없는 탐험가 (StoryPropBuilder). 겹침 검사 전에 놓아야 함께 검사된다
+        StoryPropBuilder.Build(world, hud, player, BuildStorySpots(camp1, cave, dungeon, ruins));
+
         // 모든 배치가 끝났으니 단단한 물체끼리 겹친 곳을 찾아 장식(바위·나무·통나무)을 치운다 (OverlapCheck).
         // 보물 자리 검사(PlacementCheck)보다 먼저 해야, 치운 바위 자리를 보물이 다시 쓸 수 있다.
         OverlapCheck.Run(world);
@@ -313,6 +316,77 @@ public static class ExpeditionMapBuilder
         EditorSceneManager.SaveScene(scene, ScenePath);
         TestMapBuilder.AppendSceneToBuildSettings(ScenePath);
         Debug.Log("[ExpeditionMapBuilder] 15분 원정 맵을 만들었습니다: " + ScenePath + "  Play 버튼을 눌러 보세요.");
+    }
+
+    // ---------------------------------------------------------------- 이야기 자리
+
+    // 탐험가 기록 여섯 곳. 순서대로 읽으면 이야기가 이어진다:
+    //   하란(동생을 찾아 들어옴) → 하란의 마지막 장 + 얼굴 없는 탐험가 → 오윤(지도가 사람마다 다르다, 넷 중 하나?)
+    //   → 오윤(벽화: 태양의 가면과 조각) → 도굴꾼(몫을 숨겨라) → 마지막 쪽지(제단, 믿을까 말까)
+    // 떨어진 가면의 금은 깊이 들어갈수록 늘어난다 (0 → 3).
+    private static List<StoryPropBuilder.StorySpot> BuildStorySpots(ExpeditionCampSiteBuilder camp1, RegionBuildResult cave,
+        RegionBuildResult dungeon, RegionBuildResult ruins)
+    {
+        List<StoryPropBuilder.StorySpot> spots = new List<StoryPropBuilder.StorySpot>();
+        // 시작 캠프 동쪽 가장자리: 첫 기록. 협곡(북쪽)을 바라보는 자리
+        Vector2 start = TestMapLayout.CampCenter + new Vector2(7f, 3f);
+        spots.Add(CanyonSpot("haran1", start, 7f, false, 0));
+        // 다리 동쪽 협곡 가장자리: 협곡을 내려다보며 굳어 버린 하란
+        spots.Add(CanyonSpot("haran2", new Vector2(9f, -0.5f), 6f, true, 1));
+        // 중간 캠프 1: 모닥불 곁 바위 밑
+        spots.Add(IndoorSpot("oyun1", camp1.GatherCenter + new Vector3(6f, 0f, 4f), 8f, false, 1));
+        // 동굴 중간, 던전 가운데, 유적 출구 앞 (실제 바닥 위 보물 자리를 기준점으로 삼아 위층·벽 속을 피한다)
+        spots.Add(IndoorSpot("oyun2", NearestTreasure(cave, 0.4f), 8f, false, 2));
+        spots.Add(IndoorSpot("looter1", NearestTreasure(dungeon, 0.5f), 8f, false, 2));
+        spots.Add(IndoorSpot("last1", NearestTreasure(ruins, 0.85f), 9f, true, 3));
+        return spots;
+    }
+
+    private static StoryPropBuilder.StorySpot CanyonSpot(string id, Vector2 anchor, float radius, bool withFigure, int crackLevel)
+    {
+        StoryPropBuilder.StorySpot spot = new StoryPropBuilder.StorySpot();
+        spot.journalId = id;
+        spot.anchor = new Vector3(anchor.x, TestMapLayout.GetSurfaceHeight(anchor.x, anchor.y), anchor.y);
+        spot.searchRadius = radius;
+        spot.outdoorCanyon = true;
+        spot.hasLookTarget = true;
+        spot.lookTarget = new Vector3(anchor.x, 0f, TestMapLayout.ChasmCenterZ(anchor.x)); // 협곡 한가운데 쪽
+        spot.withFigure = withFigure;
+        spot.crackLevel = crackLevel;
+        return spot;
+    }
+
+    private static StoryPropBuilder.StorySpot IndoorSpot(string id, Vector3 anchor, float radius, bool withFigure, int crackLevel)
+    {
+        StoryPropBuilder.StorySpot spot = new StoryPropBuilder.StorySpot();
+        spot.journalId = id;
+        spot.anchor = anchor;
+        spot.searchRadius = radius;
+        spot.withFigure = withFigure;
+        spot.crackLevel = crackLevel;
+        return spot;
+    }
+
+    // 입구→출구 사이 비율 t 자리에서 가장 가까운 보물 (보물은 늘 걸어갈 수 있는 바닥 위에 있다)
+    private static Vector3 NearestTreasure(RegionBuildResult region, float t)
+    {
+        Vector3 wanted = Vector3.Lerp(region.entrance, region.exit, t);
+        Vector3 best = wanted;
+        float bestDistance = float.MaxValue;
+        foreach (TreasurePickup treasure in region.treasures)
+        {
+            if (treasure == null)
+            {
+                continue;
+            }
+            float distance = (treasure.transform.position - wanted).sqrMagnitude;
+            if (distance < bestDistance)
+            {
+                bestDistance = distance;
+                best = treasure.transform.position;
+            }
+        }
+        return best;
     }
 
     // ---------------------------------------------------------------- 협곡 끝 통로
