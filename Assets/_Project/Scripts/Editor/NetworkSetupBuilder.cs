@@ -73,8 +73,8 @@ public static class NetworkSetupBuilder
         root.AddComponent<RewardNetworkChannel>();
 
         // 겉모습은 내 캐릭터와 같은 가면 대원. 발바닥이 -1m (몸 가운데가 기준이므로 키 2m의 절반 아래).
-        // 대원마다 색을 다르게 하는 것은 그래픽 작업과 함께 나중에 한다.
-        MaskCrewCharacterBuilder.Build(root.transform, MaskCrewCharacterBuilder.CoralCrew(), -BodyHeight * 0.5f);
+        // 생김새(가면 모양 4종 + 옷 색)를 모두 넣어 두고, 들어온 순서대로 다른 대원이 보이게 한다 (CrewAppearance).
+        MaskCrewCharacterBuilder.BuildWithLooks(root.transform, MaskCrewCharacterBuilder.AllLooks(), -BodyHeight * 0.5f);
         GameObject visual = root.transform.Find("Visual").gameObject;
         // 남의 캐릭터도 맞으면 움찔하고 쓰러지게 한다. 소식은 NetworkCrewAvatar가 그 사람 PC에서 받아 전해 준다.
         visual.AddComponent<CharacterHitReaction>();
