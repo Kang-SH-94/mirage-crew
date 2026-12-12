@@ -28,6 +28,10 @@ public class CampMapTable : Interactable
 
     public override string GetPromptKey(PlayerInteractor who)
     {
+        if (ExileVoteAuthority.IsLocalPlayerExiled)
+        {
+            return "interact.camp.exiled"; // 추방된 대원은 쓸 수 없다 (이유를 안내 글자로)
+        }
         return "interact.camp.table";
     }
 
@@ -61,6 +65,16 @@ public class CampMapTable : Interactable
 
     public override void BeginInteraction(PlayerInteractor who)
     {
+        if (ExileVoteAuthority.IsLocalPlayerExiled)
+        {
+            // 추방된 "길 잃은 자"는 야영지 시설을 쓸 수 없다 (안내만 하고 끝낸다)
+            if (PlayerInventory.Local != null)
+            {
+                PlayerInventory.Local.ShowNotice("exile.camp.denied");
+            }
+            who.FinishInteraction(this);
+            return;
+        }
         user = who;
         finishTime = Time.time + readSeconds;
         Transform target = mapSpot != null ? mapSpot : transform;

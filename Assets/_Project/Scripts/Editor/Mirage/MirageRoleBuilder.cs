@@ -28,6 +28,8 @@ public static class MirageRoleBuilder
             EditorAssetUtility.SetReference(planter, "roles", authority);
             EditorAssetUtility.SetReference(planter, "sabotage", sabotage);
         }
+        // 야영지 추방 투표 (신기루 모드). 같은 RewardSystem에 서버 역할, HUD에 투표 띠를 만든다
+        ExileVoteBuilder.Build(systemObject, rewards, hud);
         return authority;
     }
 

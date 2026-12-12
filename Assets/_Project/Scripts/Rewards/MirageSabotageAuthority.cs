@@ -22,6 +22,7 @@ public class MirageSabotageAuthority : MonoBehaviour
     public const byte PlantWait = 2;
     public const byte PlantTooFar = 3;
     public const byte PlantNotMirage = 4;
+    public const byte PlantExiled = 5;   // 추방된 신기루는 방해 행동을 못 한다 (추방 투표가 맞았을 때의 보상)
 
     [SerializeField, Min(0), Tooltip("지역마다 가짜 함정을 심을 수 있는 횟수. 기획서: 너무 강하지 않게 제한")]
     private int plantsPerRegion = 2;
@@ -43,6 +44,7 @@ public class MirageSabotageAuthority : MonoBehaviour
     private MirageRoleCardView card;
 
     private HallucinationAuthority hallucination;
+    private ExileVoteAuthority exileVote; // 없을 수도 있다 (시험 맵)
 
     // 서버 쪽 (방장·혼자 PC)
     private int plantsLeft;
@@ -51,6 +53,7 @@ public class MirageSabotageAuthority : MonoBehaviour
     private void Awake()
     {
         hallucination = FindAnyObjectByType<HallucinationAuthority>();
+        exileVote = FindAnyObjectByType<ExileVoteAuthority>();
     }
 
     private void OnEnable()
@@ -141,6 +144,11 @@ public class MirageSabotageAuthority : MonoBehaviour
             SendResult(slot, PlantNotMirage); // 신기루가 아닌 사람이 보낸 요청 (조작된 요청)
             return;
         }
+        if (exileVote != null && exileVote.ServerIsSlotExiled(slot))
+        {
+            SendResult(slot, PlantExiled);
+            return;
+        }
         if (plantsLeft <= 0)
         {
             SendResult(slot, PlantNoneLeft);
@@ -209,6 +217,9 @@ public class MirageSabotageAuthority : MonoBehaviour
                 break;
             case PlantTooFar:
                 PlayerInventory.Local.ShowNotice("mirage.plant.far");
+                break;
+            case PlantExiled:
+                PlayerInventory.Local.ShowNotice("mirage.plant.exiled");
                 break;
         }
     }

@@ -193,6 +193,9 @@ public static class ExpeditionMapBuilder
         MonsterSystemBuilder.BuildForExpedition(canyonMaterials, world, player, hud,
             new[] { canyonRoot, undergroundRoot, ruinsRoot }, CaveOrigin, RuinsOrigin);
 
+        // 8-3-1) 추방 투표: 캠프마다 있는 투표 돌판에 연결한다 (중간 야영지에서만 열린다). 상호작용 후보는 아래 이야기 소품이 다시 모은다
+        ExileVoteBuilder.AttachVoteStones(world);
+
         // 8-4) 이야기: 앞서 온 탐험가의 기록·떨어진 가면·얼굴 없는 탐험가 (StoryPropBuilder). 겹침 검사 전에 놓아야 함께 검사된다
         StoryPropBuilder.Build(world, hud, player, BuildStorySpots(camp1, cave, dungeon, ruins));
         // 첫 판에만 나오는 글 없는 첫 장면: 금 간 가면을 들여다보다 얼굴에 쓴다 (OpeningMaskSequence)
