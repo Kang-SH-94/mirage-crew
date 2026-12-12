@@ -650,6 +650,7 @@ public static class WideDungeonRegionBuilder
         List<Vector2> chests = new List<Vector2>();
         List<float> chestYaws = new List<float>();
         List<Vector3> fakeTraps = new List<Vector3>();
+        List<TrapKind> trapKinds = new List<TrapKind>(); // trapPoints와 같은 순서
         List<Vector3> fakeLoot = new List<Vector3>();
 
         for (int i = 0; i < rooms.Length; i++)
@@ -680,6 +681,8 @@ public static class WideDungeonRegionBuilder
                 Vector2 trap = Vector2.Lerp(door, far, 0.55f);
                 trapPoints.Add(Floor(trap.x, trap.y));
                 trapYaws.Add(random.Next(4) * 90f);
+                // 막다른 방 함정은 가시 발판과 이빨 덫을 번갈아 (욕심낸 사람이 묶여 있는 동안 남이 먼저 가져갈 수 있다)
+                trapKinds.Add(trapKinds.Count % 2 == 0 ? TrapKind.JawTrap : TrapKind.SpikePlate);
             }
             else if (r.big)
             {
@@ -718,6 +721,7 @@ public static class WideDungeonRegionBuilder
             Vector2 mid = CorridorMiddle(flat[i]);
             trapPoints.Add(Floor(mid.x, mid.y));
             trapYaws.Add(flat[i].alongX ? 90f : 0f);
+            trapKinds.Add(TrapKind.SpikePlate); // 복도 한가운데: 피할 곳 없는 가시 발판
         }
         for (int i = 1; i < flat.Count && fakeTraps.Count < 8; i += 2)
         {
@@ -725,7 +729,12 @@ public static class WideDungeonRegionBuilder
             fakeTraps.Add(Floor(mid.x, mid.y));
         }
 
-        region.traps = RegionContentBuilder.BuildSpikeTraps(root, m, trapPoints.ToArray(), trapYaws.ToArray(), true);
+        List<WideTrapMix.Plan> trapPlans = new List<WideTrapMix.Plan>();
+        for (int i = 0; i < trapPoints.Count; i++)
+        {
+            trapPlans.Add(new WideTrapMix.Plan(trapKinds[i], trapPoints[i], trapYaws[i]));
+        }
+        region.traps = WideTrapMix.Build(root, m, trapPlans, true);
         region.treasureKinds = lootKinds.ToArray();
         region.treasures = RegionContentBuilder.BuildTreasures(root, m, lootPoints.ToArray(), region.treasureKinds);
         region.fakeTrapSpots = RegionContentBuilder.CreateSpots(root, "FakeTrapSpot", fakeTraps.ToArray());

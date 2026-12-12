@@ -235,6 +235,14 @@ public static class OverlapCheck
         {
             return null;
         }
+        // 함정 받침(굴러오는 바위 둔덕, 벽 창 돌벽)도 장식이 아니다. 이름에 Boulder·Stone이 들어가도 지우면 함정이 망가진다
+        for (Transform up = collider.transform; up != null; up = up.parent)
+        {
+            if (up.name == WideTrapMix.SupportGroupName)
+            {
+                return null;
+            }
+        }
         Transform t = collider.transform;
         for (int depth = 0; t != null && depth < 3; depth++, t = t.parent)
         {

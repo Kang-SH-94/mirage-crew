@@ -54,7 +54,7 @@ public static class ExtraTrapShapes
         {
             case TrapKind.JawTrap: BuildJawTrap(root, visual, materials, indoor); break;
             case TrapKind.RollingBoulder: BuildRollingBoulderWire(root, visual, materials); break;
-            case TrapKind.SporePuff: BuildSporePuff(root, visual, materials); break;
+            case TrapKind.SporePuff: BuildSporePuff(root, visual, materials, indoor); break;
             case TrapKind.SpearWall: BuildSpearWallPlate(root, visual, materials, indoor); break;
         }
     }
@@ -327,9 +327,9 @@ public static class ExtraTrapShapes
 
     // ------------------------------------------------------------------ 포자 버섯
 
-    private static void BuildSporePuff(GameObject root, Transform visual, TestMapMaterials materials)
+    private static void BuildSporePuff(GameObject root, Transform visual, TestMapMaterials materials, bool indoor)
     {
-        Transform puffball = BuildPuffballCluster(visual, materials);
+        Transform puffball = BuildPuffballCluster(visual, materials, indoor);
 
         // 포자 구름: 루트 바로 아래 (Visual 밖) → 환각으로 버섯이 숨어도 구름은 보인다.
         ParticleSystem cloud = CreateSporeCloud(root.transform);
@@ -344,7 +344,8 @@ public static class ExtraTrapShapes
     /// 말불버섯 무리 (큰 것 하나 + 작은 것 넷 + 이끼 방석). 포자 버섯 함정과 "함정 아닌 버섯 무리"가 같은 모양을 쓴다.
     /// 돌려주는 값 = 큰 버섯 (함정이면 쪼그라드는 부분).
     /// </summary>
-    private static Transform BuildPuffballCluster(Transform parent, TestMapMaterials materials)
+    /// <param name="indoor">동굴 바닥용: 풀 고리를 빼고 이끼 방석만 둔다 (실내에 야외 풀을 쓰지 않는다, RegionMaterialCheck).</param>
+    private static Transform BuildPuffballCluster(Transform parent, TestMapMaterials materials, bool indoor)
     {
         Material puffMaterial = EditorAssetUtility.CreateOrLoadLitMaterial(MaterialFolder, "M_Trap_Puffball",
             TestMapMaterials.HexColor("#CBBFB4"), 0.1f, null); // 바랜 베이지 (흙빛 맵에서 튀지 않게)
@@ -382,7 +383,10 @@ public static class ExtraTrapShapes
         // 버섯 밑 이끼 방석 (버섯이 땅에서 자란 자리)
         Mesh moss = NatureMeshLibrary.GetLumpySphere("Lumpy_PuffMoss", 1, 0.12f, 543);
         TrapShapeBuilder.CreatePart("Moss", parent, moss, materials.boulderMoss, new Vector3(0f, -0.02f, 0f), Quaternion.identity, new Vector3(0.75f, 0.06f, 0.7f));
-        TrapShapeBuilder.AddGrassRing(parent, materials, 5, 0.85f, 0.7f, 544);
+        if (!indoor)
+        {
+            TrapShapeBuilder.AddGrassRing(parent, materials, 5, 0.85f, 0.7f, 544);
+        }
         return puffball;
     }
 
@@ -393,10 +397,16 @@ public static class ExtraTrapShapes
     /// </summary>
     public static GameObject BuildDecoyPuffballs(Transform parent, TestMapMaterials materials, Vector3 world, float yaw)
     {
+        return BuildDecoyPuffballs(parent, materials, world, yaw, false);
+    }
+
+    /// <summary>위와 같고, indoor = true면 동굴 바닥용(풀 고리 없음) 모양을 쓴다.</summary>
+    public static GameObject BuildDecoyPuffballs(Transform parent, TestMapMaterials materials, Vector3 world, float yaw, bool indoor)
+    {
         GameObject decoy = new GameObject("PuffballPatch");
         decoy.transform.SetParent(parent, false);
         decoy.transform.SetPositionAndRotation(new Vector3(world.x, GroundHeightAt(world, world.y), world.z), Quaternion.Euler(0f, yaw, 0f));
-        BuildPuffballCluster(decoy.transform, materials);
+        BuildPuffballCluster(decoy.transform, materials, indoor);
         GroundAlign.Align(decoy.transform, 0.5f, 0.012f);
         return decoy;
     }

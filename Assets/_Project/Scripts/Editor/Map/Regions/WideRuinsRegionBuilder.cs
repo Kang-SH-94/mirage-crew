@@ -83,6 +83,9 @@ public static class WideRuinsRegionBuilder
         AddClearSpots(clear, lootSpots, 2.2f);
         AddClearSpots(clear, chestSpots, 2.6f);
         AddClearSpots(clear, relicSpots, 2.2f);
+        // 함정 자리도 장식보다 먼저: 벽 창 돌벽 자리에 나무·바위가 서지 않게
+        List<WideTrapMix.Plan> trapPlans = PlanTraps(lootSpots, chestSpots);
+        WideTrapMix.AddClearSpots(clear, trapPlans);
 
         // 3) 유적 터와 장소
         Transform places = new GameObject("Places").transform;
@@ -121,7 +124,7 @@ public static class WideRuinsRegionBuilder
             outerKinds[i] = kindCycle[i % kindCycle.Length];
         }
         TreasurePickup[] outerTreasures = RegionContentBuilder.BuildTreasures(root, materials, treasurePositions.ToArray(), outerKinds);
-        Trap[] outerTraps = BuildTraps(root, lootSpots, chestSpots);
+        Trap[] outerTraps = WideTrapMix.Build(root, m, trapPlans, false);
 
         Transform[] outerFakeTraps = RegionContentBuilder.CreateSpots(root, "FakeTrapSpot", new[]
         {
@@ -344,28 +347,76 @@ public static class WideRuinsRegionBuilder
         }
     }
 
-    // 함정 12개: 보물·상자 바로 앞(길 쪽으로 1.5m), 좁은 자리(아치 문 밑, 신전 문 골짜기) (CLAUDE.md 11번: 밟을 자리에만)
-    private static Trap[] BuildTraps(Transform root, Vector2[] lootSpots, Vector2[] chestSpots)
+    // 바깥 함정 13개: 보물·상자 바로 앞(길 쪽으로 1.5m), 좁은 자리(아치 문 밑, 신전 문 골짜기) (CLAUDE.md 11번: 밟을 자리에만)
+    // 종류를 섞는다 (전부 가시 발판이면 "덮개만 보면 된다"로 외운다):
+    //   - 이빨 덫: 보물 둘 + 숨은 공터 상자 앞. 걸린 사람이 묶인 사이 다른 사람이 보물을 챙길 수 있다.
+    //   - 벽 창: 본길 곧은 구간 하나의 무너진 옛 돌벽 (유적 맵이라 돌벽이 어울린다). 발판을 밟은 사람이 아니라
+    //     3.2m 앞서 걷던 사람이 창에 찔린다 → "뒤에서 일부러 밟았나?" 의심이 생긴다.
+    private static List<WideTrapMix.Plan> PlanTraps(Vector2[] lootSpots, Vector2[] chestSpots)
     {
-        List<Vector2> spots = new List<Vector2>();
+        List<WideTrapMix.Plan> plans = new List<WideTrapMix.Plan>();
         int[] guardedLoot = { 1, 2, 3, 6, 10, 13, 15 };
         for (int i = 0; i < guardedLoot.Length; i++)
         {
-            spots.Add(InFrontToward(lootSpots[guardedLoot[i]], 1.5f));
+            int loot = guardedLoot[i];
+            TrapKind kind = loot == 2 || loot == 10 ? TrapKind.JawTrap : TrapKind.SpikePlate;
+            AddPlan(plans, kind, InFrontToward(lootSpots[loot], 1.5f));
         }
-        spots.Add(InFrontToward(chestSpots[0], 1.9f));
-        spots.Add(InFrontToward(chestSpots[3], 1.9f));
-        spots.Add(WideRuinsLayout.ArchCenter);                                                        // 아치 문 밑 길목
-        spots.Add(WideRuinsLayout.BesidePath(WideRuinsLayout.MainPath, 13, 0.55f, 0f));                // 신전 문 골짜기
-        spots.Add(WideRuinsLayout.BesidePath(WideRuinsLayout.HillShrineBranch, 2, 0.3f, 0f));          // 언덕 사당 오르막 끝
-        Vector3[] positions = new Vector3[spots.Count];
-        float[] yaws = new float[spots.Count];
+        AddPlan(plans, TrapKind.SpikePlate, InFrontToward(chestSpots[0], 1.9f));
+        AddPlan(plans, TrapKind.JawTrap, InFrontToward(chestSpots[3], 1.9f));
+        AddPlan(plans, TrapKind.SpikePlate, WideRuinsLayout.ArchCenter);                                               // 아치 문 밑 길목
+        AddPlan(plans, TrapKind.SpikePlate, WideRuinsLayout.BesidePath(WideRuinsLayout.MainPath, 13, 0.55f, 0f));      // 신전 문 골짜기
+        AddPlan(plans, TrapKind.SpikePlate, WideRuinsLayout.BesidePath(WideRuinsLayout.HillShrineBranch, 2, 0.3f, 0f)); // 언덕 사당 오르막 끝
+
+        // 돌벽을 두면 안 되는 곳: 신전 구역과 그 둘레, 기둥 길·수로 기둥 줄 (기둥·들보와 겹친다)
+        List<NatureDecorator.ClearSpot> structures = new List<NatureDecorator.ClearSpot>();
+        for (float t = 0f; t <= 1.001f; t += 0.125f)
+        {
+            structures.Add(new NatureDecorator.ClearSpot(WideRuinsLayout.BesidePath(WideRuinsLayout.MainPath, 7, t, 0f), 9f));
+            structures.Add(new NatureDecorator.ClearSpot(WideRuinsLayout.BesidePath(WideRuinsLayout.AqueductLoopBranch, 1, t, -7f), 7f));
+        }
+        WideTrapMix.SiteRules rules = new WideTrapMix.SiteRules
+        {
+            mapName = "넓은 유적",
+            height = WideRuinsLayout.Height,
+            distanceFromPaths = WideRuinsLayout.DistanceFromPaths,
+            blocked = p => WideRuinsLayout.DistanceOutsidePrecinct(p.x, p.y) < 10f || InsideAny(structures, p),
+            pathHalfWidth = WideRuinsLayout.PathHalfWidth,
+        };
+        rules.places.AddRange(new[]
+        {
+            WideRuinsLayout.StartCamp, WideRuinsLayout.RestCamp, WideRuinsLayout.StoneCircleCenter, WideRuinsLayout.HillShrineCenter,
+            WideRuinsLayout.ObeliskSpot, WideRuinsLayout.TowerSpot, WideRuinsLayout.NookEnd, WideRuinsLayout.ArchCenter,
+            WideRuinsLayout.PrecinctGate,
+        });
+        rules.pickups.AddRange(lootSpots);
+        rules.pickups.AddRange(chestSpots);
+        // 본길 곧은 구간 (아치 문 5·6, 기둥 길 7, 신전 문 골짜기 13은 뺀다)
+        if (WideTrapMix.TryAddSpearWall(plans, WideRuinsLayout.MainPath, new[] { 3, 2, 4, 9, 8, 10, 1, 11, 12 }, rules))
+        {
+            WideTrapMix.Plan last = plans[plans.Count - 1];
+            last.position = Ground(new Vector2(last.position.x, last.position.z));
+            plans[plans.Count - 1] = last;
+        }
+        return plans;
+    }
+
+    // 함정 판 자리: 땅 조각 위 (공식이 아닌 실제 땅 메시 높이). 가시 발판은 예전처럼 제각각 돌린다.
+    private static void AddPlan(List<WideTrapMix.Plan> plans, TrapKind kind, Vector2 spot)
+    {
+        plans.Add(new WideTrapMix.Plan(kind, Ground(spot), plans.Count * 41f));
+    }
+
+    private static bool InsideAny(List<NatureDecorator.ClearSpot> spots, Vector2 p)
+    {
         for (int i = 0; i < spots.Count; i++)
         {
-            positions[i] = Ground(spots[i]);
-            yaws[i] = i * 41f;
+            if (Vector2.Distance(spots[i].center, p) < spots[i].radius)
+            {
+                return true;
+            }
         }
-        return RegionContentBuilder.BuildSpikeTraps(root, m, positions, yaws);
+        return false;
     }
 
     // 보물에서 가장 가까운 길 쪽으로 distance만큼 간 자리 (길에서 보물로 걸어가면 밟는 자리)

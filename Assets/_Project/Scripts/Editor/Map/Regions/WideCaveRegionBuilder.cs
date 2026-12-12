@@ -227,30 +227,62 @@ public static class WideCaveRegionBuilder
     }
 
     // 함정 12개 (실내: 동굴 바닥 돌 덮개). 보물·상자 바로 앞(들어오는 쪽 1.5~2.5m), 좁은 굴목, 출구 사다리 앞.
+    // 종류를 섞는다 (전부 가시 발판이면 "덮개만 보면 된다"로 외운다):
+    //   - 이빨 덫: 막다른 굴 상자 앞 두 곳. 욕심내 상자로 달려간 사람이 묶여 있는 동안 다른 사람이 상자를 연다.
+    //   - 포자 버섯: 긴 굴 가운데 두 곳. 터지면 굴이 연기로 막혀, 앞사람이 무엇을 줍는지 뒷사람이 못 본다.
+    //     같은 모양의 안 터지는 버섯 무리(PuffballPatch)를 근처와 다른 굴에도 둬서 "버섯 = 함정"으로 외울 수 없게 한다.
+    //   - 굴러오는 바위·벽 창은 넓은 둔덕·돌벽이 필요해 좁은 굴에는 두지 않는다.
     private static Trap[] BuildTraps(Transform root, CaveTunnelKit kit, TestMapMaterials materials, CaveTunnelKit.Tunnel main,
         CaveTunnelKit.Tunnel crystal, CaveTunnelKit.Tunnel west, CaveTunnelKit.Tunnel loop, CaveTunnelKit.Tunnel deep)
     {
-        Vector3[] positions =
+        List<WideTrapMix.Plan> plans = new List<WideTrapMix.Plan>();
+        AddTrap(plans, kit, main, 30f, 0.3f, TrapKind.SpikePlate);       // 내리막 좁은 굴목
+        AddTrap(plans, kit, main, 59.6f, -3.6f, TrapKind.SpikePlate);    // 숨는 바위 뒤 보물 앞 (바위와 겹치지 않게 바위 너머)
+        AddTrap(plans, kit, main, 90f, -0.5f, TrapKind.SporePuff);       // 큰 방 A와 버섯 동굴 사이 긴 굴
+        AddTrap(plans, kit, main, 175f, 0.4f, TrapKind.SporePuff);       // 버섯 동굴 다음 긴 굴
+        AddTrap(plans, kit, main, 237.2f, 3.5f, TrapKind.SpikePlate);    // 큰 방 C 숨는 바위 뒤 보물 앞
+        AddTrap(plans, kit, main, 262f, -0.3f, TrapKind.SpikePlate);
+        AddTrap(plans, kit, main, 285f, 0.5f, TrapKind.SpikePlate);      // 출구 사다리 앞
+        AddTrap(plans, kit, crystal, 32f, -0.8f, TrapKind.JawTrap);      // 수정 굴 상자 앞
+        AddTrap(plans, kit, west, 38f, 0.6f, TrapKind.JawTrap);          // 서쪽 굴 상자 앞
+        AddTrap(plans, kit, loop, 55f, -0.6f, TrapKind.SpikePlate);      // 돌아오는 굴 가운데
+        AddTrap(plans, kit, deep, 45.8f, 0.4f, TrapKind.SpikePlate);     // 깊은 굴 큰 상자 앞
+        AddTrap(plans, kit, deep, 28f, 0.2f, TrapKind.SpikePlate);
+        Trap[] traps = WideTrapMix.Build(root, materials, plans, true);
+
+        // 안 터지는 버섯 무리: 진짜 포자 버섯 3~4m 곁에 하나씩 + 다른 굴 셋 (보물·가짜 함정 자리와 2m 넘게 떨어진 곳)
+        Transform decoys = new GameObject("PuffballPatches").transform;
+        decoys.SetParent(root, false);
+        AddDecoy(decoys, materials, kit, main, 86f, 1.0f);
+        AddDecoy(decoys, materials, kit, main, 178.5f, -1.0f);
+        AddDecoy(decoys, materials, kit, main, 120f, -1.0f);
+        AddDecoy(decoys, materials, kit, loop, 30f, 0.9f);
+        AddDecoy(decoys, materials, kit, deep, 16f, -0.9f);
+        NatureDecorator.MarkStatic(decoys.gameObject);
+        return traps;
+    }
+
+    // 굴 길이 distance, 옆으로 lateral 자리에 함정 계획 하나. 앞(+Z)은 굴이 이어지는 쪽 (가시 발판은 예전처럼 제각각 돌린다).
+    private static void AddTrap(List<WideTrapMix.Plan> plans, CaveTunnelKit kit, CaveTunnelKit.Tunnel tunnel, float distance, float lateral, TrapKind kind)
+    {
+        Vector3 here = kit.PointAt(tunnel, distance, lateral);
+        float yaw;
+        if (kind == TrapKind.SpikePlate)
         {
-            kit.PointAt(main, 30f, 0.3f),      // 내리막 좁은 굴목
-            kit.PointAt(main, 59.6f, -3.6f),   // 숨는 바위 뒤 보물 앞 (바위와 겹치지 않게 바위 너머)
-            kit.PointAt(main, 90f, -0.5f),
-            kit.PointAt(main, 175f, 0.4f),
-            kit.PointAt(main, 237.2f, 3.5f),   // 큰 방 C 숨는 바위 뒤 보물 앞
-            kit.PointAt(main, 262f, -0.3f),
-            kit.PointAt(main, 285f, 0.5f),     // 출구 사다리 앞
-            kit.PointAt(crystal, 32f, -0.8f),  // 수정 굴 상자 앞
-            kit.PointAt(west, 38f, 0.6f),      // 서쪽 굴 상자 앞
-            kit.PointAt(loop, 55f, -0.6f),     // 돌아오는 굴 가운데
-            kit.PointAt(deep, 45.8f, 0.4f),    // 깊은 굴 큰 상자 앞
-            kit.PointAt(deep, 28f, 0.2f),
-        };
-        float[] yaws = new float[positions.Length];
-        for (int i = 0; i < yaws.Length; i++)
-        {
-            yaws[i] = i * 37f;
+            yaw = plans.Count * 37f;
         }
-        return RegionContentBuilder.BuildSpikeTraps(root, materials, positions, yaws, true);
+        else
+        {
+            Vector3 ahead = kit.PointAt(tunnel, distance + 1f, lateral);
+            yaw = WideTrapMix.YawToward(new Vector2(here.x, here.z), new Vector2(ahead.x, ahead.z));
+        }
+        plans.Add(new WideTrapMix.Plan(kind, here, yaw));
+    }
+
+    private static void AddDecoy(Transform parent, TestMapMaterials materials, CaveTunnelKit kit, CaveTunnelKit.Tunnel tunnel, float distance, float lateral)
+    {
+        Vector3 spot = kit.PointAt(tunnel, distance, lateral);
+        ExtraTrapShapes.BuildDecoyPuffballs(parent, materials, spot, distance * 23f, true);
     }
 
     // 벽 밑 석순·바위 덩어리: 굴마다 약 11m 간격으로 양쪽 벽을 번갈아. 보물·상자 자리 4m 안은 비운다.
