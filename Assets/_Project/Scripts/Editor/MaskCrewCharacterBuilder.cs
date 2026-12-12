@@ -6,7 +6,7 @@
 //         네트워크 대원은 BuildWithLooks(…, AllLooks(), …)로 생김새 4가지를 넣어 두고 사람마다 하나를 고른다.
 //
 // 체형 기준 (2026-12 사용자가 고른 "저녁 시안" art-mock/dusk-crew.png, detailed-crew-front.png 의 대원):
-//   키 약 2.2m(후드 꼭대기), 머리(가면) 약 3개 키, 통통한 몸통, 큰 흰 가면에 까만 눈, 두건, 허벅지 중간까지 오는 조금 긴 팔.
+//   키 약 2.2m(후드 꼭대기), 머리(가면) 약 3개 키, 통통한 몸통, 동글납작한 흰 가면에 짝짝이 까만 눈과 금 간 자국, 두건, 허벅지 중간까지 오는 조금 긴 팔.
 //   대원마다 가면 장식(귀, 뿔, 해 왕관, 없음)과 옷 색이 달라 멀리서도 누군지 알아본다.
 //   큰 배낭에 탐험 장비: 침낭, 밧줄 꾸러미, 수통, 지도 통, 얼음도끼, 랜턴. 옷에는 덧댄 천.
 //   (그 뒤에 만든 키 큰 후드·모자 대원은 사용자가 마음에 들지 않아 이 모양으로 되돌렸다)
@@ -358,24 +358,46 @@ public static class MaskCrewCharacterBuilder
     // ------------------------------------------------------------------ 머리
 
     // 두건 + 큰 흰 가면 + 테두리 + 까만 눈. 대원마다 다른 장식은 BuildOrnament가 따로 붙인다.
+    // 가면 타원체: 가운데와 반지름 (머리 기준점 기준, 미터). 눈·금 자국을 이 표면에 붙인다.
+    private static readonly Vector3 MaskCenter = new Vector3(0f, 0f, 0.28f);
+    private static readonly Vector3 MaskRadius = new Vector3(0.38f, 0.345f, 0.16f);
+
+    // 가면 앞면 위의 점 (x 좌우, y 위아래). lift만큼 표면 바깥(+z)으로 띄운다. 음수면 표면 안으로 묻는다.
+    private static Vector3 MaskSurface(float x, float y, float lift)
+    {
+        float nx = x / MaskRadius.x;
+        float ny = y / MaskRadius.y;
+        float inside = Mathf.Max(0f, 1f - nx * nx - ny * ny);
+        return new Vector3(x, y, MaskCenter.z + MaskRadius.z * Mathf.Sqrt(inside) + lift);
+    }
+
     private static Transform BuildHead(Transform upperBody, Palette p)
     {
         Transform head = CreatePivot("Head", upperBody, new Vector3(0f, 1.27f, 0f));
 
         // 두건 (뒤통수) + 큰 흰 가면 (앞)
         AddPrimitive(PrimitiveType.Sphere, "Hood", head, new Vector3(0f, 0f, -0.05f), Vector3.zero, Vector3.one * 0.8f, p.hood);
-        AddPrimitive(PrimitiveType.Sphere, "Mask", head, new Vector3(0f, 0f, 0.28f), Vector3.zero, new Vector3(0.703f, 0.814f, 0.311f), p.mask);
+        // 가면: 동글동글하게 가로가 조금 더 넓은 납작한 타원 (세로로 길면 무섭기만 하고 귀엽지 않았다)
+        AddPrimitive(PrimitiveType.Sphere, "Mask", head, MaskCenter, Vector3.zero, MaskRadius * 2f, p.mask);
 
-        // 가면 테두리 (대원 색): 눕힌 도넛을 세워서(X축 90도) 가면 가장자리에 두른다. 세로로 1.17배 길게.
-        AddMesh(ProceduralMeshLibrary.GetTorus("Torus_MaskRim", 0.35f, 0.03f, 48, 10), "MaskRim", head, new Vector3(0f, 0f, 0.32f), new Vector3(90f, 0f, 0f), new Vector3(1f, 1f, 1.17f), p.mark);
+        // 가면 테두리 (대원 색): 눕힌 도넛을 세워서(X축 90도) 가면 가장자리에 두른다. 세로는 가면 비율만큼 줄인다.
+        AddMesh(ProceduralMeshLibrary.GetTorus("Torus_MaskRim2", MaskRadius.x - 0.005f, 0.03f, 48, 10), "MaskRim", head, new Vector3(0f, 0f, 0.32f), new Vector3(90f, 0f, 0f), new Vector3(1f, 1f, MaskRadius.y / MaskRadius.x), p.mark);
 
-        // 눈 두 개 + 반짝임 (작은 조각은 그림자를 끄면 그리는 비용이 줄어든다)
-        for (int i = -1; i <= 1; i += 2)
-        {
-            AddPrimitive(PrimitiveType.Sphere, i < 0 ? "LeftEye" : "RightEye", head, new Vector3(i * 0.135f, 0f, 0.43f), Vector3.zero, new Vector3(0.168f, 0.147f, 0.056f), p.ink, false);
-            AddPrimitive(PrimitiveType.Sphere, "EyeShine", head, new Vector3(i * 0.135f + 0.025f, 0.03f, 0.455f), Vector3.zero, Vector3.one * 0.032f, p.eyeShine, false);
-        }
-        AddMesh(ProceduralMeshLibrary.GetCone("Cone_Nose", 0.03f, 0.06f, 10), "Nose", head, new Vector3(0f, -0.08f, 0.45f), new Vector3(90f, 0f, 0f), Vector3.one, p.mask, false);
+        // 눈: 크고 까만 구멍 같은 눈. 귀여우면서도 조금 기괴하게 왼쪽 눈이 조금 크고 높고, 오른쪽 눈은 작고 낮다.
+        // 반짝임은 왼쪽 눈에만 넣는다 (한쪽 눈이 빛이 없어 멍하고 공허해 보인다).
+        AddPrimitive(PrimitiveType.Sphere, "LeftEye", head, MaskSurface(-0.145f, 0.02f, -0.008f), Vector3.zero, new Vector3(0.2f, 0.18f, 0.06f), p.ink, false);
+        AddPrimitive(PrimitiveType.Sphere, "RightEye", head, MaskSurface(0.14f, -0.012f, -0.008f), Vector3.zero, new Vector3(0.165f, 0.15f, 0.056f), p.ink, false);
+        AddPrimitive(PrimitiveType.Sphere, "EyeShine", head, MaskSurface(-0.115f, 0.055f, 0.018f), Vector3.zero, Vector3.one * 0.03f, p.eyeShine, false);
+
+        // 금 간 자국: 가면 오른쪽 위 가장자리에서 오른쪽 눈 쪽으로 내려오는 가는 금 + 짧은 갈래. 코와 입은 없다 (표정 없는 얼굴).
+        Mesh crack = CrewBodyMeshLibrary.GetSweptTube("Crew_MaskCrack",
+            new[] { MaskSurface(0.21f, 0.28f, 0.002f), MaskSurface(0.19f, 0.2f, 0.002f), MaskSurface(0.215f, 0.14f, 0.002f), MaskSurface(0.185f, 0.085f, 0.002f) },
+            new[] { new Vector2(0.006f, 0.003f), new Vector2(0.007f, 0.003f), new Vector2(0.006f, 0.003f), new Vector2(0.003f, 0.002f) });
+        AddMesh(crack, "Crack", head, Vector3.zero, Vector3.zero, Vector3.one, p.ink, false);
+        Mesh crackBranch = CrewBodyMeshLibrary.GetSweptTube("Crew_MaskCrackBranch",
+            new[] { MaskSurface(0.212f, 0.15f, 0.002f), MaskSurface(0.24f, 0.135f, 0.002f), MaskSurface(0.265f, 0.105f, 0.002f) },
+            new[] { new Vector2(0.005f, 0.003f), new Vector2(0.004f, 0.002f), new Vector2(0.002f, 0.002f) });
+        AddMesh(crackBranch, "CrackBranch", head, Vector3.zero, Vector3.zero, Vector3.one, p.ink, false);
         return head;
     }
 
@@ -412,7 +434,7 @@ public static class MaskCrewCharacterBuilder
             for (int k = 0; k < 9; k++)
             {
                 float angle = Mathf.PI * (0.1f + 0.8f * k / 8f);
-                Vector3 position = new Vector3(Mathf.Cos(angle) * 0.42f, Mathf.Sin(angle) * 0.48f, 0.2f);
+                Vector3 position = new Vector3(Mathf.Cos(angle) * 0.45f, Mathf.Sin(angle) * 0.42f, 0.2f);
                 float rollDegrees = angle * Mathf.Rad2Deg - 90f;
                 AddMesh(ray, "SunRay", face, position, new Vector3(0f, 0f, rollDegrees), new Vector3(1f, 1f, 0.5f), p.mark);
             }

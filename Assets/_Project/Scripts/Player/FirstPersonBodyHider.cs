@@ -9,6 +9,7 @@
 //
 // 왜 시작할 때 한 번만 하나:
 //   조각을 숨기는 설정은 한 번 바꾸면 계속 유지된다. 매 프레임 할 일이 없어서 Update를 쓰지 않는다 (성능).
+//   개발용 3인칭 보기(F1, PlayerCameraController)를 켜고 끌 때만 SetHidden을 다시 부른다.
 // =============================================================================
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -18,34 +19,54 @@ public class FirstPersonBodyHider : MonoBehaviour
     [SerializeField, Tooltip("1인칭에서 숨길 조각들 (자식까지 모두 숨긴다). 예: UpperBody")]
     private Transform[] hiddenParts;
 
+    // 숨긴 조각과 원래 그림자 설정. 개발용 3인칭 보기(F1)에서 잠깐 되돌릴 때 쓴다.
+    private Renderer[] hiddenRenderers;
+    private ShadowCastingMode[] originalModes;
+    private bool isHidden;
+
     private void Start()
     {
+        // 시작할 때 한 번만 모은다. GetComponentsInChildren과 List의 메모리 할당은 이때 한 번뿐이라 괜찮다.
+        System.Collections.Generic.List<Renderer> found = new System.Collections.Generic.List<Renderer>();
         for (int i = 0; i < hiddenParts.Length; i++)
         {
-            if (hiddenParts[i] == null)
+            if (hiddenParts[i] != null)
             {
-                continue;
-            }
-            // 시작할 때 한 번만 부르므로 GetComponentsInChildren의 배열 할당은 괜찮다.
-            Renderer[] renderers = hiddenParts[i].GetComponentsInChildren<Renderer>(true);
-            for (int r = 0; r < renderers.Length; r++)
-            {
-                HideKeepShadow(renderers[r]);
+                found.AddRange(hiddenParts[i].GetComponentsInChildren<Renderer>(true));
             }
         }
+        hiddenRenderers = found.ToArray();
+        originalModes = new ShadowCastingMode[hiddenRenderers.Length];
+        for (int r = 0; r < hiddenRenderers.Length; r++)
+        {
+            originalModes[r] = hiddenRenderers[r].shadowCastingMode;
+        }
+        SetHidden(true);
     }
 
-    private static void HideKeepShadow(Renderer renderer)
+    /// <summary>
+    /// true: 1인칭처럼 숨기고 그림자만 남긴다. false: 원래대로 다 보인다 (개발용 3인칭 보기).
+    /// </summary>
+    public void SetHidden(bool hide)
     {
-        if (renderer.shadowCastingMode == ShadowCastingMode.Off)
+        if (hiddenRenderers == null || hide == isHidden)
         {
-            // 원래 그림자도 안 그리던 작은 조각(끈, 무늬)은 아예 끈다. 그리는 비용이 0이 된다.
-            renderer.enabled = false;
+            return;
         }
-        else
+        isHidden = hide;
+        for (int r = 0; r < hiddenRenderers.Length; r++)
         {
-            // ShadowsOnly: 화면에는 안 보이고 그림자만 그린다.
-            renderer.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
+            Renderer renderer = hiddenRenderers[r];
+            if (originalModes[r] == ShadowCastingMode.Off)
+            {
+                // 원래 그림자도 안 그리던 작은 조각(끈, 무늬)은 아예 끈다. 그리는 비용이 0이 된다.
+                renderer.enabled = !hide;
+            }
+            else
+            {
+                // ShadowsOnly: 화면에는 안 보이고 그림자만 그린다.
+                renderer.shadowCastingMode = hide ? ShadowCastingMode.ShadowsOnly : originalModes[r];
+            }
         }
     }
 }
