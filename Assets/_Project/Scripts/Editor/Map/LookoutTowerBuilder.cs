@@ -106,12 +106,13 @@ public static class LookoutTowerBuilder
 
         // 1) 해진 천 차양: 뒤쪽(북) 두 기둥 꼭대기에서 앞으로 비스듬히 처진 천. 가장자리가 해진 느낌으로 두 장을 겹치고 한 장은 짧게
         float topY = DeckHeight + RailHeight - 0.02f;
-        Mesh sheet = RegionMeshKit.Box(new Vector3(HalfDeck * 2f - 0.1f, 0.02f, 1.5f));
-        NatureDecorator.CreateMeshObject("Awning", props, sheet, m.tentCanvas,
-            new Vector3(0f, topY + 1.1f, 0.55f), Quaternion.Euler(-15f, 0f, 2f), Vector3.one, local: true); // 앞 끝 약 5.1m: 발판 위 눈높이(4.9m)보다 높다
-        Mesh torn = RegionMeshKit.Box(new Vector3(0.9f, 0.02f, 0.5f));
-        NatureDecorator.CreateMeshObject("AwningTornFlap", props, torn, m.tentCanvas,
-            new Vector3(-HalfDeck - 0.04f, topY + 0.55f, 0.2f), Quaternion.Euler(0f, 0f, 84f), Vector3.one, local: true); // 서쪽 바깥으로 늘어진 해진 자락
+        // 판 상자가 아니라 처진 천 한 장(양면, 앞 끝 해짐). 가운데가 12cm 처져도 앞 끝은 발판 위 눈높이(4.9m)보다 높다
+        CampPropBuilder.BuildClothSheet(props, "Awning", new Vector3(0f, topY + 1.1f, 0.55f), Quaternion.Euler(-15f, 0f, 2f),
+            HalfDeck * 2f - 0.1f, 1.5f, 0.12f, m.tentCanvas, 31);
+        // 서쪽 끝에서 바깥으로 늘어진 해진 자락: 차양 서쪽 가장자리에 붙어 아래로 처진다 (깃발 천과 같은 양면 천)
+        GameObject tornFlap = CampPropBuilder.BuildBanner(props, "AwningTornFlap",
+            new Vector3(-HalfDeck + 0.04f, topY + 1.0f, -0.05f), 0.5f, 0.8f, m.tentCanvas, 37);
+        tornFlap.transform.localRotation = Quaternion.Euler(0f, -90f, 0f); // 천 폭이 북쪽(+Z)으로 뻗게
         // 차양을 받치는 짧은 막대 두 개 (뒤 기둥에 묶음)
         for (int side = -1; side <= 1; side += 2)
         {
@@ -134,10 +135,17 @@ public static class LookoutTowerBuilder
             board + new Vector3(0f, 0.05f, -0.025f), Quaternion.Euler(-12f, 0f, 2f), Vector3.one, local: true);
 
         // 4) 놓고 간 배낭 (모서리에 기대어 있음), 밧줄 묶음, 물통
-        NatureDecorator.CreateMeshObject("OldPack", props, RegionMeshKit.Box(new Vector3(0.42f, 0.55f, 0.28f)), m.tentShadow,
-            new Vector3(HalfDeck - 0.35f, deckTop + 0.27f, -0.2f), Quaternion.Euler(0f, -70f, -8f), Vector3.one, local: true);
-        NatureDecorator.CreateMeshObject("PackFlap", props, RegionMeshKit.Box(new Vector3(0.44f, 0.04f, 0.3f)), m.tentCanvas,
-            new Vector3(HalfDeck - 0.35f, deckTop + 0.56f, -0.2f), Quaternion.Euler(10f, -70f, -8f), Vector3.one, local: true);
+        // 배낭: 둥근 모서리 몸통 + 덮개 + 위에 말아 묶은 담요 + 앞주머니 (천막 속 배낭과 같은 짜임)
+        Quaternion packTurn = Quaternion.Euler(0f, -70f, -8f);
+        Vector3 packBase = new Vector3(HalfDeck - 0.35f, deckTop, -0.2f);
+        NatureDecorator.CreateMeshObject("OldPack", props, ProceduralMeshLibrary.GetRoundedBox("RBox_TowerPackBody", new Vector3(0.42f, 0.55f, 0.28f), 0.07f, 2),
+            m.tentShadow, packBase + packTurn * new Vector3(0f, 0.27f, 0f), packTurn, Vector3.one, local: true);
+        NatureDecorator.CreateMeshObject("PackFlap", props, ProceduralMeshLibrary.GetRoundedBox("RBox_TowerPackFlap", new Vector3(0.43f, 0.05f, 0.3f), 0.02f, 1),
+            m.tentCanvas, packBase + packTurn * new Vector3(0f, 0.55f, 0.005f), packTurn * Quaternion.Euler(8f, 0f, 0f), Vector3.one, local: true);
+        NatureDecorator.CreateMeshObject("PackPocket", props, ProceduralMeshLibrary.GetRoundedBox("RBox_TowerPackPocket", new Vector3(0.26f, 0.2f, 0.08f), 0.035f, 2),
+            m.tentCanvas, packBase + packTurn * new Vector3(0f, 0.2f, 0.16f), packTurn, Vector3.one, local: true);
+        NatureDecorator.CreateMeshObject("PackBlanket", props, RegionMeshKit.Cylinder(0.075f, 0.075f, 0.46f, 8), m.flagCloth,
+            packBase + packTurn * new Vector3(-0.23f, 0.66f, 0f), packTurn * Quaternion.Euler(0f, 0f, -90f), Vector3.one, local: true);
         Mesh coil = ProceduralMeshLibrary.GetTorus("Torus_RopeCoil", 1f, 0.2f, 14, 6);
         for (int i = 0; i < 3; i++)
         {
@@ -151,10 +159,12 @@ public static class LookoutTowerBuilder
             canteenHook + new Vector3(0f, -0.36f, 0.06f), Quaternion.Euler(90f, 0f, 0f), Vector3.one, local: true);
 
         // 5) 걸린 랜턴 (불은 꺼져 있다: 빛을 켜면 그림자·비용이 든다)
-        Vector3 lanternHook = new Vector3(-HalfDeck + 0.1f, topY + 0.3f, HalfDeck - 0.1f);
-        Beam(props, "LanternCord", lanternHook, lanternHook + Vector3.down * 0.3f, 0.006f, m.rope);
-        NatureDecorator.CreateMeshObject("Lantern", props, RegionMeshKit.Cylinder(0.08f, 0.06f, 0.2f, 6), m.plankDark,
-            lanternHook + Vector3.down * 0.52f, Quaternion.identity, Vector3.one, local: true);
+        //    북서 기둥에서 발판 안쪽으로 뻗은 짧은 막대 끝에 사슬로 매단다. 기둥·지도판(북쪽 난간)과 겹치지 않게 기둥에서 0.64m 안쪽.
+        Vector3 lanternPost = new Vector3(-HalfDeck + 0.1f, topY + 0.25f, HalfDeck - 0.1f);
+        Vector3 lanternHook = lanternPost + new Vector3(0.45f, 0f, -0.45f);
+        Beam(props, "LanternArm", lanternPost, lanternHook, 0.025f, m.bark);
+        Lash(props, lanternPost, m);
+        LanternBuilder.BuildLanternAt(props, m, lanternHook, 0.15f, 0f, 0f);
 
         // 6) 덧댄 판자 두 장 (발판 위에 비스듬히 못 박은 수리 흔적)
         NatureDecorator.CreateMeshObject("PatchPlank", props, RegionMeshKit.Box(new Vector3(0.9f, 0.03f, 0.22f)), m.plankLight,
