@@ -25,8 +25,11 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
     [SerializeField, Tooltip("목표 속도까지 붙는 빠르기. 클수록 키를 누르자마자 최고 속도가 된다")]
     private float acceleration = 30f;
 
-    [SerializeField, Tooltip("캐릭터가 이동 방향으로 몸을 돌리는 빠르기. 클수록 빨리 돈다")]
+    [SerializeField, Tooltip("캐릭터가 이동 방향으로 몸을 돌리는 빠르기. 클수록 빨리 돈다 (1인칭에서는 쓰지 않음)")]
     private float turnSpeed = 12f;
+
+    [SerializeField, Tooltip("켜면(1인칭) 몸이 항상 카메라가 보는 좌우 방향을 본다. 끄면(3인칭) 걷는 방향으로 몸을 돌린다")]
+    private bool faceCameraDirection = true;
 
     [Header("점프와 중력")]
     [SerializeField, Tooltip("점프 높이 (미터)")]
@@ -175,8 +178,18 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
         // MoveTowards: 현재 값에서 목표 값으로 "최대 이만큼씩만" 다가간다. 갑자기 튀지 않게 해 준다.
         horizontalVelocity = Vector3.MoveTowards(horizontalVelocity, targetVelocity, acceleration * deltaTime);
 
-        // 움직이는 중일 때만 몸을 이동 방향으로 돌린다. (멈추면 마지막 방향 유지)
-        if (moveDirection.sqrMagnitude > 0.001f)
+        if (faceCameraDirection)
+        {
+            // 1인칭: 몸이 늘 내가 보는 쪽을 본다. 그래야 다른 사람 화면에서도 "저 사람이 어디를 보는지" 보이고,
+            // E키 상호작용(PlayerInteractor)도 몸 앞쪽 = 화면 가운데 쪽을 고른다.
+            // 조작이 막혔을 때(쓰러짐, 상자 여는 중 등)는 돌리지 않는다. 쓰러진 몸이 빙글빙글 돌면 이상하다.
+            if (canMove && cameraTransform != null)
+            {
+                transform.rotation = Quaternion.Euler(0f, cameraTransform.eulerAngles.y, 0f);
+            }
+        }
+        // 3인칭: 움직이는 중일 때만 몸을 이동 방향으로 돌린다. (멈추면 마지막 방향 유지)
+        else if (moveDirection.sqrMagnitude > 0.001f)
         {
             Quaternion targetRotation = Quaternion.LookRotation(moveDirection);
             transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, turnSpeed * deltaTime);

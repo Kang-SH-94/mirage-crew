@@ -5,7 +5,7 @@
 //
 // 어떻게 섞나:
 //   PlayerCameraController가 매 프레임 카메라 위치를 새로 정한 "다음"에 이 스크립트가 밀린 만큼 더한다.
-//   그래서 [DefaultExecutionOrder(100)]로 나중에 실행되게 했다.
+//   그래서 [DefaultExecutionOrder(130)]로 나중에 실행되게 했다. (1인칭 카메라는 120)
 //
 // 멀미·눈 피로 (CLAUDE.md 11번): 이동 거리를 작게, 한 번만, 부드럽게 돌아오게 했다.
 // 설정의 "화면 흔들림"(VisualComfortSettings.CameraShakeEnabled)이 꺼져 있으면 밀지 않는다.
@@ -13,7 +13,7 @@
 // =============================================================================
 using UnityEngine;
 
-[DefaultExecutionOrder(100)]
+[DefaultExecutionOrder(130)]
 public class CameraHitKick : MonoBehaviour
 {
     [SerializeField, Tooltip("맞은 소식을 받을 플레이어 체력")]
