@@ -231,12 +231,9 @@ public static class RewardSystemBuilder
             NatureDecorator.CreateMeshObject("Coin", contents, coin, materials.treasure, looseSpots[i],
                 Quaternion.Euler(i % 2 == 0 ? 3f : -2f, i * 71f, 0f), Vector3.one, local: true);
         }
-        // 가죽 주머니 (입구를 끈으로 묶음). 바닥이 눌려 깔개에 앉아 있다
-        Mesh pouch = NatureMeshLibrary.GetLumpySphere("Lumpy_Pouch", 1, 0.05f, 9);
-        AddPart("CoinPouch", contents, pouch, materials.plankDark, new Vector3(0.21f, 0.05f, 0.01f), new Vector3(0.08f, 0.055f, 0.07f));
-        Mesh tie = ProceduralMeshLibrary.GetTorus("Torus_PouchTie", 0.04f, 0.012f, 14, 6);
-        NatureDecorator.CreateMeshObject("CoinPouchTie", contents, tie, materials.rope, new Vector3(0.21f, 0.1f, 0.01f),
-            Quaternion.Euler(90f, 0f, 0f), Vector3.one * 0.7f, local: true);
+        // 가죽 돈주머니 (끈으로 졸라맨 입구, 주름, 매듭, 솔기 — PouchBuilder). 바닥이 눌려 깔개에 앉아 있다
+        PouchBuilder.Build(contents, "CoinPouch", new Vector3(0.23f, 0f, 0.01f), 0.075f, 6f,
+            LootShapeBuilder.LeatherMaterial(), materials.plankDark, materials.rope, materials.tentCanvas);
         // 철띠: 양옆에 세로로 두른 띠 (앞·뒤·아래 세 조각)
         Mesh bandCore = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestBandRim", new Vector3(0.05f, 0.03f, 0.52f), 0.008f, 1);
         // 띠는 벽 바깥에만 붙는 얇은 판 두 장(앞·뒤)과 아래 한 장으로 만든다 → 속을 가리지 않는다
