@@ -525,21 +525,18 @@ public static class TestMapBuilder
         return player;
     }
 
-    // 1인칭: 내 눈 앞을 가리는 조각(머리·후드·가면, 배낭, 목도리)과 팔은 내 화면에서만 숨긴다 (그림자는 남김).
+    // 1인칭: 윗몸 전체(몸통, 머리, 배낭, 목도리, 팔)를 내 화면에서만 숨긴다 (그림자는 남김).
+    // 왜 윗몸 전체를 숨기나: 상자 열기처럼 몸을 숙이는 동작에서 몸통·배낭이 카메라 앞으로 튀어나와 시야를 가렸다.
+    //   조각을 골라 숨기면 새 동작이 생길 때마다 또 튀어나올 수 있어서, 눈 높이 근처의 윗몸은 통째로 숨긴다.
+    //   손은 카메라에 붙은 손(FirstPersonHands)이 대신 보이고, 아래를 보면 다리와 장화는 그대로 보인다.
     // 다른 사람에게 보이는 내 모습은 네트워크 대원 프리팹이라 영향이 없다.
     private static void AddFirstPersonBodyHider(Transform player)
     {
         Transform visual = player.Find("Visual");
-        Transform upperBody = visual.Find("UpperBody");
         FirstPersonBodyHider hider = visual.gameObject.AddComponent<FirstPersonBodyHider>();
         EditorAssetUtility.SetReferenceArray(hider, "hiddenParts", new[]
         {
-            upperBody.Find("Head"),
-            upperBody.Find("Backpack"),
-            upperBody.Find("Scarf"),
-            // 팔도 숨긴다: 1인칭에서는 카메라에 붙은 손(FirstPersonHands)이 대신 보인다 (그림자는 몸의 팔이 그대로 그림)
-            upperBody.Find("LeftArm"),
-            upperBody.Find("RightArm"),
+            visual.Find("UpperBody"),
         });
     }
 

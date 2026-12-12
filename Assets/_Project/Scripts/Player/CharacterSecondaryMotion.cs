@@ -43,7 +43,7 @@ public class CharacterSecondaryMotion : MonoBehaviour
     [SerializeField, Tooltip("배낭이 1m 밀릴 때 기울어지는 각도 (도). 3cm면 약 5도")]
     private float packTiltPerMeter = 160f;
     [SerializeField, Tooltip("배낭 흔들림을 재는 점 (배낭 묶음 기준). 배낭 가운데쯤")]
-    private Vector3 packProbeOffset = new Vector3(0f, 0.25f, -0.25f);
+    private Vector3 packProbeOffset = new Vector3(0f, -0.35f, 0f);
 
     [Header("랜턴 흔들림")]
     [SerializeField, Tooltip("랜턴이 아래로 돌아오는 힘. 작을수록 느리고 크게 흔들린다")]

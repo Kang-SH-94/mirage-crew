@@ -1,133 +1,124 @@
 // =============================================================================
 // MaskCrewCharacterBuilder.cs  (에디터 전용)
-// 역할: "가면 원정대" 대원 한 명의 모양(몸, 옷, 깎은 나무 가면, 나무 프레임 배낭과 장비)을 만들고
-//       팔다리를 움직이는 CharacterLimbAnimator를 붙여 연결한다.
+// 역할: "가면 원정대" 대원 한 명의 모양을 조각(몸통, 큰 가면, 팔, 다리, 배낭, 장비)으로 조립하고
+//       팔다리를 움직이는 CharacterLimbAnimator, 짐이 따라 흔들리는 CharacterSecondaryMotion을 붙여 연결한다.
 // 사용법: TestMapBuilder가 플레이어를 만들 때 MaskCrewCharacterBuilder.Build(플레이어, 생김새, 발 높이)를 부른다.
+//         네트워크 대원은 BuildWithLooks(…, AllLooks(), …)로 생김새 4가지를 넣어 두고 사람마다 하나를 고른다.
 //
-// 체형 기준 (CLAUDE.md 11번, 시안 art-mock/explore-*.png 이후 재디자인):
-//   키 약 1.85m, 머리 약 6개 키. 인형처럼 조각을 붙이지 않고, 몸·팔·다리를 이음매 없는 관(CrewBodyMeshLibrary)으로 만든다.
-//   컨셉: 후드를 쓴 "가면 원정대" (2026-12 처음 디자인으로 되돌림). 허벅지 위까지 오는 긴 재킷, 후드,
-//   얼굴을 덮는 깎은 나무 가면(밝은 나무색, 대원마다 모양이 다름), 목도리, 나무 프레임 배낭, 조금 긴 팔.
-//   후드는 가면보다 한 겹 바깥에 있는 천 껍데기라서(CrewBodyMeshLibrary.GetHood) 가면과 겹치거나 뚫고 나오지 않는다.
-//   흔들리는 부품(배낭, 랜턴, 목도리 꼬리)은 CharacterSecondaryMotion이 움직인다.
-//   뒤에서 봐도 누군지 알 수 있게: 배낭 뒤 문장, 대원 색 목도리·가면 무늬, 침낭 색.
+// 체형 기준 (2026-12 사용자가 고른 "저녁 시안" art-mock/dusk-crew.png, detailed-crew-front.png 의 대원):
+//   키 약 2m, 머리(가면) 약 3개 키, 통통한 몸통, 큰 흰 가면에 까만 눈, 두건, 허벅지 중간까지 오는 조금 긴 팔.
+//   대원마다 가면 장식(귀, 뿔, 해 왕관, 없음)과 옷 색이 달라 멀리서도 누군지 알아본다.
+//   큰 배낭에 탐험 장비: 침낭, 밧줄 꾸러미, 수통, 지도 통, 얼음도끼, 랜턴. 옷에는 덧댄 천.
+//   (그 뒤에 만든 키 큰 후드·모자 대원은 사용자가 마음에 들지 않아 이 모양으로 되돌렸다)
 //
-// 뼈대(움직이는 묶음)는 예전과 같다: Visual → LeftLeg, RightLeg, UpperBody(→ Head, LeftArm, RightArm, Backpack).
-// 그래서 걷기·피격·쓰러짐·매달림·유물 들기 동작 스크립트는 그대로 쓴다.
+// 뼈대(움직이는 묶음): Visual → LeftLeg, RightLeg, UpperBody(→ Head, LeftArm, RightArm, Backpack, Scarf).
+// 1인칭 숨김(UpperBody 통째로), 흔들림(Backpack/LanternHook, Scarf/ScarfTail)이 이 이름을 찾는다.
 //
 // 모든 크기는 미터 단위이고 "발바닥 = 0" 기준이다. 숫자를 고친 뒤 Build Test Map을 다시 누르면 반영된다.
+// 유니티 기본 도형 크기: 구(Sphere) 지름 1, 캡슐(Capsule) 높이 2·지름 1, 원기둥(Cylinder) 높이 2·지름 1.
 // =============================================================================
 using UnityEngine;
 using UnityEngine.Rendering;
 
 public static class MaskCrewCharacterBuilder
 {
-    // 예전 파스텔 머티리얼이 다시 쓰이지 않도록 새 폴더에 만든다.
-    private const string MaterialFolder = "Assets/_Project/Art/Materials/Character/Expedition";
+    // 예전(키 큰 대원) 머티리얼과 섞이지 않게 새 폴더에 만든다. 색을 바꾸면 이 폴더를 지우고 다시 만들면 된다.
+    private const string MaterialFolder = "Assets/_Project/Art/Materials/Character/MaskCrew";
 
     // 카메라 벽 검사에서 캐릭터 조각을 빼려고 "Ignore Raycast"(2번) 레이어에 둔다.
     private const int IgnoreRaycastLayer = 2;
 
-    // 엉덩이(다리가 매달리는 곳) 높이. 허리 위(몸통·머리·팔·배낭)는 여기서 기울어진다.
-    private const float HipHeight = 0.95f;
-    // 어깨 높이 (UpperBody 기준). 팔이 여기에 매달린다.
-    private const float ShoulderHeight = 0.49f;
-    private const float ShoulderWidth = 0.21f;
-    // 머리 중심 높이 (UpperBody 기준) = 발에서 약 1.67m
-    private const float HeadHeight = 0.72f;
+    // 허리 높이. 다리는 여기에 매달리고, 허리 위(몸통·머리·팔·배낭)는 여기서 기울어진다.
+    private const float HipHeight = 0.44f;
 
-    /// <summary>가면에 칠한 무늬. 멀리서도 누군지 구분하게 해 준다 (입처럼 보이지 않게 모두 눈 위·옆에 둔다).</summary>
-    public enum MaskMark { EyeBand, CheekLines, EyeRing }
+    /// <summary>가면 장식 종류. 멀리서도 실루엣으로 누군지 알아보게 해 준다.</summary>
+    public enum MaskOrnament { None, Ears, Horns, SunCrest }
 
-    /// <summary>대원마다 다른 생김새(색과 가면 무늬).</summary>
+    /// <summary>대원마다 다른 생김새(색과 장식).</summary>
     public struct CrewLook
     {
-        public string id;            // 머티리얼 이름에 붙는 구분자 (예: "Rust")
-        public Color coatColor;      // 긴 재킷
-        public Color markColor;      // 가면 무늬·목도리 (대원 색). 신기루용 연보라는 쓰지 않는다
-        public Color hoodColor;      // 후드 (얼굴 아래 천도 같은 색)
-        public Color patchColor;     // 덧댄 천
+        public string id;            // 머티리얼 이름에 붙는 구분자 (예: "Coral")
+        public Color bodyColor;      // 윗옷
+        public Color rimColor;       // 가면 테두리·목도리 (대원 색). 신기루용 연보라는 쓰지 않는다
+        public Color hoodColor;      // 두건
+        public Color patchColor;     // 덧댄 천·소매 끝
         public Color bedrollColor;   // 배낭 위 침낭
-        public MaskMark mark;
-        public CrewBodyMeshLibrary.MaskShape maskShape; // 가면 모양 (대원마다 다르게)
+        public MaskOrnament ornament;
     }
 
-    /// <summary>첫 번째 대원(녹슨 붉은 재킷, 이마 띠). 이름은 예전 호출 코드와 맞추려고 그대로 둔다.</summary>
+    /// <summary>첫 번째 대원: 산호색 옷, 귀 장식 (시안 가운데 대원)</summary>
     public static CrewLook CoralCrew()
     {
         return new CrewLook
         {
-            id = "Rust",
-            coatColor = Hex("#8A4A34"),
-            markColor = Hex("#A8452E"),
-            hoodColor = Hex("#6E3C2C"),
-            patchColor = Hex("#5E5A44"),
-            bedrollColor = Hex("#4E5A46"),
-            mark = MaskMark.EyeBand,
-            maskShape = CrewBodyMeshLibrary.HollowMask(),
+            id = "Coral",
+            bodyColor = Hex("#D9806C"),
+            rimColor = Hex("#E39A88"),
+            hoodColor = Hex("#D2BDA6"),
+            patchColor = Hex("#CCA581"),
+            bedrollColor = Hex("#93ADC0"),
+            ornament = MaskOrnament.Ears,
         };
     }
 
-    /// <summary>두 번째 대원: 청회색 재킷, 부리 반가면, 눈물 자국</summary>
-    public static CrewLook SlateCrew()
+    /// <summary>두 번째 대원: 하늘색 옷, 뿔 장식 (시안 왼쪽 뒷모습 대원)</summary>
+    public static CrewLook SkyCrew()
     {
         return new CrewLook
         {
-            id = "Slate",
-            coatColor = Hex("#4E6468"),
-            markColor = Hex("#C49A4A"),
-            hoodColor = Hex("#3E4C50"),
-            patchColor = Hex("#7A5E44"),
-            bedrollColor = Hex("#7A4A34"),
-            mark = MaskMark.CheekLines,
-            maskShape = CrewBodyMeshLibrary.BeakMask(),
+            id = "Sky",
+            bodyColor = Hex("#6F9CCB"),
+            rimColor = Hex("#A9C6DE"),
+            hoodColor = Hex("#CFC2B0"),
+            patchColor = Hex("#B88E6C"),
+            bedrollColor = Hex("#C98E70"),
+            ornament = MaskOrnament.Horns,
         };
     }
 
-    /// <summary>세 번째 대원: 황토색 재킷, 각진 판 가면, 한쪽 눈 고리</summary>
-    public static CrewLook OchreCrew()
+    /// <summary>세 번째 대원: 호박색 옷, 해 왕관 장식 (시안 오른쪽 대원)</summary>
+    public static CrewLook AmberCrew()
     {
         return new CrewLook
         {
-            id = "Ochre",
-            coatColor = Hex("#9A7A42"),
-            markColor = Hex("#4E7480"),
-            hoodColor = Hex("#6E5634"),
-            patchColor = Hex("#5A4E5A"),
-            bedrollColor = Hex("#5E5446"),
-            mark = MaskMark.EyeRing,
-            maskShape = CrewBodyMeshLibrary.BlockMask(),
+            id = "Amber",
+            bodyColor = Hex("#DDA640"),
+            rimColor = Hex("#E8C46A"),
+            hoodColor = Hex("#D6C29E"),
+            patchColor = Hex("#B07C52"),
+            bedrollColor = Hex("#86A283"),
+            ornament = MaskOrnament.SunCrest,
         };
     }
 
-    /// <summary>네 번째 대원: 이끼색 재킷, 가로 틈 가면, 눈물 자국</summary>
-    public static CrewLook MossCrew()
+    /// <summary>네 번째 대원: 이끼색 옷, 장식 없는 동그란 가면</summary>
+    public static CrewLook SageCrew()
     {
         return new CrewLook
         {
-            id = "Moss",
-            coatColor = Hex("#5E6A48"),
-            markColor = Hex("#C8B27A"),
-            hoodColor = Hex("#4A503A"),
-            patchColor = Hex("#6E5A44"),
-            bedrollColor = Hex("#8A6A3A"),
-            mark = MaskMark.CheekLines,
-            maskShape = CrewBodyMeshLibrary.SlitMask(),
+            id = "Sage",
+            bodyColor = Hex("#86A47E"),
+            rimColor = Hex("#C9D79E"),
+            hoodColor = Hex("#CDBFA8"),
+            patchColor = Hex("#A8835E"),
+            bedrollColor = Hex("#C7A15E"),
+            ornament = MaskOrnament.None,
         };
     }
 
     /// <summary>모든 대원 생김새. 멀티플레이에서 들어온 순서(번호)대로 돌아가며 쓴다.</summary>
     public static CrewLook[] AllLooks()
     {
-        return new[] { CoralCrew(), SlateCrew(), OchreCrew(), MossCrew() };
+        return new[] { CoralCrew(), SkyCrew(), AmberCrew(), SageCrew() };
     }
 
-    // 여러 조각이 같이 쓰는 머티리얼 묶음
+    // 여러 조각이 같이 쓰는 머티리얼 묶음.
+    // coat = 윗옷, mark = 대원 색(가면 테두리·목도리). 생김새 바꾸기(CrewAppearance)가 이 다섯 칸을 갈아 끼운다.
     private class Palette
     {
         public Material coat, mark, hood, patch, bedroll;
-        public Material pants, boot, sole, leather, glove, skin, mask, eyeShade, brass;
-        public Material pack, rope, canteen, frameWood, metal, emblem, lanternGlass;
+        public Material pants, boot, sole, leather, glove, mask, ink, eyeShine, brass;
+        public Material pack, packFlap, rope, canteen, wood, metal, emblem, lanternGlass;
     }
 
     /// <summary>
@@ -141,8 +132,8 @@ public static class MaskCrewCharacterBuilder
 
     /// <summary>
     /// 생김새 여러 개를 고를 수 있는 대원을 만든다 (네트워크 대원용).
-    /// 몸은 looks[0] 색으로 한 번만 만들고, 얼굴(가면·무늬)은 생김새마다 하나씩 만들어 하나만 켠다.
-    /// 실행 중에 CrewAppearance.ApplyLook(번호)로 가면을 바꾸고 옷 색 머티리얼을 갈아 끼운다.
+    /// 몸은 looks[0] 색으로 한 번만 만들고, 가면 장식은 생김새마다 하나씩 만들어 하나만 켠다.
+    /// 실행 중에 CrewAppearance.ApplyLook(번호)로 장식을 바꾸고 옷 색 머티리얼을 갈아 끼운다.
     /// </summary>
     public static CharacterLimbAnimator BuildWithLooks(Transform player, CrewLook[] looks, float visualOffsetY)
     {
@@ -164,7 +155,7 @@ public static class MaskCrewCharacterBuilder
         GameObject[] faces = new GameObject[looks.Length];
         for (int i = 0; i < looks.Length; i++)
         {
-            faces[i] = BuildFace(head, looks[i], palettes[i]);
+            faces[i] = BuildOrnament(head, looks[i], palettes[i]);
             faces[i].SetActive(i == 0);
         }
         BuildBackpack(upperBody, palette);
@@ -258,6 +249,8 @@ public static class MaskCrewCharacterBuilder
         return false;
     }
 
+    // ------------------------------------------------------------------ 1인칭 손
+
     /// <summary>
     /// 1인칭 화면용 손 두 개(소매 + 장갑)와 왼손에 드는 랜턴을 카메라 아래에 만들고 FirstPersonHands를 붙인다.
     /// 몸의 팔과 같은 머티리얼을 써서 다른 사람이 보는 내 모습과 색이 같다.
@@ -295,7 +288,7 @@ public static class MaskCrewCharacterBuilder
         // 손목을 가늘게 하고 장갑을 몸의 장갑보다 조금 크게 만들어 소매 끝에 손이 가려지지 않게 한다.
         Mesh sleeve = CrewBodyMeshLibrary.GetSweptTube("Crew_FPSleeve_" + id,
             new[] { new Vector3(0f, 0f, -0.05f), new Vector3(side * 0.01f, -0.02f, -0.25f), new Vector3(side * 0.02f, -0.05f, -0.48f) },
-            new[] { new Vector2(0.045f, 0.042f), new Vector2(0.056f, 0.054f), new Vector2(0.066f, 0.064f) });
+            new[] { new Vector2(0.05f, 0.048f), new Vector2(0.065f, 0.063f), new Vector2(0.08f, 0.078f) });
         AddMesh(sleeve, "Sleeve", hand, Vector3.zero, Vector3.zero, Vector3.one, p.coat, false);
         AddMesh(ProceduralMeshLibrary.GetTorus("Torus_FPSleeveCuff", 0.046f, 0.011f, 20, 6), "SleeveCuff", hand, new Vector3(0f, 0f, -0.05f), new Vector3(90f, 0f, 0f), Vector3.one, p.patch, false);
         // 장갑: 손등(납작하고 넓게) + 살짝 말아 쥔 손가락 + 안쪽(몸 쪽)의 엄지
@@ -310,23 +303,13 @@ public static class MaskCrewCharacterBuilder
     // side: 왼쪽 -1, 오른쪽 +1. 다리 묶음의 기준점은 엉덩이 관절이다 (애니메이터가 여기서 앞뒤로 흔든다).
     private static Transform BuildLeg(string name, Transform visual, float side, Palette p)
     {
-        Transform leg = CreatePivot(name, visual, new Vector3(side * 0.1f, HipHeight, 0f));
-        string id = side < 0f ? "L" : "R";
-
-        // 바지: 엉덩이 → 무릎(살짝 앞) → 발목. 넉넉한 작업복 바지 굵기.
-        Mesh pants = CrewBodyMeshLibrary.GetSweptTube("Crew_Pants_" + id,
-            new[] { new Vector3(0f, 0.04f, 0f), new Vector3(side * 0.01f, -0.43f, 0.035f), new Vector3(side * 0.015f, -0.8f, 0f) },
-            new[] { new Vector2(0.115f, 0.12f), new Vector2(0.095f, 0.1f), new Vector2(0.085f, 0.085f) });
-        AddMesh(pants, "Pants", leg, Vector3.zero, Vector3.zero, Vector3.one, p.pants);
-
-        // 장화: 발목 → 발등 → 앞코 (앞이 +Z). 밑창은 따로.
-        Mesh boot = CrewBodyMeshLibrary.GetSweptTube("Crew_Boot_" + id,
-            new[] { new Vector3(side * 0.015f, -0.7f, 0f), new Vector3(side * 0.015f, -0.86f, 0.01f), new Vector3(side * 0.015f, -0.89f, 0.15f) },
-            new[] { new Vector2(0.092f, 0.095f), new Vector2(0.088f, 0.092f), new Vector2(0.066f, 0.05f) });
-        AddMesh(boot, "Boot", leg, Vector3.zero, Vector3.zero, Vector3.one, p.boot);
-        AddMesh(RoundedBox("RBox_CrewSole", 0.14f, 0.035f, 0.3f, 0.012f), "Sole", leg, new Vector3(side * 0.015f, -0.932f, 0.05f), Vector3.zero, Vector3.one, p.sole);
-        // 장화 위로 접힌 바지 끝
-        AddMesh(ProceduralMeshLibrary.GetTorus("Torus_PantsCuff", 0.092f, 0.022f, 20, 8), "Cuff", leg, new Vector3(side * 0.015f, -0.69f, 0f), Vector3.zero, Vector3.one, p.pants, false);
+        Transform leg = CreatePivot(name, visual, new Vector3(side * 0.19f, HipHeight, 0f));
+        // 짧고 굵은 다리 (캡슐 반지름 0.135, 전체 길이 0.39)
+        AddPrimitive(PrimitiveType.Capsule, "Thigh", leg, new Vector3(0f, -0.17f, 0f), Vector3.zero, new Vector3(0.27f, 0.195f, 0.27f), p.pants);
+        AddMesh(RoundedBox("RBox_Boot", 0.27f, 0.16f, 0.36f, 0.05f), "Boot", leg, new Vector3(0f, -0.34f, 0.05f), Vector3.zero, Vector3.one, p.boot);
+        AddMesh(RoundedBox("RBox_Sole", 0.28f, 0.05f, 0.37f, 0.02f), "Sole", leg, new Vector3(0f, -0.42f, 0.05f), Vector3.zero, Vector3.one, p.sole);
+        // 장화 위로 접힌 털 안감 (시안의 밝은 장화 테두리)
+        AddMesh(ProceduralMeshLibrary.GetTorus("Torus_BootCuff", 0.135f, 0.022f, 20, 8), "BootCuff", leg, new Vector3(0f, -0.26f, 0.0f), Vector3.zero, Vector3.one, p.hood, false);
         return leg;
     }
 
@@ -334,211 +317,153 @@ public static class MaskCrewCharacterBuilder
 
     private static void BuildTorso(Transform upperBody, Palette p)
     {
-        // 재킷 몸통: 허리 → 가슴 → 어깨선 → 목. 앞뒤가 옆보다 얇은 타원 (사람 몸통처럼).
-        Mesh torso = CrewBodyMeshLibrary.GetSweptTube("Crew_Torso",
-            new[] { new Vector3(0f, -0.06f, 0f), new Vector3(0f, 0.05f, 0f), new Vector3(0f, 0.2f, 0.005f), new Vector3(0f, 0.4f, 0f), new Vector3(0f, 0.47f, -0.01f), new Vector3(0f, 0.57f, 0f) },
-            new[] { new Vector2(0.17f, 0.145f), new Vector2(0.172f, 0.145f), new Vector2(0.168f, 0.138f), new Vector2(0.19f, 0.142f), new Vector2(0.2f, 0.13f), new Vector2(0.09f, 0.085f) });
-        AddMesh(torso, "Torso", upperBody, Vector3.zero, Vector3.zero, Vector3.one, p.coat);
-
-        // 재킷 자락: 허리에서 넓게 퍼져 허벅지 위를 덮는다 (끝이 열린 관). 달릴 때 다리와 덜 겹치게 짧게 둔다.
-        Mesh skirt = CrewBodyMeshLibrary.GetSweptTube("Crew_CoatSkirt",
-            new[] { new Vector3(0f, 0.02f, 0f), new Vector3(0f, -0.12f, -0.005f), new Vector3(0f, -0.24f, -0.015f) },
-            new[] { new Vector2(0.176f, 0.15f), new Vector2(0.2f, 0.168f), new Vector2(0.215f, 0.18f) }, false);
-        AddMesh(skirt, "CoatSkirt", upperBody, Vector3.zero, Vector3.zero, Vector3.one, p.coat);
-
-        // 가슴 주머니, 덧댄 천 (낡은 원정복)
-        AddMesh(RoundedBox("RBox_ChestPocket", 0.1f, 0.1f, 0.03f, 0.012f), "ChestPocket", upperBody, new Vector3(-0.085f, 0.36f, 0.135f), new Vector3(-8f, -12f, 0f), Vector3.one, p.coat);
-        AddMesh(RoundedBox("RBox_Patch", 0.11f, 0.09f, 0.012f, 0.006f), "Patch", upperBody, new Vector3(0.1f, 0.17f, 0.138f), new Vector3(0f, 18f, -6f), Vector3.one, p.patch);
+        // 통통한 몸통: 반지름 0.4 캡슐을 옆으로 조금 넓힌다.
+        AddPrimitive(PrimitiveType.Capsule, "Torso", upperBody, new Vector3(0f, 0.42f, 0f), Vector3.zero, new Vector3(0.864f, 0.5f, 0.76f), p.coat);
+        // 덧댄 천 두 장 (오래 쓴 원정복)
+        AddMesh(RoundedBox("RBox_Patch", 0.16f, 0.16f, 0.02f, 0.01f), "Patch", upperBody, new Vector3(-0.2f, 0.3f, 0.355f), new Vector3(0f, -25f, 0f), Vector3.one, p.patch);
+        AddMesh(RoundedBox("RBox_PatchSmall", 0.1f, 0.09f, 0.02f, 0.008f), "Patch", upperBody, new Vector3(0.24f, 0.5f, 0.33f), new Vector3(0f, 30f, 8f), Vector3.one, p.patch);
 
         // 허리띠, 버클, 주머니
-        AddMesh(ProceduralMeshLibrary.GetTorus("Torus_CrewBelt", 0.178f, 0.024f, 32, 8), "Belt", upperBody, new Vector3(0f, 0.05f, 0f), Vector3.zero, new Vector3(1f, 1f, 0.84f), p.leather);
-        AddMesh(RoundedBox("RBox_CrewBuckle", 0.05f, 0.045f, 0.02f, 0.006f), "Buckle", upperBody, new Vector3(0f, 0.05f, 0.152f), Vector3.zero, Vector3.one, p.brass, false);
-        AddMesh(RoundedBox("RBox_CrewPouch", 0.09f, 0.1f, 0.06f, 0.02f), "Pouch", upperBody, new Vector3(0.15f, -0.01f, 0.09f), new Vector3(0f, 55f, 0f), Vector3.one, p.leather);
-        AddPrimitive(PrimitiveType.Cylinder, "Canteen", upperBody, new Vector3(-0.19f, -0.04f, 0.02f), Vector3.zero, new Vector3(0.1f, 0.08f, 0.1f), p.canteen);
+        AddMesh(ProceduralMeshLibrary.GetTorus("Torus_Belt", 0.42f, 0.035f, 32, 8), "Belt", upperBody, new Vector3(0f, 0.22f, 0f), Vector3.zero, new Vector3(1.03f, 1f, 0.92f), p.leather);
+        AddMesh(RoundedBox("RBox_Buckle", 0.11f, 0.09f, 0.03f, 0.01f), "Buckle", upperBody, new Vector3(0f, 0.22f, 0.38f), Vector3.zero, Vector3.one, p.brass, false);
+        AddMesh(RoundedBox("RBox_Pouch", 0.17f, 0.16f, 0.10f, 0.03f), "Pouch", upperBody, new Vector3(0.33f, 0.16f, 0.24f), new Vector3(0f, 45f, 0f), Vector3.one, p.leather);
 
-        // 배낭 어깨끈: 배낭 위 가로대 → 어깨 위(목도리 아래) → 가슴 앞 → 허리띠.
-        // 몸통 표면에서 1cm쯤 바깥을 따라가게 높이마다 위치를 계산해 두었다 (옆에서 봐도 끈이 몸에서 뜨지 않게).
+        // 배낭 어깨끈 두 줄: 어깨 위에서 가슴 앞으로 내려와 허리띠에 걸린다 (배낭이 몸에 매달린 것이 보이게)
         for (int i = -1; i <= 1; i += 2)
         {
-            Mesh strap = CrewBodyMeshLibrary.GetSweptTube(i < 0 ? "Crew_StrapL" : "Crew_StrapR",
-                new[] { new Vector3(i * 0.11f, 0.56f, -0.15f), new Vector3(i * 0.11f, 0.575f, -0.07f), new Vector3(i * 0.11f, 0.565f, 0f),
-                        new Vector3(i * 0.11f, 0.525f, 0.075f), new Vector3(i * 0.105f, 0.44f, 0.124f), new Vector3(i * 0.1f, 0.3f, 0.127f),
-                        new Vector3(i * 0.105f, 0.18f, 0.12f), new Vector3(i * 0.11f, 0.07f, 0.125f) },
-                new[] { new Vector2(0.026f, 0.01f), new Vector2(0.026f, 0.01f), new Vector2(0.026f, 0.01f), new Vector2(0.026f, 0.01f),
-                        new Vector2(0.026f, 0.01f), new Vector2(0.026f, 0.01f), new Vector2(0.026f, 0.01f), new Vector2(0.024f, 0.01f) });
-            AddMesh(strap, "Strap", upperBody, Vector3.zero, Vector3.zero, Vector3.one, p.leather, false);
+            Transform strap = CreatePivot("StrapPivot", upperBody, new Vector3(i * 0.2f, 0.5f, 0.32f));
+            strap.localRotation = Quaternion.Euler(-12f, 0f, i * 6f);
+            AddMesh(RoundedBox("RBox_Strap", 0.07f, 0.5f, 0.025f, 0.01f), "Strap", strap, Vector3.zero, Vector3.zero, Vector3.one, p.leather, false);
         }
 
-        // 목도리 (대원 색): 목을 두툼하게 감싼다. 머리가 돌아도 목도리는 몸에 붙어 있다.
-        Mesh scarf = CrewBodyMeshLibrary.GetSweptTube("Crew_Scarf",
-            new[] { new Vector3(0f, 0.52f, 0.005f), new Vector3(0f, 0.6f, -0.005f) },
-            new[] { new Vector2(0.13f, 0.12f), new Vector2(0.112f, 0.102f) });
-        GameObject scarfObject = AddMesh(scarf, "Scarf", upperBody, Vector3.zero, Vector3.zero, Vector3.one, p.mark);
-
-        // 목도리 꼬리: 가슴 왼쪽으로 늘어진 천. 매듭 지점(ScarfTail)이 기준이라 CharacterSecondaryMotion이 흔든다.
+        // 목에 두른 목도리 (대원 색). 머리가 돌아도 목도리는 몸에 붙어 있다.
+        GameObject scarf = AddMesh(ProceduralMeshLibrary.GetTorus("Torus_Scarf", 0.27f, 0.08f, 24, 10), "Scarf", upperBody, new Vector3(0f, 0.8f, 0f), Vector3.zero, Vector3.one, p.mark);
+        // 목도리 꼬리: 가슴 왼쪽으로 늘어진 천. 매듭(ScarfTail)이 기준이라 CharacterSecondaryMotion이 흔든다.
         // 목도리의 자식이라 1인칭에서 목도리와 같이 숨는다.
-        Transform tail = CreatePivot("ScarfTail", scarfObject.transform, new Vector3(-0.06f, 0.535f, 0.115f));
-        AddMesh(RoundedBox("RBox_ScarfKnot", 0.05f, 0.045f, 0.035f, 0.015f), "ScarfKnot", tail, Vector3.zero, Vector3.zero, Vector3.one, p.mark, false);
-        Mesh tailMesh = CrewBodyMeshLibrary.GetSweptTube("Crew_ScarfTail",
-            new[] { new Vector3(0f, -0.01f, 0.012f), new Vector3(-0.005f, -0.1f, 0.022f), new Vector3(-0.01f, -0.2f, 0.025f) },
-            new[] { new Vector2(0.03f, 0.008f), new Vector2(0.034f, 0.008f), new Vector2(0.036f, 0.007f) });
-        AddMesh(tailMesh, "ScarfTailCloth", tail, Vector3.zero, Vector3.zero, Vector3.one, p.mark);
+        Transform tail = CreatePivot("ScarfTail", scarf.transform, new Vector3(-0.16f, -0.04f, 0.26f));
+        AddMesh(RoundedBox("RBox_ScarfKnot", 0.09f, 0.08f, 0.06f, 0.025f), "ScarfKnot", tail, Vector3.zero, Vector3.zero, Vector3.one, p.mark, false);
+        AddMesh(RoundedBox("RBox_ScarfTail", 0.08f, 0.26f, 0.025f, 0.012f), "ScarfTailCloth", tail, new Vector3(0f, -0.15f, 0.02f), new Vector3(-6f, 0f, 4f), Vector3.one, p.mark);
     }
 
     // ------------------------------------------------------------------ 머리
 
+    // 두건 + 큰 흰 가면 + 테두리 + 까만 눈. 대원마다 다른 장식은 BuildOrnament가 따로 붙인다.
     private static Transform BuildHead(Transform upperBody, Palette p)
     {
-        Transform head = CreatePivot("Head", upperBody, new Vector3(0f, HeadHeight, 0f));
+        Transform head = CreatePivot("Head", upperBody, new Vector3(0f, 1.17f, 0f));
 
-        // 머리 천: 가면 아래(반가면이면 입 쪽)에 보이는 어두운 천. 가면은 이 표면을 따라 붙는다 (CrewBodyMeshLibrary.HeadRadius).
-        Vector3 headRadius = CrewBodyMeshLibrary.HeadRadius;
-        AddPrimitive(PrimitiveType.Sphere, "HeadWrap", head, Vector3.zero, Vector3.zero, headRadius * 2f, p.hood);
-        // 목 (천으로 감쌈): 머리와 목도리 사이 틈을 메운다
-        Mesh neck = CrewBodyMeshLibrary.GetSweptTube("Crew_Neck",
-            new[] { new Vector3(0f, -0.22f, -0.01f), new Vector3(0f, -0.1f, -0.015f) },
-            new[] { new Vector2(0.07f, 0.068f), new Vector2(0.085f, 0.085f) }, false);
-        AddMesh(neck, "Neck", head, Vector3.zero, Vector3.zero, Vector3.one, p.hood);
+        // 두건 (뒤통수) + 큰 흰 가면 (앞)
+        AddPrimitive(PrimitiveType.Sphere, "Hood", head, new Vector3(0f, 0f, -0.05f), Vector3.zero, Vector3.one * 0.8f, p.hood);
+        AddPrimitive(PrimitiveType.Sphere, "Mask", head, new Vector3(0f, 0f, 0.28f), Vector3.zero, new Vector3(0.703f, 0.814f, 0.311f), p.mask);
 
-        // 후드: 가면보다 한 겹 바깥 천. 얼굴 쪽은 이마 위에서 열리고, 옆·뒤는 어깨로 퍼진다.
-        // 예전처럼 공 모양 후드를 놓으면 가면과 겹쳐 보였다 → 가면 4종보다 항상 바깥에 있게 크기를 계산한 메시를 쓴다.
-        AddMesh(CrewBodyMeshLibrary.GetHood("Crew_Hood"), "Hood", head, Vector3.zero, Vector3.zero, Vector3.one, p.hood);
-        AddMesh(CrewBodyMeshLibrary.GetHoodHem("Crew_HoodHem"), "HoodHem", head, Vector3.zero, Vector3.zero, Vector3.one, p.hood, false);
+        // 가면 테두리 (대원 색): 눕힌 도넛을 세워서(X축 90도) 가면 가장자리에 두른다. 세로로 1.17배 길게.
+        AddMesh(ProceduralMeshLibrary.GetTorus("Torus_MaskRim", 0.35f, 0.03f, 48, 10), "MaskRim", head, new Vector3(0f, 0f, 0.32f), new Vector3(90f, 0f, 0f), new Vector3(1f, 1f, 1.17f), p.mark);
+
+        // 눈 두 개 + 반짝임 (작은 조각은 그림자를 끄면 그리는 비용이 줄어든다)
+        for (int i = -1; i <= 1; i += 2)
+        {
+            AddPrimitive(PrimitiveType.Sphere, i < 0 ? "LeftEye" : "RightEye", head, new Vector3(i * 0.135f, 0f, 0.43f), Vector3.zero, new Vector3(0.168f, 0.147f, 0.056f), p.ink, false);
+            AddPrimitive(PrimitiveType.Sphere, "EyeShine", head, new Vector3(i * 0.135f + 0.025f, 0.03f, 0.455f), Vector3.zero, Vector3.one * 0.032f, p.eyeShine, false);
+        }
+        AddMesh(ProceduralMeshLibrary.GetCone("Cone_Nose", 0.035f, 0.1f, 10), "Nose", head, new Vector3(0f, -0.08f, 0.44f), new Vector3(90f, 0f, 0f), Vector3.one, p.mask, false);
         return head;
     }
 
-    // 얼굴 묶음 하나: 눈 그늘 + 가면 + 가면 끈 + 칠 무늬. 대원 생김새마다 하나씩 만든다.
-    private static GameObject BuildFace(Transform head, CrewLook look, Palette p)
+    // 가면 장식 묶음 하나 ("Face_생김새"). 생김새마다 하나씩 만들어 하나만 켠다.
+    private static GameObject BuildOrnament(Transform head, CrewLook look, Palette p)
     {
-        CrewBodyMeshLibrary.MaskShape shape = look.maskShape;
-        if (string.IsNullOrEmpty(shape.id))
-        {
-            shape = CrewBodyMeshLibrary.HollowMask(); // 모양을 안 정한 생김새는 기본 가면
-        }
         Transform face = CreatePivot("Face_" + look.id, head, Vector3.zero);
-        Vector3 headRadius = CrewBodyMeshLibrary.HeadRadius;
-
-        // 눈구멍 뒤 어두운 그늘 (뚫린 눈으로 속이 보이지 않는 섬뜩한 인상). 눈 모양 크기에 맞춘다
-        float eyeX = headRadius.x * Mathf.Sin(shape.eyeAngle);
-        float eyeZ = headRadius.z * Mathf.Cos(shape.eyeAngle) * 0.88f;
-        Vector3 shadeSize = new Vector3(Mathf.Max(0.05f, shape.eyeHalfWidth * 0.26f), shape.eyeHalfHeight * 1.6f + 0.008f, 0.03f);
-        for (int i = -1; i <= 1; i += 2)
+        if (look.ornament == MaskOrnament.Ears)
         {
-            AddPrimitive(PrimitiveType.Sphere, "EyeShade", face, new Vector3(i * eyeX, shape.eyeHeight, eyeZ), Vector3.zero, shadeSize, p.eyeShade, false);
+            Mesh ear = ProceduralMeshLibrary.GetCone("Cone_Ear", 0.12f, 0.3f, 12);
+            Mesh innerEar = ProceduralMeshLibrary.GetCone("Cone_EarInner", 0.06f, 0.16f, 12);
+            for (int i = -1; i <= 1; i += 2)
+            {
+                // 왼쪽 귀(-x)는 Z축 +20도로 바깥으로 기울인다.
+                Vector3 tilt = new Vector3(0f, 0f, -i * 20f);
+                AddMesh(ear, "Ear", face, new Vector3(i * 0.25f, 0.4f, 0.18f), tilt, new Vector3(1f, 1f, 0.5f), p.mask);
+                AddMesh(innerEar, "EarInner", face, new Vector3(i * 0.25f, 0.38f, 0.22f), tilt, new Vector3(1f, 1f, 0.4f), p.mark, false);
+            }
         }
-
-        // 깎은 나무 가면 (모양은 MaskShape 프리셋)
-        Mesh mask = CrewBodyMeshLibrary.GetFaceMask("Crew_FaceMask_" + shape.id, shape, shape.bottom, shape.top, -1f, 1f, 0f, true, 0f, 64, 56);
-        AddMesh(mask, "Mask", face, Vector3.zero, Vector3.zero, Vector3.one, p.mask);
-
-        // 가면 끈: 머리 천에 딱 붙는 납작한 띠. 앞쪽은 가면 안쪽에 숨는다
-        AddMesh(ProceduralMeshLibrary.GetTorus("Torus_UnitStrap", 1f, 0.008f, 40, 6), "MaskStrap", face,
-            new Vector3(0f, shape.eyeHeight + 0.01f, -0.004f), Vector3.zero, new Vector3(headRadius.x * 1.03f, 1f, headRadius.z * 1.03f), p.leather, false);
-
-        BuildMaskMark(face, look.mark, shape, p);
+        else if (look.ornament == MaskOrnament.Horns)
+        {
+            Mesh horn = ProceduralMeshLibrary.GetCone("Cone_Horn", 0.06f, 0.36f, 12);
+            for (int i = -1; i <= 1; i += 2)
+            {
+                AddMesh(horn, "Horn", face, new Vector3(i * 0.3f, 0.36f, 0.05f), new Vector3(-15f, 0f, -i * 40f), Vector3.one, p.mask);
+                // 뿔 밑동에 감은 대원 색 띠
+                AddMesh(ProceduralMeshLibrary.GetTorus("Torus_HornBand", 0.06f, 0.018f, 16, 6), "HornBand", face, new Vector3(i * 0.31f, 0.37f, 0.05f), new Vector3(-15f, 0f, -i * 40f), Vector3.one, p.mark, false);
+            }
+        }
+        else if (look.ornament == MaskOrnament.SunCrest)
+        {
+            // 가면 위쪽 가장자리를 따라 짧은 원뿔 9개를 부채꼴로 세운다.
+            Mesh ray = ProceduralMeshLibrary.GetCone("Cone_SunRay", 0.05f, 0.2f, 8);
+            for (int k = 0; k < 9; k++)
+            {
+                float angle = Mathf.PI * (0.1f + 0.8f * k / 8f);
+                Vector3 position = new Vector3(Mathf.Cos(angle) * 0.42f, Mathf.Sin(angle) * 0.48f, 0.2f);
+                float rollDegrees = angle * Mathf.Rad2Deg - 90f;
+                AddMesh(ray, "SunRay", face, position, new Vector3(0f, 0f, rollDegrees), new Vector3(1f, 1f, 0.5f), p.mark);
+            }
+        }
         return face.gameObject;
-    }
-
-    // 가면 위에 칠한 대원 무늬. 가면과 같은 곡면 계산으로 만들어 가면에 딱 붙는다.
-    // 이마 문장은 쓰지 않는다 (예전 피드백: 이마 무늬가 어색했다). 모두 눈 주변에만 둔다.
-    private static void BuildMaskMark(Transform face, MaskMark mark, CrewBodyMeshLibrary.MaskShape shape, Palette p)
-    {
-        float eye = shape.eyeHeight;
-        float eyeHalf = shape.eyeHalfHeight;
-        string suffix = "_" + shape.id;
-        const float paintLift = 0.0015f; // 칠이 가면 표면 바로 위에 오게 (깜빡임 방지로 아주 조금 띄움)
-        if (mark == MaskMark.EyeBand)
-        {
-            // 두 눈을 가로지르는 칠 띠
-            Mesh band = CrewBodyMeshLibrary.GetFaceMask("Crew_MarkEyeBand" + suffix, shape, eye - eyeHalf - 0.002f, eye + eyeHalf + 0.002f, -0.8f, 0.8f, paintLift, false, 0f, 40, 4);
-            AddMesh(band, "MarkEyeBand", face, Vector3.zero, Vector3.zero, Vector3.one, p.mark, false);
-        }
-        else if (mark == MaskMark.CheekLines)
-        {
-            // 눈 밑으로 흘러내린 눈물 자국 (좌우 한 줄씩). 짧은 반가면이면 가면 아래 끝에서 멈춘다
-            float low = Mathf.Max(shape.bottom + 0.008f, -0.09f);
-            float high = eye - eyeHalf - 0.004f;
-            Mesh left = CrewBodyMeshLibrary.GetFaceMask("Crew_MarkTearL" + suffix, shape, low, high, -0.5f, -0.36f, paintLift, false, 0f, 3, 8);
-            Mesh right = CrewBodyMeshLibrary.GetFaceMask("Crew_MarkTearR" + suffix, shape, low, high, 0.36f, 0.5f, paintLift, false, 0f, 3, 8);
-            AddMesh(left, "MarkTear", face, Vector3.zero, Vector3.zero, Vector3.one, p.mark, false);
-            AddMesh(right, "MarkTear", face, Vector3.zero, Vector3.zero, Vector3.one, p.mark, false);
-        }
-        else
-        {
-            // 한쪽 눈 둘레 고리 (비대칭이라 멀리서도 눈에 띈다)
-            Mesh ring = CrewBodyMeshLibrary.GetFaceMask("Crew_MarkEyeRing" + suffix, shape, eye - eyeHalf * 1.9f, eye + eyeHalf * 1.9f, -0.95f, -0.02f, paintLift, false, 1.6f, 32, 20);
-            AddMesh(ring, "MarkEyeRing", face, Vector3.zero, Vector3.zero, Vector3.one, p.mark, false);
-        }
     }
 
     // ------------------------------------------------------------------ 배낭
 
     private static void BuildBackpack(Transform upperBody, Palette p)
     {
-        Transform pack = CreatePivot("Backpack", upperBody, new Vector3(0f, 0f, 0f));
+        // 배낭 묶음의 기준점 = 어깨끈이 걸리는 배낭 윗부분. 출렁일 때 여기를 중심으로 매달린 것처럼 기운다.
+        Transform pack = CreatePivot("Backpack", upperBody, new Vector3(0f, 0.85f, -0.5f));
+        Vector3 c = new Vector3(0f, -0.35f, 0f); // 배낭 가운데 (기준점에서 아래로)
 
-        // 나무 프레임: 세로 기둥 둘 + 가로대 둘. 짐을 묶는 원정대 배낭 (뒤에서 봐도 "짐꾼" 실루엣)
+        AddMesh(RoundedBox("RBox_Pack", 0.62f, 0.7f, 0.36f, 0.12f), "Sack", pack, c, Vector3.zero, Vector3.one, p.pack);
+        AddMesh(RoundedBox("RBox_PackFlap", 0.64f, 0.24f, 0.38f, 0.08f), "Flap", pack, c + new Vector3(0f, 0.28f, 0.01f), Vector3.zero, Vector3.one, p.packFlap);
+        // 바깥 주머니
+        AddMesh(RoundedBox("RBox_PackPocket", 0.34f, 0.22f, 0.1f, 0.04f), "Pocket", pack, c + new Vector3(0f, -0.12f, -0.21f), Vector3.zero, Vector3.one, p.packFlap);
+
+        // 원정대 문장: 배낭 덮개 뒤쪽에 붙인 사각 판(Quad). Quad는 원래 -z(뒤)쪽을 향해 보이므로 돌릴 필요가 없다.
+        AddPrimitive(PrimitiveType.Quad, "CrewEmblem", pack, c + new Vector3(0f, 0.25f, -0.2f), Vector3.zero, new Vector3(0.2f, 0.15f, 1f), p.emblem, false);
+
+        // 침낭 (배낭 위에 가로로) + 묶은 끈
+        AddPrimitive(PrimitiveType.Cylinder, "Bedroll", pack, c + new Vector3(0f, 0.48f, 0.02f), new Vector3(0f, 0f, 90f), new Vector3(0.26f, 0.36f, 0.26f), p.bedroll);
         for (int i = -1; i <= 1; i += 2)
         {
-            AddPrimitive(PrimitiveType.Cylinder, "FramePole", pack, new Vector3(i * 0.17f, 0.2f, -0.17f), new Vector3(-3f, 0f, 0f), new Vector3(0.032f, 0.43f, 0.032f), p.frameWood);
+            AddPrimitive(PrimitiveType.Cylinder, "BedrollTie", pack, c + new Vector3(i * 0.2f, 0.48f, 0.02f), new Vector3(0f, 0f, 90f), new Vector3(0.27f, 0.012f, 0.27f), p.leather, false);
         }
-        AddPrimitive(PrimitiveType.Cylinder, "FrameBarLow", pack, new Vector3(0f, -0.15f, -0.18f), new Vector3(0f, 0f, 90f), new Vector3(0.028f, 0.18f, 0.028f), p.frameWood);
-        AddPrimitive(PrimitiveType.Cylinder, "FrameBarHigh", pack, new Vector3(0f, 0.56f, -0.15f), new Vector3(0f, 0f, 90f), new Vector3(0.028f, 0.18f, 0.028f), p.frameWood);
+        // 옆에 건 밧줄 꾸러미 (구멍이 옆을 보게 Z축 90도)
+        Mesh coil = ProceduralMeshLibrary.GetTorus("Torus_RopeCoil", 0.17f, 0.04f, 24, 8);
+        AddMesh(coil, "RopeCoil", pack, c + new Vector3(0.35f, -0.05f, 0f), new Vector3(0f, 0f, 90f), Vector3.one, p.rope);
+        AddMesh(coil, "RopeCoil2", pack, c + new Vector3(0.38f, -0.05f, 0f), new Vector3(0f, 0f, 90f), Vector3.one * 0.85f, p.rope);
+        // 반대쪽 수통
+        AddPrimitive(PrimitiveType.Cylinder, "Canteen", pack, c + new Vector3(-0.35f, -0.12f, 0.02f), new Vector3(0f, 0f, 90f), new Vector3(0.2f, 0.065f, 0.2f), p.canteen);
+        // 지도 통 (비스듬히 꽂음)
+        AddPrimitive(PrimitiveType.Cylinder, "MapTube", pack, c + new Vector3(-0.22f, 0.33f, -0.12f), new Vector3(0f, 0f, 20f), new Vector3(0.11f, 0.35f, 0.11f), p.patch);
+        // 얼음도끼: 자루 + 머리
+        Transform axe = CreatePivot("IceAxe", pack, c + new Vector3(0.2f, 0.2f, -0.2f));
+        axe.localRotation = Quaternion.Euler(0f, 0f, -17f);
+        AddPrimitive(PrimitiveType.Cylinder, "Shaft", axe, Vector3.zero, Vector3.zero, new Vector3(0.048f, 0.425f, 0.048f), p.wood);
+        AddMesh(RoundedBox("RBox_AxeHead", 0.34f, 0.06f, 0.04f, 0.015f), "AxeHead", axe, new Vector3(0f, 0.42f, 0f), Vector3.zero, Vector3.one, p.metal);
 
-        // 천 가방 (프레임에 묶인 큰 자루)
-        Mesh sack = CrewBodyMeshLibrary.GetSweptTube("Crew_PackSack",
-            new[] { new Vector3(0f, -0.08f, -0.25f), new Vector3(0f, 0.18f, -0.27f), new Vector3(0f, 0.46f, -0.26f) },
-            new[] { new Vector2(0.16f, 0.11f), new Vector2(0.18f, 0.13f), new Vector2(0.16f, 0.11f) });
-        AddMesh(sack, "Sack", pack, Vector3.zero, Vector3.zero, Vector3.one, p.pack);
-        AddMesh(RoundedBox("RBox_PackPocket", 0.24f, 0.18f, 0.07f, 0.03f), "Pocket", pack, new Vector3(0f, 0.08f, -0.39f), Vector3.zero, Vector3.one, p.pack);
-        AddMesh(RoundedBox("RBox_PackStrap", 0.27f, 0.03f, 0.04f, 0.008f), "PackStrap", pack, new Vector3(0f, 0.25f, -0.395f), Vector3.zero, Vector3.one, p.leather, false);
-
-        // 원정대 문장: 주머니 뒤에 붙인 판. 뒤에서도 우리 편인지 알아본다. (Quad는 원래 -Z를 보므로 돌리지 않는다)
-        AddPrimitive(PrimitiveType.Quad, "CrewEmblem", pack, new Vector3(0f, 0.1f, -0.427f), Vector3.zero, new Vector3(0.14f, 0.11f, 1f), p.emblem, false);
-
-        // 침낭 (가방 위에 가로로) + 묶은 끈 (대원마다 색이 달라 뒤에서도 구분된다)
-        AddPrimitive(PrimitiveType.Cylinder, "Bedroll", pack, new Vector3(0f, 0.64f, -0.25f), new Vector3(0f, 0f, 90f), new Vector3(0.16f, 0.2f, 0.16f), p.bedroll);
-        for (int i = -1; i <= 1; i += 2)
-        {
-            AddPrimitive(PrimitiveType.Cylinder, "BedrollTie", pack, new Vector3(i * 0.11f, 0.64f, -0.25f), new Vector3(0f, 0f, 90f), new Vector3(0.168f, 0.01f, 0.168f), p.leather, false);
-        }
-
-        // 옆에 건 밧줄 꾸러미 (구멍이 옆을 보게)
-        Mesh coil = ProceduralMeshLibrary.GetTorus("Torus_CrewRopeCoil", 0.11f, 0.03f, 24, 8);
-        AddMesh(coil, "RopeCoil", pack, new Vector3(-0.22f, 0.15f, -0.25f), new Vector3(0f, 0f, 90f), Vector3.one, p.rope);
-
-        // 꺼진 랜턴: 프레임 아래 고리(LanternHook)에 매달림. 고리가 기준점이라 걸을 때 고리를 중심으로 흔들린다 (CharacterSecondaryMotion).
-        Transform lanternHook = CreatePivot("LanternHook", pack, new Vector3(0.21f, -0.12f, -0.23f));
-        Transform lantern = CreatePivot("Lantern", lanternHook, new Vector3(0f, -0.08f, 0f));
-        AddMesh(ProceduralMeshLibrary.GetTorus("Torus_LanternHandle", 0.03f, 0.004f, 16, 6), "LanternHandle", lanternHook, new Vector3(0f, -0.015f, 0f), new Vector3(90f, 0f, 0f), Vector3.one, p.metal, false);
-        AddPrimitive(PrimitiveType.Cylinder, "LanternGlass", lantern, Vector3.zero, Vector3.zero, new Vector3(0.08f, 0.055f, 0.08f), p.lanternGlass, false);
-        AddPrimitive(PrimitiveType.Cylinder, "LanternCap", lantern, new Vector3(0f, 0.07f, 0f), Vector3.zero, new Vector3(0.095f, 0.015f, 0.095f), p.metal, false);
-        AddPrimitive(PrimitiveType.Cylinder, "LanternBase", lantern, new Vector3(0f, -0.06f, 0f), Vector3.zero, new Vector3(0.09f, 0.01f, 0.09f), p.metal, false);
-
-        // 얼음도끼: 가방 오른쪽에 비스듬히 꽂음
-        Transform axe = CreatePivot("IceAxe", pack, new Vector3(0.14f, 0.32f, -0.35f));
-        axe.localRotation = Quaternion.Euler(8f, 0f, -14f);
-        AddPrimitive(PrimitiveType.Cylinder, "Shaft", axe, Vector3.zero, Vector3.zero, new Vector3(0.03f, 0.34f, 0.03f), p.frameWood);
-        AddMesh(RoundedBox("RBox_CrewAxeHead", 0.24f, 0.035f, 0.025f, 0.008f), "AxeHead", axe, new Vector3(0f, 0.34f, 0f), Vector3.zero, Vector3.one, p.metal);
+        // 꺼진 랜턴: 배낭 아래 오른쪽 고리(LanternHook)에 매달림. 고리가 기준점이라 걸을 때 흔들린다 (CharacterSecondaryMotion).
+        Transform lanternHook = CreatePivot("LanternHook", pack, c + new Vector3(0.3f, -0.36f, 0.04f));
+        Transform lantern = CreatePivot("Lantern", lanternHook, new Vector3(0f, -0.11f, 0f));
+        AddMesh(ProceduralMeshLibrary.GetTorus("Torus_LanternHandle", 0.04f, 0.006f, 16, 6), "LanternHandle", lanternHook, new Vector3(0f, -0.02f, 0f), new Vector3(90f, 0f, 0f), Vector3.one, p.metal, false);
+        AddPrimitive(PrimitiveType.Cylinder, "LanternGlass", lantern, Vector3.zero, Vector3.zero, new Vector3(0.11f, 0.07f, 0.11f), p.lanternGlass, false);
+        AddPrimitive(PrimitiveType.Cylinder, "LanternCap", lantern, new Vector3(0f, 0.085f, 0f), Vector3.zero, new Vector3(0.13f, 0.02f, 0.13f), p.metal, false);
+        AddPrimitive(PrimitiveType.Cylinder, "LanternBase", lantern, new Vector3(0f, -0.075f, 0f), Vector3.zero, new Vector3(0.125f, 0.012f, 0.125f), p.metal, false);
     }
 
     // ------------------------------------------------------------------ 팔
 
     private static Transform BuildArm(string name, Transform upperBody, float side, Palette p)
     {
-        Transform arm = CreatePivot(name, upperBody, new Vector3(side * ShoulderWidth, ShoulderHeight, 0f));
-        string id = side < 0f ? "L" : "R";
-
-        // 소매: 어깨 → 팔꿈치(살짝 바깥·앞) → 손목. 팔꿈치가 조금 굽어 있어 막대처럼 뻣뻣해 보이지 않는다.
-        Mesh sleeve = CrewBodyMeshLibrary.GetSweptTube("Crew_Sleeve_" + id,
-            new[] { new Vector3(0f, 0f, 0f), new Vector3(side * 0.05f, -0.28f, -0.01f), new Vector3(side * 0.06f, -0.52f, 0.05f) },
-            new[] { new Vector2(0.078f, 0.078f), new Vector2(0.064f, 0.064f), new Vector2(0.058f, 0.058f) });
-        AddMesh(sleeve, "Sleeve", arm, Vector3.zero, Vector3.zero, Vector3.one, p.coat);
-        AddMesh(ProceduralMeshLibrary.GetTorus("Torus_SleeveCuff", 0.06f, 0.016f, 20, 6), "SleeveCuff", arm, new Vector3(side * 0.06f, -0.51f, 0.05f), new Vector3(-10f, 0f, 0f), Vector3.one, p.patch, false);
-
-        // 장갑: 손바닥 덩어리 + 엄지 (손이 공처럼 보이지 않게 납작하고 길쭉하게)
-        AddPrimitive(PrimitiveType.Sphere, "Glove", arm, new Vector3(side * 0.065f, -0.6f, 0.06f), new Vector3(-10f, 0f, 0f), new Vector3(0.07f, 0.12f, 0.09f), p.glove);
-        AddPrimitive(PrimitiveType.Sphere, "Thumb", arm, new Vector3(side * 0.045f, -0.575f, 0.1f), new Vector3(-30f, 0f, 0f), new Vector3(0.035f, 0.06f, 0.035f), p.glove, false);
+        Transform arm = CreatePivot(name, upperBody, new Vector3(side * 0.5f, 0.68f, 0f));
+        // 허벅지 중간까지 오는 조금 긴 팔 (전체 길이 약 0.72m)
+        AddPrimitive(PrimitiveType.Capsule, "UpperArm", arm, new Vector3(0f, -0.3f, 0f), Vector3.zero, new Vector3(0.21f, 0.315f, 0.21f), p.coat);
+        AddMesh(ProceduralMeshLibrary.GetTorus("Torus_Cuff", 0.105f, 0.026f, 20, 8), "Cuff", arm, new Vector3(0f, -0.5f, 0f), Vector3.zero, Vector3.one, p.patch, false);
+        AddPrimitive(PrimitiveType.Sphere, "Glove", arm, new Vector3(0f, -0.6f, 0f), Vector3.zero, Vector3.one * 0.23f, p.glove);
         return arm;
     }
 
@@ -546,48 +471,41 @@ public static class MaskCrewCharacterBuilder
 
     private static Palette CreatePalette(CrewLook look)
     {
+        Texture2D fabric = ProceduralTextureLibrary.GetFabric();
         Texture2D grain = ProceduralTextureLibrary.GetGrain();
         Texture2D emblem = ProceduralTextureLibrary.GetCrewEmblem();
         string f = MaterialFolder;
         string id = look.id;
 
-        // 천은 사진 질감(canvas)에 색을 곱한다 → 실제 천 결이 보인다. 가죽·나무·밧줄도 사진 질감.
+        // 대원마다 다른 색 (이름에 id를 붙여 따로 만든다)
         Palette p = new Palette
         {
-            coat = Photo(f, "M_Crew_Coat_" + id, "canvas", look.coatColor, 0.05f, 2f),
-            mark = Photo(f, "M_Crew_Mark_" + id, "canvas", look.markColor, 0.05f, 2f),
-            hood = Photo(f, "M_Crew_Hood_" + id, "canvas", look.hoodColor, 0.05f, 2f),
-            patch = Photo(f, "M_Crew_Patch_" + id, "canvas", look.patchColor, 0.05f, 2f),
-            bedroll = Photo(f, "M_Crew_Bedroll_" + id, "canvas", look.bedrollColor, 0.05f, 2f),
+            coat = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Body_" + id, look.bodyColor, 0.1f, fabric),
+            mark = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Rim_" + id, look.rimColor, 0.15f, null),
+            hood = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Hood_" + id, look.hoodColor, 0.08f, fabric),
+            patch = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Patch_" + id, look.patchColor, 0.08f, fabric),
+            bedroll = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Bedroll_" + id, look.bedrollColor, 0.08f, fabric),
         };
 
-        // 모든 대원이 같이 쓰는 것
-        p.pants = Photo(f, "M_Crew_Pants", "canvas", Hex("#4A4640"), 0.05f, 2f);
-        p.boot = Photo(f, "M_Crew_Boot", "leather", Hex("#6A5A50"), 0.25f, 1f);
-        p.sole = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Sole", Hex("#221C18"), 0.1f, null);
-        p.leather = Photo(f, "M_Crew_Leather", "leather", Hex("#C8A890"), 0.3f, 1f);
-        p.glove = Photo(f, "M_Crew_Glove", "leather", Hex("#A08878"), 0.2f, 1f);
-        p.skin = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Skin", Hex("#8A6450"), 0.2f, null);
-        // 가면: 밝은 나무색(멀리서도 얼굴이 읽히게). 고운 나뭇결 무늬.
-        p.mask = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Mask", Hex("#CDB898"), 0.25f, grain);
-        p.eyeShade = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_EyeShade", Hex("#120E0C"), 0f, null);
-        p.brass = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Brass", Hex("#A8884E"), 0.5f, null);
-        p.pack = Photo(f, "M_Crew_Pack", "canvas", Hex("#8E7A5C"), 0.05f, 2f);
-        p.rope = Photo(f, "M_Crew_Rope", "rope", Hex("#E0D0B0"), 0.05f, 3f);
-        p.canteen = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Canteen", Hex("#4E5A50"), 0.45f, null);
-        p.frameWood = Photo(f, "M_Crew_FrameWood", "weathered-wood", Hex("#B8A088"), 0.1f, 1f);
-        p.metal = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Metal", Hex("#6E6A66"), 0.55f, null);
-        p.lanternGlass = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_LanternGlass", Hex("#8A6A3A"), 0.7f, null);
+        // 모든 대원이 같이 쓰는 색
+        p.pants = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Pants", Hex("#7E7896"), 0.08f, fabric);
+        p.boot = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Boot", Hex("#6E5548"), 0.15f, grain);
+        p.sole = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Sole", Hex("#4E3E38"), 0.1f, null);
+        p.leather = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Leather", Hex("#A87A58"), 0.2f, grain);
+        p.glove = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Glove", Hex("#8E6C55"), 0.15f, grain);
+        p.mask = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Mask", Hex("#F0E8DA"), 0.25f, grain);
+        p.ink = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_EyeInk", Hex("#2E2840"), 0.4f, null);
+        p.eyeShine = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_EyeShine", Color.white, 0.6f, null);
+        p.brass = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Brass", Hex("#C8B078"), 0.45f, null);
+        p.pack = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Pack", Hex("#A8805C"), 0.08f, fabric);
+        p.packFlap = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_PackFlap", Hex("#936E4E"), 0.08f, fabric);
+        p.rope = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Rope", Hex("#D0BC92"), 0.05f, fabric);
+        p.canteen = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Canteen", Hex("#7E9CB2"), 0.45f, null);
+        p.wood = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Wood", Hex("#94735C"), 0.15f, grain);
+        p.metal = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Metal", Hex("#A8A4AE"), 0.55f, null);
+        p.lanternGlass = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_LanternGlass", Hex("#C89A5A"), 0.7f, null);
         p.emblem = EditorAssetUtility.CreateOrLoadCutoutMaterial(f, "M_Crew_Emblem", emblem);
-
-        p.metal.SetFloat("_Metallic", 0.7f);
-        p.brass.SetFloat("_Metallic", 0.7f);
         return p;
-    }
-
-    private static Material Photo(string folder, string name, string textureSet, Color tint, float smoothness, float tiling)
-    {
-        return EditorAssetUtility.CreateOrLoadPhotoMaterial(folder, name, textureSet, tint, smoothness, tiling, 0.8f);
     }
 
     // ------------------------------------------------------------------ 조립 도움 함수
