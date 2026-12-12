@@ -291,7 +291,7 @@ public static class TrapShapeBuilder
     public static void PlaceOnGround(Transform target, float heightAboveGround)
     {
         Vector3 position = target.position;
-        position.y = TestMapLayout.GetSurfaceHeight(position.x, position.z) + heightAboveGround;
+        position.y = TrapGround.HeightAt(position.x, position.z) + heightAboveGround;
         target.position = position;
     }
 

@@ -51,9 +51,12 @@ public static class TrapPlacer
             || kind == TrapKind.SporePuff || kind == TrapKind.SpearWall;
     }
 
-    /// <summary>받침이 테스트 맵 땅 공식(TestMapLayout)에 묶여 있는 종류.</summary>
+    /// <summary>
+    /// 받침이 테스트 맵 땅 공식(TestMapLayout)에 묶여 있는 종류. 구덩이만 남았다: 구덩이는 테스트 맵 지형에 미리 파여 있어야 한다.
+    /// (올가미·흔들 통나무·독침 바위 받침은 TrapGround로 실제 땅 높이를 재서 어느 맵에서나 놓을 수 있다.)
+    /// </summary>
     public static bool DependsOnTestMapLayout(TrapKind kind)
     {
-        return kind == TrapKind.Snare || kind == TrapKind.SwingingLog || kind == TrapKind.DartRock || kind == TrapKind.Pitfall;
+        return kind == TrapKind.Pitfall;
     }
 }

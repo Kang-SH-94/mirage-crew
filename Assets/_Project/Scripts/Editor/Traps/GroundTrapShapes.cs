@@ -183,7 +183,7 @@ public static class GroundTrapShapes
 
         // ---- 나무: NatureDecorator의 둥근 나무와 같은 줄기 메시·껍질·잎 메시
         Vector3 treeWorld = support.TransformPoint(SnareTreeLocal);
-        float treeGround = TestMapLayout.GetSurfaceHeight(treeWorld.x, treeWorld.z);
+        float treeGround = TrapGround.HeightAt(treeWorld.x, treeWorld.z);
         // 나무 기준점 = 땅 0.3m 아래 (비탈에서도 뿌리가 떠 보이지 않게). 아래 높이는 모두 함정 루트 기준이다.
         float baseY = treeGround - trapRoot.position.y - 0.3f;
         Vector3 trunkBase = SnareTreeLocal + new Vector3(0f, baseY, 0f);
@@ -285,7 +285,7 @@ public static class GroundTrapShapes
         Transform weightRope = TrapShapeBuilder.CreateCylinder("WeightRope", visual, materials.rope, false);
         TrapMotion.StretchBetween(weightRope, weightAnchor.position, weight.position + Vector3.up * 0.25f, 0.025f);
         // 떨어진 추는 땅 위 0.3m (돌 반지름)에 멈춘다
-        float weightGround = TestMapLayout.GetSurfaceHeight(weight.position.x, weight.position.z) + 0.28f;
+        float weightGround = TrapGround.HeightAt(weight.position.x, weight.position.z) + 0.28f;
 
         EditorAssetUtility.SetReference(motion, "saplingTip", tip);
         EditorAssetUtility.SetReference(motion, "counterweight", weight);
@@ -305,7 +305,7 @@ public static class GroundTrapShapes
 
     private static Vector3 OnGround(Vector3 world, float lift)
     {
-        return new Vector3(world.x, TestMapLayout.GetSurfaceHeight(world.x, world.z) + lift, world.z);
+        return new Vector3(world.x, TrapGround.HeightAt(world.x, world.z) + lift, world.z);
     }
 
     private static Transform RopeSegment(string name, Transform parent, TestMapMaterials materials, Vector3 fromWorld, Vector3 toWorld)
