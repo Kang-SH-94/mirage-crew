@@ -99,6 +99,7 @@ public static class WideRuinsRegionBuilder
         BuildObelisk(places);
         BuildHiddenNook(places);
         BuildPrecinctGate(places);
+        BuildPrecinctBoundaryWall(places);
         BuildSignposts(places);
 
         // 4) 자연물 (나무·바위·통나무·풀)
@@ -829,6 +830,33 @@ public static class WideRuinsRegionBuilder
             FireBuilder.BuildBrazier(gate, new Vector3(at.x, groundY + 3.75f, at.y) - gate.position, m, 1.3f, 7f);
         }
         NatureDecorator.MarkStatic(gate.gameObject);
+    }
+
+    // 신전 구역 남쪽 둘레의 무너진 담: 문 골짜기 양옆에서 능선 발치를 따라 동서로 이어진다.
+    // 왜: 능선은 신전 구역 가장자리 1m 바깥부터 솟아서, 그 사이에 신전 구역 안 보이지 않는 벽(남쪽)과 나란한 좁은 띠가 생긴다.
+    //   담이 그 띠를 막아 "보이지 않는 벽에 부딪히는" 자리가 없어진다 (CLAUDE.md 11번: 막는 것은 눈에 보여야 한다).
+    //   높이 2.2~3.2m라 점프(1.2m)로 넘지 못하고, 윗부분이 들쭉날쭉 무너져 옛 담으로 읽힌다.
+    private static void BuildPrecinctBoundaryWall(Transform places)
+    {
+        Transform wall = new GameObject("PrecinctBoundaryWall").transform;
+        wall.SetParent(places, false);
+        Rect precinct = WideRuinsLayout.PrecinctRect;
+        float z0 = precinct.yMin - 1.1f, z1 = precinct.yMin + 0.1f;
+        System.Random random = new System.Random(131);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            for (float x = WideRuinsLayout.GateHalfWidth + 0.3f; x < WideRuinsLayout.PrecinctHalfWidth + 1.5f; x += 1.8f)
+            {
+                float xa = WideRuinsLayout.PrecinctOrigin.x + side * x;
+                float xb = WideRuinsLayout.PrecinctOrigin.x + side * (x + 1.8f);
+                Vector2 middle = new Vector2((xa + xb) * 0.5f, (z0 + z1) * 0.5f);
+                float groundLow = LowestGround(middle, 1.2f);
+                float top = HighestGround(middle, 1.2f) + 2.2f + (float)random.NextDouble() * 1f;
+                RegionMeshKit.Block("RuinPart_BoundaryWall", wall, new Vector3(Mathf.Min(xa, xb), groundLow - 0.5f, z0),
+                    new Vector3(Mathf.Max(xa, xb), top, z1), m.cliffRock);
+            }
+        }
+        NatureDecorator.MarkStatic(wall.gameObject);
     }
 
     // 본길 갈림목마다 화살표 표지판 (본길 다음 방향을 가리킨다. 갈림길은 표시하지 않는다 = 탐험)

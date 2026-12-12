@@ -187,7 +187,15 @@ public static class WideInteriorSceneBuilder
         OptionsMenuBuilder.Build(hud);
         if (wide.heatRoute != null && wide.heatRoute.Length > 1)
         {
-            MirageHeatBuilder.Build(wide.heatRoute, player, hud, null);
+            // 실내는 천장이 있어 광선 대신 바닥 공식으로 벽 높이를 정하고, 벽 폭도 굴 폭(14m)으로 좁힌다
+            if (wide.indoor)
+            {
+                MirageHeatBuilder.Build(wide.heatRoute, player, hud, null, region.groundHeight, 14f);
+            }
+            else
+            {
+                MirageHeatBuilder.Build(wide.heatRoute, player, hud, null);
+            }
         }
         HudStyle.ApplyFontToAll(hud);
 
