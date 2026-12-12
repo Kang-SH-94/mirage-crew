@@ -265,24 +265,90 @@ public static class CrewBodyMeshLibrary
     // ------------------------------------------------------------------ 머리에 붙는 가면
     // 가면을 판처럼 얼굴 앞에 세우면 옆에서 볼 때 떠 보이고 머리 천·끈과 겹친다.
     // 그래서 머리(천) 타원체 표면을 그대로 따라가는 껍데기로 만든다: 머리 표면에서 MaskLift만큼 띄우고 MaskThickness 두께.
-    // 턱 아래는 머리보다 길고 뾰족하게 늘여 조금 기괴한 인상을 준다.
-    // 같은 계산으로 가면 위에 칠한 무늬(눈 띠, 눈물 자국, 눈 고리)도 만든다 → 무늬가 가면에 딱 붙는다.
+    // 대원마다 가면 모양이 다르다 (MaskShape 프리셋 4종). 같은 계산으로 가면 위 칠 무늬도 만들어 가면에 딱 붙인다.
 
     /// <summary>머리(천) 타원체 반지름 (x 좌우, y 위아래, z 앞뒤). MaskCrewCharacterBuilder의 머리 천 크기와 같다.</summary>
     public static readonly Vector3 HeadRadius = new Vector3(0.1f, 0.125f, 0.115f);
     public const float MaskLift = 0.006f;       // 머리 표면에서 띄우는 거리
     public const float MaskThickness = 0.014f;  // 가면 두께
-    public const float MaskBottom = -0.17f;     // 턱 끝 높이 (머리 중심 기준)
-    public const float MaskTop = 0.07f;         // 이마 높이 (모자 챙보다 약 2cm 아래)
-    public const float EyeHeight = 0.02f;       // 눈 높이
-    public const float EyeAngle = 0.4f;         // 눈 위치 (정면에서 좌우로 돈 각도, 라디안)
+    private const float JawHeight = -0.06f;     // 이 아래부터 턱 (모양에 따라 머리 타원보다 길게 늘인다)
+
+    /// <summary>
+    /// 가면 모양을 정하는 숫자 묶음. 높이는 머리 중심 기준 미터, 각도는 정면에서 좌우로 돈 라디안.
+    /// 새 모양을 만들려면 아래 프리셋 하나를 복사해 숫자만 바꾸면 된다.
+    /// </summary>
+    [System.Serializable]
+    public struct MaskShape
+    {
+        public string id;            // 메시 파일 이름에 붙는 구분자
+        public float bottom, top;    // 가면 아래 끝(턱) / 위 끝(이마) 높이
+        public float chinSize;       // 턱 끝에서 머리 단면 크기 (작을수록 뾰족)
+        public float baseWidth, widthSwell, topNarrow; // 좌우 폭(라디안): 기본 + 눈 높이에서 더 넓힘 - 이마에서 좁힘
+        public float jawNarrowTo;    // 턱선 아래에서 좁아지는 폭 (0 이하면 좁히지 않음)
+        public float frontFlatness;  // 앞면 평평함 (1 = 둥근 공, 작을수록 평평하고 옆이 꺾임)
+        public float eyeAngle, eyeHalfWidth, eyeHalfHeight, eyeHeight, eyeSlant; // 눈구멍 타원
+        public float noseHeight, noseWidth, beakHeight; // 콧날, 부리(아래로 갈수록 튀어나옴)
+        public float browHeight, cheekboneHeight, cheekHollow, jawRidge; // 깎은 굴곡 크기
+    }
+
+    /// <summary>긴 턱: 뾰족하고 긴 턱, 비스듬한 눈, 광대와 볼 패임 (기괴한 해골 느낌)</summary>
+    public static MaskShape HollowMask()
+    {
+        return new MaskShape
+        {
+            id = "Hollow", bottom = -0.17f, top = 0.07f, chinSize = 0.32f,
+            baseWidth = 0.55f, widthSwell = 0.75f, topNarrow = 0.12f, jawNarrowTo = 0.42f, frontFlatness = 0.55f,
+            eyeAngle = 0.4f, eyeHalfWidth = 0.2f, eyeHalfHeight = 0.02f, eyeHeight = 0.02f, eyeSlant = 0.008f,
+            noseHeight = 0.02f, noseWidth = 0.12f, beakHeight = 0f,
+            browHeight = 0.012f, cheekboneHeight = 0.014f, cheekHollow = -0.006f, jawRidge = 0.005f,
+        };
+    }
+
+    /// <summary>부리 반가면: 이마~코까지만 덮고 부리처럼 튀어나온 코, 둥글고 큰 눈 (아래는 머리 천이 보인다)</summary>
+    public static MaskShape BeakMask()
+    {
+        return new MaskShape
+        {
+            id = "Beak", bottom = -0.065f, top = 0.07f, chinSize = 0.85f,
+            baseWidth = 0.95f, widthSwell = 0.35f, topNarrow = 0.1f, jawNarrowTo = -1f, frontFlatness = 0.6f,
+            eyeAngle = 0.42f, eyeHalfWidth = 0.16f, eyeHalfHeight = 0.026f, eyeHeight = 0.02f, eyeSlant = -0.01f,
+            noseHeight = 0.018f, noseWidth = 0.11f, beakHeight = 0.055f,
+            browHeight = 0.014f, cheekboneHeight = 0.01f, cheekHollow = 0f, jawRidge = 0f,
+        };
+    }
+
+    /// <summary>각진 판: 넓고 평평한 사각 얼굴, 가늘게 판 눈, 두꺼운 눈썹 턱 (나무 방패 같은 인상)</summary>
+    public static MaskShape BlockMask()
+    {
+        return new MaskShape
+        {
+            id = "Block", bottom = -0.13f, top = 0.07f, chinSize = 0.8f,
+            baseWidth = 1.12f, widthSwell = 0.05f, topNarrow = 0.05f, jawNarrowTo = 1f, frontFlatness = 0.3f,
+            eyeAngle = 0.36f, eyeHalfWidth = 0.21f, eyeHalfHeight = 0.014f, eyeHeight = 0.02f, eyeSlant = 0f,
+            noseHeight = 0.012f, noseWidth = 0.2f, beakHeight = 0f,
+            browHeight = 0.018f, cheekboneHeight = 0f, cheekHollow = 0f, jawRidge = 0f,
+        };
+    }
+
+    /// <summary>가로 틈: 좁고 긴 얼굴에 눈 대신 가로로 길게 판 틈 하나 (투구 같은 인상)</summary>
+    public static MaskShape SlitMask()
+    {
+        return new MaskShape
+        {
+            id = "Slit", bottom = -0.19f, top = 0.07f, chinSize = 0.45f,
+            baseWidth = 0.45f, widthSwell = 0.5f, topNarrow = 0.15f, jawNarrowTo = 0.35f, frontFlatness = 0.7f,
+            eyeAngle = 0.22f, eyeHalfWidth = 0.34f, eyeHalfHeight = 0.012f, eyeHeight = 0.02f, eyeSlant = 0f,
+            noseHeight = 0f, noseWidth = 0.12f, beakHeight = 0f,
+            browHeight = 0.02f, cheekboneHeight = 0.008f, cheekHollow = -0.01f, jawRidge = 0f,
+        };
+    }
 
     /// <summary>
     /// 가면(twoSided = true) 또는 가면 위 칠 무늬(twoSided = false) 메시.
     /// y0~y1 높이, u0~u1 좌우 범위(-1 왼쪽 끝 ~ 1 오른쪽 끝)만 만든다.
     /// maxEyeDistance가 0보다 크면 눈구멍 둘레(눈 거리 1 ~ maxEyeDistance)만 남긴다 (눈 고리 무늬용).
     /// </summary>
-    public static Mesh GetFaceMask(string name, float y0, float y1, float u0, float u1, float extraLift, bool twoSided, float maxEyeDistance, int columns, int rows)
+    public static Mesh GetFaceMask(string name, MaskShape shape, float y0, float y1, float u0, float u1, float extraLift, bool twoSided, float maxEyeDistance, int columns, int rows)
     {
         List<Vector3> vertices = new List<Vector3>();
         List<Vector2> uvs = new List<Vector2>();
@@ -299,9 +365,9 @@ public static class CrewBodyMeshLibrary
                 {
                     float u = Mathf.Lerp(u0, u1, (float)i / columns);
                     // 눈구멍(과 눈 고리 바깥) 테두리 근처 점은 타원 위로 옮겨 격자 계단을 없앤다
-                    Vector2 snapped = SnapToEye(u * FaceHalfAngle(y), y, maxEyeDistance);
-                    vertices.Add(FacePoint(snapped.x, snapped.y, lift));
-                    uvs.Add(new Vector2(u * 0.5f + 0.5f, (y - MaskBottom) / (MaskTop - MaskBottom)));
+                    Vector2 snapped = SnapToEye(shape, u * FaceHalfAngle(shape, y), y, maxEyeDistance);
+                    vertices.Add(FacePoint(shape, snapped.x, snapped.y, lift));
+                    uvs.Add(new Vector2(u * 0.5f + 0.5f, (y - shape.bottom) / (shape.top - shape.bottom)));
                 }
             }
         }
@@ -312,8 +378,8 @@ public static class CrewBodyMeshLibrary
             for (int i = 0; i < columns; i++)
             {
                 float y = Mathf.Lerp(y0, y1, (j + 0.5f) / rows);
-                float angle = Mathf.Lerp(u0, u1, (i + 0.5f) / columns) * FaceHalfAngle(y);
-                float eye = EyeDistance(angle, y);
+                float angle = Mathf.Lerp(u0, u1, (i + 0.5f) / columns) * FaceHalfAngle(shape, y);
+                float eye = EyeDistance(shape, angle, y);
                 if (eye < 1f || (maxEyeDistance > 0f && eye > maxEyeDistance))
                 {
                     continue; // 눈구멍이거나, 눈 고리 바깥
@@ -363,48 +429,51 @@ public static class CrewBodyMeshLibrary
         return EditorAssetUtility.SaveOrLoadMesh(MeshFolder, mesh);
     }
 
-    /// <summary>높이 y에서 가면이 붙는 머리 단면 크기(0~1). 턱 아래는 머리보다 길게 뾰족해진다.</summary>
-    private static float FaceRing(float y)
+    /// <summary>높이 y에서 가면이 붙는 머리 단면 크기(0~1). 턱 아래는 모양마다 정한 크기(chinSize)까지 좁아진다.</summary>
+    private static float FaceRing(MaskShape shape, float y)
     {
-        if (y >= -0.06f)
+        if (y >= JawHeight || shape.bottom >= JawHeight)
         {
             return Mathf.Sqrt(Mathf.Max(0f, 1f - (y / HeadRadius.y) * (y / HeadRadius.y)));
         }
-        float atJaw = Mathf.Sqrt(1f - (0.06f / HeadRadius.y) * (0.06f / HeadRadius.y));
-        float t = (y + 0.06f) / (MaskBottom + 0.06f); // 0 = 턱선, 1 = 턱 끝
-        return atJaw + (0.32f - atJaw) * Mathf.Pow(t, 1.3f);
+        float atJaw = Mathf.Sqrt(1f - (JawHeight / HeadRadius.y) * (JawHeight / HeadRadius.y));
+        float t = (y - JawHeight) / (shape.bottom - JawHeight); // 0 = 턱선, 1 = 턱 끝
+        return atJaw + (shape.chinSize - atJaw) * Mathf.Pow(t, 1.3f);
     }
 
-    /// <summary>높이 y에서 가면 좌우 폭(라디안). 눈 높이가 가장 넓고 턱으로 갈수록 좁다.</summary>
-    private static float FaceHalfAngle(float y)
+    /// <summary>높이 y에서 가면 좌우 폭(라디안).</summary>
+    private static float FaceHalfAngle(MaskShape shape, float y)
     {
-        float t = (y - MaskBottom) / (MaskTop - MaskBottom); // 0 턱 ~ 1 이마
-        float width = 0.55f + 0.75f * Mathf.Sin(Mathf.Min(1f, t * 1.35f) * Mathf.PI * 0.5f) - 0.12f * Mathf.Max(0f, t - 0.8f) / 0.2f;
-        if (t < 0.3f)
+        float t = (y - shape.bottom) / (shape.top - shape.bottom); // 0 턱 ~ 1 이마
+        float width = shape.baseWidth + shape.widthSwell * Mathf.Sin(Mathf.Min(1f, t * 1.35f) * Mathf.PI * 0.5f) - shape.topNarrow * Mathf.Max(0f, t - 0.8f) / 0.2f;
+        if (shape.jawNarrowTo > 0f && t < 0.3f)
         {
             // 턱선 아래는 곧게 좁아져 각진 턱 끝이 된다 (둥근 달걀형 대신)
-            width = 0.42f + (width - 0.42f) * Mathf.Pow(t / 0.3f, 0.6f);
+            width = shape.jawNarrowTo + (width - shape.jawNarrowTo) * Mathf.Pow(t / 0.3f, 0.6f);
         }
         return width;
     }
 
-    /// <summary>머리 표면의 한 점을 바깥(노멀) 방향으로 lift만큼 띄운 위치. 콧날과 눈썹뼈를 깎은 느낌으로 더한다.</summary>
-    private static Vector3 FacePoint(float angle, float y, float lift)
+    /// <summary>머리 표면의 한 점을 바깥(노멀) 방향으로 lift만큼 띄운 위치. 모양마다 깎은 굴곡을 더한다.</summary>
+    private static Vector3 FacePoint(MaskShape shape, float angle, float y, float lift)
     {
-        float ring = FaceRing(y);
-        // cos^0.55: 정면은 평평하고 옆으로 꺾이는 각진 얼굴 (그냥 cos면 공처럼 동그랗다)
+        float ring = FaceRing(shape, y);
+        // cos^frontFlatness: 작을수록 정면은 평평하고 옆으로 꺾이는 각진 얼굴 (1이면 공처럼 동그랗다)
         float cosine = Mathf.Cos(angle);
-        float front = Mathf.Sign(cosine) * Mathf.Pow(Mathf.Abs(cosine), 0.55f);
+        float front = Mathf.Sign(cosine) * Mathf.Pow(Mathf.Abs(cosine), shape.frontFlatness);
         Vector3 p = new Vector3(HeadRadius.x * ring * Mathf.Sin(angle), y, HeadRadius.z * ring * front);
         Vector3 normal = new Vector3(p.x / (HeadRadius.x * HeadRadius.x), 0.4f * y / (HeadRadius.y * HeadRadius.y), p.z / (HeadRadius.z * HeadRadius.z)).normalized;
+
         float a = Mathf.Abs(angle);
-        // 깎은 굴곡: 콧날, 눈썹뼈, 광대, 광대 아래 볼 패임, 턱선. Bump(중심, 폭)은 종 모양 볼록 하나.
-        float nose = 0.02f * Bump(angle, 0f, 0.12f) * ((y > -0.1f && y < 0.035f) ? 1f : 0.3f);
-        float brow = 0.012f * Bump(y, EyeHeight + 0.026f, 0.011f) * (1f - 0.6f * a);
-        float cheekbone = 0.014f * Bump(a, 0.62f, 0.15f) * Bump(y, -0.02f, 0.028f);
-        float hollow = -0.006f * Bump(a, 0.5f, 0.16f) * Bump(y, -0.08f, 0.028f);
-        float jaw = 0.005f * Bump(a, 0.55f, 0.12f) * Bump(y, -0.125f, 0.02f);
-        return p + normal * (lift + nose + brow + cheekbone + hollow + jaw);
+        float nose = shape.noseHeight * Bump(angle, 0f, shape.noseWidth) * ((y > -0.1f && y < shape.eyeHeight + 0.015f) ? 1f : 0.3f);
+        // 부리: 눈 아래부터 가면 아래 끝으로 갈수록 앞으로 튀어나온다
+        float beakT = Mathf.Clamp01((shape.eyeHeight - y) / (shape.eyeHeight - shape.bottom));
+        float beak = shape.beakHeight * Bump(angle, 0f, shape.noseWidth) * Mathf.Pow(beakT, 1.2f);
+        float brow = shape.browHeight * Bump(y, shape.eyeHeight + shape.eyeHalfHeight + 0.012f, 0.011f) * (1f - 0.6f * Mathf.Min(1f, a));
+        float cheekbone = shape.cheekboneHeight * Bump(a, 0.62f, 0.15f) * Bump(y, -0.02f, 0.028f);
+        float hollow = shape.cheekHollow * Bump(a, 0.5f, 0.16f) * Bump(y, -0.08f, 0.028f);
+        float jaw = shape.jawRidge * Bump(a, 0.55f, 0.12f) * Bump(y, shape.bottom + 0.045f, 0.02f);
+        return p + normal * (lift + nose + beak + brow + cheekbone + hollow + jaw);
     }
 
     // 종 모양 볼록: value가 center일 때 1, width만큼 멀어지면 약 0.37
@@ -419,9 +488,9 @@ public static class CrewBodyMeshLibrary
     /// outer가 0보다 크면 눈 고리 무늬의 바깥 테두리(거리 outer)도 같은 방법으로 매끈하게 한다.
     /// 반환값: x = 각도, y = 높이
     /// </summary>
-    private static Vector2 SnapToEye(float angle, float y, float outer)
+    private static Vector2 SnapToEye(MaskShape shape, float angle, float y, float outer)
     {
-        float distance = EyeDistance(angle, y);
+        float distance = EyeDistance(shape, angle, y);
         float target = 1f;
         if (outer > 0f && Mathf.Abs(distance - outer) < 0.3f)
         {
@@ -432,20 +501,19 @@ public static class CrewBodyMeshLibrary
             return new Vector2(angle, y);
         }
         // EyeDistance 계산을 거꾸로 풀어서, 같은 방향으로 거리만 target이 되게 한다
-        float du = (Mathf.Abs(angle) - EyeAngle) / 0.2f;
-        float dv = (y - EyeHeight - 0.008f * du) / 0.02f;
+        float du = (Mathf.Abs(angle) - shape.eyeAngle) / shape.eyeHalfWidth;
+        float dv = (y - shape.eyeHeight - shape.eyeSlant * du) / shape.eyeHalfHeight;
         du *= target / distance;
         dv *= target / distance;
         float side = angle < 0f ? -1f : 1f;
-        return new Vector2(side * (EyeAngle + 0.2f * du), EyeHeight + 0.008f * du + 0.02f * dv);
+        return new Vector2(side * (shape.eyeAngle + shape.eyeHalfWidth * du), shape.eyeHeight + shape.eyeSlant * du + shape.eyeHalfHeight * dv);
     }
 
-    /// <summary>눈구멍 타원 안이면 1보다 작다. 바깥 눈꼬리를 아주 조금 올린다.</summary>
-    public static float EyeDistance(float angle, float y)
+    /// <summary>눈구멍 타원 안이면 1보다 작다. eyeSlant로 바깥 눈꼬리를 올리거나 내린다.</summary>
+    public static float EyeDistance(MaskShape shape, float angle, float y)
     {
-        float a = Mathf.Abs(angle);
-        float du = (a - EyeAngle) / 0.2f;
-        float dv = (y - EyeHeight - 0.008f * (a - EyeAngle) / 0.2f) / 0.02f;
+        float du = (Mathf.Abs(angle) - shape.eyeAngle) / shape.eyeHalfWidth;
+        float dv = (y - shape.eyeHeight - shape.eyeSlant * du) / shape.eyeHalfHeight;
         return Mathf.Sqrt(du * du + dv * dv);
     }
 

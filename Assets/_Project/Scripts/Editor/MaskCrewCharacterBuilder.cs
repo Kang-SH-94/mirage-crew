@@ -48,6 +48,7 @@ public static class MaskCrewCharacterBuilder
         public Color patchColor;     // 덧댄 천
         public Color bedrollColor;   // 배낭 위 침낭
         public MaskMark mark;
+        public CrewBodyMeshLibrary.MaskShape maskShape; // 가면 모양 (대원마다 다르게)
     }
 
     /// <summary>첫 번째 대원(녹슨 붉은 재킷, 이마 띠). 이름은 예전 호출 코드와 맞추려고 그대로 둔다.</summary>
@@ -62,7 +63,62 @@ public static class MaskCrewCharacterBuilder
             patchColor = Hex("#5E5A44"),
             bedrollColor = Hex("#4E5A46"),
             mark = MaskMark.EyeBand,
+            maskShape = CrewBodyMeshLibrary.HollowMask(),
         };
+    }
+
+    /// <summary>두 번째 대원: 청회색 재킷, 부리 반가면, 눈물 자국</summary>
+    public static CrewLook SlateCrew()
+    {
+        return new CrewLook
+        {
+            id = "Slate",
+            coatColor = Hex("#4E6468"),
+            markColor = Hex("#C49A4A"),
+            wrapColor = Hex("#3E4C50"),
+            patchColor = Hex("#7A5E44"),
+            bedrollColor = Hex("#7A4A34"),
+            mark = MaskMark.CheekLines,
+            maskShape = CrewBodyMeshLibrary.BeakMask(),
+        };
+    }
+
+    /// <summary>세 번째 대원: 황토색 재킷, 각진 판 가면, 한쪽 눈 고리</summary>
+    public static CrewLook OchreCrew()
+    {
+        return new CrewLook
+        {
+            id = "Ochre",
+            coatColor = Hex("#9A7A42"),
+            markColor = Hex("#4E7480"),
+            wrapColor = Hex("#6E5634"),
+            patchColor = Hex("#5A4E5A"),
+            bedrollColor = Hex("#5E5446"),
+            mark = MaskMark.EyeRing,
+            maskShape = CrewBodyMeshLibrary.BlockMask(),
+        };
+    }
+
+    /// <summary>네 번째 대원: 이끼색 재킷, 가로 틈 가면, 눈물 자국</summary>
+    public static CrewLook MossCrew()
+    {
+        return new CrewLook
+        {
+            id = "Moss",
+            coatColor = Hex("#5E6A48"),
+            markColor = Hex("#C8B27A"),
+            wrapColor = Hex("#4A503A"),
+            patchColor = Hex("#6E5A44"),
+            bedrollColor = Hex("#8A6A3A"),
+            mark = MaskMark.CheekLines,
+            maskShape = CrewBodyMeshLibrary.SlitMask(),
+        };
+    }
+
+    /// <summary>모든 대원 생김새. 멀티플레이에서 들어온 순서(번호)대로 돌아가며 쓴다.</summary>
+    public static CrewLook[] AllLooks()
+    {
+        return new[] { CoralCrew(), SlateCrew(), OchreCrew(), MossCrew() };
     }
 
     // 여러 조각이 같이 쓰는 머티리얼 묶음
@@ -79,7 +135,22 @@ public static class MaskCrewCharacterBuilder
     /// </summary>
     public static CharacterLimbAnimator Build(Transform player, CrewLook look, float visualOffsetY)
     {
-        Palette palette = CreatePalette(look);
+        return BuildWithLooks(player, new[] { look }, visualOffsetY);
+    }
+
+    /// <summary>
+    /// 생김새 여러 개를 고를 수 있는 대원을 만든다 (네트워크 대원용).
+    /// 몸은 looks[0] 색으로 한 번만 만들고, 얼굴(가면·무늬)은 생김새마다 하나씩 만들어 하나만 켠다.
+    /// 실행 중에 CrewAppearance.ApplyLook(번호)로 가면을 바꾸고 옷 색 머티리얼을 갈아 끼운다.
+    /// </summary>
+    public static CharacterLimbAnimator BuildWithLooks(Transform player, CrewLook[] looks, float visualOffsetY)
+    {
+        Palette[] palettes = new Palette[looks.Length];
+        for (int i = 0; i < looks.Length; i++)
+        {
+            palettes[i] = CreatePalette(looks[i]);
+        }
+        Palette palette = palettes[0];
 
         Transform visual = CreatePivot("Visual", player, new Vector3(0f, visualOffsetY, 0f));
 
@@ -88,7 +159,13 @@ public static class MaskCrewCharacterBuilder
 
         Transform upperBody = CreatePivot("UpperBody", visual, new Vector3(0f, HipHeight, 0f));
         BuildTorso(upperBody, palette);
-        Transform head = BuildHead(upperBody, look, palette);
+        Transform head = BuildHead(upperBody, palette);
+        GameObject[] faces = new GameObject[looks.Length];
+        for (int i = 0; i < looks.Length; i++)
+        {
+            faces[i] = BuildFace(head, looks[i], palettes[i]);
+            faces[i].SetActive(i == 0);
+        }
         BuildBackpack(upperBody, palette);
         Transform leftArm = BuildArm("LeftArm", upperBody, -1f, palette);
         Transform rightArm = BuildArm("RightArm", upperBody, 1f, palette);
@@ -102,7 +179,76 @@ public static class MaskCrewCharacterBuilder
         EditorAssetUtility.SetReference(animator, "rightArm", rightArm);
         EditorAssetUtility.SetReference(animator, "leftLeg", leftLeg);
         EditorAssetUtility.SetReference(animator, "rightLeg", rightLeg);
+
+        if (looks.Length > 1)
+        {
+            AddAppearanceSwitcher(visual, faces, palettes);
+        }
         return animator;
+    }
+
+    // 생김새 바꾸기 부품(CrewAppearance)을 붙이고, 색을 바꿀 조각을 머티리얼 종류별로 모아 넣는다.
+    // 얼굴 묶음 안의 조각은 생김새마다 따로 만들었으니 빼고 모은다.
+    private static void AddAppearanceSwitcher(Transform visual, GameObject[] faces, Palette[] palettes)
+    {
+        System.Collections.Generic.List<Renderer> coat = new System.Collections.Generic.List<Renderer>();
+        System.Collections.Generic.List<Renderer> mark = new System.Collections.Generic.List<Renderer>();
+        System.Collections.Generic.List<Renderer> wrap = new System.Collections.Generic.List<Renderer>();
+        System.Collections.Generic.List<Renderer> patch = new System.Collections.Generic.List<Renderer>();
+        System.Collections.Generic.List<Renderer> bedroll = new System.Collections.Generic.List<Renderer>();
+        Palette first = palettes[0];
+        foreach (Renderer renderer in visual.GetComponentsInChildren<Renderer>(true))
+        {
+            if (IsInsideAny(renderer.transform, faces))
+            {
+                continue;
+            }
+            Material material = renderer.sharedMaterial;
+            if (material == first.coat) coat.Add(renderer);
+            else if (material == first.mark) mark.Add(renderer);
+            else if (material == first.wrap) wrap.Add(renderer);
+            else if (material == first.patch) patch.Add(renderer);
+            else if (material == first.bedroll) bedroll.Add(renderer);
+        }
+
+        Material[] coatByLook = new Material[palettes.Length];
+        Material[] markByLook = new Material[palettes.Length];
+        Material[] wrapByLook = new Material[palettes.Length];
+        Material[] patchByLook = new Material[palettes.Length];
+        Material[] bedrollByLook = new Material[palettes.Length];
+        for (int i = 0; i < palettes.Length; i++)
+        {
+            coatByLook[i] = palettes[i].coat;
+            markByLook[i] = palettes[i].mark;
+            wrapByLook[i] = palettes[i].wrap;
+            patchByLook[i] = palettes[i].patch;
+            bedrollByLook[i] = palettes[i].bedroll;
+        }
+
+        CrewAppearance appearance = visual.gameObject.AddComponent<CrewAppearance>();
+        EditorAssetUtility.SetReferenceArray(appearance, "faceVariants", faces);
+        EditorAssetUtility.SetReferenceArray(appearance, "coatRenderers", coat.ToArray());
+        EditorAssetUtility.SetReferenceArray(appearance, "markRenderers", mark.ToArray());
+        EditorAssetUtility.SetReferenceArray(appearance, "wrapRenderers", wrap.ToArray());
+        EditorAssetUtility.SetReferenceArray(appearance, "patchRenderers", patch.ToArray());
+        EditorAssetUtility.SetReferenceArray(appearance, "bedrollRenderers", bedroll.ToArray());
+        EditorAssetUtility.SetReferenceArray(appearance, "coatByLook", coatByLook);
+        EditorAssetUtility.SetReferenceArray(appearance, "markByLook", markByLook);
+        EditorAssetUtility.SetReferenceArray(appearance, "wrapByLook", wrapByLook);
+        EditorAssetUtility.SetReferenceArray(appearance, "patchByLook", patchByLook);
+        EditorAssetUtility.SetReferenceArray(appearance, "bedrollByLook", bedrollByLook);
+    }
+
+    private static bool IsInsideAny(Transform child, GameObject[] roots)
+    {
+        foreach (GameObject root in roots)
+        {
+            if (child.IsChildOf(root.transform))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ------------------------------------------------------------------ 다리
@@ -193,7 +339,7 @@ public static class MaskCrewCharacterBuilder
 
     // ------------------------------------------------------------------ 머리
 
-    private static Transform BuildHead(Transform upperBody, CrewLook look, Palette p)
+    private static Transform BuildHead(Transform upperBody, Palette p)
     {
         Transform head = CreatePivot("Head", upperBody, new Vector3(0f, HeadHeight, 0f));
 
@@ -212,55 +358,76 @@ public static class MaskCrewCharacterBuilder
             new[] { new Vector2(0.108f, 0.122f), new Vector2(0.112f, 0.128f), new Vector2(0.122f, 0.13f) }, false, true);
         AddMesh(curtain, "NeckCurtain", head, Vector3.zero, Vector3.zero, Vector3.one, p.wrap);
 
-        // 눈구멍 뒤 어두운 그늘 (뚫린 눈으로 속이 보이지 않는 섬뜩한 인상)
-        for (int i = -1; i <= 1; i += 2)
-        {
-            AddPrimitive(PrimitiveType.Sphere, "EyeShade", head, new Vector3(i * 0.039f, CrewBodyMeshLibrary.EyeHeight, 0.1f), Vector3.zero, new Vector3(0.05f, 0.03f, 0.03f), p.eyeShade, false);
-        }
-
-        // 깎은 나무 가면: 이마(모자 챙 아래)부터 길게 뾰족한 턱까지
-        Mesh mask = CrewBodyMeshLibrary.GetFaceMask("Crew_FaceMask", CrewBodyMeshLibrary.MaskBottom, CrewBodyMeshLibrary.MaskTop, -1f, 1f, 0f, true, 0f, 64, 56);
-        AddMesh(mask, "Mask", head, Vector3.zero, Vector3.zero, Vector3.one, p.mask);
-
-        // 가면 끈: 머리 천에 딱 붙는 납작한 띠. 앞쪽은 가면 안쪽에 숨는다
-        AddMesh(ProceduralMeshLibrary.GetTorus("Torus_UnitStrap", 1f, 0.008f, 40, 6), "MaskStrap", head,
-            new Vector3(0f, CrewBodyMeshLibrary.EyeHeight + 0.01f, -0.004f), Vector3.zero, new Vector3(headRadius.x * 1.03f, 1f, headRadius.z * 1.03f), p.leather, false);
-
-        BuildMaskMark(head, look.mark, p);
         BuildHat(head, p);
         return head;
     }
 
-    // 가면 위에 칠한 대원 무늬. 가면과 같은 곡면 계산으로 만들어 가면에 딱 붙는다.
-    // 이마 문장은 쓰지 않는다 (예전 피드백: 이마 무늬가 입처럼 보이거나 어색했다). 모두 눈 주변에만 둔다.
-    private static void BuildMaskMark(Transform head, MaskMark mark, Palette p)
+    // 얼굴 묶음 하나: 눈 그늘 + 가면 + 가면 끈 + 칠 무늬. 대원 생김새마다 하나씩 만든다.
+    private static GameObject BuildFace(Transform head, CrewLook look, Palette p)
     {
-        float eye = CrewBodyMeshLibrary.EyeHeight;
+        CrewBodyMeshLibrary.MaskShape shape = look.maskShape;
+        if (string.IsNullOrEmpty(shape.id))
+        {
+            shape = CrewBodyMeshLibrary.HollowMask(); // 모양을 안 정한 생김새는 기본 가면
+        }
+        Transform face = CreatePivot("Face_" + look.id, head, Vector3.zero);
+        Vector3 headRadius = CrewBodyMeshLibrary.HeadRadius;
+
+        // 눈구멍 뒤 어두운 그늘 (뚫린 눈으로 속이 보이지 않는 섬뜩한 인상). 눈 모양 크기에 맞춘다
+        float eyeX = headRadius.x * Mathf.Sin(shape.eyeAngle);
+        float eyeZ = headRadius.z * Mathf.Cos(shape.eyeAngle) * 0.88f;
+        Vector3 shadeSize = new Vector3(Mathf.Max(0.05f, shape.eyeHalfWidth * 0.26f), shape.eyeHalfHeight * 1.6f + 0.008f, 0.03f);
+        for (int i = -1; i <= 1; i += 2)
+        {
+            AddPrimitive(PrimitiveType.Sphere, "EyeShade", face, new Vector3(i * eyeX, shape.eyeHeight, eyeZ), Vector3.zero, shadeSize, p.eyeShade, false);
+        }
+
+        // 깎은 나무 가면 (모양은 MaskShape 프리셋)
+        Mesh mask = CrewBodyMeshLibrary.GetFaceMask("Crew_FaceMask_" + shape.id, shape, shape.bottom, shape.top, -1f, 1f, 0f, true, 0f, 64, 56);
+        AddMesh(mask, "Mask", face, Vector3.zero, Vector3.zero, Vector3.one, p.mask);
+
+        // 가면 끈: 머리 천에 딱 붙는 납작한 띠. 앞쪽은 가면 안쪽에 숨는다
+        AddMesh(ProceduralMeshLibrary.GetTorus("Torus_UnitStrap", 1f, 0.008f, 40, 6), "MaskStrap", face,
+            new Vector3(0f, shape.eyeHeight + 0.01f, -0.004f), Vector3.zero, new Vector3(headRadius.x * 1.03f, 1f, headRadius.z * 1.03f), p.leather, false);
+
+        BuildMaskMark(face, look.mark, shape, p);
+        return face.gameObject;
+    }
+
+    // 가면 위에 칠한 대원 무늬. 가면과 같은 곡면 계산으로 만들어 가면에 딱 붙는다.
+    // 이마 문장은 쓰지 않는다 (예전 피드백: 이마 무늬가 어색했다). 모두 눈 주변에만 둔다.
+    private static void BuildMaskMark(Transform face, MaskMark mark, CrewBodyMeshLibrary.MaskShape shape, Palette p)
+    {
+        float eye = shape.eyeHeight;
+        float eyeHalf = shape.eyeHalfHeight;
+        string suffix = "_" + shape.id;
         const float paintLift = 0.0015f; // 칠이 가면 표면 바로 위에 오게 (깜빡임 방지로 아주 조금 띄움)
         if (mark == MaskMark.EyeBand)
         {
             // 두 눈을 가로지르는 칠 띠
-            Mesh band = CrewBodyMeshLibrary.GetFaceMask("Crew_MarkEyeBand", eye - 0.014f, eye + 0.014f, -0.8f, 0.8f, paintLift, false, 0f, 40, 4);
-            AddMesh(band, "MarkEyeBand", head, Vector3.zero, Vector3.zero, Vector3.one, p.mark, false);
+            Mesh band = CrewBodyMeshLibrary.GetFaceMask("Crew_MarkEyeBand" + suffix, shape, eye - eyeHalf - 0.002f, eye + eyeHalf + 0.002f, -0.8f, 0.8f, paintLift, false, 0f, 40, 4);
+            AddMesh(band, "MarkEyeBand", face, Vector3.zero, Vector3.zero, Vector3.one, p.mark, false);
         }
         else if (mark == MaskMark.CheekLines)
         {
-            // 눈 밑으로 흘러내린 눈물 자국 (좌우 한 줄씩)
-            Mesh left = CrewBodyMeshLibrary.GetFaceMask("Crew_MarkTearL", -0.075f, eye - 0.02f, -0.5f, -0.36f, paintLift, false, 0f, 3, 8);
-            Mesh right = CrewBodyMeshLibrary.GetFaceMask("Crew_MarkTearR", -0.075f, eye - 0.02f, 0.36f, 0.5f, paintLift, false, 0f, 3, 8);
-            AddMesh(left, "MarkTear", head, Vector3.zero, Vector3.zero, Vector3.one, p.mark, false);
-            AddMesh(right, "MarkTear", head, Vector3.zero, Vector3.zero, Vector3.one, p.mark, false);
+            // 눈 밑으로 흘러내린 눈물 자국 (좌우 한 줄씩). 짧은 반가면이면 가면 아래 끝에서 멈춘다
+            float low = Mathf.Max(shape.bottom + 0.008f, -0.09f);
+            float high = eye - eyeHalf - 0.004f;
+            Mesh left = CrewBodyMeshLibrary.GetFaceMask("Crew_MarkTearL" + suffix, shape, low, high, -0.5f, -0.36f, paintLift, false, 0f, 3, 8);
+            Mesh right = CrewBodyMeshLibrary.GetFaceMask("Crew_MarkTearR" + suffix, shape, low, high, 0.36f, 0.5f, paintLift, false, 0f, 3, 8);
+            AddMesh(left, "MarkTear", face, Vector3.zero, Vector3.zero, Vector3.one, p.mark, false);
+            AddMesh(right, "MarkTear", face, Vector3.zero, Vector3.zero, Vector3.one, p.mark, false);
         }
         else
         {
             // 한쪽 눈 둘레 고리 (비대칭이라 멀리서도 눈에 띈다)
-            Mesh ring = CrewBodyMeshLibrary.GetFaceMask("Crew_MarkEyeRing", eye - 0.045f, eye + 0.05f, -0.72f, -0.12f, paintLift, false, 1.6f, 20, 16);
-            AddMesh(ring, "MarkEyeRing", head, Vector3.zero, Vector3.zero, Vector3.one, p.mark, false);
+            Mesh ring = CrewBodyMeshLibrary.GetFaceMask("Crew_MarkEyeRing" + suffix, shape, eye - eyeHalf * 1.9f, eye + eyeHalf * 1.9f, -0.95f, -0.02f, paintLift, false, 1.6f, 32, 20);
+            AddMesh(ring, "MarkEyeRing", face, Vector3.zero, Vector3.zero, Vector3.one, p.mark, false);
         }
     }
 
     // 챙 넓은 가죽 모자 + 모자 띠(대원 색) + 띠 위에 올려 둔 황동 고글.
-    // 모자 바닥은 머리 천 윗부분을 덮고, 챙은 가면 윗선(MaskTop)보다 위에 있어 가면과 겹치지 않는다.
+    // 모자 바닥은 머리 천 윗부분을 덮고, 챙은 가면 윗선(MaskShape.top, 모든 모양 0.07)보다 위에 있어 가면과 겹치지 않는다.
     private static void BuildHat(Transform head, Palette p)
     {
         Transform hat = CreatePivot("Hat", head, new Vector3(0f, 0.09f, -0.005f));
