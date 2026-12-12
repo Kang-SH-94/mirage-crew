@@ -648,7 +648,7 @@ public static class TestMapBuilder
 
         // 가면 원정대 캐릭터 겉모습 + 팔다리 움직임 스크립트를 붙인다.
         // 컨트롤러 중심이 몸 한가운데(높이 2.2m의 절반)이므로 발바닥은 -1.1m 위치다.
-        MaskCrewCharacterBuilder.Build(player.transform, MaskCrewCharacterBuilder.CoralCrew(), -1.1f);
+        MaskCrewCharacterBuilder.Build(player.transform, MaskCrewCharacterBuilder.RustCrew(), -1.1f);
         AddFirstPersonBodyHider(player.transform);
         return player;
     }
@@ -697,7 +697,7 @@ public static class TestMapBuilder
         EditorAssetUtility.SetReference(movement, "cameraTransform", camera.transform);
 
         // 1인칭 손: 줍기·상자 열기·사다리·랜턴 들기 때 화면 아래에서 손이 올라온다
-        MaskCrewCharacterBuilder.BuildFirstPersonHands(camera.transform, player, MaskCrewCharacterBuilder.CoralCrew());
+        MaskCrewCharacterBuilder.BuildFirstPersonHands(camera.transform, player, MaskCrewCharacterBuilder.RustCrew());
     }
 
     // ---------------------------------------------------------------- HUD
