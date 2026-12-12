@@ -60,6 +60,12 @@ public class RewardRules
     [SerializeField, Min(0), Tooltip("던질 돌 하나의 값. 0이면 팔지 않는다")]
     private int stonePrice = 6;
 
+    [SerializeField, Min(0), Tooltip("붕대 하나의 값. 0이면 팔지 않는다")]
+    private int bandagePrice = 25;
+
+    [SerializeField, Min(0), Tooltip("큰 기름통 하나의 값. 0이면 팔지 않는다 (기름 병 두 개보다 약간 싸다)")]
+    private int oilCanPrice = 35;
+
     /// <summary>
     /// 보급 상자에서 파는 아이템 한 개의 값. 팔지 않는 것(나무 조각 등)은 0이다.
     /// 값은 서버만 믿는다: 참가자가 보낸 값이 아니라 방장 PC의 이 숫자로 계산한다.
@@ -70,6 +76,8 @@ public class RewardRules
         {
             case ItemKind.LanternOil: return lanternOilPrice;
             case ItemKind.Stone: return stonePrice;
+            case ItemKind.Bandage: return bandagePrice;
+            case ItemKind.OilCan: return oilCanPrice;
             default: return 0;
         }
     }

@@ -24,6 +24,12 @@ public class PlayerInventory : MonoBehaviour
     [SerializeField, Min(0), Tooltip("나무 조각을 한 번에 들 수 있는 개수")]
     private int maxWoodPieces = 4;
 
+    [SerializeField, Min(0), Tooltip("붕대를 한 번에 들 수 있는 개수")]
+    private int maxBandages = 2;
+
+    [SerializeField, Min(0), Tooltip("큰 기름통을 한 번에 들 수 있는 개수")]
+    private int maxOilCans = 1;
+
     [Header("연결 (야영지 활동 만들기 도구가 채움)")]
     [SerializeField, Tooltip("보급 상자 구매 결과를 받는 보상 서버 역할")]
     private RewardAuthority rewards;
@@ -46,7 +52,7 @@ public class PlayerInventory : MonoBehaviour
     {
         // 보물 가방 칸 수는 서버 규칙(RewardRules)이 정한다. 여기서 따로 정하면 서버와 어긋날 수 있어서 그대로 가져온다.
         int lootCapacity = rewards != null ? rewards.LootBagCapacity : 6;
-        Data = new InventoryData(new ItemRules(maxLanternOil, maxStones, maxWoodPieces, lootCapacity));
+        Data = new InventoryData(new ItemRules(maxLanternOil, maxStones, maxWoodPieces, lootCapacity, maxBandages, maxOilCans));
     }
 
     private void OnEnable()

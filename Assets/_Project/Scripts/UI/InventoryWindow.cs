@@ -4,7 +4,8 @@
 // 붙이는 곳: 가방 창 캔버스 오브젝트 (야영지 활동 만들기 도구가 만든다). 칸 연결은 도구가 채운다.
 //
 // 열려 있는 동안은 캐릭터가 움직이지 않고 마우스 커서가 풀린다 (옵션 메뉴와 같은 방식, 게임 시간은 멈추지 않는다).
-// [사용]은 랜턴 기름만 있다. 돌은 던지는 도구, 나무 조각은 모닥불에서 쓰는 것이라 줄에 설명만 있다.
+// [사용]은 랜턴 기름·큰 기름통·붕대에 있다. 돌은 던지는 도구, 나무 조각은 모닥불에서 쓰는 것이라 줄에 설명만 있다.
+// 줄마다 코드로 그린 아이템 그림이 왼쪽에 있고, 아래쪽에 랜턴 켜기·끄기 버튼이 있다 (L 키).
 //
 // 성능: 가방 개수나 언어가 바뀔 때, 또 창을 열 때만 글자를 고친다.
 // =============================================================================
@@ -20,6 +21,8 @@ public class InventoryWindow : GameplayPanel
     {
         [Tooltip("이 줄이 보여 줄 아이템 종류")]
         public ItemKind kind;
+        [Tooltip("아이템 그림 (ItemIconLibrary가 코드로 그린 그림이 들어간다)")]
+        public Image iconImage;
         [Tooltip("아이템 이름 글자")]
         public Text nameText;
         [Tooltip("개수 글자 (예: 1 / 2)")]
@@ -39,6 +42,15 @@ public class InventoryWindow : GameplayPanel
 
     [SerializeField, Tooltip("랜턴 연료 (연료 글자와 사용 가능 여부에 쓴다)")]
     private LanternFuel lanternFuel;
+
+    [SerializeField, Tooltip("붕대를 쓸 수 있는지(체력이 가득이 아닌지) 보려고 읽는 체력")]
+    private PlayerHealth health;
+
+    [SerializeField, Tooltip("랜턴 켜기·끄기 버튼 (L 키와 같다)")]
+    private Button lanternToggleButton;
+
+    [SerializeField, Tooltip("랜턴 켜기·끄기 버튼 글자")]
+    private Text lanternToggleText;
 
     [SerializeField, Tooltip("아이템 한 줄씩")]
     private ItemRow[] rows;
@@ -67,6 +79,10 @@ public class InventoryWindow : GameplayPanel
         if (closeButton != null)
         {
             closeButton.onClick.AddListener(Close);
+        }
+        if (lanternToggleButton != null)
+        {
+            lanternToggleButton.onClick.AddListener(OnLanternToggleClicked);
         }
     }
 
@@ -138,6 +154,15 @@ public class InventoryWindow : GameplayPanel
         }
     }
 
+    private void OnLanternToggleClicked()
+    {
+        if (itemUser != null)
+        {
+            itemUser.ToggleLantern();
+            Refresh();
+        }
+    }
+
     private void OnUseClicked(ItemKind kind)
     {
         if (itemUser != null)
@@ -175,19 +200,30 @@ public class InventoryWindow : GameplayPanel
         {
             ItemRow row = rows[i];
             int count = data.GetCount(row.kind);
+            if (row.iconImage != null)
+            {
+                row.iconImage.sprite = ItemIconLibrary.Get(row.kind);
+                row.iconImage.color = count > 0 ? Color.white : new Color(1f, 1f, 1f, 0.35f); // 없는 물건은 흐리게
+            }
             row.nameText.text = PlayerInventory.GetItemName(row.kind);
             row.countText.text = string.Format(Localization.Get("inventory.count"), count, data.GetMax(row.kind));
             row.descriptionText.text = Localization.Get("item." + (int)row.kind + ".desc");
             if (row.useButton != null)
             {
-                // 기름이 없거나 연료가 가득이면 누를 수 없다 (아끼게)
-                bool canUse = count > 0 && (lanternFuel == null || !lanternFuel.IsFull);
-                row.useButton.interactable = canUse;
+                // 없거나, 쓸 필요가 없으면(연료·체력이 가득) 누를 수 없다 (아끼게)
+                bool needed = row.kind == ItemKind.Bandage
+                    ? health != null && health.CurrentHealth < health.MaxHealth
+                    : lanternFuel == null || !lanternFuel.IsFull;
+                row.useButton.interactable = count > 0 && needed;
             }
         }
         if (lootText != null)
         {
             RefreshLoot(data);
+        }
+        if (lanternToggleText != null && itemUser != null)
+        {
+            lanternToggleText.text = Localization.Get(itemUser.IsLanternOn() ? "lantern.toggle.turnOff" : "lantern.toggle.turnOn");
         }
         if (fuelText != null && lanternFuel != null)
         {
