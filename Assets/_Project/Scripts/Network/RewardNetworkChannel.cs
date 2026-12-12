@@ -350,4 +350,31 @@ public class RewardNetworkChannel : NetworkBehaviour
             authority.ClientReceiveLootSold(soldCount, gold);
         }
     }
+
+    // =====================================================================================
+    // 유물 보상: 길잡이·보물방 상태(모두에게), 속삭임(바친 사람에게만)
+    // =====================================================================================
+
+    public void BroadcastRelicStatus(int delivered, int total, int pending, int active) => RelicStatusRpc(delivered, total, pending, active);
+
+    [Rpc(SendTo.NotServer)]
+    private void RelicStatusRpc(int delivered, int total, int pending, int active)
+    {
+        if (authority != null)
+        {
+            authority.ClientApplyRelicStatus(delivered, total, pending, active);
+        }
+    }
+
+    // 방장 PC에서 부른다: 속삭임을 바친 사람에게만 보낸다.
+    public void SendRelicWhisper(byte whisper, int a, int b) => RelicWhisperRpc(whisper, a, b);
+
+    [Rpc(SendTo.Owner)]
+    private void RelicWhisperRpc(byte whisper, int a, int b)
+    {
+        if (authority != null)
+        {
+            authority.ClientReceiveRelicWhisper(whisper, a, b);
+        }
+    }
 }

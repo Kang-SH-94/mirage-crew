@@ -190,6 +190,7 @@ public static class ExpeditionMapBuilder
         EditorAssetUtility.SetReference(director, "hallucination", hallucination);
         EditorAssetUtility.SetReference(director, "rewards", Object.FindFirstObjectByType<RewardAuthority>());
         EditorAssetUtility.SetReference(director, "lookSwitcher", lookSwitcher);
+        BuildRouteGuide(hud, director, Object.FindFirstObjectByType<RewardAuthority>());
 
         // 화면 위 가운데 첫 줄 (y 12~44): "목표: 중간 캠프 1", "모두 모이면 출발 (2/3)", "출발까지 7" ...
         // 둘째 줄(y 48~76)은 네트워크 상태 글자, 그 아래(y 80부터)는 개발용 상자라서 서로 겹치지 않는다.
@@ -294,6 +295,51 @@ public static class ExpeditionMapBuilder
     // ---------------------------------------------------------------- 탈출구 표시
 
     // 탈출구: 연기 신호용 높은 장대와 깃발 (멀리서도 "저기가 끝"으로 보이게). 장대는 땅에 박고 돌로 괸다.
+    // 유물 길잡이 (화면 오른쪽 가운데): 야영지에 유물을 바치면 이 지역의 목표를 가리키는 화살표와 거리가 보인다.
+    // 오른쪽 가운데는 체력(왼쪽 위), 골드(오른쪽 위), E 안내(아래 가운데), 가방 요약(왼쪽 아래)과 겹치지 않는 빈 자리다.
+    private static void BuildRouteGuide(Transform hud, RunDirector director, RewardAuthority rewards)
+    {
+        GameObject root = new GameObject("RouteGuide", typeof(RectTransform));
+        root.transform.SetParent(hud, false);
+        RectTransform rootRect = root.GetComponent<RectTransform>();
+        rootRect.anchorMin = new Vector2(1f, 0.5f);
+        rootRect.anchorMax = new Vector2(1f, 0.5f);
+        rootRect.pivot = new Vector2(1f, 0.5f);
+        rootRect.anchoredPosition = new Vector2(-40f, 0f);
+        rootRect.sizeDelta = new Vector2(180f, 150f);
+
+        GameObject arrowObject = new GameObject("Arrow", typeof(RectTransform), typeof(Image));
+        arrowObject.transform.SetParent(root.transform, false);
+        RectTransform arrowRect = arrowObject.GetComponent<RectTransform>();
+        arrowRect.anchorMin = new Vector2(0.5f, 1f);
+        arrowRect.anchorMax = new Vector2(0.5f, 1f);
+        arrowRect.pivot = new Vector2(0.5f, 1f);
+        arrowRect.anchoredPosition = new Vector2(0f, -4f);
+        arrowRect.sizeDelta = new Vector2(84f, 84f);
+        Image arrow = arrowObject.GetComponent<Image>();
+        arrow.color = new Color(0.93f, 0.82f, 0.52f, 0.85f); // 은은한 금빛, 깜빡임 없음
+        arrow.raycastTarget = false;
+
+        Text distance = TestMapBuilder.CreateHudText("GuideDistance", root.transform, Vector2.zero);
+        RectTransform distanceRect = distance.rectTransform;
+        distanceRect.anchorMin = new Vector2(0.5f, 0f);
+        distanceRect.anchorMax = new Vector2(0.5f, 0f);
+        distanceRect.pivot = new Vector2(0.5f, 0f);
+        distanceRect.anchoredPosition = new Vector2(0f, 6f);
+        distanceRect.sizeDelta = new Vector2(180f, 44f);
+        distance.alignment = TextAnchor.MiddleCenter;
+        distance.fontSize = 28;
+        distance.resizeTextForBestFit = true;
+        distance.resizeTextMinSize = 16;
+        distance.resizeTextMaxSize = 28;
+
+        RouteGuideView view = root.AddComponent<RouteGuideView>();
+        EditorAssetUtility.SetReference(view, "rewards", rewards);
+        EditorAssetUtility.SetReference(view, "director", director);
+        EditorAssetUtility.SetReference(view, "arrowImage", arrow);
+        EditorAssetUtility.SetReference(view, "distanceText", distance);
+    }
+
     private static void BuildExitBeacon(Transform parent, TestMapMaterials materials, Vector3 exitPoint)
     {
         Transform beacon = new GameObject("ExitBeacon").transform;

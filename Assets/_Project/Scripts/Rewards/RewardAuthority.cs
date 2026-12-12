@@ -41,6 +41,12 @@ public class RewardAuthority : MonoBehaviour
     [SerializeField, Tooltip("상자 개수")]
     private int chestCount;
 
+    [SerializeField, Tooltip("유물 번호별 종류 (고대 유물 네 가지). 비어 있으면 번호 순서대로 돌아가며 정한다")]
+    private RelicKind[] relicKinds;
+
+    [SerializeField, Tooltip("환각 서버 역할. 유물의 속삭임(숨겨진 정보)을 물어볼 때 쓴다. 없으면 속삭임이 없다")]
+    private HallucinationAuthority hallucination;
+
     [SerializeField, Tooltip("무거운 유물 개수")]
     private int relicCount;
 
@@ -133,6 +139,18 @@ public class RewardAuthority : MonoBehaviour
         ledger = new RewardLedger(rules, MaxPlayers, pickupKinds, chestCount, relicCount, seed);
         // 방장의 접속 번호는 Netcode에서 언제나 0이다 (NetworkManager.ServerClientId).
         slots = new RewardPlayerSlots(MaxPlayers, 0);
+        relicProgress = new RelicProgress(BuildRelicKinds());
+    }
+
+    // 유물 번호별 종류. 맵 빌더가 정해 준 값이 있으면 그것을, 모자라는 번호는 순서대로 돌아가며 채운다.
+    private RelicKind[] BuildRelicKinds()
+    {
+        RelicKind[] result = new RelicKind[relicCount];
+        for (int i = 0; i < result.Length; i++)
+        {
+            result[i] = relicKinds != null && i < relicKinds.Length ? relicKinds[i] : RelicRules.KindForIndex(i);
+        }
+        return result;
     }
 
     // ---------------------------------------------------------------- 네트워크 상태가 바뀔 때
@@ -607,6 +625,7 @@ public class RewardAuthority : MonoBehaviour
             return false;
         }
         ulong carrierClientId = slots.GetClientId(slot);
+        RelicCarryChanged?.Invoke(slot, relicId, true);
         if (slot != RewardPlayerSlots.LocalSlot)
         {
             world.ApplyRelicCarried(relicId, carrierClientId); // 방장 화면: 그 사람 대원이 들고 간다
@@ -626,6 +645,7 @@ public class RewardAuthority : MonoBehaviour
         }
         ledger.ReleaseRelic(slot, relicId);
         PublishRelicPlaced(slot, relicId, position, yaw, false);
+        RelicCarryChanged?.Invoke(slot, relicId, false);
     }
 
     private bool ServerDeliverRelic(int slot, int relicId, Vector3 position, float yaw, bool isInsideCamp)
@@ -636,6 +656,8 @@ public class RewardAuthority : MonoBehaviour
         }
         SendPocket(slot);
         PublishRelicPlaced(slot, relicId, position, yaw, true);
+        RelicCarryChanged?.Invoke(slot, relicId, false);
+        OnRelicDelivered(slot, relicId);
         return true;
     }
 
@@ -650,6 +672,87 @@ public class RewardAuthority : MonoBehaviour
         {
             Broadcaster.BroadcastRelicPlaced(relicId, position, yaw, delivered, slots.GetClientId(slot));
         }
+    }
+
+    // =====================================================================================
+    // 유물 보상: 길잡이(다음 지역의 길 밝히기), 속삭임(바친 사람만 받는 정보), 숨은 보물방
+    // 무엇을 얼마나 밝힐지는 서버만 정한다. 길잡이 칸 수와 "조각을 다 모았는지"는 모두가 아는 팀 정보라서
+    // 모두에게 보내고, 속삭임은 바친 사람에게만 보낸다 (CLAUDE.md 7번).
+    // =====================================================================================
+
+    private RelicProgress relicProgress;
+
+    /// <summary>이 PC 화면의 유물 상태가 바뀌었을 때 (바친 조각 수, 전체 조각 수, 다음 지역용 칸, 지금 지역 칸). 길잡이와 보물방이 듣는다.</summary>
+    public event Action<int, int, int, int> RelicStatusChanged;
+
+    /// <summary>이 PC의 내가 유물을 바쳐 속삭임을 받았을 때 (종류, a, b). 숫자 뜻은 HallucinationAuthority.ResolveWhisper 참고. 가방이 안내 글자로 바꾼다.</summary>
+    public event Action<WhisperKind, int, int> RelicWhisper;
+
+    /// <summary>
+    /// (서버 쪽 전용) 누군가 유물을 들거나 내려놓았을 때 (칸 번호, 유물 번호, 들었는지). 몬스터가 "유물을 든 사람을 쫓기"에 쓴다.
+    /// 몬스터 기능이 합쳐질 때 여기에 연결한다 (README의 "유물 보상" 참고).
+    /// </summary>
+    public event Action<int, int, bool> RelicCarryChanged;
+
+    public int RelicDeliveredCount => relicProgress != null ? relicProgress.DeliveredCount : 0;
+    public int RelicTotalCount => relicProgress != null ? relicProgress.TotalCount : 0;
+    public int RelicActiveSegments => relicProgress != null ? relicProgress.ActiveSegments : 0;
+    public int RelicPendingSegments => relicProgress != null ? relicProgress.PendingSegments : 0;
+    public bool AllRelicsCollected => relicProgress != null && relicProgress.AllCollected;
+
+    // 방장·혼자 PC에서만 불린다. 새 지역이 시작되었다: 모아 둔 길잡이 칸이 이 지역에서 밝아진다.
+    public void ServerBeginRegion()
+    {
+        if (relicProgress == null || clientMode)
+        {
+            return;
+        }
+        relicProgress.BeginRegion();
+        PublishRelicStatus();
+    }
+
+    private void PublishRelicStatus()
+    {
+        RelicStatusChanged?.Invoke(relicProgress.DeliveredCount, relicProgress.TotalCount, relicProgress.PendingSegments, relicProgress.ActiveSegments);
+        if (Broadcaster != null)
+        {
+            Broadcaster.BroadcastRelicStatus(relicProgress.DeliveredCount, relicProgress.TotalCount, relicProgress.PendingSegments, relicProgress.ActiveSegments);
+        }
+    }
+
+    // 유물을 바친 직후: 길잡이 칸을 더하고, 바친 사람에게만 속삭임을 보낸다.
+    private void OnRelicDelivered(int slot, int relicId)
+    {
+        if (!relicProgress.TryDeliver(relicId, out RelicDeliveryOutcome outcome))
+        {
+            return;
+        }
+        PublishRelicStatus();
+        if (hallucination == null)
+        {
+            return;
+        }
+        hallucination.ResolveWhisper(slots.GetClientId(slot), outcome.whisper, out int a, out int b);
+        if (slot == RewardPlayerSlots.LocalSlot)
+        {
+            RelicWhisper?.Invoke(outcome.whisper, a, b);
+        }
+        else if (TryGetChannel(slot, out RewardNetworkChannel channel))
+        {
+            channel.SendRelicWhisper((byte)outcome.whisper, a, b);
+        }
+    }
+
+    /// <summary>참가자 PC: 방장 PC가 알려 준 유물 상태.</summary>
+    public void ClientApplyRelicStatus(int delivered, int total, int pending, int active)
+    {
+        RelicStatusChanged?.Invoke(delivered, total, pending, active);
+    }
+
+    /// <summary>참가자 PC: 방장 PC가 보낸 속삭임.</summary>
+    public void ClientReceiveRelicWhisper(byte whisperValue, int a, int b)
+    {
+        RelicWhisper?.Invoke((WhisperKind)whisperValue, a, b);
     }
 
     // ---------------------------------------------------------------- 서버: 한 사람에게만 보내기
@@ -741,6 +844,7 @@ public class RewardAuthority : MonoBehaviour
         for (int i = 0; i < count && i < releasedRelicBuffer.Length; i++)
         {
             int relicId = releasedRelicBuffer[i];
+            RelicCarryChanged?.Invoke(slot, relicId, false);
             if (world.DropRelicOfLeaver(relicId, out Vector3 position, out float yaw) && Broadcaster != null)
             {
                 Broadcaster.BroadcastRelicPlaced(relicId, position, yaw, false, clientId);
