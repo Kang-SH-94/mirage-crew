@@ -26,6 +26,12 @@ public static class TrapShapeBuilder
     /// </summary>
     public static GameObject CreateTrapShape(TrapKind kind, string name, Transform parent, TestMapMaterials materials)
     {
+        return CreateTrapShape(kind, name, parent, materials, false);
+    }
+
+    /// <param name="indoor">동굴·던전 바닥용 겉모습 (풀·흙 대신 바닥과 같은 돌판). 지금은 가시 발판만 실내용이 있다.</param>
+    public static GameObject CreateTrapShape(TrapKind kind, string name, Transform parent, TestMapMaterials materials, bool indoor)
+    {
         GameObject root = new GameObject(name);
         root.transform.SetParent(parent, false);
         Transform visual = CreateGroup("Visual", root.transform, Vector3.zero);
@@ -33,7 +39,7 @@ public static class TrapShapeBuilder
         switch (kind)
         {
             case TrapKind.SpikePlate:
-                GroundTrapShapes.BuildSpikePlate(root, visual, materials);
+                GroundTrapShapes.BuildSpikePlate(root, visual, materials, indoor);
                 break;
             case TrapKind.Snare:
                 GroundTrapShapes.BuildSnare(root, visual, materials);
@@ -191,6 +197,32 @@ public static class TrapShapeBuilder
         Transform stick = CreateCylinder(name, parent, material, castShadow);
         TrapMotion.StretchBetween(stick, parent.TransformPoint(localFrom), parent.TransformPoint(localTo), thickness);
         return stick;
+    }
+
+    /// <summary>
+    /// 가짜 함정(환각) 모양에 실내용 겉모습을 더한다. 지금 Visual 아래 것들은 "OutdoorLook"으로 묶고,
+    /// 옆에 바닥 돌판 덮개 "IndoorLook"을 만든다. 어느 쪽을 켤지는 PhantomObject가 나타날 자리를 보고 정한다.
+    /// </summary>
+    public static void AddIndoorPhantomLook(PhantomObject phantom, TestMapMaterials materials)
+    {
+        Transform visual = phantom.transform.Find("Visual");
+        Transform outdoor = CreateGroup("OutdoorLook", visual, Vector3.zero);
+        // 거꾸로 돌면서 옮긴다 (앞에서부터 옮기면 번호가 당겨져 하나씩 건너뛴다)
+        for (int i = visual.childCount - 1; i >= 0; i--)
+        {
+            Transform child = visual.GetChild(i);
+            if (child != outdoor)
+            {
+                child.SetParent(outdoor, false);
+            }
+        }
+        Transform indoor = CreateGroup("IndoorLook", visual, Vector3.zero);
+        MeshRenderer slab = GroundTrapShapes.BuildIndoorCover(indoor, materials.path, materials.trapHole);
+        indoor.gameObject.SetActive(false);
+
+        EditorAssetUtility.SetReference(phantom, "outdoorLook", outdoor.gameObject);
+        EditorAssetUtility.SetReference(phantom, "indoorLook", indoor.gameObject);
+        EditorAssetUtility.SetReference(phantom, "indoorFloorSlab", slab);
     }
 
     /// <summary>밟았는지 감지하는 범위 (보이지 않음).</summary>

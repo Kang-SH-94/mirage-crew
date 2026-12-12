@@ -9,6 +9,9 @@
 //   그래서 평소에는 "몸 기준점 + 눈 높이"라는 흔들리지 않는 위치를 쓰고,
 //   쓰러지거나 올가미에 매달렸을 때만 실제 머리(Head 피벗) 위치로 부드럽게 옮겨 간다.
 //
+// 개발용 3인칭 보기 (F1, 개발 빌드와 에디터에서만): 1인칭에서는 내 모습이 안 보여서, 뒤에서 내 캐릭터를 보는 시점으로 잠깐 바꾼다.
+//   켜면 숨겼던 내 윗몸을 다시 보이게 하고 1인칭 손을 숨긴다. 다시 누르면 1인칭으로 돌아온다.
+//
 // 마우스 커서: 평소에는 잠겨(숨김) 있고, Esc로 옵션 메뉴를 열면 풀린다. 메뉴를 닫으면 다시 잠긴다.
 // 실행 순서: 쓰러짐(100)·매달림(110) 동작이 머리를 옮긴 "다음"에 따라가야 해서 120으로 둔다.
 //            맞았을 때 화면 밀림(CameraHitKick)은 이보다 뒤(130)에 더해진다.
@@ -27,7 +30,7 @@ public class PlayerCameraController : MonoBehaviour
     private Transform head;
 
     [Header("눈 위치")]
-    [SerializeField, Tooltip("플레이어 기준점(몸 가운데, 발에서 1m)에서 눈까지의 높이 (미터). 0.7이면 발에서 1.7m")]
+    [SerializeField, Tooltip("플레이어 기준점(몸 가운데, 발에서 1.1m)에서 눈까지의 높이 (미터). 0.7이면 발에서 1.8m (가면 눈 높이)")]
     private float eyeHeight = 0.7f;
 
     [SerializeField, Tooltip("눈을 몸 가운데보다 앞으로 얼마나 내밀지 (미터). 아래를 볼 때 내 가슴 속이 보이지 않게 한다")]
@@ -52,7 +55,19 @@ public class PlayerCameraController : MonoBehaviour
     [SerializeField, Tooltip("내려다볼 수 있는 최대 각도")]
     private float maxPitch = 80f;
 
+    [Header("개발용 3인칭 보기 (F1)")]
+    [SerializeField, Tooltip("3인칭 보기에서 카메라가 캐릭터 뒤로 떨어지는 거리 (미터)")]
+    private float debugThirdPersonDistance = 3.5f;
+
+    [SerializeField, Tooltip("3인칭 보기에서 카메라가 바라보는 점의 높이 (몸 가운데 기준, 미터)")]
+    private float debugThirdPersonLookHeight = 0.5f;
+
     private InputAction lookAction;
+
+    // 개발용 3인칭 보기에 쓰는 부품 (Awake에서 한 번만 찾는다. 없으면 null)
+    private FirstPersonBodyHider bodyHider;
+    private FirstPersonHands firstPersonHands;
+    private bool isDebugThirdPerson;
 
     // 같은 오브젝트의 화면 흔들림 (없으면 null). Awake에서 한 번만 찾아 둔다.
     private CameraShake cameraShake;
@@ -83,9 +98,12 @@ public class PlayerCameraController : MonoBehaviour
         {
             target.TryGetComponent(out playerMovement);
             target.TryGetComponent(out playerHealth);
+            bodyHider = target.GetComponentInChildren<FirstPersonBodyHider>(true);
             // 시작 방향은 플레이어가 보는 쪽. 첫 프레임에 화면이 튀지 않게 한다.
             yaw = target.eulerAngles.y;
         }
+
+        firstPersonHands = GetComponentInChildren<FirstPersonHands>(true);
 
         // 1인칭에서는 내 손·몸이 카메라 바로 앞에 있으므로 가까운 곳까지 그려야 한다.
         if (TryGetComponent(out Camera ownCamera))
@@ -126,6 +144,26 @@ public class PlayerCameraController : MonoBehaviour
         {
             SetCursorLocked(false);
         }
+
+        // 개발용 3인칭 보기 켜고 끄기. 출시 빌드(개발 빌드가 아닌 것)에서는 동작하지 않는다.
+        Keyboard keyboard = Keyboard.current;
+        if (Debug.isDebugBuild && wantCursorLocked && keyboard != null && keyboard.f1Key.wasPressedThisFrame)
+        {
+            SetDebugThirdPerson(!isDebugThirdPerson);
+        }
+    }
+
+    private void SetDebugThirdPerson(bool on)
+    {
+        isDebugThirdPerson = on;
+        if (bodyHider != null)
+        {
+            bodyHider.SetHidden(!on);
+        }
+        if (firstPersonHands != null)
+        {
+            firstPersonHands.gameObject.SetActive(!on);
+        }
     }
 
     // 카메라는 LateUpdate에서 움직인다.
@@ -155,6 +193,12 @@ public class PlayerCameraController : MonoBehaviour
 
         Quaternion rotation = Quaternion.Euler(pitch, yaw, 0f);
         Vector3 position = GetEyePosition(Time.deltaTime);
+        if (isDebugThirdPerson)
+        {
+            // 몸 가운데 조금 위를 보며, 보는 방향 반대쪽(뒤)으로 떨어진 곳에 카메라를 둔다. 벽 충돌은 따지지 않는다 (개발용).
+            Vector3 lookPoint = target.position + Vector3.up * debugThirdPersonLookHeight;
+            position = lookPoint - rotation * Vector3.forward * debugThirdPersonDistance;
+        }
 
         // 함정이 터졌으면 화면을 살짝 흔든다 (설정에서 끄면 아무것도 안 한다).
         if (cameraShake != null)

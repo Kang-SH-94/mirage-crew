@@ -40,6 +40,7 @@ public class SlidingStoneDoor : MonoBehaviour
             return;
         }
         isOpening = true;
+        AudioDirector.PlaySfx(SfxNames.StoneSlide, transform.position);
         enabled = true;
         if (shakeAmount > 0f)
         {

@@ -206,6 +206,22 @@ public class PlayerHealth : MonoBehaviour, ICrewHealthEvents
     }
 
     /// <summary>
+    /// 체력을 채운다 (야영지 모닥불 쉬기 등). 최대 체력을 넘지 않고, 쓰러져 있으면 채워지지 않는다
+    /// (쓰러진 사람은 유령이라 채워지지 않는다). 실제로 채워진 양을 돌려준다.
+    /// </summary>
+    public int Heal(int amount)
+    {
+        if (isDead || amount <= 0 || currentHealth >= maxHealth)
+        {
+            return 0;
+        }
+        int before = currentHealth;
+        currentHealth = Mathf.Min(maxHealth, currentHealth + amount);
+        HealthChanged?.Invoke(currentHealth, maxHealth);
+        return currentHealth - before;
+    }
+
+    /// <summary>
     /// Revive()에 위치를 안 줬을 때 살아날 자리를 바꾼다. 15분 원정 맵에서 새 지역으로 출발할 때 판 진행(RunDirector)이 부른다.
     /// 쓰러져도 저절로 여기서 살아나지는 않는다 (체크포인트 없음). 나중에 "캠프에서 부활"을 넣을 때 쓴다.
     /// </summary>

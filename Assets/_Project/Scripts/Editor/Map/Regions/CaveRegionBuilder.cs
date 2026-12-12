@@ -131,7 +131,7 @@ public static class CaveRegionBuilder
         };
         result.traps = RegionContentBuilder.BuildSpikeTraps(root, materials,
             new[] { PointAt(main, 13f, 0.3f), PointAt(main, 29f, -0.6f), PointAt(branch, 13.8f, 0.2f) }, // 곁굴 함정은 막다른 끝 보물(15.5) 바로 앞 (욕심 테스트)
-            new[] { 10f, 75f, 40f });
+            new[] { 10f, 75f, 40f }, true); // 실내: 동굴 바닥 돌 덮개
         // 막다른 곁굴 끝 보물이 가장 비싸다 (우상 조각). 길 위 보물은 싸게.
         result.treasureKinds = new[] { LootKind.OldCoins, LootKind.RoughGem, LootKind.ExplorerPouch, LootKind.IdolFragment };
         result.treasures = RegionContentBuilder.BuildTreasures(root, materials,
@@ -450,25 +450,40 @@ public static class CaveRegionBuilder
 
     // ------------------------------------------------------------------ 장식
 
-    // 천장 틈 빛이 닿는 바닥에만 이끼 풀이 자란다 (지형 규칙: 빛 없는 동굴 바닥엔 풀이 없다)
+    // 천장 틈 빛이 닿는 바닥에만 낮은 이끼가 낀다 (지형 규칙: 빛 없는 동굴 바닥엔 식물이 없다).
+    // 예전엔 야외 풀 포기를 써서 "동굴인데 여기만 풀밭"으로 보였다 (테스트 지적).
+    // 지금은 바닥에 납작하게 붙은 이끼 방석 + 위에서 떨어진 돌 부스러기. 풀잎처럼 서 있는 것은 없다.
     private static void AddShaftMoss(Transform root, Vector3 floorPoint, TestMapMaterials materials, int seed)
     {
         Transform moss = new GameObject("ShaftMoss").transform;
         moss.SetParent(root, false);
         moss.position = floorPoint;
-        Mesh tuft = NatureMeshLibrary.GetGrassTuft("Grass_Tuft", 7, 0.45f, 0.07f, 41);
+        Mesh cushion = NatureMeshLibrary.GetLumpySphere("Lumpy_CaveMoss", 1, 0.25f, 47);
+        Mesh pebble = NatureMeshLibrary.GetLumpySphere("Lumpy_CavePebble", 1, 0.2f, 53);
         Material green = EditorAssetUtility.CreateOrLoadLitMaterial("Assets/_Project/Art/Materials/Map/RegionProps", "M_Region_CaveMoss",
-            TestMapMaterials.HexColor("#5E6E44"), 0.05f, null);
-        green.SetFloat("_Cull", 0f); // 풀잎 뒷면도 그린다
+            TestMapMaterials.HexColor("#4E5A3C"), 0.05f, null); // 젖은 바위 위 어두운 이끼색 (빛 받으면 조금 밝아진다)
         System.Random random = new System.Random(seed);
-        for (int i = 0; i < 16; i++)
+        for (int i = 0; i < 7; i++)
         {
             float angle = (float)random.NextDouble() * Mathf.PI * 2f;
-            float distance = Mathf.Sqrt((float)random.NextDouble()) * 1.1f; // 빛 동그라미 안에 고르게
+            float distance = Mathf.Sqrt((float)random.NextDouble()) * 1.1f; // 빛 동그라미 안에만
             Vector3 p = floorPoint + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * distance;
-            GameObject part = RegionMeshKit.Place("Moss", moss, tuft, green, p, Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f),
-                RegionMeshKit.ColliderKind.None, false);
-            part.transform.localScale = Vector3.one * (0.5f + (float)random.NextDouble() * 0.4f);
+            // 이끼 방석: 넓고 아주 낮게 (높이 3~5cm). 반은 바닥 속에 묻어 가장자리가 바닥에 스며든다.
+            float width = 0.25f + (float)random.NextDouble() * 0.3f;
+            GameObject part = RegionMeshKit.Place("Moss", moss, cushion, green, p - Vector3.up * 0.015f,
+                Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f), RegionMeshKit.ColliderKind.None, false);
+            part.transform.localScale = new Vector3(width, 0.04f + (float)random.NextDouble() * 0.02f, width * 0.8f);
+        }
+        for (int i = 0; i < 6; i++)
+        {
+            // 천장 틈에서 떨어진 작은 돌 부스러기 (반쯤 묻힘, 밟고 지나갈 수 있는 크기)
+            float angle = (float)random.NextDouble() * Mathf.PI * 2f;
+            float distance = 0.3f + (float)random.NextDouble() * 1.0f;
+            Vector3 p = floorPoint + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * distance;
+            float size = 0.06f + (float)random.NextDouble() * 0.08f;
+            GameObject part = RegionMeshKit.Place("Pebble", moss, pebble, materials.boulder, p - Vector3.up * size * 0.3f,
+                Quaternion.Euler((float)random.NextDouble() * 360f, (float)random.NextDouble() * 360f, 0f), RegionMeshKit.ColliderKind.None, false);
+            part.transform.localScale = new Vector3(size, size * 0.6f, size * 0.85f);
         }
     }
 
@@ -485,20 +500,29 @@ public static class CaveRegionBuilder
         Vector3 up = (top - bottom).normalized;
         float length = Vector3.Distance(bottom, top);
         Quaternion along = Quaternion.FromToRotation(Vector3.up, up);
-        Mesh rail = RegionMeshKit.Cylinder(0.045f, 0.04f, length, 8);
+        Quaternion across = Quaternion.FromToRotation(Vector3.up, sides[i]);
+        Mesh rung = RegionMeshKit.Cylinder(0.03f, 0.03f, 0.5f, 6);
+        // 들어온 구멍의 사다리는 오를 수 없다 (지나온 지역으로 돌아가지 않는다). 예전엔 멀쩡한 사다리인데 안 올라가져서
+        // "버그"처럼 보였다 (테스트 지적). 이제 아래 절반이 부러져 바닥에 쓰러져 있어 "못 올라가는 이유"가 보인다
+        // (CLAUDE.md 11번: 되돌아가기를 막을 때는 보이는 이유를 둔다).
+        float startD = climbable ? 0f : length * 0.55f;
+        Mesh rail = RegionMeshKit.Cylinder(0.045f, 0.04f, length - startD, 8);
         for (int s = -1; s <= 1; s += 2)
         {
-            RegionMeshKit.Place("Rail", ladder, rail, materials.plankDark, bottom + sides[i] * (s * 0.24f) - Vector3.up * 0.05f, along, RegionMeshKit.ColliderKind.None);
+            RegionMeshKit.Place("Rail", ladder, rail, materials.plankDark, bottom + up * startD + sides[i] * (s * 0.24f) - Vector3.up * 0.05f, along, RegionMeshKit.ColliderKind.None);
         }
-        Mesh rung = RegionMeshKit.Cylinder(0.03f, 0.03f, 0.5f, 6);
-        Quaternion across = Quaternion.FromToRotation(Vector3.up, sides[i]);
         for (float d = 0.35f; d < length - 0.2f; d += 0.35f)
         {
+            if (d < startD + 0.1f)
+            {
+                continue;
+            }
             RegionMeshKit.Place("Rung", ladder, rung, materials.plankLight, bottom + up * d - sides[i] * 0.25f, across, RegionMeshKit.ColliderKind.None, false);
         }
         if (!climbable)
         {
-            return; // 들어온 구멍의 사다리는 보이기만 한다 (위는 지나온 지역이라 되돌아가지 않는다)
+            BuildFallenLadderPiece(ladder, bottom, forward, sides[i], startD - 0.15f, materials, rung);
+            return;
         }
         // 오르내리는 구역: 사다리 밑에서 구멍 위 0.6m까지. 들어오면 W/S로 오르내린다 (LadderZone, 망루와 같은 방식).
         GameObject zone = new GameObject("LadderZone");
@@ -510,6 +534,36 @@ public static class CaveRegionBuilder
         box.isTrigger = true;
         box.size = new Vector3(1.0f, height, Mathf.Abs(Vector3.Dot(top - bottom, forward)) + 0.8f);
         zone.AddComponent<LadderZone>();
+    }
+
+    // 부러져 쓰러진 사다리 아래 토막: 바닥에 비스듬히 눕고, 가로대 두어 개는 빠져 옆에 떨어져 있다.
+    private static void BuildFallenLadderPiece(Transform ladder, Vector3 bottom, Vector3 forward, Vector3 side, float pieceLength,
+        TestMapMaterials materials, Mesh rung)
+    {
+        // 사다리 밑동 옆에서 굴 앞쪽으로 쓰러졌다. 바닥에서 레일 반지름만큼 띄운다 (바닥에 얹힘, 뚫지 않음).
+        Vector3 lieDirection = (forward * 0.95f + side * 0.2f).normalized; // 굴 길이 방향(구멍 밑 빈 바닥)으로 눕혀 벽을 뚫지 않게
+        Vector3 start = bottom + side * 0.35f + Vector3.up * 0.045f;
+        Vector3 across = Vector3.Cross(Vector3.up, lieDirection).normalized; // 누운 사다리의 가로 방향 (바닥과 평행)
+        Quaternion along = Quaternion.FromToRotation(Vector3.up, lieDirection);
+        Mesh rail = RegionMeshKit.Cylinder(0.045f, 0.04f, pieceLength, 8);
+        for (int s = -1; s <= 1; s += 2)
+        {
+            RegionMeshKit.Place("FallenRail", ladder, rail, materials.plankDark, start + across * (s * 0.24f), along, RegionMeshKit.ColliderKind.None);
+        }
+        Quaternion rungRotation = Quaternion.FromToRotation(Vector3.up, across);
+        int index = 0;
+        for (float d = 0.35f; d < pieceLength - 0.1f; d += 0.35f, index++)
+        {
+            if (index == 2)
+            {
+                continue; // 하나는 빠져서 옆에 굴러가 있다
+            }
+            RegionMeshKit.Place("FallenRung", ladder, rung, materials.plankLight, start + lieDirection * d - across * 0.25f, rungRotation,
+                RegionMeshKit.ColliderKind.None, false);
+        }
+        Vector3 loose = start + lieDirection * 0.9f + across * 0.7f;
+        RegionMeshKit.Place("LooseRung", ladder, rung, materials.plankLight, loose - Vector3.up * 0.015f,
+            Quaternion.FromToRotation(Vector3.up, (lieDirection + across * 0.6f).normalized), RegionMeshKit.ColliderKind.None, false);
     }
 
     // 천장의 종유석: 천장 점에서 아래로. 틈 근처와 양 끝은 비운다. 머리에 닿지 않게 끝은 바닥 위 2.4m보다 높게.

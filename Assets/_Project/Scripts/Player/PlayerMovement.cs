@@ -124,9 +124,13 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
     private Vector3 heldAnklePosition;
     private float heldUpsideDown; // 0 = 똑바로, 1 = 거꾸로. 발목에서 몸 가운데까지 방향을 정한다
 
-    // 지금 겹쳐 있는 사다리 구역 수 (LadderZone이 들어올 때 +1, 나갈 때 -1).
-    // 개수로 세는 이유: 사다리 구역 두 개가 맞닿은 곳을 지날 때 "나감"이 먼저 와도 사다리에서 떨어지지 않게.
-    private int ladderZoneCount;
+    // 사다리 구역 안에 마지막으로 있었던 시각 (LadderZone이 구역 안에 있는 동안 물리 틱마다 알린다).
+    // 예전엔 들어옴/나감 횟수를 셌는데, 부활(순간이동)이나 뛰어내리기 뒤 구역 안에 그대로 서 있으면
+    // "들어옴"이 다시 오지 않아 사다리를 못 오르는 버그가 있었다 (테스트 지적). 시각으로 보면 그런 일이 없다.
+    private float lastLadderTouchTime = -10f;
+    // 뛰어내린 직후 잠깐은 다시 붙지 않는다 (구역 안에서 점프하자마자 다시 달라붙지 않게)
+    private float ladderReleaseUntilTime;
+    private const float LadderTouchGrace = 0.15f; // 물리 틱 몇 번 사이의 틈은 "아직 붙어 있음"으로 본다
 
     // ---- 애니메이션 등 다른 스크립트가 "읽기만" 하는 현재 상태 ----
     // 값을 바꾸는 건 이 스크립트만 한다. (멀티플레이에서는 다른 사람 캐릭터의 이 값들을 서버에서 받아 채우게 된다)
@@ -159,7 +163,7 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
     public float HeldUpsideDown => heldUpsideDown;
 
     /// <summary>사다리에 붙어 있는지. 붙어 있으면 중력 대신 W/S로 오르내린다.</summary>
-    public bool IsClimbing => ladderZoneCount > 0 && !isHeld;
+    public bool IsClimbing => !isHeld && Time.time >= ladderReleaseUntilTime && Time.time - lastLadderTouchTime < LadderTouchGrace;
 
     private void Awake()
     {
@@ -414,22 +418,16 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
 
         if (canJump && jumpAction.WasPressedThisFrame())
         {
-            ladderZoneCount = 0; // 손을 뗐다. 구역을 다시 들어오면 다시 붙는다
+            ladderReleaseUntilTime = Time.time + 0.5f; // 손을 뗐다. 0.5초 뒤에도 구역 안이면 다시 붙을 수 있다
             verticalVelocity = Mathf.Sqrt(jumpHeight * -1f * gravity); // 보통 점프의 약 70% 높이
             knockbackVelocity = -transform.forward * 2.5f; // 사다리 반대쪽(뒤)으로
         }
     }
 
-    /// <summary>사다리 구역에 들어왔다 (LadderZone이 부른다).</summary>
-    public void EnterLadder()
+    /// <summary>사다리 구역 안에 있다 (LadderZone이 구역 안에 있는 동안 물리 틱마다 부른다).</summary>
+    public void TouchLadder()
     {
-        ladderZoneCount++;
-    }
-
-    /// <summary>사다리 구역에서 나갔다 (LadderZone이 부른다).</summary>
-    public void ExitLadder()
-    {
-        ladderZoneCount = Mathf.Max(0, ladderZoneCount - 1);
+        lastLadderTouchTime = Time.time;
     }
 
     /// <summary>
@@ -570,7 +568,8 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
 
         // 부활하면 함정 효과도 풀린다. 사다리에서도 떨어진다 (순간이동하면 구역 "나감"이 오지 않을 수 있다).
         isHeld = false;
-        ladderZoneCount = 0;
+        lastLadderTouchTime = -10f; // 새 자리가 사다리 구역 안이면 다음 물리 틱에 다시 붙는다
+        ladderReleaseUntilTime = 0f;
         immobilizedUntilTime = 0f;
         slowedUntilTime = 0f;
     }
