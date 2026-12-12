@@ -281,9 +281,9 @@ public class CampBuilder
             Vector3 center = new Vector3(seat.x, ground + 0.12f, seat.y);
             // 접선 방향 = 반지름 방향을 90도 돌린 것
             Vector3 along = new Vector3(-Mathf.Sin(angle), 0f, Mathf.Cos(angle)) * 0.52f;
-            GameObject log = CreateLocalLog(seats, center - along, center + along, 0.19f);
-            log.name = "SeatLog_" + (i + 1);
-            log.AddComponent<CapsuleCollider>(); // 원통 방향(로컬 Y)과 같은 방향의 캡슐
+            // 껍질·나이테 단면·벗겨진 자리·잔가지 밑동이 있는 통나무 (LogBuilder, 디테일 원칙)
+            GameObject log = LogBuilder.Build(seats, "SeatLog_" + (i + 1), center - along, center + along, 0.19f, materials, i);
+            LogBuilder.AddSolidCapsule(log, along.magnitude * 2f, 0.19f);
         }
     }
 
@@ -297,14 +297,35 @@ public class CampBuilder
         vote.transform.position = new Vector3(position.x, ground, position.y);
         vote.transform.rotation = Quaternion.Euler(0f, 35f, 0f);
 
-        // 돌판: 땅에 20cm 박힌 상자 모양 바위
-        GameObject slab = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        slab.name = "Slab";
-        slab.transform.SetParent(vote.transform, false);
-        slab.transform.localPosition = new Vector3(0f, 0.45f, 0f);
-        slab.transform.localRotation = Quaternion.Euler(4f, 0f, 2f);
-        slab.transform.localScale = new Vector3(0.75f, 1.1f, 0.22f);
-        slab.GetComponent<MeshRenderer>().sharedMaterial = materials.boulderMoss;
+        // 돌판: 땅에 20cm 박힌 다듬은 선돌. 모서리를 둥글게 깎고(상자처럼 보이지 않게), 앞면에 원정대 가면 문양과
+        // 투표 눈금(한 사람에 하나, 8줄)을 새겼다. 윗면에는 이끼가 얹혀 오래된 돌로 보인다 (디테일 원칙).
+        Mesh slabMesh = ProceduralMeshLibrary.GetRoundedBox("RBox_VoteSlab", new Vector3(0.75f, 1.1f, 0.22f), 0.06f, 3);
+        GameObject slab = NatureDecorator.CreateMeshObject("Slab", vote.transform, slabMesh, materials.boulderMoss,
+            new Vector3(0f, 0.45f, 0f), Quaternion.Euler(4f, 0f, 2f), Vector3.one, local: true);
+        slab.AddComponent<BoxCollider>().size = new Vector3(0.75f, 1.1f, 0.22f); // 무릎 넘는 단단한 돌
+        Transform face = slab.transform;
+        // 가면 문양: 둥근 테 + 짝짝이 눈 두 개 (새긴 홈 = 어두운 색, 앞면에서 1mm 들어감)
+        Mesh carveRing = ProceduralMeshLibrary.GetTorus("Torus_VoteMask", 0.13f, 0.012f, 24, 4);
+        NatureDecorator.CreateMeshObject("CarvedMask", face, carveRing, materials.trapHole, new Vector3(0f, 0.22f, 0.108f),
+            Quaternion.identity, new Vector3(1f, 1.1f, 0.5f), local: true);
+        Mesh carveDot = ProceduralMeshLibrary.GetRoundedBox("RBox_VoteEye", new Vector3(0.05f, 0.04f, 0.01f), 0.012f, 1);
+        NatureDecorator.CreateMeshObject("CarvedEye", face, carveDot, materials.trapHole, new Vector3(-0.045f, 0.24f, 0.107f),
+            Quaternion.identity, Vector3.one * 1.2f, local: true);
+        NatureDecorator.CreateMeshObject("CarvedEye", face, carveDot, materials.trapHole, new Vector3(0.05f, 0.235f, 0.107f),
+            Quaternion.identity, Vector3.one * 0.85f, local: true);
+        // 투표 눈금 8줄 (문양 아래)
+        Mesh notch = ProceduralMeshLibrary.GetRoundedBox("RBox_VoteNotch", new Vector3(0.014f, 0.12f, 0.01f), 0.004f, 1);
+        for (int n = 0; n < SeatCount; n++)
+        {
+            NatureDecorator.CreateMeshObject("CarvedNotch", face, notch, materials.trapHole,
+                new Vector3(-0.21f + n * 0.06f, -0.08f, 0.107f), Quaternion.Euler(0f, 0f, (n % 2 == 0 ? 4f : -3f)), Vector3.one, local: true);
+        }
+        // 윗면 이끼 방석 (납작한 덩어리 두 개, 가장자리로 조금 흘러내림)
+        Mesh moss = NatureMeshLibrary.GetLumpySphere("Lumpy_VoteMoss", 1, 0.12f, 61);
+        NatureDecorator.CreateMeshObject("TopMoss", face, moss, materials.leavesOlive, new Vector3(-0.1f, 0.55f, 0f),
+            Quaternion.Euler(0f, 20f, 0f), new Vector3(0.24f, 0.05f, 0.12f), local: true);
+        NatureDecorator.CreateMeshObject("TopMoss", face, moss, materials.leavesOlive, new Vector3(0.2f, 0.54f, 0.03f),
+            Quaternion.Euler(0f, -40f, 0f), new Vector3(0.12f, 0.04f, 0.09f), local: true);
 
         // 밑동을 괴는 돌 두 개
         for (int i = -1; i <= 1; i += 2)
