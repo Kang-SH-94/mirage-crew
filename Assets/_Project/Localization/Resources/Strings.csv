@@ -223,6 +223,8 @@ menu.steamOff,"Steam이 꺼져 있어요. Steam을 켠 뒤 게임을 다시 실�
 menu.sceneMissing,"게임 맵을 찾지 못했어요. 개발 중이라면 Unity 메뉴에서 원정 맵을 먼저 만들어 주세요.","Could not find the game map. If you are developing, build the expedition map from the Unity menu first.","ゲームのマップが見つかりません。開発中の場合は、先にUnityメニューから遠征マップを作成してください。","找不到游戏地图。开发时请先在 Unity 菜单中生成远征地图。"
 menu.joinHint,"친구가 초대하면 Steam 초대 알림을 수락하세요. 이 화면에서도 바로 들어가져요.","When a friend invites you, accept the Steam invite. It works from this screen too.","友達から招待が届いたら、Steamの招待通知を承諾してください。この画面からでも参加できます。","朋友邀请你时，请接受 Steam 邀请通知。在这个画面也能直接加入。"
 menu.version,"버전 {0}","Version {0}","バージョン {0}","版本 {0}"
+interact.held,"[{0}] 가방에 넣기 · 클릭 던지기 · Q 내려놓기","[{0}] Put in bag · Click to throw · Q put down","[{0}] 袋に入れる · クリックで投げる · Q 置く","[{0}] 放入背包 · 点击投掷 · Q 放下"
+loot.returned,"{0}이(가) 멀리 떨어져 가방으로 돌아왔어요","{0} fell away and returned to your bag","{0}は遠くへ落ちて袋に戻った","{0}掉远了，已回到背包"
 relic.0.desc,"바치면 길잡이 +1. 바친 사람에게 "누가 환각 중인지" 속삭인다. 안고 있으면 가짜가 또렷이 흔들린다.","Delivering adds 1 route step and whispers who is hallucinating. While carried, fakes wobble more clearly.","届けると道しるべ+1。誰が幻覚中かささやく。抱えている間、偽物がはっきり揺れる。","送达后路标+1，并低语谁在幻觉中。抱着时假象晃动更明显。"
 relic.1.desc,"바치면 길잡이 +1. 바친 사람에게 "가짜가 몇 개 남았는지" 속삭인다. 안고 있으면 가짜가 또렷이 흔들린다.","Delivering adds 1 route step and whispers how many fakes remain. While carried, fakes wobble more clearly.","届けると道しるべ+1。偽物の残り数をささやく。抱えている間、偽物がはっきり揺れる。","送达后路标+1，并低语剩余假象数量。抱着时假象晃动更明显。"
 relic.2.desc,"바치면 길잡이 +1. 바친 사람에게 "가짜 함정·보물 수"를 속삭인다. 안고 있으면 가짜가 또렷이 흔들린다.","Delivering adds 1 route step and whispers the fake trap and treasure counts. While carried, fakes wobble more clearly.","届けると道しるべ+1。偽の罠と宝の数をささやく。抱えている間、偽物がはっきり揺れる。","送达后路标+1，并低语假陷阱与假宝物数量。抱着时假象晃动更明显。"
