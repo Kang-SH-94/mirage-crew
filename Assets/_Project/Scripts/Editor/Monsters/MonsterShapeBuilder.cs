@@ -705,9 +705,21 @@ public static class MonsterShapeBuilder
         return group;
     }
 
+    // 이보다 작은 조각(눈, 동공, 이빨, 손톱, 금 자국)은 그림자를 끈다 (m, 실제 크기의 가장 긴 변)
+    private const float SmallPartShadowLimit = 0.08f;
+
     private static GameObject Part(string name, Transform parent, Mesh mesh, Material material, Vector3 localPosition, Vector3 euler, Vector3 scale)
     {
-        return NatureDecorator.CreateMeshObject(name, parent, mesh, material, localPosition, Quaternion.Euler(euler), scale, local: true);
+        GameObject go = NatureDecorator.CreateMeshObject(name, parent, mesh, material, localPosition, Quaternion.Euler(euler), scale, local: true);
+        // 최적화: 작은 조각의 그림자는 화면에서 거의 안 보이는데 그림자 그리기 비용(조각마다 한 번 더 그림)은 똑같이 든다.
+        // 몬스터 한 마리에 작은 조각이 수십 개라, 끄면 그림자 단계의 그리기 횟수가 크게 준다. 큰 몸통·다리 그림자는 그대로.
+        // 크기는 부모 배율까지 곱한 실제 크기로 잰다 (흉내 상자는 상자째 1.25~2.1배로 커진다).
+        Vector3 size = Vector3.Scale(mesh.bounds.size, go.transform.lossyScale);
+        if (Mathf.Max(size.x, Mathf.Max(size.y, size.z)) < SmallPartShadowLimit)
+        {
+            go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+        return go;
     }
 
     // 여러 재질 칸을 가진 메시(MonsterBlobMesh 결과) 하나를 붙인다. 재질 순서 = 메시의 조각 재질 번호.
