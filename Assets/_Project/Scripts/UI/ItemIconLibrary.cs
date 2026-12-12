@@ -61,6 +61,9 @@ public static partial class ItemIconLibrary
             case ItemKind.RoughGem: DrawGem(pixels); break;
             case ItemKind.IdolFragment: DrawIdol(pixels); break;
             case ItemKind.Bandage: DrawBandage(pixels); break;
+            case ItemKind.Flare: DrawFlare(pixels); break;
+            case ItemKind.ForgedMarker: DrawMarker(pixels); break;
+            case ItemKind.TruthPowder: DrawPowder(pixels); break;
             default: Box(pixels, 32f, 32f, 20f, 20f, 4f, StoneDark); break;
         }
         Texture2D texture = new Texture2D(Size, Size, TextureFormat.RGBA32, false);
@@ -171,6 +174,40 @@ public static partial class ItemIconLibrary
         Box(p, 32f, 30f, 9f, 3.2f, 0f, Red);                //            (가로)
         Box(p, 14f, 30f, 1.2f, 12f, 0f, new Color(0.72f, 0.68f, 0.58f, 1f)); // 감긴 줄 자국
         Box(p, 50f, 30f, 1.2f, 12f, 0f, new Color(0.72f, 0.68f, 0.58f, 1f));
+    }
+
+    private static void DrawFlare(Color[] p)
+    {
+        RotatedBox(p, 30f, 26f, 7f, 20f, -0.35f, Outline);   // 신호탄 통 (비스듬히)
+        RotatedBox(p, 30f, 26f, 5.6f, 18.6f, -0.35f, Red);
+        RotatedBox(p, 30f, 30f, 5.8f, 2.6f, -0.35f, Cloth);  // 띠
+        Ellipse(p, 42f, 50f, 7.5f, 9.5f, Outline);           // 타오르는 불꽃
+        Ellipse(p, 42f, 50f, 6f, 8f, Oil);
+        Ellipse(p, 42f, 48f, 3f, 4.5f, new Color(0.95f, 0.88f, 0.60f, 1f));
+    }
+
+    private static void DrawMarker(Color[] p)
+    {
+        Box(p, 32f, 24f, 3.5f, 22f, 1.5f, Outline);          // 말뚝
+        Box(p, 32f, 24f, 2.3f, 20.6f, 1f, Wood);
+        Box(p, 29f, 44f, 18f, 8f, 2f, Outline);              // 화살 팻말 몸
+        Box(p, 29f, 44f, 16.6f, 6.6f, 1.5f, Cloth);
+        RotatedBox(p, 48f, 44f, 7f, 7f, 0.785f, Outline);    // 화살머리
+        RotatedBox(p, 48f, 44f, 5.6f, 5.6f, 0.785f, Cloth);
+        Box(p, 29f, 44f, 12f, 1.6f, 0.5f, Outline);          // 팻말의 줄
+        Box(p, 37f, 22f, 2.2f, 7f, 1f, Red);                 // 말뚝에 묶은 천
+    }
+
+    private static void DrawPowder(Color[] p)
+    {
+        Ellipse(p, 32f, 24f, 20f, 18f, Outline);             // 작은 병
+        Ellipse(p, 32f, 24f, 18.4f, 16.4f, Glass);
+        Ellipse(p, 32f, 20f, 15f, 11f, new Color(0.78f, 0.80f, 0.86f, 1f)); // 안의 가루 (희끄무레)
+        Box(p, 32f, 43f, 6f, 5f, 2f, Outline);               // 목
+        Box(p, 32f, 43f, 4.6f, 3.6f, 1.5f, Glass);
+        Box(p, 32f, 52f, 6.5f, 4f, 2f, Cork);                // 마개
+        Ellipse(p, 32f, 24f, 5f, 5f, new Color(0.34f, 0.62f, 0.60f, 1f)); // 가운데 눈 문양 (진실)
+        Ellipse(p, 32f, 24f, 2f, 2f, Outline);
     }
 
     // ---------------------------------------------------------------- 그리기 도구 (아주 단순한 도형 채우기)

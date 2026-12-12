@@ -4,7 +4,7 @@
 // 붙이는 곳: 가방 창 캔버스 오브젝트 (야영지 활동 만들기 도구가 만든다). 칸 연결은 도구가 채운다.
 //
 // 열려 있는 동안은 캐릭터가 움직이지 않고 마우스 커서가 풀린다 (옵션 메뉴와 같은 방식, 게임 시간은 멈추지 않는다).
-// [사용]은 랜턴 기름·큰 기름통·붕대에 있다. 돌은 던지는 도구, 나무 조각은 모닥불에서 쓰는 것이라 줄에 설명만 있다.
+// [사용]은 랜턴 기름·큰 기름통·붕대·심리전 도구(신호탄·위조 표식·진실의 가루)에 있다. 돌은 던지는 도구, 나무 조각은 모닥불에서 쓰는 것이라 줄에 설명만 있다.
 // 줄마다 코드로 그린 아이템 그림이 왼쪽에 있고, 아래쪽에 랜턴 켜기·끄기 버튼이 있다 (L 키).
 //
 // 성능: 가방 개수나 언어가 바뀔 때, 또 창을 열 때만 글자를 고친다.
@@ -211,9 +211,20 @@ public class InventoryWindow : GameplayPanel
             if (row.useButton != null)
             {
                 // 없거나, 쓸 필요가 없으면(연료·체력이 가득) 누를 수 없다 (아끼게)
-                bool needed = row.kind == ItemKind.Bandage
-                    ? health != null && health.CurrentHealth < health.MaxHealth
-                    : lanternFuel == null || !lanternFuel.IsFull;
+                bool needed;
+                switch (row.kind)
+                {
+                    case ItemKind.Bandage:
+                        needed = health != null && health.CurrentHealth < health.MaxHealth;
+                        break;
+                    case ItemKind.LanternOil:
+                    case ItemKind.OilCan:
+                        needed = lanternFuel == null || !lanternFuel.IsFull;
+                        break;
+                    default: // 심리전 도구는 언제든 쓸 수 있다 (쓸지 말지가 판단이다)
+                        needed = true;
+                        break;
+                }
                 row.useButton.interactable = count > 0 && needed;
             }
         }

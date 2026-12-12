@@ -143,6 +143,9 @@ public static class RewardSystemBuilder
         EditorAssetUtility.SetReference(debugTools, "authority", authority);
         EditorAssetUtility.SetReference(debugTools, "resultsView", resultsView);
 
+        // ---- 심리전 도구가 세우는 신호(신호탄·위조 표식) ----
+        BuildSignals(world, authority, materials);
+
         // ---- 상자와 유물 ----
         Transform rewards = new GameObject("Rewards").transform;
         rewards.SetParent(world, false);
@@ -330,6 +333,24 @@ public static class RewardSystemBuilder
     }
 
     // ---------------------------------------------------------------- 유물
+
+    // 신호 모양 견본 두 개를 꺼 둔 채로 만들고, 신호를 보여 주는 SignalDisplay에 연결한다.
+    private static void BuildSignals(Transform world, RewardAuthority authority, TestMapMaterials m)
+    {
+        Transform signals = new GameObject("Signals").transform;
+        signals.SetParent(world, false);
+        Material smoke = EditorAssetUtility.CreateOrLoadLitMaterial(MaterialFolder, "M_Map_SignalSmoke",
+            TestMapMaterials.HexColor("#8C7F74"), 0.05f, ProceduralTextureLibrary.GetGrain());
+        GameObject flare = SignalShapeBuilder.BuildFlare(signals, smoke, m.ember, m.boulder, m.trapHole);
+        GameObject marker = SignalShapeBuilder.BuildMarker(signals, m.tentCanvas, m.plankDark, m.flagCloth, m.boulder, m.trapHole);
+        flare.SetActive(false);
+        marker.SetActive(false);
+
+        SignalDisplay display = signals.gameObject.AddComponent<SignalDisplay>();
+        EditorAssetUtility.SetReference(display, "rewards", authority);
+        EditorAssetUtility.SetReference(display, "flareTemplate", flare);
+        EditorAssetUtility.SetReference(display, "markerTemplate", marker);
+    }
 
     private static void BuildRelic(Transform parent, int relicId, Vector2 position, float yaw,
         TestMapMaterials materials, RelicShapeBuilder.RelicMaterials relicMaterials, RewardAuthority authority)
