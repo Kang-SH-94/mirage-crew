@@ -164,10 +164,18 @@ public static class MaskCrewCharacterBuilder
         // 배낭 어깨끈 (가슴 앞으로 내려와 허리띠에 걸린다)
         for (int i = -1; i <= 1; i += 2)
         {
-            Mesh strap = CrewBodyMeshLibrary.GetSweptTube(i < 0 ? "Crew_StrapL" : "Crew_StrapR",
-                new[] { new Vector3(i * 0.12f, 0.54f, -0.04f), new Vector3(i * 0.13f, 0.44f, 0.135f), new Vector3(i * 0.14f, 0.2f, 0.145f), new Vector3(i * 0.15f, 0.07f, 0.13f) },
-                new[] { new Vector2(0.024f, 0.009f), new Vector2(0.024f, 0.009f), new Vector2(0.024f, 0.009f), new Vector2(0.022f, 0.009f) });
+            // 어깨끈 윗부분: 가방 위 → 어깨 위(망토 위로) → 가슴 앞 망토 끝까지. 몸에 붙어 지나가게 망토 표면 바로 바깥을 따라간다
+            Mesh strap = CrewBodyMeshLibrary.GetSweptTube(i < 0 ? "Crew_PackStrapL" : "Crew_PackStrapR",
+                new[] { new Vector3(i * 0.12f, 0.5f, -0.17f), new Vector3(i * 0.12f, 0.6f, -0.08f), new Vector3(i * 0.12f, 0.61f, 0f), new Vector3(i * 0.115f, 0.57f, 0.09f),
+                        new Vector3(i * 0.11f, 0.5f, 0.168f), new Vector3(i * 0.105f, 0.4f, 0.195f), new Vector3(i * 0.1f, 0.36f, 0.2f) },
+                new[] { new Vector2(0.026f, 0.01f), new Vector2(0.026f, 0.01f), new Vector2(0.026f, 0.01f), new Vector2(0.026f, 0.01f),
+                        new Vector2(0.026f, 0.01f), new Vector2(0.026f, 0.01f), new Vector2(0.026f, 0.01f) });
             AddMesh(strap, "Strap", upperBody, Vector3.zero, Vector3.zero, Vector3.one, p.leather, false);
+            // 어깨끈 아랫부분: 망토 아래 가슴에 붙어 허리띠까지
+            Mesh lowerStrap = CrewBodyMeshLibrary.GetSweptTube(i < 0 ? "Crew_ChestStrapL" : "Crew_ChestStrapR",
+                new[] { new Vector3(i * 0.1f, 0.36f, 0.128f), new Vector3(i * 0.1f, 0.2f, 0.123f), new Vector3(i * 0.11f, 0.06f, 0.13f) },
+                new[] { new Vector2(0.026f, 0.01f), new Vector2(0.026f, 0.01f), new Vector2(0.026f, 0.01f) });
+            AddMesh(lowerStrap, "Strap", upperBody, Vector3.zero, Vector3.zero, Vector3.one, p.leather, false);
         }
 
         // 어깨 망토: 먼지·모래를 막는 짧은 천. 어깨를 덮어 실루엣을 넓고 묵직하게 만든다 (머리 천과 같은 색).
@@ -281,41 +289,41 @@ public static class MaskCrewCharacterBuilder
         // 나무 프레임: 세로 기둥 둘 + 가로대 둘. 짐을 묶는 원정대 배낭 (뒤에서 봐도 "짐꾼" 실루엣)
         for (int i = -1; i <= 1; i += 2)
         {
-            AddPrimitive(PrimitiveType.Cylinder, "FramePole", pack, new Vector3(i * 0.17f, 0.2f, -0.24f), new Vector3(-3f, 0f, 0f), new Vector3(0.032f, 0.43f, 0.032f), p.frameWood);
+            AddPrimitive(PrimitiveType.Cylinder, "FramePole", pack, new Vector3(i * 0.17f, 0.2f, -0.17f), new Vector3(-3f, 0f, 0f), new Vector3(0.032f, 0.43f, 0.032f), p.frameWood);
         }
-        AddPrimitive(PrimitiveType.Cylinder, "FrameBarLow", pack, new Vector3(0f, -0.15f, -0.25f), new Vector3(0f, 0f, 90f), new Vector3(0.028f, 0.18f, 0.028f), p.frameWood);
-        AddPrimitive(PrimitiveType.Cylinder, "FrameBarHigh", pack, new Vector3(0f, 0.56f, -0.22f), new Vector3(0f, 0f, 90f), new Vector3(0.028f, 0.18f, 0.028f), p.frameWood);
+        AddPrimitive(PrimitiveType.Cylinder, "FrameBarLow", pack, new Vector3(0f, -0.15f, -0.18f), new Vector3(0f, 0f, 90f), new Vector3(0.028f, 0.18f, 0.028f), p.frameWood);
+        AddPrimitive(PrimitiveType.Cylinder, "FrameBarHigh", pack, new Vector3(0f, 0.56f, -0.15f), new Vector3(0f, 0f, 90f), new Vector3(0.028f, 0.18f, 0.028f), p.frameWood);
 
         // 천 가방 (프레임에 묶인 큰 자루)
         Mesh sack = CrewBodyMeshLibrary.GetSweptTube("Crew_PackSack",
-            new[] { new Vector3(0f, -0.08f, -0.32f), new Vector3(0f, 0.18f, -0.34f), new Vector3(0f, 0.46f, -0.33f) },
+            new[] { new Vector3(0f, -0.08f, -0.25f), new Vector3(0f, 0.18f, -0.27f), new Vector3(0f, 0.46f, -0.26f) },
             new[] { new Vector2(0.16f, 0.11f), new Vector2(0.18f, 0.13f), new Vector2(0.16f, 0.11f) });
         AddMesh(sack, "Sack", pack, Vector3.zero, Vector3.zero, Vector3.one, p.pack);
-        AddMesh(RoundedBox("RBox_PackPocket", 0.24f, 0.18f, 0.07f, 0.03f), "Pocket", pack, new Vector3(0f, 0.08f, -0.46f), Vector3.zero, Vector3.one, p.pack);
-        AddMesh(RoundedBox("RBox_PackStrap", 0.27f, 0.03f, 0.04f, 0.008f), "PackStrap", pack, new Vector3(0f, 0.25f, -0.465f), Vector3.zero, Vector3.one, p.leather, false);
+        AddMesh(RoundedBox("RBox_PackPocket", 0.24f, 0.18f, 0.07f, 0.03f), "Pocket", pack, new Vector3(0f, 0.08f, -0.39f), Vector3.zero, Vector3.one, p.pack);
+        AddMesh(RoundedBox("RBox_PackStrap", 0.27f, 0.03f, 0.04f, 0.008f), "PackStrap", pack, new Vector3(0f, 0.25f, -0.395f), Vector3.zero, Vector3.one, p.leather, false);
 
         // 원정대 문장: 주머니 뒤에 붙인 판. 뒤에서도 우리 편인지 알아본다. (Quad는 원래 -Z를 보므로 돌리지 않는다)
-        AddPrimitive(PrimitiveType.Quad, "CrewEmblem", pack, new Vector3(0f, 0.1f, -0.497f), Vector3.zero, new Vector3(0.14f, 0.11f, 1f), p.emblem, false);
+        AddPrimitive(PrimitiveType.Quad, "CrewEmblem", pack, new Vector3(0f, 0.1f, -0.427f), Vector3.zero, new Vector3(0.14f, 0.11f, 1f), p.emblem, false);
 
         // 침낭 (가방 위에 가로로) + 묶은 끈 (대원마다 색이 달라 뒤에서도 구분된다)
-        AddPrimitive(PrimitiveType.Cylinder, "Bedroll", pack, new Vector3(0f, 0.64f, -0.3f), new Vector3(0f, 0f, 90f), new Vector3(0.16f, 0.2f, 0.16f), p.bedroll);
+        AddPrimitive(PrimitiveType.Cylinder, "Bedroll", pack, new Vector3(0f, 0.64f, -0.23f), new Vector3(0f, 0f, 90f), new Vector3(0.16f, 0.2f, 0.16f), p.bedroll);
         for (int i = -1; i <= 1; i += 2)
         {
-            AddPrimitive(PrimitiveType.Cylinder, "BedrollTie", pack, new Vector3(i * 0.11f, 0.64f, -0.3f), new Vector3(0f, 0f, 90f), new Vector3(0.168f, 0.01f, 0.168f), p.leather, false);
+            AddPrimitive(PrimitiveType.Cylinder, "BedrollTie", pack, new Vector3(i * 0.11f, 0.64f, -0.23f), new Vector3(0f, 0f, 90f), new Vector3(0.168f, 0.01f, 0.168f), p.leather, false);
         }
 
         // 옆에 건 밧줄 꾸러미 (구멍이 옆을 보게)
         Mesh coil = ProceduralMeshLibrary.GetTorus("Torus_CrewRopeCoil", 0.11f, 0.03f, 24, 8);
-        AddMesh(coil, "RopeCoil", pack, new Vector3(-0.22f, 0.15f, -0.32f), new Vector3(0f, 0f, 90f), Vector3.one, p.rope);
+        AddMesh(coil, "RopeCoil", pack, new Vector3(-0.22f, 0.15f, -0.25f), new Vector3(0f, 0f, 90f), Vector3.one, p.rope);
 
         // 꺼진 랜턴 (프레임 아래 고리에 매달림). 유리는 어둑한 호박색.
-        Transform lantern = CreatePivot("Lantern", pack, new Vector3(0.21f, -0.2f, -0.3f));
+        Transform lantern = CreatePivot("Lantern", pack, new Vector3(0.21f, -0.2f, -0.23f));
         AddPrimitive(PrimitiveType.Cylinder, "LanternGlass", lantern, Vector3.zero, Vector3.zero, new Vector3(0.08f, 0.055f, 0.08f), p.lanternGlass, false);
         AddPrimitive(PrimitiveType.Cylinder, "LanternCap", lantern, new Vector3(0f, 0.07f, 0f), Vector3.zero, new Vector3(0.095f, 0.015f, 0.095f), p.metal, false);
         AddPrimitive(PrimitiveType.Cylinder, "LanternBase", lantern, new Vector3(0f, -0.06f, 0f), Vector3.zero, new Vector3(0.09f, 0.01f, 0.09f), p.metal, false);
 
         // 얼음도끼: 가방 오른쪽에 비스듬히 꽂음
-        Transform axe = CreatePivot("IceAxe", pack, new Vector3(0.14f, 0.32f, -0.42f));
+        Transform axe = CreatePivot("IceAxe", pack, new Vector3(0.14f, 0.32f, -0.35f));
         axe.localRotation = Quaternion.Euler(8f, 0f, -14f);
         AddPrimitive(PrimitiveType.Cylinder, "Shaft", axe, Vector3.zero, Vector3.zero, new Vector3(0.03f, 0.34f, 0.03f), p.frameWood);
         AddMesh(RoundedBox("RBox_CrewAxeHead", 0.24f, 0.035f, 0.025f, 0.008f), "AxeHead", axe, new Vector3(0f, 0.34f, 0f), Vector3.zero, Vector3.one, p.metal);
