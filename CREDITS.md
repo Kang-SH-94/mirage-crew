@@ -14,6 +14,8 @@
 | red-cracked-ground (Poly Haven `cracked_red_ground`) `Assets/_Project/Art/Textures/Regions/red-cracked-ground/` | 사진 질감 (색, 노멀, 그늘) | https://polyhaven.com/a/cracked_red_ground | CC0 1.0 (퍼블릭 도메인) | 아니오 | 2026-12-12 |
 | dry-dirt-rocks (Poly Haven `dry_ground_rocks`) `Assets/_Project/Art/Textures/Regions/dry-dirt-rocks/` | 사진 질감 (색, 노멀, 그늘) | https://polyhaven.com/a/dry_ground_rocks | CC0 1.0 (퍼블릭 도메인) | 아니오 | 2026-12-12 |
 | dry-grass (Poly Haven `withered_grass`) `Assets/_Project/Art/Textures/Regions/dry-grass/` | 사진 질감 (색, 노멀, 그늘) | https://polyhaven.com/a/withered_grass | CC0 1.0 (퍼블릭 도메인) | 아니오 | 2026-12-12 |
+| rusty-metal (Poly Haven `metal_plate_02`) `Assets/_Project/Art/Textures/Regions/rusty-metal/` | 사진 질감 (색, 노멀, 그늘) | https://polyhaven.com/a/metal_plate_02 | CC0 1.0 (퍼블릭 도메인) | 아니오 | 2026-12-13 |
+| salt-crust (소금 껍질 무늬) `Assets/_Project/Art/Textures/Regions/salt-crust/` | 질감 (색, 노멀, 그늘) | 이 저장소의 `Tools/textures/generate_salt_crust.py`로 코드가 직접 만든 질감 (외부 파일 없음) | 이 프로젝트 자체 제작물. 외부 라이선스 없음 | 아니오 | 2026-12-13 |
 | mossy-rock (Poly Haven `mossy_rock`) `Assets/_Project/Art/Textures/Regions/mossy-rock/` | 사진 질감 (색, 노멀, 그늘) | https://polyhaven.com/a/mossy_rock | CC0 1.0 (퍼블릭 도메인) | 아니오 | 2026-12-12 |
 | lichen-rock (Poly Haven `lichen_rock`) `Assets/_Project/Art/Textures/Regions/lichen-rock/` | 사진 질감 (색, 노멀, 그늘) | https://polyhaven.com/a/lichen_rock | CC0 1.0 (퍼블릭 도메인) | 아니오 | 2026-12-12 |
 | wet-soil (Poly Haven `mud_forest`) `Assets/_Project/Art/Textures/Regions/wet-soil/` | 사진 질감 (색, 노멀, 그늘) | https://polyhaven.com/a/mud_forest | CC0 1.0 (퍼블릭 도메인) | 아니오 | 2026-12-12 |

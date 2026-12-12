@@ -1,6 +1,7 @@
 // =============================================================================
 // RegionLightingSetup.cs  (에디터 전용)
-// 역할: 지역 분위기(A 황혼 협곡, B 안개 고원, C 노을 산악, D 어두운 동굴, E 지하 던전, F 숲속 유적)의
+// 역할: 지역 분위기(A 황혼 협곡, B 안개 고원, C 노을 산악, D 어두운 동굴, E 지하 던전, F 숲속 유적,
+//       G 소금 사막, H 포자 버섯 늪, I 버려진 광산)의
 //       하늘·해·주변광·안개·후처리를 만들고, 씬에 RegionLookSwitcher(F6으로 바꾸기)를 놓아 머티리얼과 함께 연결한다.
 //       동굴·던전처럼 어두운 지역은 해를 끄고 대원 랜턴을 켠다 (needsLantern).
 // 붙이는 곳: 어디에도 붙이지 않는다. TestMapBuilder가 불러 쓴다. (예전 DuskLightingSetup을 대신한다)
@@ -93,6 +94,48 @@ public static class RegionLightingSetup
                     sunGlow = "#FFC898", sunGlowStrength = 0.45f,
                     contrast = 6f, saturation = -6f, postExposure = 0.15f,
                     colorFilter = "#FFFAF4", splitShadows = "#56688A", splitHighlights = "#E8B088",
+                };
+            case RegionStyle.SaltFlats:
+                // G 소금 사막: 깊은 푸른 저녁 하늘 아래 지평선만 주황으로 탄다. 흰 소금 바닥에 푸른 그림자, 어두운 바위섬이 또렷하다.
+                // 해 색은 거의 흰빛(살짝 따뜻하게): 주황 해를 쓰면 소금이 모래처럼 누렇게 보인다 (시안 확인).
+                // 파스텔이 아니라 차가운 하늘 + 뜨거운 지평선의 강한 대비로 다른 지역과 구분한다 (사용자 2026-12: 파스텔에 매이지 않기).
+                // 소금이 빛을 많이 되돌리므로 노출은 조금 내린다 (하얀 바닥에 눈이 부시지 않게).
+                return new LightingValues
+                {
+                    debugName = "G 소금 사막",
+                    sunEuler = new Vector3(32f, 250f, 0f), sunColor = "#FFDEC4", sunIntensity = 1.45f, shadowStrength = 0.85f,
+                    ambientSky = "#4E6488", ambientEquator = "#A08070", ambientGround = "#5A5050",
+                    fogColor = "#9AA4B0", fogStart = 50f, fogEnd = 240f,
+                    skyTop = "#1E3050", skyMiddle = "#4A6A86", skyHorizon = "#E8A070", skyGround = "#6E625C",
+                    sunGlow = "#FFC088", sunGlowStrength = 0.55f,
+                    contrast = 8f, saturation = 0f, postExposure = -0.1f,
+                    colorFilter = "#FFF8F0", splitShadows = "#3E5A80", splitHighlights = "#F0A060",
+                };
+            case RegionStyle.SporeBog:
+                // H 포자 버섯 늪: 해는 안개에 가려 희미하다. 가까운 곳만 보이고 먼 곳은 녹회색 안개. 포자가 떠다닌다.
+                return new LightingValues
+                {
+                    debugName = "H 포자 버섯 늪",
+                    sunEuler = new Vector3(32f, 200f, 0f), sunColor = "#D8D0B8", sunIntensity = 0.8f, shadowStrength = 0.5f,
+                    ambientSky = "#6E7A78", ambientEquator = "#6E7466", ambientGround = "#2E3430",
+                    fogColor = "#7E8A7E", fogStart = 5f, fogEnd = 75f,
+                    skyTop = "#3E4A54", skyMiddle = "#6A7470", skyHorizon = "#9AA08A", skyGround = "#4A524A",
+                    sunGlow = "#D8D4B0", sunGlowStrength = 0.15f,
+                    contrast = 2f, saturation = -10f, postExposure = 0.2f,
+                    colorFilter = "#EEF2E8", splitShadows = "#4E5E6A", splitHighlights = "#D8D0A8",
+                };
+            case RegionStyle.Mine:
+                // I 버려진 노천 광산: 먼지 낀 주황 노을. 구덩이 바닥은 벽 그림자에 잠긴다 (랜턴 기둥 몇 개가 길을 밝힌다).
+                return new LightingValues
+                {
+                    debugName = "I 버려진 광산",
+                    sunEuler = new Vector3(34f, 100f, 0f), sunColor = "#FFB888", sunIntensity = 1.6f, shadowStrength = 0.85f,
+                    ambientSky = "#6C6884", ambientEquator = "#B08470", ambientGround = "#4A3A32",
+                    fogColor = "#B89478", fogStart = 30f, fogEnd = 170f,
+                    skyTop = "#38364E", skyMiddle = "#9A6A5C", skyHorizon = "#E89C70", skyGround = "#5A4238",
+                    sunGlow = "#FFBC80", sunGlowStrength = 0.5f,
+                    contrast = 6f, saturation = -6f, postExposure = 0.15f,
+                    colorFilter = "#FFF0E4", splitShadows = "#605A78", splitHighlights = "#F0AC78",
                 };
             case RegionStyle.Canyon:
                 // 낮게 깔린 주황 노을, 붉은 사암에 긴 그림자. 먼 곳은 먼지 낀 살구빛.
