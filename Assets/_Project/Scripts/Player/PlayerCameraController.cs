@@ -59,14 +59,18 @@ public class PlayerCameraController : MonoBehaviour
     [SerializeField, Tooltip("3인칭 보기에서 카메라가 캐릭터 뒤로 떨어지는 거리 (미터)")]
     private float debugThirdPersonDistance = 3.5f;
 
-    [SerializeField, Tooltip("3인칭 보기에서 카메라가 바라보는 점의 높이 (몸 가운데 기준, 미터)")]
-    private float debugThirdPersonLookHeight = 0.5f;
+    [SerializeField, Tooltip("3인칭 보기에서 카메라가 바라보는 점의 높이 (몸 가운데 기준, 미터). 풀 높이보다 높게 두어 카메라가 풀 속에 묻히지 않게 한다")]
+    private float debugThirdPersonLookHeight = 0.8f;
+
+    [SerializeField, Tooltip("3인칭 보기 카메라의 몸 두께 (미터). 뒤에 바위·나무가 있으면 이만큼 떨어진 앞에 멈춘다")]
+    private float debugThirdPersonCameraRadius = 0.25f;
 
     private InputAction lookAction;
 
     // 개발용 3인칭 보기에 쓰는 부품 (Awake에서 한 번만 찾는다. 없으면 null)
     private FirstPersonBodyHider bodyHider;
     private FirstPersonHands firstPersonHands;
+    private LanternRaise heldLanternTool; // 화면 오른쪽 아래 랜턴 (몬스터 시스템이 붙인다. 없으면 null)
     private bool isDebugThirdPerson;
 
     // 같은 오브젝트의 화면 흔들림 (없으면 null). Awake에서 한 번만 찾아 둔다.
@@ -99,6 +103,7 @@ public class PlayerCameraController : MonoBehaviour
             target.TryGetComponent(out playerMovement);
             target.TryGetComponent(out playerHealth);
             bodyHider = target.GetComponentInChildren<FirstPersonBodyHider>(true);
+            target.TryGetComponent(out heldLanternTool);
             // 시작 방향은 플레이어가 보는 쪽. 첫 프레임에 화면이 튀지 않게 한다.
             yaw = target.eulerAngles.y;
         }
@@ -160,9 +165,14 @@ public class PlayerCameraController : MonoBehaviour
         {
             bodyHider.SetHidden(!on);
         }
+        // 카메라에 붙은 1인칭 전용 모양(손, 손에 든 랜턴)은 3인칭에서는 카메라 앞에 둥둥 떠 보이므로 숨긴다.
         if (firstPersonHands != null)
         {
             firstPersonHands.gameObject.SetActive(!on);
+        }
+        if (heldLanternTool != null)
+        {
+            heldLanternTool.SetViewModelHidden(on);
         }
     }
 
@@ -195,9 +205,20 @@ public class PlayerCameraController : MonoBehaviour
         Vector3 position = GetEyePosition(Time.deltaTime);
         if (isDebugThirdPerson)
         {
-            // 몸 가운데 조금 위를 보며, 보는 방향 반대쪽(뒤)으로 떨어진 곳에 카메라를 둔다. 벽 충돌은 따지지 않는다 (개발용).
+            // 몸 가운데 조금 위를 보며, 보는 방향 반대쪽(뒤)으로 떨어진 곳에 카메라를 둔다.
+            // 뒤에 바위·나무·기둥이 있으면 그 앞에서 멈춘다. 안 그러면 카메라가 물체 속에 들어가
+            // 바로 앞의 나무줄기 같은 것이 화면을 커다랗게 가린다 (테스트 지적: "튜브를 매고 있다").
             Vector3 lookPoint = target.position + Vector3.up * debugThirdPersonLookHeight;
-            position = lookPoint - rotation * Vector3.forward * debugThirdPersonDistance;
+            Vector3 back = rotation * Vector3.back;
+            float distance = debugThirdPersonDistance;
+            // 개발용 보기에서만 도는 검사라 매 프레임 한 번은 괜찮다. 트리거(함정 판정 상자)는 무시한다.
+            // 시작점이 내 몸 충돌체 안이라 내 몸은 걸리지 않는다 (구 검사는 시작할 때 겹친 물체를 무시한다).
+            if (Physics.SphereCast(lookPoint, debugThirdPersonCameraRadius, back, out RaycastHit hit, distance,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                distance = Mathf.Max(0.3f, hit.distance);
+            }
+            position = lookPoint + back * distance;
         }
 
         // 함정이 터졌으면 화면을 살짝 흔든다 (설정에서 끄면 아무것도 안 한다).

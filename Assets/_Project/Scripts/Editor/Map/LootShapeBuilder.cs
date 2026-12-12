@@ -67,14 +67,34 @@ public static class LootShapeBuilder
         // 흙더미에 묻지 않는다 (보물이 흙과 합쳐져 보이면 안 된다): 몸통 반지름만큼 올려 땅에 얹는다.
         Material clay = EditorAssetUtility.CreateOrLoadLitMaterial(MaterialFolder, "M_Map_Clay",
             TestMapMaterials.HexColor("#9C6B4E"), 0.15f, null);
-        Mesh potBody = NatureMeshLibrary.GetTaperedCylinder("Taper_PotBody", 0.085f, 0.06f, 0.18f, 10);
-        Mesh potRim = ProceduralMeshLibrary.GetTorus("Torus_PotRim", 0.06f, 0.014f, 12, 6);
-        // 몸통 바닥이 뒤(-Z), 입구가 앞(+Z). X축으로 90도 눕히면 +Y(입구)가 +Z를 본다. 굵은 바닥 쪽이 땅에 닿는다.
-        Place(setting, "PotBody", potBody, clay, new Vector3(0f, 0.083f, -0.2f), new Vector3(90f, 0f, 0f), Vector3.one);
-        Place(setting, "PotRim", potRim, clay, new Vector3(0f, 0.075f, -0.02f), new Vector3(90f, 0f, 0f), Vector3.one);
+        // 항아리 모양 (디테일 원칙): 둥근 배 + 잘록한 목 + 말린 입술 + 양 어깨 작은 손잡이 + 배를 두른 색 띠 + 금 간 자국.
+        // 옆으로 누워 있어 배가 땅에 닿고(중심 높이 = 배 반지름), 목·입구는 앞(+Z)을 본다.
+        Material clayDark = EditorAssetUtility.CreateOrLoadLitMaterial(MaterialFolder, "M_Map_ClayDark",
+            TestMapMaterials.HexColor("#6E4634"), 0.15f, null);
+        const float bellyRadius = 0.09f;
+        float axisY = bellyRadius - 0.004f; // 4mm는 땅에 눌려 앉는다
+        Mesh belly = NatureMeshLibrary.GetLumpySphere("Lumpy_PotBelly", 2, 0.015f, 41);
+        Place(setting, "PotBelly", belly, clay, new Vector3(0f, axisY, -0.14f), Vector3.zero, new Vector3(bellyRadius, bellyRadius, 0.105f));
+        // 목: 배 앞쪽에서 입구까지 (원기둥은 +Y로 서 있어 X축으로 90도 눕히면 +Z를 본다)
+        Mesh neck = RegionMeshKit.Cylinder(0.05f, 0.043f, 0.06f, 12);
+        Place(setting, "PotNeck", neck, clay, new Vector3(0f, axisY, -0.06f), new Vector3(90f, 0f, 0f), Vector3.one);
+        // 말린 입술: 고리 메시는 XY 평면에 누워 있어 그대로 두면 +Z(입구 쪽)를 본다
+        Mesh lip = ProceduralMeshLibrary.GetTorus("Torus_PotLip", 0.046f, 0.01f, 16, 6);
+        Place(setting, "PotLip", lip, clay, new Vector3(0f, axisY, 0f), Vector3.zero, Vector3.one);
         // 입구 안쪽 어둠 (비어 있는 항아리 속)
         Mesh hole = NatureMeshLibrary.GetLumpySphere("Lumpy_Gem", 0, 0f, 1);
-        Place(setting, "PotMouth", hole, m.trapHole, new Vector3(0f, 0.075f, -0.035f), Vector3.zero, new Vector3(0.05f, 0.05f, 0.01f));
+        Place(setting, "PotMouth", hole, m.trapHole, new Vector3(0f, axisY, -0.004f), Vector3.zero, new Vector3(0.038f, 0.038f, 0.008f));
+        // 어깨 손잡이 두 개: 배와 목 사이 양옆의 작은 고리 (고리 면이 Z축을 따라 세워지게 Y축으로 90도)
+        Mesh handle = ProceduralMeshLibrary.GetTorus("Torus_PotHandle", 0.022f, 0.006f, 12, 5);
+        Place(setting, "PotHandle", handle, clay, new Vector3(-0.06f, axisY + 0.03f, -0.07f), new Vector3(0f, 90f, 30f), Vector3.one);
+        Place(setting, "PotHandle", handle, clay, new Vector3(0.06f, axisY + 0.03f, -0.07f), new Vector3(0f, 90f, -30f), Vector3.one);
+        // 배를 두른 진한 색 띠 (그려 넣은 무늬). 배 가장 굵은 곳을 감싼다
+        Mesh band = ProceduralMeshLibrary.GetTorus("Torus_PotBand", bellyRadius * 0.995f, 0.004f, 24, 4);
+        Place(setting, "PotBand", band, clayDark, new Vector3(0f, axisY, -0.11f), Vector3.zero, Vector3.one);
+        // 금 간 자국: 배 윗면을 지나는 가는 어두운 선 두 줄
+        Mesh crack = ProceduralMeshLibrary.GetRoundedBox("RBox_PotCrack", new Vector3(0.004f, 0.003f, 0.06f), 0.001f, 1);
+        Place(setting, "PotCrack", crack, m.trapHole, new Vector3(0.02f, axisY + bellyRadius - 0.001f, -0.16f), new Vector3(0f, 20f, 0f), Vector3.one);
+        Place(setting, "PotCrack", crack, m.trapHole, new Vector3(0.035f, axisY + bellyRadius - 0.006f, -0.2f), new Vector3(10f, -35f, -20f), Vector3.one * 0.7f);
 
         // 입구에서 앞으로 쏟아진 동전: 쌓인 세 닢 + 흩어진 다섯 닢 + 모로 선 한 닢. 금빛이라 흙·항아리와 확실히 다르다.
         visual.localPosition = new Vector3(0f, 0.008f, 0.1f);
@@ -103,18 +123,16 @@ public static class LootShapeBuilder
         Mesh stick = NatureMeshLibrary.GetTaperedCylinder("Taper_WalkingStick", 0.025f, 0.02f, 0.8f, 8);
         Place(setting, "BrokenStick", stick, m.bark, new Vector3(-0.35f, 0.02f, -0.2f), new Vector3(0f, 35f, 88f), Vector3.one);
 
-        // 가죽 주머니: 바닥이 눌려 땅에 앉아 있다. 입구를 묶은 끈.
-        Material leather = EditorAssetUtility.CreateOrLoadPhotoMaterial(MaterialFolder, "M_Map_Leather", "leather",
-            TestMapMaterials.HexColor("#B89A84"), 0.25f, 1f, 0.8f);
-        Mesh pouch = NatureMeshLibrary.GetLumpySphere("Lumpy_Pouch", 1, 0.05f, 9);
-        Place(visual, "Pouch", pouch, leather, new Vector3(0f, 0.07f, 0f), new Vector3(0f, 0f, 12f), new Vector3(0.13f, 0.09f, 0.11f));
-        Mesh tie = ProceduralMeshLibrary.GetTorus("Torus_PouchTie", 0.04f, 0.012f, 14, 6);
-        Place(visual, "Tie", tie, m.rope, new Vector3(0.015f, 0.15f, 0f), new Vector3(0f, 0f, 12f), Vector3.one);
+        // 가죽 돈주머니: 끈으로 졸라맨 입구, 주름진 입구 천, 매듭과 늘어진 끈, 솔기, 덧댄 조각 (PouchBuilder).
+        // 입구가 +X 쪽으로 기울어 그쪽으로 동전이 흘러나왔다.
+        PouchBuilder.Build(visual, "Pouch", Vector3.zero, 0.12f, -12f, LeatherMaterial(), m.plankDark, m.rope, m.tentCanvas);
 
-        // 입구에서 흘러나온 동전 두 닢 (땅에 납작하게)
+        // 입구에서 흘러나온 동전: 땅에 납작하게 누운 세 닢 + 주머니에 기대 선 한 닢 (입구에서 멀어질수록 드문드문)
         Mesh coin = NatureMeshLibrary.GetTaperedCylinder("Taper_Coin", 0.045f, 0.045f, 0.012f, 12);
-        Place(visual, "SpilledCoin", coin, m.treasure, new Vector3(0.16f, 0.002f, 0.04f), new Vector3(0f, 30f, 4f), Vector3.one);
-        Place(visual, "SpilledCoin", coin, m.treasure, new Vector3(0.22f, 0.002f, -0.04f), new Vector3(0f, 70f, -6f), Vector3.one);
+        Place(visual, "SpilledCoin", coin, m.treasure, new Vector3(0.17f, 0.002f, 0.03f), new Vector3(0f, 30f, 4f), Vector3.one);
+        Place(visual, "SpilledCoin", coin, m.treasure, new Vector3(0.24f, 0.002f, -0.05f), new Vector3(0f, 70f, -6f), Vector3.one);
+        Place(visual, "SpilledCoin", coin, m.treasure, new Vector3(0.31f, 0.002f, 0.04f), new Vector3(0f, 110f, 3f), Vector3.one);
+        Place(visual, "LeaningCoin", coin, m.treasure, new Vector3(0.135f, 0.035f, -0.02f), new Vector3(0f, 10f, 62f), Vector3.one);
     }
 
     // ---------------------------------------------------------------- 원석
@@ -191,6 +209,13 @@ public static class LootShapeBuilder
     }
 
     // ---------------------------------------------------------------- 도움 함수
+
+    /// <summary>주머니 가죽 머티리얼 (사진 질감 + 색). 상자 속 주머니도 같은 가죽을 쓴다.</summary>
+    public static Material LeatherMaterial()
+    {
+        return EditorAssetUtility.CreateOrLoadPhotoMaterial(MaterialFolder, "M_Map_Leather", "leather",
+            TestMapMaterials.HexColor("#B89A84"), 0.25f, 1f, 0.8f);
+    }
 
     private static Transform CreateGroup(string name, Transform parent)
     {

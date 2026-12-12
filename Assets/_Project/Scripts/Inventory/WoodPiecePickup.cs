@@ -31,7 +31,8 @@ public class WoodPiecePickup : Interactable
         PlayerInventory inventory = PlayerInventory.Local;
         if (inventory != null && inventory.TryAdd(ItemKind.WoodPiece, amount, out int added))
         {
-            inventory.ShowNotice("item.picked", PlayerInventory.GetItemName(ItemKind.WoodPiece), added);
+            inventory.ShowNotice("item.picked", PlayerInventory.GetItemName(ItemKind.WoodPiece), added); // "나무 조각 +1"
+            AudioDirector.PlaySfx(SfxNames.Pickup, transform.position); // 짧은 줍기 소리 (얻으면 반드시 알린다 — CLAUDE.md 11번)
             gameObject.SetActive(false); // 풀·재사용 대상이 아닌 일회용 물체라 끄면 끝이다
         }
         who.FinishInteraction(this);

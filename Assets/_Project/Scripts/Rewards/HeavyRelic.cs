@@ -246,7 +246,7 @@ public class HeavyRelic : Interactable
         who.BeginAction(true, standPoint, transform.position);
         if (who.Pose != null)
         {
-            who.Pose.SetPose(ActionPoseKind.TwoHandGrip, grip, gripHalfWidth);
+            who.Pose.SetPose(ActionPoseKind.TwoHandGrip, grip, gripHalfWidth, true);
         }
 
         moveFromPosition = transform.position;
@@ -301,7 +301,7 @@ public class HeavyRelic : Interactable
         RelicCarryState.SetLocalCarrying(true); // 진실의 유물: 환각의 가짜가 더 또렷이 흔들려 보인다
         if (carrier.Pose != null)
         {
-            carrier.Pose.SetPose(ActionPoseKind.TwoHandCarry, grip, gripHalfWidth);
+            carrier.Pose.SetPose(ActionPoseKind.TwoHandCarry, grip, gripHalfWidth, true);
         }
         // 행동은 끝나서 다시 걸을 수 있다 (안고 걷기 자세는 유지).
         carrier.FinishInteraction(this);
@@ -316,7 +316,7 @@ public class HeavyRelic : Interactable
         if (carrier.Pose != null)
         {
             // 내려놓는 동안은 다시 "잡기" 자세: 항아리가 내려가는 만큼 허리를 숙인다
-            carrier.Pose.SetPose(ActionPoseKind.TwoHandGrip, grip, gripHalfWidth);
+            carrier.Pose.SetPose(ActionPoseKind.TwoHandGrip, grip, gripHalfWidth, true);
         }
 
         transform.SetParent(null, true);

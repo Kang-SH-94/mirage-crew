@@ -1,13 +1,13 @@
 // =============================================================================
 // InventoryStripView.cs
-// 역할: 화면 왼쪽 아래에 가방 요약을 한 줄씩 보여 준다: "랜턴 기름 1/2", "돌 3/3", "나무 조각 0/4", "랜턴 연료 80%".
-//       Tab 키로 가방 창이 열린다는 힌트도 맨 아래에 작게 있다.
-// 붙이는 곳: HUD 캔버스 오브젝트. 가방, 랜턴 연료, 글자 하나를 연결한다 (야영지 활동 만들기 도구가 만든다).
+// 역할: 화면 왼쪽 아래 "가방 카드"의 글자와 연료 막대를 채운다.
+//       줄마다 그림(기름, 돌, 나무, 보물)이 붙어 있고, 글자는 "랜턴 기름  1/2" 같은 모양이다.
+//       그 아래에 랜턴 연료 막대(불꽃 그림 + 길이 + 퍼센트)와 Tab 키 안내 한 줄이 있다.
+// 붙이는 곳: HUD 캔버스 오브젝트. 가방, 랜턴 연료, 줄 글자들, 연료 막대를 연결한다 (InventoryUiBuilder가 만든다).
 //
 // 성능: 가방 개수나 연료 퍼센트나 언어가 바뀔 때만 글자를 새로 만든다 (이벤트). 매 프레임 일은 없다.
-// 글자 하나에 줄바꿈으로 묶어서 글자 오브젝트 수를 줄였다 (UI 다시 그리기 비용).
+// 연료 막대 길이는 Image의 Filled 대신 RectTransform의 오른쪽 끝(anchorMax.x)을 바꾼다 (체력 막대와 같은 방식, 그림 없이도 동작).
 // =============================================================================
-using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -16,14 +16,44 @@ public class InventoryStripView : MonoBehaviour
     [SerializeField, Tooltip("내 가방")]
     private PlayerInventory inventory;
 
-    [SerializeField, Tooltip("랜턴 연료 (없으면 연료 줄은 안 보인다)")]
+    [SerializeField, Tooltip("랜턴 연료 (없으면 연료 막대는 비어 보인다)")]
     private LanternFuel lanternFuel;
 
-    [SerializeField, Tooltip("요약을 보여 줄 글자 (여러 줄)")]
-    private Text stripText;
+    [Header("줄 글자 (위에서부터: 랜턴 기름, 돌, 나무 조각, 보물)")]
+    [SerializeField] private Text oilText;
+    [SerializeField] private Text stoneText;
+    [SerializeField] private Text woodText;
+    [SerializeField] private Text lootText;
 
-    // 글자를 만들 때마다 새 문자열 조각을 만들지 않게 재사용한다. 바뀔 때만 쓰므로 부담은 작다.
-    private readonly StringBuilder builder = new StringBuilder(128);
+    [Header("연료 막대")]
+    [SerializeField, Tooltip("연료만큼 길어지는 막대 (오른쪽 끝을 움직인다)")]
+    private Image fuelFill;
+
+    [SerializeField, Tooltip("막대 위 퍼센트 글자 (예: 랜턴 연료 80%)")]
+    private Text fuelText;
+
+    [SerializeField, Tooltip("맨 아래 키 안내 글자")]
+    private Text hintText;
+
+    [Header("연료 색 (채도 낮게)")]
+    [SerializeField, Tooltip("연료가 넉넉할 때 막대 색")]
+    private Color fuelColor = new Color(0.92f, 0.72f, 0.42f);
+
+    [SerializeField, Tooltip("연료가 적을 때 막대 색")]
+    private Color fuelLowColor = new Color(0.80f, 0.46f, 0.34f);
+
+    [SerializeField, Tooltip("이 퍼센트 이하이면 '적음' 색 (0~100)")]
+    private int fuelLowPercent = 25;
+
+    private RectTransform fuelFillRect;
+
+    private void Awake()
+    {
+        if (fuelFill != null)
+        {
+            fuelFillRect = fuelFill.rectTransform;
+        }
+    }
 
     private void OnEnable()
     {
@@ -70,28 +100,52 @@ public class InventoryStripView : MonoBehaviour
 
     private void Refresh()
     {
-        if (stripText == null || inventory == null || inventory.Data == null)
+        if (inventory == null || inventory.Data == null)
         {
             return;
         }
-        builder.Length = 0;
-        AppendItemLine(ItemKind.LanternOil);
-        AppendItemLine(ItemKind.Stone);
-        AppendItemLine(ItemKind.WoodPiece);
+        ShowItem(oilText, ItemKind.LanternOil);
+        ShowItem(stoneText, ItemKind.Stone);
+        ShowItem(woodText, ItemKind.WoodPiece);
         // 보물은 종류와 상관없이 합쳐서 센다 (자세한 목록은 가방 창)
-        builder.Append(string.Format(Localization.Get("hud.lootLine"), inventory.Data.GetLootTotal(), inventory.Data.LootCapacity)).Append('\n');
-        if (lanternFuel != null)
+        if (lootText != null)
         {
-            builder.Append(string.Format(Localization.Get("hud.fuel"), lanternFuel.FuelPercent)).Append('\n');
+            lootText.text = string.Format(Localization.Get("hud.lootLine"), inventory.Data.GetLootTotal(), inventory.Data.LootCapacity);
         }
-        builder.Append(Localization.Get("hud.bagHint"));
-        stripText.text = builder.ToString();
+        ShowFuel();
+        if (hintText != null)
+        {
+            hintText.text = Localization.Get("hud.bagHint");
+        }
     }
 
-    private void AppendItemLine(ItemKind kind)
+    private void ShowItem(Text label, ItemKind kind)
     {
+        if (label == null)
+        {
+            return;
+        }
         InventoryData data = inventory.Data;
-        builder.Append(string.Format(Localization.Get("hud.itemLine"), PlayerInventory.GetItemName(kind), data.GetCount(kind), data.GetMax(kind)))
-            .Append('\n');
+        label.text = string.Format(Localization.Get("hud.itemLine"), PlayerInventory.GetItemName(kind), data.GetCount(kind), data.GetMax(kind));
+    }
+
+    private void ShowFuel()
+    {
+        if (lanternFuel == null)
+        {
+            return;
+        }
+        int percent = Mathf.Clamp(lanternFuel.FuelPercent, 0, 100);
+        if (fuelFillRect != null)
+        {
+            Vector2 anchorMax = fuelFillRect.anchorMax;
+            anchorMax.x = percent / 100f;
+            fuelFillRect.anchorMax = anchorMax;
+            fuelFill.color = percent <= fuelLowPercent ? fuelLowColor : fuelColor;
+        }
+        if (fuelText != null)
+        {
+            fuelText.text = string.Format(Localization.Get("hud.fuel"), percent);
+        }
     }
 }

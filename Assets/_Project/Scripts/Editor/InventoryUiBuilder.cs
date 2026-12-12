@@ -5,7 +5,7 @@
 // 사용법: CampActivityBuilder.Build()가 부른다. 원정 맵 빌더에서 직접 부르지 않는다.
 //
 // 화면 배치(1920x1080 기준, 겹치지 않게 정한 자리):
-//   - 왼쪽 아래: 가방 요약 (x 30, y 30, 크기 560x190)
+//   - 왼쪽 아래: 가방 카드 (x 30, y 30, 크기 400x246)
 //   - 아래 가운데: 안내 한 줄 (y 320). E 안내(y 190), 상자 금액(y 250)보다 위
 //   - 가운데: 창 (가방 창 1000x600, 구매 창 900x470). 열려 있는 동안 뒤 화면을 어둡게 덮는다
 // 창은 따로 Canvas를 두고 GraphicRaycaster(클릭 감지)를 붙인다. HUD 자체에는 클릭 감지가 없어서 가볍다.
@@ -72,14 +72,81 @@ public static class InventoryUiBuilder
 
     // ---------------------------------------------------------------- 요약과 안내
 
+    // 왼쪽 아래 "가방 카드": 둥근 판 안에 줄마다 그림+글자, 그 아래 연료 막대와 키 안내.
     private static void BuildStrip(Transform hud, PlayerInventory inventory, LanternFuel fuel)
     {
-        Text strip = MakeText("InventoryStrip", hud, new Vector2(0f, 0f), new Vector2(30f, 30f), new Vector2(560f, 230f), 24,
-            TextAnchor.LowerLeft, TextColor, new Vector2(0f, 0f), true);
+        RectTransform card = HudStyle.MakePanel("InventoryCard", hud);
+        card.anchorMin = Vector2.zero;
+        card.anchorMax = Vector2.zero;
+        card.pivot = Vector2.zero;
+        card.anchoredPosition = new Vector2(30f, 30f);
+        card.sizeDelta = new Vector2(400f, 246f);
+
+        // 줄 네 개 (기름, 돌, 나무, 보물). 줄 높이 36, 위에서부터 쌓는다.
+        string[] icons = { HudSprites.Drop, HudSprites.Stone, HudSprites.Wood, HudSprites.Gem };
+        Text[] rows = new Text[icons.Length];
+        for (int i = 0; i < icons.Length; i++)
+        {
+            float y = -14f - i * 36f;
+            HudStyle.MakeIcon("Icon" + i, card, icons[i], new Vector2(16f, y - 2f), 32f);
+            rows[i] = MakeText("Row" + i, card, new Vector2(0f, 1f), new Vector2(58f, y), new Vector2(326f, 36f), 24,
+                TextAnchor.MiddleLeft, TextColor, new Vector2(0f, 1f), true);
+            rows[i].horizontalOverflow = HorizontalWrapMode.Overflow; // 긴 번역도 줄바꿈 없이 한 줄로 (칸을 넘으면 작게)
+            rows[i].resizeTextForBestFit = true;
+            rows[i].resizeTextMinSize = 14;
+            rows[i].resizeTextMaxSize = 24;
+        }
+
+        // 연료 막대: 불꽃 그림 + 둥근 홈 + 채움 + 퍼센트 글자
+        float fuelY = -14f - icons.Length * 36f - 8f;
+        HudStyle.MakeIcon("FuelIcon", card, HudSprites.Flame, new Vector2(16f, fuelY - 2f), 32f);
+        GameObject track = MakeImage("FuelTrack", card, new Color(0.06f, 0.05f, 0.04f, 0.75f), false);
+        Image trackImage = track.GetComponent<Image>();
+        trackImage.sprite = HudSprites.Get(HudSprites.Bar);
+        trackImage.type = Image.Type.Sliced;
+        RectTransform trackRect = track.GetComponent<RectTransform>();
+        trackRect.anchorMin = new Vector2(0f, 1f);
+        trackRect.anchorMax = new Vector2(0f, 1f);
+        trackRect.pivot = new Vector2(0f, 1f);
+        trackRect.anchoredPosition = new Vector2(58f, fuelY - 4f);
+        trackRect.sizeDelta = new Vector2(326f, 26f);
+
+        GameObject fillObject = MakeImage("FuelFill", track.transform, new Color(0.92f, 0.72f, 0.42f), false);
+        Image fillImage = fillObject.GetComponent<Image>();
+        fillImage.sprite = HudSprites.Get(HudSprites.Bar);
+        fillImage.type = Image.Type.Sliced;
+        RectTransform fillRect = fillObject.GetComponent<RectTransform>();
+        fillRect.anchorMin = Vector2.zero;
+        fillRect.anchorMax = Vector2.one; // 오른쪽 끝(anchorMax.x)은 InventoryStripView가 연료에 맞춰 바꾼다
+        fillRect.offsetMin = new Vector2(1f, 1f);
+        fillRect.offsetMax = new Vector2(-1f, -1f);
+
+        Text fuelText = MakeText("FuelText", track.transform, Vector2.zero, Vector2.zero, Vector2.zero, 18,
+            TextAnchor.MiddleCenter, TextColor, new Vector2(0.5f, 0.5f), false);
+        RectTransform fuelTextRect = fuelText.rectTransform;
+        fuelTextRect.anchorMin = Vector2.zero;
+        fuelTextRect.anchorMax = Vector2.one;
+        fuelTextRect.offsetMin = Vector2.zero;
+        fuelTextRect.offsetMax = Vector2.zero;
+        fuelText.gameObject.AddComponent<Outline>().effectColor = new Color(0.12f, 0.09f, 0.07f, 0.85f);
+
+        // 맨 아래 키 안내 (작고 조금 흐리게)
+        Text hint = MakeText("Hint", card, new Vector2(0f, 1f), new Vector2(18f, fuelY - 40f), new Vector2(366f, 28f), 18,
+            TextAnchor.MiddleLeft, SubTextColor, new Vector2(0f, 1f), false);
+        hint.resizeTextForBestFit = true;
+        hint.resizeTextMinSize = 12;
+        hint.resizeTextMaxSize = 18;
+
         InventoryStripView view = hud.gameObject.AddComponent<InventoryStripView>();
         EditorAssetUtility.SetReference(view, "inventory", inventory);
         EditorAssetUtility.SetReference(view, "lanternFuel", fuel);
-        EditorAssetUtility.SetReference(view, "stripText", strip);
+        EditorAssetUtility.SetReference(view, "oilText", rows[0]);
+        EditorAssetUtility.SetReference(view, "stoneText", rows[1]);
+        EditorAssetUtility.SetReference(view, "woodText", rows[2]);
+        EditorAssetUtility.SetReference(view, "lootText", rows[3]);
+        EditorAssetUtility.SetReference(view, "fuelFill", fillImage);
+        EditorAssetUtility.SetReference(view, "fuelText", fuelText);
+        EditorAssetUtility.SetReference(view, "hintText", hint);
     }
 
     private static void BuildNotice(Transform hud, PlayerInventory inventory)

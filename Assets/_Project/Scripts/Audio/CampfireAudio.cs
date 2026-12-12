@@ -13,13 +13,13 @@ using UnityEngine;
 public class CampfireAudio : MonoBehaviour
 {
     [SerializeField, Tooltip("불 소리 크기. 옵션의 '효과음' 슬라이더가 곱해진다")]
-    private float volume = 0.6f;
+    private float volume = 0.25f;
 
-    [SerializeField, Tooltip("이 거리(미터) 안에서는 불 소리가 줄지 않는다")]
-    private float minDistance = 2.5f;
+    [SerializeField, Tooltip("이 거리(미터) 안에서는 불 소리가 줄지 않는다 (불 바로 옆)")]
+    private float minDistance = 1f;
 
     [SerializeField, Tooltip("이 거리(미터)보다 멀면 불 소리가 들리지 않는다")]
-    private float maxDistance = 22f;
+    private float maxDistance = 12f;
 
     // 지금 켜져 있는 모닥불 목록. 씬이 끝나면 OnDisable에서 빠진다.
     private static readonly List<CampfireAudio> active = new List<CampfireAudio>();
@@ -69,9 +69,7 @@ public class CampfireAudio : MonoBehaviour
         source.loop = true;
         source.playOnAwake = false;
         source.spatialBlend = 1f;
-        source.rolloffMode = AudioRolloffMode.Linear;
-        source.minDistance = minDistance;
-        source.maxDistance = maxDistance;
+        AudioDirector.ApplyRealisticFalloff(source, minDistance, maxDistance);
         source.dopplerLevel = 0f;
         // 여러 캠프가 같은 순간에 같은 소리를 내지 않게 시작 위치를 랜덤으로
         source.time = source.clip != null ? Random.value * source.clip.length : 0f;
