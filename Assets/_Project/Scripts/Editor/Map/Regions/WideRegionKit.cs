@@ -20,6 +20,16 @@ public static class WideRegionKit
     public const float GridStep = 1f;      // 땅 점 간격 (미터)
     public const float PathHalfWidth = 1.5f;
 
+    /// <summary>
+    /// 길 재질(자갈)을 칠할 반폭. 길 가장자리를 ±0.5m 굽이치게 한다.
+    /// 땅 점이 1m 간격이라 폭이 일정하면 길 가장자리가 규칙적인 계단·톱니로 보였다 (시안 렌더로 확인).
+    /// 들쭉날쭉한 닳은 가장자리로 바꾸면 계단 모양이 눈에 덜 띈다. 걷는 판정(길 보호 구역)은 그대로 PathHalfWidth.
+    /// </summary>
+    public static float PathPaintHalfWidth(float x, float z)
+    {
+        return PathHalfWidth + 0.5f * (Mathf.PerlinNoise(x * 0.33f + 3.1f, z * 0.33f + 7.7f) - 0.5f) * 2f;
+    }
+
     // 지금 만드는 지역의 머티리얼과 땅 높이 함수 (Begin에서 정한다)
     private static TestMapMaterials m;
     private static System.Func<float, float, float> heightAt;
