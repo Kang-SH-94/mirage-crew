@@ -40,6 +40,10 @@ public class FirstPersonHands : MonoBehaviour
     private Vector3 reachOffset = new Vector3(0.05f, -0.05f, 0f);
     [SerializeField, Tooltip("무거운 짐을 안고 걸을 때 손 자리 (오른손 기준)")]
     private Vector3 carryPosition = new Vector3(0.2f, -0.2f, 0.45f);
+    [SerializeField, Tooltip("물건 양옆을 쥘 때 손바닥을 안쪽으로 돌리는 각도 (도). 90이면 손바닥이 완전히 옆을 본다")]
+    private float sideGripRoll = 68f;
+    [SerializeField, Tooltip("쥔 물건이 카메라 앞으로 이보다 가까우면(미터) 손을 화면 밖으로 뺀다 (올려다볼 때 소매가 화면을 가리지 않게)")]
+    private float minGripDepth = 0.2f;
     [SerializeField, Tooltip("랜턴을 든 왼손 자리 (왼손 기준, x가 음수)")]
     private Vector3 lanternPosition = new Vector3(-0.24f, -0.12f, 0.5f);
     [SerializeField, Tooltip("사다리 가로대를 잡는 손 자리 (오른손 기준). 위아래로 번갈아 움직인다")]
@@ -129,6 +133,12 @@ public class FirstPersonHands : MonoBehaviour
         float actionW = actionPose != null && !dead && !held ? Mathf.SmoothStep(0f, 1f, actionPose.Weight) : 0f;
         float leftRoll = actionPose != null ? actionPose.LeftHandRoll * actionW : 0f;
         float rightRoll = actionPose != null ? actionPose.RightHandRoll * actionW : 0f;
+        if (actionPose != null && actionPose.IsSideGrip)
+        {
+            // 양옆을 쥘 때: 손바닥이 물건 쪽(안쪽)을 보게 손목을 돌린다. 오른손은 -, 왼손은 + 방향
+            rightRoll -= sideGripRoll * actionW;
+            leftRoll += sideGripRoll * actionW;
+        }
         PlaceHand(leftHand, leftCurrent, Mirror(shoulderPosition), -1f, leftRoll);
         PlaceHand(rightHand, rightCurrent, shoulderPosition, 1f, rightRoll);
 
@@ -163,6 +173,15 @@ public class FirstPersonHands : MonoBehaviour
         {
             float w = Mathf.SmoothStep(0f, 1f, actionWeight);
             ActionPoseKind kind = actionPose.CurrentKind;
+            if (actionPose.IsSideGrip)
+            {
+                // 통째로 드는 물건(유물): 손을 몸 동작이 정한 "물건 양옆 면" 자리에 그대로 둔다.
+                // 테스트 지적: 손이 정해진 자리(carryPosition)에 떠 있고 유물은 그 사이 허공에 떠 보였다.
+                // 물건이 손 사이에 있으니 ReachToward처럼 비키지 않는다. 손바닥은 안쪽(물건 쪽)으로 돌린다 (PlaceHand의 roll).
+                rightGoal = Vector3.Lerp(rightGoal, GripPoint(actionPose.RightHandPoint, restPosition), w);
+                leftGoal = Vector3.Lerp(leftGoal, GripPoint(actionPose.LeftHandPoint, Mirror(restPosition)), w);
+                return;
+            }
             if (kind == ActionPoseKind.TwoHandCarry)
             {
                 rightGoal = Vector3.Lerp(rightGoal, carryPosition + bob, w);
@@ -202,6 +221,14 @@ public class FirstPersonHands : MonoBehaviour
             leftGoal = Vector3.Lerp(lanternPosition, lanternRaisedPosition, lanternRaise01) + bob;
             holdingLantern = true;
         }
+    }
+
+    // 물건을 쥔 손 자리 (카메라 기준). 위를 올려다봐서 물건이 카메라 뒤쪽으로 가면
+    // 소매가 카메라를 뚫고 보이지 않게 손을 쉬는 자리(화면 밖)로 보낸다.
+    private Vector3 GripPoint(Vector3 worldPoint, Vector3 fallback)
+    {
+        Vector3 local = transform.InverseTransformPoint(worldPoint);
+        return local.z > minGripDepth ? local : fallback;
     }
 
     // 손을 "눈에서 목표를 바라보는 선" 위에 둔다. 그러면 목표가 화면에 보이는 한 손도 화면 안에 있다.
