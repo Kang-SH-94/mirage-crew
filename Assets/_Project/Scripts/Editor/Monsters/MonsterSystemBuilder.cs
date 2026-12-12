@@ -454,7 +454,15 @@ public static class MonsterSystemBuilder
         noticeObject.transform.SetParent(hud, false);
 
         // 안내: 화면 가운데 조금 아래 (E 안내·상자 금액보다 위). 따뜻한 흰색, 그림자
-        Text notice = CreateText("NoticeText", noticeObject.transform, new Vector2(0.5f, 0f), new Vector2(0f, 310f), new Vector2(1100f, 50f), 32, TextAnchor.MiddleCenter);
+        // 화면 가운데(조준점) 위 200px, 두 줄까지. 아래쪽 안내 띠(상호작용 190, 상자 내용 250, 가방 안내 320~368)와
+        // 위쪽 띠(목표 12~44, 네트워크 48~76), 오른쪽 가운데 길잡이 화살표와 겹치지 않는 자리다.
+        Text notice = CreateText("NoticeText", noticeObject.transform, new Vector2(0.5f, 0.5f), new Vector2(0f, 200f), new Vector2(1100f, 90f), 32, TextAnchor.MiddleCenter);
+        notice.horizontalOverflow = HorizontalWrapMode.Wrap;
+        notice.verticalOverflow = VerticalWrapMode.Truncate;
+        notice.resizeTextForBestFit = true; // 긴 번역도 칸 안에 들어가게 줄여 쓴다 (CLAUDE.md 11번: 잘리면 안 된다)
+        notice.resizeTextMinSize = 20;
+        notice.resizeTextMaxSize = 32;
+        notice.color = TestMapMaterials.HexColor("#F2D8A7"); // 따뜻한 모래빛: 눈에 띄지만 번쩍이지 않게
         notice.color = TestMapMaterials.HexColor("#F3E6CC");
         // 돌 개수: 오른쪽 아래
         Text stones = CreateText("StoneCountText", noticeObject.transform, new Vector2(1f, 0f), new Vector2(-40f, 40f), new Vector2(300f, 44f), 30, TextAnchor.LowerRight);

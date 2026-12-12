@@ -39,6 +39,9 @@ public class SandFoxBrain : MonsterBrain
             case MonsterState.Act:
                 SneakToTarget(deltaTime);
                 break;
+            case MonsterState.Alert:
+                Pounce(deltaTime);
+                break;
             case MonsterState.Flee:
                 RunAway(Rules.fleeSpeed, deltaTime);
                 CheckCaught();
@@ -136,9 +139,38 @@ public class SandFoxBrain : MonsterBrain
             SetState(MonsterState.Return); // 낭떠러지 건너편 등 갈 수 없는 곳
             return;
         }
+        if (FlatSqrDistance(position, feet) <= Rules.pounceRadius * Rules.pounceRadius)
+        {
+            // 바로 털지 않고 멈춰서 예고한다: 몸을 낮추고 꼬리를 흔든 뒤 덮친다 (테스트 지적: 뭘 당했는지 모르겠다)
+            SetState(MonsterState.Alert);
+        }
+    }
+
+    // 예고(몸 낮추기) → 덮치기. 덮치는 동안 닿으면 털고, 못 닿으면 놓치고 돌아간다.
+    private void Pounce(float deltaTime)
+    {
+        if (target == null || !CanTarget(target))
+        {
+            target = null;
+            SetState(MonsterState.Return);
+            return;
+        }
+        Vector3 feet = target.FeetPosition;
+        if (StateTime < Rules.pounceWindupSeconds)
+        {
+            FaceDirection(FlatDirection(position, feet)); // 노려보며 제자리에서 준비
+            return;
+        }
+        MoveToward(feet, Rules.pounceSpeed, deltaTime);
         if (FlatSqrDistance(position, feet) <= Rules.stealReach * Rules.stealReach)
         {
             Steal();
+        }
+        else if (StateTime >= Rules.pounceWindupSeconds + Rules.pounceSeconds)
+        {
+            target = null;
+            cooldownUntil = world.Now + 4f; // 놓쳤다: 잠깐 쉬었다가 다시 노린다
+            SetState(MonsterState.Return);
         }
     }
 

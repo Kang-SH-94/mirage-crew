@@ -26,6 +26,9 @@ public class MonsterEffectReceiver : MonoBehaviour
     [SerializeField, Tooltip("붙잡히면 하던 행동(상자 열기 등)을 끊으려고 쓴다")]
     private PlayerInteractor interactor;
 
+    /// <summary>몬스터에게 맞았다 (무적 시간이 아니어서 실제로 피해가 들어갔을 때만). (때린 몬스터, 피해량)</summary>
+    public event Action<MonsterKind, int> Hit;
+
     /// <summary>여우에게 털렸다. 넘겨주는 값: 잃은 금액 (나만 안다).</summary>
     public event Action<int> Stolen;
 
@@ -41,12 +44,19 @@ public class MonsterEffectReceiver : MonoBehaviour
     public LanternRaise Lantern => lantern;
 
     /// <summary>들이받히거나 밀쳐졌다.</summary>
-    public void ApplyHit(int damage, Vector3 source, HitStyle style, Vector3 impulse)
+    public void ApplyHit(MonsterKind attacker, int damage, Vector3 source, HitStyle style, Vector3 impulse)
     {
         if (health == null || !health.TakeDamage(damage, source, style))
         {
             return; // 무적 시간이거나 이미 쓰러짐: 밀려나지도 않는다 (함정과 같은 규칙)
         }
+        // "무엇에 당했는지"를 소리로도 알린다 (테스트 지적: 뭘 당했는지 모르겠다). 글자는 MonsterNoticeView가 띄운다.
+        string sound = HitSoundOf(attacker);
+        if (sound != null)
+        {
+            AudioDirector.PlaySfx2D(sound, 0.9f);
+        }
+        Hit?.Invoke(attacker, damage);
         if (impulse.sqrMagnitude > 0.01f && movement != null)
         {
             movement.ApplyKnockback(impulse);
@@ -65,6 +75,7 @@ public class MonsterEffectReceiver : MonoBehaviour
             interactor.Active.Interrupt(interactor); // 열던 것(흉내 상자 열기)을 끝낸다
         }
         GrabbedByMonsterId = monsterId;
+        AudioDirector.PlaySfx2D(SfxNames.MimicChomp, 1f);
         // 올가미용 "매달림"을 똑바로 선 자세(거꾸로 0)로 쓴다: 발목 자리 = 땅 위 점
         movement.BeginHold(holdPoint);
         movement.SetHoldAnkle(holdPoint, 0f);
@@ -96,16 +107,31 @@ public class MonsterEffectReceiver : MonoBehaviour
         {
             lantern.Snuff(seconds);
         }
+        AudioDirector.PlaySfx2D(SfxNames.SwarmSnuff, 0.8f);
     }
 
     public void NotifyStolen(int amount)
     {
+        AudioDirector.PlaySfx2D(SfxNames.FoxSnatch, 0.9f); // 동전 짤랑 + 종종걸음: 털렸다는 걸 귀로도 안다
         Stolen?.Invoke(amount);
     }
 
     public void NotifyRecovered(int amount)
     {
+        AudioDirector.PlaySfx2D(SfxNames.Coin, 0.8f);
         Recovered?.Invoke(amount);
+    }
+
+    // 몬스터마다 맞을 때 나는 소리. 빛먹이는 불 꺼짐 소리(SnuffLantern)가 따로 나서 겹치지 않게 뺀다.
+    private static string HitSoundOf(MonsterKind attacker)
+    {
+        switch (attacker)
+        {
+            case MonsterKind.HornGoat: return SfxNames.GoatRam;
+            case MonsterKind.WatcherStatue: return SfxNames.StatueGrind;
+            case MonsterKind.MimicChest: return SfxNames.MimicChomp;
+            default: return null;
+        }
     }
 
     private void Update()

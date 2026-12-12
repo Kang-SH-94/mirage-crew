@@ -56,6 +56,7 @@ public class StoneProjectilePool : MonoBehaviour
         {
             return;
         }
+        AudioDirector.PlaySfx(SfxNames.StoneThrow, origin, 0.6f); // 휙: 누가 돌을 던졌는지 들리게
         int index = nextIndex;
         nextIndex = (nextIndex + 1) % stones.Length;
         if (!flights[index].flying && !flights[index].resting)

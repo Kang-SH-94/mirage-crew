@@ -130,7 +130,7 @@ public class MimicChestBrain : MonsterBrain
             Vector3 push = Forward * Rules.spitKnockback;
             push.y = 3.5f;
             Release(push);
-            world.HurtPlayer(victim, Rules.spitDamage, BodyCenter, HitStyle.HardLanding, Vector3.zero);
+            world.HurtPlayer(victim, kind, Rules.spitDamage, BodyCenter, HitStyle.HardLanding, Vector3.zero);
             SetState(MonsterState.Awake);
         }
     }

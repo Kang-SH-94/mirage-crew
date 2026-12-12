@@ -100,7 +100,7 @@ public class LightEatersBrain : MonsterBrain
                 return; // 신기루 떼: 닿는 순간 흩어져 사라진다. 랜턴은 그대로.
             }
             world.SnuffLantern(target, Rules.snuffSeconds);
-            world.HurtPlayer(target, Rules.damage, BodyCenter, HitStyle.Sting, Vector3.zero);
+            world.HurtPlayer(target, kind, Rules.damage, BodyCenter, HitStyle.Sting, Vector3.zero);
             BeginFlee(target.Position, Rules.scatterSeconds); // 배불러서 흩어진다
         }
     }

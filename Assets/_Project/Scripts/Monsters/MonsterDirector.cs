@@ -68,6 +68,12 @@ public class MonsterDirector : MonoBehaviour, IMonsterWorld
     [SerializeField, Tooltip("땅·벽·바위로 칠 레이어. 대원(Ignore Raycast)은 빼서 몬스터 길 찾기와 시선 검사를 막지 않게 한다")]
     private LayerMask groundMask = ~(1 << 2);
 
+    [SerializeField, Tooltip("몬스터가 한 번에 올라설 수 있는 턱 높이 (미터). 플레이어와 같게 0.5")]
+    private float maxStepUp = 0.5f;
+
+    [SerializeField, Range(0f, 1f), Tooltip("걸을 수 있는 땅의 기울기 한계. 0.64 = 약 50도. 이보다 가파른 면은 벽으로 본다")]
+    private float minWalkableNormalY = 0.64f;
+
     [SerializeField, Tooltip("몬스터 위치를 보내는 간격 (초). 작을수록 부드럽지만 통신량이 는다")]
     private float sendInterval = 0.1f;
 
@@ -468,9 +474,24 @@ public class MonsterDirector : MonoBehaviour, IMonsterWorld
     // IMonsterWorld: 두뇌가 부르는 일 (서버에서만 불린다)
     // =====================================================================================
 
-    public bool TryGetGround(Vector3 position, out float groundY)
+    public bool TryGetWalkableGround(Vector3 position, out float groundY)
     {
-        // 조금 위에서 아래로 쏜다. 8m 안에 땅이 없으면 낭떠러지로 본다.
+        // 지금 발 높이 + 0.5m(오를 수 있는 턱)에서 아래로 쏜다. 그보다 높은 벽·바위 위는 처음부터 닿지 않는다.
+        // 벽 속에서 쏜 광선은 벽 겉면을 맞히지 않으므로(뒷면은 무시) 벽 쪽 걸음은 "땅 없음"이 되어 멈춘다.
+        Vector3 from = new Vector3(position.x, position.y + maxStepUp, position.z);
+        if (Physics.Raycast(from, Vector3.down, out RaycastHit hit, maxStepUp + 3f, groundMask, QueryTriggerInteraction.Ignore)
+            && hit.normal.y >= minWalkableNormalY)
+        {
+            groundY = hit.point.y;
+            return true;
+        }
+        groundY = position.y;
+        return false;
+    }
+
+    // 돈 주머니를 떨어뜨릴 땅 높이 (걷기 규칙 없이 그냥 가장 가까운 아래 땅)
+    private bool TryGetGround(Vector3 position, out float groundY)
+    {
         Vector3 from = new Vector3(position.x, position.y + 2.5f, position.z);
         if (Physics.Raycast(from, Vector3.down, out RaycastHit hit, 8f, groundMask, QueryTriggerInteraction.Ignore))
         {
@@ -493,18 +514,18 @@ public class MonsterDirector : MonoBehaviour, IMonsterWorld
         return !Physics.Linecast(from, to, groundMask, QueryTriggerInteraction.Ignore);
     }
 
-    public void HurtPlayer(MonsterCrewMember victim, int damage, Vector3 source, HitStyle style, Vector3 impulse)
+    public void HurtPlayer(MonsterCrewMember victim, MonsterKind attacker, int damage, Vector3 source, HitStyle style, Vector3 impulse)
     {
         if (victim.isLocal)
         {
             if (localReceiver != null)
             {
-                localReceiver.ApplyHit(damage, source, style, impulse);
+                localReceiver.ApplyHit(attacker, damage, source, style, impulse);
             }
         }
         else if (victim.remoteChannel != null)
         {
-            victim.remoteChannel.SendHit(damage, source, style, impulse);
+            victim.remoteChannel.SendHit(attacker, damage, source, style, impulse);
         }
     }
 
@@ -968,11 +989,11 @@ public class MonsterDirector : MonoBehaviour, IMonsterWorld
         }
     }
 
-    public void ClientReceiveHit(int damage, Vector3 source, HitStyle style, Vector3 impulse)
+    public void ClientReceiveHit(MonsterKind attacker, int damage, Vector3 source, HitStyle style, Vector3 impulse)
     {
         if (localReceiver != null)
         {
-            localReceiver.ApplyHit(damage, source, style, impulse);
+            localReceiver.ApplyHit(attacker, damage, source, style, impulse);
         }
     }
 

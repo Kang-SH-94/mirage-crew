@@ -181,7 +181,7 @@ public class HornGoatBrain : MonsterBrain
             Vector3 side = FlatDirection(position, member.Position);
             Vector3 push = (chargeDirection + side).normalized * Rules.knockback;
             push.y = Rules.knockUp;
-            world.HurtPlayer(member, Rules.damage, position, HitStyle.HeavySwing, push);
+            world.HurtPlayer(member, kind, Rules.damage, position, HitStyle.HeavySwing, push);
             if (hitCount < hitThisCharge.Length)
             {
                 hitThisCharge[hitCount++] = member.clientId;
