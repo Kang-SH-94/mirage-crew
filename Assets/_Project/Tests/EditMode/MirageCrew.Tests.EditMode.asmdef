@@ -11,7 +11,8 @@
         "MirageCrew.RunLogic",
         "MirageCrew.PuzzleLogic",
         "MirageCrew.InventoryLogic",
-        "MirageCrew.CampLogic"
+        "MirageCrew.CampLogic",
+        "MirageCrew.MapLogic"
     ],
     "includePlatforms": [
         "Editor"

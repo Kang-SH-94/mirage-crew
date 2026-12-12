@@ -183,6 +183,10 @@ public static class ExpeditionMapBuilder
         // 모든 배치가 끝났으니 단단한 물체끼리 겹친 곳을 찾아 장식(바위·나무·통나무)을 치운다 (OverlapCheck).
         // 보물 자리 검사(PlacementCheck)보다 먼저 해야, 치운 바위 자리를 보물이 다시 쓸 수 있다.
         OverlapCheck.Run(world);
+        // 길·지역 입구·사다리·기믹 앞은 보호 구역이다. 그 안의 장식(바위·나무)을 치우고,
+        // 시작점부터 다음 지역 굴 안까지 사람 몸이 지나가는지 걸어 보며 검사한다 (ProtectedZoneCheck).
+        // Console에 "길 막힘 0곳"이 나와야 테스트로 넘긴다.
+        ProtectedZoneCheck.Run(world, BuildProtectedRoutes());
         // 실내 지역(동굴·던전)에 야외 풀·낙엽 재질이 남았는지 확인하고 장식이면 치운다 (RegionMaterialCheck)
         RegionMaterialCheck.Run(undergroundRoot);
         // 메시 자체에 뚫린 구멍(닫히지 않은 끝, 빠진 면)이 있는지 센다 (MeshHoleCheck). Console에 "구멍 있는 메시 0종"이 나와야 한다
@@ -296,6 +300,28 @@ public static class ExpeditionMapBuilder
     // 길 끝: 돌무더기(케언) 두 개와 나무 표지판이 "여기서 다음 캠프로 간다"를 알린다. 그 사이가 통로다.
     // 협곡 길 끝: 길이 바위 언덕 속 굴로 들어간다 (PassageMouthBuilder). 굴 앞 양옆에 등불 기둥과 깃발,
     // 길가에 돌탑(케언)과 표지판. 굴 안으로 걸어 들어가다 어두워지며 캠프 1 남쪽 굴(같은 모양)에서 걸어 나온다.
+    // 보호할 길 목록: 협곡 흙길 + 길 끝에서 다음 지역 굴 안쪽까지.
+    // 굴 입구 앞뒤를 꼭 넣어야 굴 입구 바위가 길을 막는 일을 잡을 수 있다 (테스트 지적: 굴 입구가 큰 바위로 막힘).
+    private static List<ProtectedZoneCheck.Route> BuildProtectedRoutes()
+    {
+        Vector2[] path = TestMapLayout.PathPoints;
+        Vector2 direction = (path[path.Length - 1] - path[path.Length - 2]).normalized;
+        List<Vector2> canyonRoute = new List<Vector2>(path);
+        canyonRoute.Add(CanyonExitPosition);
+        // 굴 안쪽 끝(통로 트리거)보다 조금 앞까지만 걷는다
+        canyonRoute.Add(CanyonExitPosition + direction * (TestMapLayout.CanyonExitTunnelDepth - 1.5f));
+
+        return new List<ProtectedZoneCheck.Route>
+        {
+            new ProtectedZoneCheck.Route
+            {
+                name = "협곡 길",
+                points = canyonRoute.ToArray(),
+                halfWidth = TestMapLayout.PathHalfWidth + 0.2f,
+            },
+        };
+    }
+
     private static Transform BuildCanyonExit(Transform parent, TestMapMaterials materials)
     {
         // 길이 들어오는 방향 (마지막 두 길 점)

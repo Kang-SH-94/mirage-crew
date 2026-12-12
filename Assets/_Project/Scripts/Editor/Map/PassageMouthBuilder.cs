@@ -201,7 +201,7 @@ public static class PassageMouthBuilder
     }
 
     // 큰 바위 어깨: 굴 언덕 양옆과 뒤에 반쯤 묻힌 큰 바위. 뒤로 갈수록 크고 낮게 이어져, 굴 언덕이 주변 비탈·절벽과
-    // 한 덩어리로 보이게 한다 (테스트 지적: "굴 뒤쪽이 배경과 안 합쳐져 있어"). 길(굴 앞)은 막지 않는다.
+    // 한 덩어리로 보이게 한다 (테스트 지적: "굴 뒤쪽이 배경과 안 합쳐져 있어"). 길(굴 앞)과 굴 속은 막지 않는다 (보호 구역).
     // 이름에 Rock을 넣지 않는다: 자동 겹침 검사(OverlapCheck)가 장식으로 여겨 빼지 않게.
     private static void BuildShoulders(Transform root, Material rock, Mesh stone, float outerHalfWidth, float outerHeight, float depth, int seed)
     {
@@ -210,8 +210,16 @@ public static class PassageMouthBuilder
         {
             for (int k = 0; k < 3; k++)
             {
-                float size = outerHeight * (0.75f - k * 0.12f) * (0.9f + 0.2f * (float)random.NextDouble());
-                Vector3 position = new Vector3(side * (outerHalfWidth * 0.85f + k * 1.1f), size * 0.15f - 0.4f, depth * (0.25f + k * 0.3f));
+                float size = outerHeight * (0.6f - k * 0.1f) * (0.9f + 0.2f * (float)random.NextDouble());
+                // 바위가 어느 쪽으로 돌아가도 차지하는 가로 반지름 (메시 반지름 1 x 가장 큰 배율)
+                float reach = size;
+                // 길·굴 입구를 막지 않게 (테스트 지적: "여긴 왜 돌로 막혀있어"):
+                //   안쪽 끝이 굴 언덕 바깥벽(outerHalfWidth)에서 30cm 안까지만 들어오고,
+                //   앞쪽 끝이 굴 입구(z = 0)보다 50cm 넘게 앞으로 나오지 않게 중심을 잡는다.
+                // 예전 식(outerHalfWidth x 0.85)은 협곡 끝 굴처럼 큰 굴에서 바위 반지름이 4m를 넘어 입구 앞 길을 덮었다.
+                float x = side * (outerHalfWidth - 0.3f + reach + k * 1.1f);
+                float z = Mathf.Max(depth * (0.25f + k * 0.3f), reach - 0.5f);
+                Vector3 position = new Vector3(x, size * 0.15f - 0.4f, z);
                 GameObject shoulder = NatureDecorator.CreateMeshObject("Shoulder", root, stone, rock, position,
                     Quaternion.Euler((float)random.NextDouble() * 15f, (float)random.NextDouble() * 360f, (float)random.NextDouble() * 15f),
                     new Vector3(size * 0.9f, size * 0.7f, size), local: true);

@@ -191,7 +191,7 @@ public static class OverlapCheck
     }
 
     // 검사할 단단한 물체인지: 트리거·캐릭터·땅(볼록 아닌 메시)·보이지 않는 벽은 뺀다
-    private static bool IsCheckedSolid(Collider collider)
+    internal static bool IsCheckedSolid(Collider collider)
     {
         if (collider == null || collider.isTrigger || collider is CharacterController)
         {
@@ -219,7 +219,7 @@ public static class OverlapCheck
     }
 
     // 장식이면 뺄 오브젝트(나무는 나무 전체, 바위는 바위 하나)를, 아니면 null
-    private static GameObject DecorationRoot(Collider collider)
+    internal static GameObject DecorationRoot(Collider collider)
     {
         // 보물(원석이 박힌 바위), 상자, 함정의 일부는 장식이 아니다. 빼면 보물·함정이 망가진다.
         if (collider.GetComponentInParent<Interactable>() != null || collider.GetComponentInParent<Trap>() != null)
