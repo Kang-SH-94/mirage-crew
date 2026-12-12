@@ -142,6 +142,9 @@ public static class RewardSystemBuilder
         // 비밀 의뢰 (2명 이상일 때 사람마다 하나씩 몰래). 오른쪽 위 골드 아래에 내 의뢰 한 줄
         ContractSystemBuilder.Build(systemObject, authority, hud);
         MirageRoleBuilder.Build(systemObject, authority, hud, player); // 4명 이상 판의 숨은 신기루 역할
+        // 누구나 쓰는 방해 행동 "몰래 배낭 뒤지기" (2명 이상 판에서만 생긴다: 남의 대원이 있어야 한다)
+        PickpocketAuthority pickpocket = systemObject.AddComponent<PickpocketAuthority>();
+        EditorAssetUtility.SetReference(pickpocket, "rewards", authority);
         // 오래 머물면 손해: 짙어지는 신기루 + 가라앉는 보물 (시간 제한·피해 없는 약한 압박)
         RegionLingerPressure linger = systemObject.AddComponent<RegionLingerPressure>();
         EditorAssetUtility.SetReference(linger, "rewards", authority);

@@ -48,6 +48,9 @@ public class ExileVoteAuthority : MonoBehaviour
     /// <summary>이 PC의 내가 추방됐는지. 야영지 시설·유물이 막을 때 읽는다 (씬에 하나라 static으로 바로 묻는다).</summary>
     public static bool IsLocalPlayerExiled => instance != null && instance.IsLocalExiled;
 
+    /// <summary>지금 추방 투표 중인지 (투표 중에는 몰래 배낭 뒤지기 같은 다른 대원 상호작용을 막는다).</summary>
+    public static bool IsAnyVoteOpen => instance != null && instance.IsVoteOpen;
+
     private static ExileVoteAuthority instance;
 
     // ---- 모든 PC가 아는 값 (화면용). 숨은 정보 없음 ----
