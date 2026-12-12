@@ -27,7 +27,7 @@ public class PlayerCameraController : MonoBehaviour
     private Transform head;
 
     [Header("눈 위치")]
-    [SerializeField, Tooltip("플레이어 기준점(몸 가운데, 발에서 1m)에서 눈까지의 높이 (미터). 0.7이면 발에서 1.7m")]
+    [SerializeField, Tooltip("플레이어 기준점(몸 가운데, 발에서 1.1m)에서 눈까지의 높이 (미터). 0.7이면 발에서 1.8m (가면 눈 높이)")]
     private float eyeHeight = 0.7f;
 
     [SerializeField, Tooltip("눈을 몸 가운데보다 앞으로 얼마나 내밀지 (미터). 아래를 볼 때 내 가슴 속이 보이지 않게 한다")]

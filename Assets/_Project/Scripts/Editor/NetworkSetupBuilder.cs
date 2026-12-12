@@ -25,8 +25,8 @@ public static class NetworkSetupBuilder
     private const int IgnoreRaycastLayer = 2;
 
     // 내 Player의 CharacterController와 같은 크기. 남의 몸도 같은 크기로 길을 막아야 공평하다.
-    private const float BodyHeight = 2f;
-    private const float BodyRadius = 0.45f; // 플레이어 CharacterController와 같게 (몸 + 배낭)
+    private const float BodyHeight = 2.2f;
+    private const float BodyRadius = 0.5f; // 플레이어 CharacterController와 같게 (몸 + 배낭)
 
     // 1초에 몇 번 상태를 주고받을지. 30이면 움직임이 충분히 부드럽고 통신량도 작다.
     private const uint NetworkTickRate = 30;
@@ -74,7 +74,7 @@ public static class NetworkSetupBuilder
         // 판 진행(캠프 모이기·출발·탈출)을 주고받는 통로. 원정 맵이 아닌 씬에서는 아무 일도 하지 않는다
         root.AddComponent<RunNetworkChannel>();
 
-        // 겉모습은 내 캐릭터와 같은 가면 대원. 발바닥이 -1m (몸 가운데가 기준이므로 키 2m의 절반 아래).
+        // 겉모습은 내 캐릭터와 같은 가면 대원. 발바닥이 -1.1m (몸 가운데가 기준이므로 키 2.2m의 절반 아래).
         // 생김새(가면 모양 4종 + 옷 색)를 모두 넣어 두고, 들어온 순서대로 다른 대원이 보이게 한다 (CrewAppearance).
         MaskCrewCharacterBuilder.BuildWithLooks(root.transform, MaskCrewCharacterBuilder.AllLooks(), -BodyHeight * 0.5f);
         GameObject visual = root.transform.Find("Visual").gameObject;

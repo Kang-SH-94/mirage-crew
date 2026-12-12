@@ -499,16 +499,16 @@ public static class TestMapBuilder
 
     internal static GameObject CreatePlayer(Transform spawnPoint)
     {
-        // 빈 오브젝트에 CharacterController(높이 2m)를 붙이고, 겉모습은 자식 "Visual"로 따로 만든다.
+        // 빈 오브젝트에 CharacterController(높이 2.2m)를 붙이고, 겉모습은 자식 "Visual"로 따로 만든다.
         // 이렇게 나누면 겉모습을 바꿔도 이동/충돌 코드는 그대로 둘 수 있다.
         GameObject player = new GameObject("Player");
         player.transform.position = spawnPoint.position;
 
         CharacterController controller = player.AddComponent<CharacterController>();
-        controller.height = 2f;
-        // 반지름 0.45m: 몸과 나무 프레임 배낭까지 감싸는 크기 (예전 통통한 몸은 0.55m).
+        controller.height = 2.2f; // 후드 꼭대기 높이 (2026-12 덩치를 키우며 2m에서 올림)
+        // 반지름 0.5m: 통통한 몸통과 큰 배낭을 감싸는 크기.
         // CharacterController끼리는 서로 밀고 들어갈 수 없어서, 캐릭터 몸이 겹치지 않고 좁은 길에서는 서로 길을 막는다.
-        controller.radius = 0.45f;
+        controller.radius = 0.5f;
         controller.center = Vector3.zero;
 
         player.AddComponent<PlayerMovement>();
@@ -519,8 +519,8 @@ public static class TestMapBuilder
         player.layer = IgnoreRaycastLayer;
 
         // 가면 원정대 캐릭터 겉모습 + 팔다리 움직임 스크립트를 붙인다.
-        // 컨트롤러 중심이 몸 한가운데(높이 2m의 절반)이므로 발바닥은 -1m 위치다.
-        MaskCrewCharacterBuilder.Build(player.transform, MaskCrewCharacterBuilder.CoralCrew(), -1f);
+        // 컨트롤러 중심이 몸 한가운데(높이 2.2m의 절반)이므로 발바닥은 -1.1m 위치다.
+        MaskCrewCharacterBuilder.Build(player.transform, MaskCrewCharacterBuilder.CoralCrew(), -1.1f);
         AddFirstPersonBodyHider(player.transform);
         return player;
     }
