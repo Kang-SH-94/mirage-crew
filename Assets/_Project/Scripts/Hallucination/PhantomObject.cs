@@ -18,6 +18,9 @@ public class PhantomObject : MonoBehaviour
     [SerializeField, Tooltip("겉모습 자식. 흔들림과 사라짐 연출은 이것만 움직인다 (밟는 범위는 그대로)")]
     private Transform visual;
 
+    [SerializeField, Tooltip("나타날 때 발밑 비탈에 맞춰 기울일지 (땅에 깔리는 가짜 함정 판). 보물은 끈다")]
+    private bool alignToGround;
+
     [SerializeField, Tooltip("사라지는 데 걸리는 시간 (초). 번쩍임 없이 천천히")]
     private float dispelDuration = 1.2f;
 
@@ -65,6 +68,10 @@ public class PhantomObject : MonoBehaviour
     {
         SightingId = sightingId;
         transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yawDegrees, 0f));
+        if (alignToGround)
+        {
+            GroundAlign.Align(transform, 0.5f, 0.012f); // 가짜 함정 판도 진짜처럼 비탈에 맞춰 눕힌다 (튀어나오면 티가 난다)
+        }
         visual.localScale = visualBaseScale;
         visual.localPosition = visualBasePosition;
         isDispelling = false;
@@ -84,6 +91,7 @@ public class PhantomObject : MonoBehaviour
     /// <summary>천천히 줄어들며 떠올라 사라진다 (가짜 함정을 밟았을 때).</summary>
     public void BeginDispel()
     {
+        AudioDirector.PlaySfx(SfxNames.PhantomVanish, transform.position, 0.8f);
         StartVanish(dispelDuration, dispelRise);
     }
 
@@ -100,6 +108,7 @@ public class PhantomObject : MonoBehaviour
     /// <summary>빠르게 부서져 내려앉으며 사라진다 (가짜 보물 = 신기루 함정).</summary>
     public void BeginCrumble()
     {
+        AudioDirector.PlaySfx(SfxNames.PhantomCrumble, transform.position, 0.9f);
         StartVanish(crumbleDuration, -crumbleSink);
     }
 

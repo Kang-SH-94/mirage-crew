@@ -65,6 +65,7 @@ public class RegionPassage : MonoBehaviour
         }
 
         traveler = movement;
+        AudioDirector.PlaySfx2D(SfxNames.PassageWhoosh, 0.7f);
         traveler.Immobilize(lockSeconds); // 어두워지는 동안 다시 걸어 나가지 않게
         if (fader != null)
         {

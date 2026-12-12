@@ -44,6 +44,10 @@ public class PressurePlate : MonoBehaviour
             return;
         }
         occupantCount++;
+        if (occupantCount == 1)
+        {
+            AudioDirector.PlaySfx(SfxNames.PlateClick, transform.position); // 처음 밟힌 순간만
+        }
         enabled = true;
     }
 

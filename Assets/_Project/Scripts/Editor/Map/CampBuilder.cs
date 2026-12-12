@@ -140,11 +140,50 @@ public class CampBuilder
             }
         }
 
+        BuildTentInterior(tent.transform, height, halfWidth, halfLength);
+
         // 문 앞에 말아 둔 침낭 (누가 쓰는 천막인지 보이는 생활감). 땅에 눕혀 반지름만큼 띄운다.
         GameObject bedroll = CreateLocalLog(tent.transform, new Vector3(-0.35f, 0.11f, halfLength + 0.45f),
             new Vector3(0.35f, 0.11f, halfLength + 0.5f), 0.11f);
         bedroll.name = "Bedroll";
         bedroll.GetComponent<MeshRenderer>().sharedMaterial = materials.flagCloth;
+    }
+
+    // 천막 속: 열린 문으로 들여다보면 맨땅이 아니라 "누가 자고 가는 자리"가 보이게 (테스트 지적: 텐트 아래가 그냥 바닥).
+    //   바닥 천(땅을 덮는 깔개) → 펼친 침낭 + 베개 → 짐 배낭 → 용마루에 매단 작은 랜턴(은은한 빛, 천막 속만 밝힌다)
+    // 모두 천막 천 안쪽(폭·길이에서 10cm 안)에 들어가 천을 뚫지 않는다.
+    private void BuildTentInterior(Transform tent, float height, float halfWidth, float halfLength)
+    {
+        float innerHalfWidth = halfWidth - 0.15f;
+        float innerHalfLength = halfLength - 0.12f;
+        // 바닥 천: 얇은 판(5mm)을 땅에 붙여 깐다. 가장자리가 둥근 판이라 단순 네모로 보이지 않는다
+        Mesh sheet = ProceduralMeshLibrary.GetRoundedBox("RBox_TentGroundSheet", new Vector3(innerHalfWidth * 2f, 0.012f, innerHalfLength * 2f), 0.006f, 1);
+        NatureDecorator.CreateMeshObject("GroundSheet", tent, sheet, materials.tentShadow, new Vector3(0f, 0.004f, 0f),
+            Quaternion.identity, Vector3.one, local: true);
+
+        // 펼친 침낭: 천막 한쪽에 길게. 납작한 둥근 판 + 머리 쪽 베개(눌린 공)
+        Mesh bag = ProceduralMeshLibrary.GetRoundedBox("RBox_SleepingBag", new Vector3(0.6f, 0.1f, 1.7f), 0.045f, 2);
+        float bagX = -innerHalfWidth * 0.45f;
+        float bagLength = Mathf.Min(1.7f, innerHalfLength * 2f - 0.1f);
+        NatureDecorator.CreateMeshObject("SleepingBag", tent, bag, materials.flagCloth, new Vector3(bagX, 0.055f, 0f),
+            Quaternion.Euler(0f, 3f, 0f), new Vector3(1f, 1f, bagLength / 1.7f), local: true);
+        Mesh pillow = NatureMeshLibrary.GetLumpySphere("Lumpy_Pouch", 1, 0.05f, 9);
+        NatureDecorator.CreateMeshObject("Pillow", tent, pillow, materials.tentCanvas, new Vector3(bagX, 0.1f, -bagLength * 0.5f + 0.2f),
+            Quaternion.identity, new Vector3(0.24f, 0.07f, 0.14f), local: true);
+
+        // 짐 배낭: 반대쪽 구석에 기대 세운 가방 (몸통 + 덮개 + 말아 묶은 담요)
+        float packX = innerHalfWidth * 0.36f; // 지붕이 낮은 가장자리에 너무 붙이면 천을 뚫는다
+        float packZ = -innerHalfLength + 0.35f;
+        Mesh packBody = ProceduralMeshLibrary.GetRoundedBox("RBox_TentPackBody", new Vector3(0.38f, 0.5f, 0.24f), 0.06f, 2);
+        Mesh packFlap = ProceduralMeshLibrary.GetRoundedBox("RBox_TentPackFlap", new Vector3(0.39f, 0.05f, 0.26f), 0.02f, 1);
+        NatureDecorator.CreateMeshObject("Pack", tent, packBody, materials.plankDark, new Vector3(packX, 0.25f, packZ),
+            Quaternion.Euler(-8f, 20f, 0f), Vector3.one, local: true);
+        NatureDecorator.CreateMeshObject("PackFlap", tent, packFlap, materials.tentShadow, new Vector3(packX, 0.5f, packZ + 0.02f),
+            Quaternion.Euler(-8f, 20f, 0f), Vector3.one, local: true);
+        CreateLocalLog(tent, new Vector3(packX - 0.2f, 0.58f, packZ), new Vector3(packX + 0.2f, 0.58f, packZ + 0.1f), 0.06f).name = "PackBlanket";
+
+        // 용마루 막대에 사슬로 매단 작은 랜턴. 머리에 닿지 않게 천막 뒤쪽(-Z) 높이 1.3m 위. 천막 속만 은은하게 밝힌다.
+        LanternBuilder.BuildLanternAt(tent, materials, new Vector3(0f, height - 0.02f, -innerHalfLength * 0.55f), 0.25f, 0.6f, 2.5f);
     }
 
     // 말뚝: 줄이 당기는 반대쪽(바깥)으로 20도쯤 기울여 박는다. 실제로 그렇게 박아야 빠지지 않는다.
@@ -188,6 +227,9 @@ public class CampBuilder
         // 불씨: 스스로 빛나는 납작한 덩어리 (실제 불꽃 이펙트는 나중에)
         NatureDecorator.CreateMeshObject("Embers", fire.transform, stoneMesh, materials.ember,
             new Vector3(0f, 0.05f, 0f), Quaternion.identity, new Vector3(0.32f, 0.1f, 0.3f), local: true);
+
+        // 타는 소리 (3D 루프). 가까이 가면 들리고, 캠프 음악을 고르는 기준도 된다.
+        fire.AddComponent<CampfireAudio>();
 
         // 은은한 불빛. 그림자는 끈다 (점 조명 그림자는 아주 비싸다).
         GameObject lightObject = new GameObject("FireLight");
