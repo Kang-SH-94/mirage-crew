@@ -61,6 +61,7 @@
   - 결과물 GUID를 다른 파일(Build Settings 등)이 기억하면 만드는 코드가 GUID를 고정 값으로 쓴다 (예: `TestMapBuilder.SceneGuid`).
   - 만드는 메뉴는 "저장할까요?", "덮어쓸까요?" 같은 창을 띄우지 않는다. 결과물은 묻지 않고 새로 만든다.
   - 목표: 받아오기 → 메뉴 실행 → Play를 해도 GitHub Desktop의 변경 목록이 비어 있어야 한다.
+  - 유니티나 패키지(Netcode, Multiplayer Play Mode 등)가 스스로 만드는 설정 파일도 같다. 새 패키지를 넣거나 Unity를 연 뒤 변경 목록에 새 파일이 뜨면, PC마다 달라지는 파일은 바로 `.gitignore`에 넣는다. "다음 수정 때"로 미루지 않는다.
 
 ## 5. 에셋 라이선스
 
