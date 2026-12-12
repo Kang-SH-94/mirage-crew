@@ -50,6 +50,8 @@ public class TunnelCollapseEvent : MonoBehaviour
 
     private void Awake()
     {
+        // 맵 정리 도구가 돌을 지웠거나 연결이 비어도 오류 없이 돌게, 빈 칸은 빼고 남은 돌만 쓴다
+        rocks = RemoveMissing(rocks);
         restPositions = new Vector3[rocks.Length];
         restScales = new Vector3[rocks.Length];
         for (int i = 0; i < rocks.Length; i++)
@@ -153,6 +155,10 @@ public class TunnelCollapseEvent : MonoBehaviour
 
     private void HideRocks()
     {
+        if (restPositions == null)
+        {
+            return; // 꺼진 지역이라 아직 Awake 전: 켜질 때 Awake가 숨긴다
+        }
         for (int i = 0; i < rocks.Length; i++)
         {
             rocks[i].localPosition = restPositions[i];
@@ -190,5 +196,37 @@ public class TunnelCollapseEvent : MonoBehaviour
         AudioClip clip = AudioClip.Create("TunnelCollapse", count, 1, sampleRate, false);
         clip.SetData(samples, 0);
         return clip;
+    }
+
+    // 빈 칸(null, 지워진 물체)을 뺀 새 배열을 돌려준다. Awake에서 한 번만 돈다 (매 프레임 아님)
+    private Transform[] RemoveMissing(Transform[] source)
+    {
+        if (source == null)
+        {
+            return new Transform[0];
+        }
+        int count = 0;
+        for (int i = 0; i < source.Length; i++)
+        {
+            if (source[i] != null)
+            {
+                count++;
+            }
+        }
+        if (count == source.Length)
+        {
+            return source;
+        }
+        Debug.LogWarning("[굴 무너짐] " + name + ": 비어 있는 돌 칸 " + (source.Length - count) + "개를 건너뜁니다.");
+        Transform[] result = new Transform[count];
+        int next = 0;
+        for (int i = 0; i < source.Length; i++)
+        {
+            if (source[i] != null)
+            {
+                result[next++] = source[i];
+            }
+        }
+        return result;
     }
 }

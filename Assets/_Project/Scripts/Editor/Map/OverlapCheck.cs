@@ -226,6 +226,12 @@ public static class OverlapCheck
         {
             return null;
         }
+        // 굴 무너짐 돌(TunnelCollapseEvent가 떨어뜨리는 돌)도 장식이 아니다. 빼면 무너짐 이벤트의 돌 칸이 비어 오류가 난다
+        // (테스트 지적: "The variable rocks of TunnelCollapseEvent has not been assigned")
+        if (collider.name.Contains("Collapsed"))
+        {
+            return null;
+        }
         Transform t = collider.transform;
         for (int depth = 0; t != null && depth < 3; depth++, t = t.parent)
         {
