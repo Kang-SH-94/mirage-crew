@@ -62,6 +62,8 @@ public static class ExpeditionMapBuilder
     [MenuItem("Mirage Crew/Build Expedition Map (15분 원정 맵)", priority = 2)]
     public static void Build()
     {
+        // 길 끝 굴 밑 땅을 판다 (테스트 맵에는 없는 굴이라 원정 맵을 만드는 동안만 켠다)
+        TestMapLayout.CarveCanyonExitTunnel = true;
         if (!TestMapBuilder.IsOnlyGeneratedSceneOpen(ScenePath) && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
         {
             return;
@@ -295,7 +297,7 @@ public static class ExpeditionMapBuilder
         }
         Vector3 mouthPosition = new Vector3(CanyonExitPosition.x, floorY + 0.02f, CanyonExitPosition.y);
         PassageMouthBuilder.Result mouth = PassageMouthBuilder.Build(parent, "CanyonExit", MouthRole.Departure,
-            mouthPosition, yaw, materials, materials.cliffRock, 5.6f, 6.8f, 7f, 21);
+            mouthPosition, yaw, materials, materials.cliffRock, 5.6f, 6.8f, TestMapLayout.CanyonExitTunnelDepth, 21);
         Transform exit = mouth.root;
 
         Mesh stone = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);
