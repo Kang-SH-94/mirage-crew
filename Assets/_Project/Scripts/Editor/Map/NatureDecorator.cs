@@ -359,6 +359,27 @@ public class NatureDecorator
         isFallenLog.Add(false);
     }
 
+    // 통나무 끝(x = endX)에 나이테 단면을 붙인다. outward = +1이면 +X쪽 끝, -1이면 -X쪽 끝.
+    // 원판은 끝면보다 6mm 바깥으로 나와 껍질 뚜껑을 덮는다 (같은 자리에 겹쳐 깜빡이지 않게).
+    private void AddLogEndGrain(Transform log, float endX, float endRadius, float outward)
+    {
+        float diskRadius = endRadius * 0.9f; // 9각 통나무의 안쪽 반지름(약 0.94배)보다 작게: 옆면 밖으로 삐져나오지 않는다
+        Mesh disk = NatureMeshLibrary.GetTaperedCylinder("Log_EndDisk_" + Mathf.RoundToInt(diskRadius * 1000f), diskRadius, diskRadius, 0.012f, 9);
+        // 원판 메시는 +Y로 서 있다. Z축으로 -90도(바깥이 +X) 또는 +90도(바깥이 -X) 돌려 끝면에 붙인다
+        Quaternion faceOut = Quaternion.Euler(0f, 0f, outward > 0f ? -90f : 90f);
+        CreateMeshObject("EndGrain", log, disk, materials.plankLight,
+            new Vector3(endX - outward * 0.006f, 0f, 0f), faceOut, Vector3.one, local: true);
+        // 나이테 고리: 원판 표면 바로 위. 고리 메시는 XY 평면에 누워 있어 Y축으로 90도 돌리면 X축을 본다
+        float surfaceX = endX + outward * 0.007f;
+        for (int ring = 1; ring <= 2; ring++)
+        {
+            float ringRadius = diskRadius * (ring == 1 ? 0.35f : 0.68f);
+            Mesh torus = ProceduralMeshLibrary.GetTorus("Torus_LogRing_" + Mathf.RoundToInt(ringRadius * 1000f), ringRadius, 0.006f, 18, 4);
+            CreateMeshObject("GrainRing", log, torus, materials.plankDark,
+                new Vector3(surfaceX, 0f, 0f), Quaternion.Euler(0f, 90f, 0f), new Vector3(1f, 1f, 0.4f), local: true);
+        }
+    }
+
     private void BuildFallenLog(Transform parent, Vector2 position, float yawDegrees)
     {
         float ground = TestMapLayout.GetSurfaceHeight(position.x, position.y);
@@ -371,10 +392,16 @@ public class NatureDecorator
         log.transform.position = new Vector3(position.x, ground + radius * 0.45f, position.y);
         log.transform.rotation = Quaternion.Euler(0f, yawDegrees, 0f);
 
-        // 줄기 메시(세로)를 눕힌다: Z축으로 90도 돌리면 +Y가 -X 방향이 된다. 길이의 절반만큼 옮겨 가운데를 맞춘다.
-        CreateMeshObject("Log", log.transform, trunkMesh, materials.bark,
-            new Vector3(length * 0.5f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f),
-            new Vector3(radius / 0.26f, length, radius / 0.26f), local: true);
+        // 통나무 전용 메시를 실제 크기로 만든다. 예전에는 나무 줄기 메시(키 1m)를 3.6배 늘려 써서
+        // 껍질 질감이 길게 늘어나고 굵은 쪽 끝이 뚫려 보였다 (테스트 지적). 양 끝이 닫힌 원기둥이다.
+        const float tipRadius = radius * 0.82f;
+        Mesh logMesh = NatureMeshLibrary.GetTaperedCylinder("Log_Fallen", radius, tipRadius, length, 9);
+        // 세로 메시를 눕힌다: Z축으로 90도 돌리면 +Y가 -X 방향이 된다. 굵은 끝이 +X, 가는 끝이 -X.
+        CreateMeshObject("Log", log.transform, logMesh, materials.bark,
+            new Vector3(length * 0.5f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f), Vector3.one, local: true);
+        // 양 끝 나이테 단면: 밝은 속나무 원판 + 진한 나이테 고리 두 줄 (잘린 나무 끝으로 읽히게)
+        AddLogEndGrain(log.transform, length * 0.5f, radius, 1f);
+        AddLogEndGrain(log.transform, -length * 0.5f, tipRadius, -1f);
 
         // 통나무 위 이끼 (납작한 초록 덩어리)
         CreateMeshObject("Moss", log.transform, canopyMeshes[0], materials.boulderMoss,
