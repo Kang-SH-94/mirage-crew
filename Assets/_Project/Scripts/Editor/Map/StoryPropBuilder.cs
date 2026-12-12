@@ -33,9 +33,10 @@ public static class StoryPropBuilder
         public Vector3 lookTarget;
         public bool withFigure;      // 얼굴 없는 탐험가를 앉힐지
         public int crackLevel;       // 떨어진 가면의 금 (0 = 금 하나, 3 = 귀퉁이가 깨지고 금이 많다)
+        public bool withMural;       // 자리 뒤(벽 쪽)에 태양의 가면 벽화 판을 세울지
     }
 
-    private static Material paper, leather, ink, ribbon, maskBone, figureStone, canvas, scarfCloth, stain, pebble;
+    private static Material paper, leather, ink, ribbon, maskBone, figureStone, canvas, scarfCloth, stain, pebble, muralStone, muralRelief, goldInlay;
 
     /// <summary>
     /// 탐험가 자리들과 읽기 화면을 만든다. 만든 기록 번호 목록을 돌려준다.
@@ -255,6 +256,11 @@ public static class StoryPropBuilder
                 facing * Quaternion.Euler(-80f, -40f, 0f), spot.crackLevel, maskSeed);
         }
 
+        if (spot.withMural)
+        {
+            BuildMural(root.transform, ground, facing);
+        }
+
         ExplorerJournal journal = root.AddComponent<ExplorerJournal>();
         SerializedObject serialized = new SerializedObject(journal);
         serialized.FindProperty("journalId").stringValue = spot.journalId;
@@ -396,6 +402,17 @@ public static class StoryPropBuilder
     // crackLevel이 높을수록 금이 늘고 귀퉁이가 깨진다 (깊이 들어갈수록 가면이 버티지 못했다).
     private static void BuildDroppedMask(Transform root, Vector3 groundPoint, Quaternion rotation, int crackLevel, int seed)
     {
+        GameObject mask = BuildMaskShell(root, "DroppedMask", crackLevel, seed);
+        mask.transform.SetPositionAndRotation(groundPoint + Vector3.up * 0.04f, rotation);
+        SitOnGround(mask, groundPoint.y);
+    }
+
+    /// <summary>
+    /// 가면 껍데기 하나 (기준점 = 가면 가운데, +z = 앞면). 첫 장면에서 손에 드는 가면도 이것을 쓴다 (같은 가면으로 보이게).
+    /// </summary>
+    public static GameObject BuildMaskShell(Transform parent, string name, int crackLevel, int seed)
+    {
+        LoadMaterials();
         string meshName = "Blob_DroppedMask_" + Mathf.Clamp(crackLevel, 0, 3);
         MonsterBlobMesh shell = new MonsterBlobMesh(0.006f, 0.01f);
         shell.Ellipsoid(Vector3.zero, new Vector3(0.19f, 0.17f, 0.075f), Vector3.zero, 0);
@@ -412,14 +429,14 @@ public static class StoryPropBuilder
             shell.Carve(new Vector3(0.02f, -0.17f, 0.03f), 0.04f);
         }
         Mesh mesh = shell.Build(meshName, 1, Vector3.forward, 6f);
-        GameObject mask = NatureDecorator.CreateMeshObject("DroppedMask", root, mesh, maskBone, groundPoint + Vector3.up * 0.04f, rotation, Vector3.one);
+        GameObject mask = NatureDecorator.CreateMeshObject(name, parent, mesh, maskBone, Vector3.zero, Quaternion.identity, Vector3.one, local: true);
 
-        // 금: 앞면을 따라 그은 가는 선. 수준마다 한 줄씩 늘어난다
+        // 금: 앞면을 따라 그은 가는 선. 수준마다 한 줄씩 늘어난다. 첫 줄은 늘 오른쪽 위(대원 가면의 금 자리)에서 시작한다
         int lines = 1 + Mathf.Clamp(crackLevel, 0, 3);
         System.Random random = new System.Random(seed);
         for (int i = 0; i < lines; i++)
         {
-            float startAngle = (float)(random.NextDouble() * Mathf.PI * 2f);
+            float startAngle = i == 0 ? 0.75f : (float)(random.NextDouble() * Mathf.PI * 2f);
             Vector2 edge = new Vector2(Mathf.Cos(startAngle) * 0.17f, Mathf.Sin(startAngle) * 0.15f);
             Vector2 toward = Vector2.Lerp(edge, new Vector2(0.07f * (i % 2 == 0 ? 1f : -1f), 0f), 0.75f);
             Vector3[] points = new Vector3[4];
@@ -428,12 +445,12 @@ public static class StoryPropBuilder
                 Vector2 flat = Vector2.Lerp(edge, toward, k / 3f) + new Vector2((float)(random.NextDouble() - 0.5) * 0.02f, (float)(random.NextDouble() - 0.5) * 0.02f);
                 points[k] = MaskFront(flat, 0.0015f);
             }
-            Mesh crack = CrewBodyMeshLibrary.GetSweptTube("Tube_MaskCrack_" + crackLevel + "_" + i, points,
+            Mesh crack = CrewBodyMeshLibrary.GetSweptTube("Tube_MaskCrack_" + crackLevel + "_" + seed + "_" + i, points,
                 new[] { new Vector2(0.004f, 0.002f), new Vector2(0.005f, 0.002f), new Vector2(0.004f, 0.002f), new Vector2(0.002f, 0.0015f) });
             GameObject crackObject = NatureDecorator.CreateMeshObject("MaskCrack", mask.transform, crack, ink, Vector3.zero, Quaternion.identity, Vector3.one, local: true);
             crackObject.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
-        SitOnGround(mask, groundPoint.y);
+        return mask;
     }
 
     // 가면 앞면 위의 점 (타원체 겉면 식). lift만큼 바깥으로 띄운다
@@ -443,6 +460,295 @@ public static class StoryPropBuilder
         float ny = flat.y / 0.17f;
         float inside = Mathf.Max(0f, 1f - nx * nx - ny * ny);
         return new Vector3(flat.x, flat.y, 0.075f * Mathf.Sqrt(inside) + lift);
+    }
+
+    // ---------------------------------------------------------------- 태양의 가면 벽화
+
+    // 돌판 하나에 새긴 세 장면 (왼쪽 → 오른쪽):
+    //   1) 사람 셋이 일렁이는 물결(신기루)을 바라보고, 위에 해가 떠 있다
+    //   2) 한 사람이 해처럼 빛살이 난 가면을 높이 들고, 물결이 곧게 가라앉았다
+    //   3) 가면이 깨져 조각이 흩어지고, 남은 사람들의 머리는 얼굴 없는 납작한 원이다
+    // 판 좌표: 가운데 아래가 기준, +z = 새긴 앞면. 벽이 등 뒤 1.3m 안에 있으면 벽에 기대 세우고, 없으면 밑동을 묻어 세운다.
+    private const float MuralWidth = 2.4f;
+    private const float MuralHeight = 1.3f;
+    private const float MuralDepth = 0.2f;
+
+    private static void BuildMural(Transform root, Vector3 ground, Quaternion facing)
+    {
+        Vector3 back = facing * Vector3.back;
+        float distance = 1.05f;
+        float lean = 0f;
+        float sink = 0.12f; // 홀로 설 때 밑동을 땅에 묻는 깊이 (서 있는 판이 떠 보이지 않게)
+        if (Physics.Raycast(ground + Vector3.up * 0.7f, back, out RaycastHit wall, 1.6f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+        {
+            // 판 뒷면 아래 모서리가 벽에서 조금 떨어지고, 윗부분이 벽에 기댄다
+            lean = 7f;
+            distance = Mathf.Max(0.85f, wall.distance - MuralDepth * 0.5f - MuralHeight * Mathf.Sin(lean * Mathf.Deg2Rad) - 0.03f);
+            sink = 0.06f;
+        }
+        Vector3 basePoint = GroundAt(ground + back * distance, ground.y) + Vector3.down * sink;
+        Transform panel = new GameObject("SunMaskMural").transform;
+        panel.SetParent(root, true);
+        panel.SetPositionAndRotation(basePoint, facing * Quaternion.Euler(-lean, 0f, 0f));
+
+        Mesh slab = ProceduralMeshLibrary.GetRoundedBox("RBox_MuralSlab", new Vector3(MuralWidth, MuralHeight, MuralDepth), 0.05f, 3);
+        GameObject slabObject = NatureDecorator.CreateMeshObject("Slab", panel, slab, muralStone, new Vector3(0f, MuralHeight * 0.5f, 0f), Quaternion.identity, Vector3.one, local: true);
+        BoxCollider collider = slabObject.AddComponent<BoxCollider>();
+        collider.size = new Vector3(MuralWidth, MuralHeight, MuralDepth);
+
+        float face = MuralDepth * 0.5f; // 앞면 z
+        // 이 빠진 귀퉁이 두 곳 (오래된 돌판처럼): 판보다 어두운 깨진 돌 조각을 밑동에 둔다
+        Mesh chip = NatureMeshLibrary.GetLumpySphere("Lumpy_MuralChip", 1, 0.25f, 77);
+        Part(panel, "FallenChip", chip, muralStone, new Vector3(MuralWidth * 0.5f - 0.1f, 0.06f + sink, face + 0.12f), Quaternion.Euler(10f, 30f, 0f), true, new Vector3(0.16f, 0.1f, 0.13f));
+        // 테두리와 칸 나누기: 도드라진 띠
+        Mesh horizontalBand = ProceduralMeshLibrary.GetRoundedBox("RBox_MuralBandH", new Vector3(MuralWidth - 0.12f, 0.04f, 0.025f), 0.01f, 1);
+        Mesh verticalBand = ProceduralMeshLibrary.GetRoundedBox("RBox_MuralBandV", new Vector3(0.04f, MuralHeight - 0.12f, 0.025f), 0.01f, 1);
+        Part(panel, "BandTop", horizontalBand, muralRelief, new Vector3(0f, MuralHeight - 0.08f, face), Quaternion.identity, false);
+        Part(panel, "BandBottom", horizontalBand, muralRelief, new Vector3(0f, 0.08f + sink, face), Quaternion.identity, false);
+        for (int i = 0; i < 4; i++)
+        {
+            float x = -MuralWidth * 0.5f + 0.08f + i * (MuralWidth - 0.16f) / 3f;
+            Part(panel, "BandSide", verticalBand, muralRelief, new Vector3(x, MuralHeight * 0.5f, face), Quaternion.identity, false);
+        }
+
+        float sceneWidth = (MuralWidth - 0.16f) / 3f;
+        float floorY = 0.22f + sink;   // 새긴 사람들이 서는 줄
+        for (int scene = 0; scene < 3; scene++)
+        {
+            float cx = -MuralWidth * 0.5f + 0.08f + sceneWidth * (scene + 0.5f);
+            if (scene == 0)
+            {
+                CarveWaves(panel, "Mirage", cx, floorY + 0.36f, sceneWidth * 0.8f, 0.045f, face);
+                CarveSun(panel, new Vector3(cx + 0.18f, MuralHeight - 0.27f, face), 0.07f, false);
+                for (int k = 0; k < 3; k++)
+                {
+                    CarvePerson(panel, new Vector3(cx - 0.2f + k * 0.18f, floorY, face), 1f, false, false);
+                }
+            }
+            else if (scene == 1)
+            {
+                CarveWaves(panel, "Calmed", cx, floorY + 0.36f, sceneWidth * 0.8f, 0.004f, face); // 곧게 가라앉은 물결
+                CarvePerson(panel, new Vector3(cx, floorY, face), 1.15f, true, false);               // 두 팔을 든 사람
+                CarveSun(panel, new Vector3(cx, floorY + 0.62f, face), 0.1f, true);                // 그 위의 태양의 가면 (금 상감)
+                CarvePerson(panel, new Vector3(cx - 0.24f, floorY, face), 0.9f, false, false);
+                CarvePerson(panel, new Vector3(cx + 0.24f, floorY, face), 0.9f, false, false);
+            }
+            else
+            {
+                CarveWaves(panel, "Returned", cx, floorY + 0.36f, sceneWidth * 0.8f, 0.05f, face);
+                // 깨져 흩어진 가면 조각 (금 상감): 가운데에서 바깥으로 튄다
+                Mesh shard = ProceduralMeshLibrary.GetRoundedBox("RBox_MuralShard", new Vector3(0.05f, 0.035f, 0.022f), 0.006f, 1);
+                for (int k = 0; k < 6; k++)
+                {
+                    float angle = k * 1.05f + 0.3f;
+                    float radius = 0.08f + (k % 3) * 0.05f;
+                    Part(panel, "Shard", shard, goldInlay, new Vector3(cx + Mathf.Cos(angle) * radius, floorY + 0.68f + Mathf.Sin(angle) * radius * 0.8f, face + 0.012f),
+                        Quaternion.Euler(0f, 0f, k * 37f), false);
+                }
+                CarvePerson(panel, new Vector3(cx - 0.15f, floorY, face), 1f, false, true);
+                CarvePerson(panel, new Vector3(cx + 0.15f, floorY, face), 1f, false, true);
+            }
+        }
+    }
+
+    // 새긴 사람: 몸통 + 머리 (+ 든 팔). faceless면 머리가 납작한 원판이다 (얼굴을 잃었다)
+    private static void CarvePerson(Transform panel, Vector3 feet, float scale, bool armsUp, bool faceless)
+    {
+        Mesh body = ProceduralMeshLibrary.GetRoundedBox("RBox_MuralBody", new Vector3(0.075f, 0.24f, 0.03f), 0.03f, 2);
+        Mesh head = ProceduralMeshLibrary.GetRoundedBox("RBox_MuralHead", new Vector3(0.075f, 0.075f, 0.035f), 0.034f, 3);
+        Mesh flatHead = ProceduralMeshLibrary.GetRoundedBox("RBox_MuralFlatHead", new Vector3(0.085f, 0.085f, 0.012f), 0.005f, 2);
+        Mesh arm = ProceduralMeshLibrary.GetRoundedBox("RBox_MuralArm", new Vector3(0.022f, 0.16f, 0.022f), 0.01f, 1);
+        Vector3 s = Vector3.one * scale;
+        Part(panel, "ReliefBody", body, muralRelief, feet + new Vector3(0f, 0.12f * scale, 0.012f), Quaternion.identity, false, s);
+        Part(panel, "ReliefHead", faceless ? flatHead : head, muralRelief, feet + new Vector3(0f, 0.3f * scale, faceless ? 0.006f : 0.014f), Quaternion.identity, false, s);
+        if (armsUp)
+        {
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Part(panel, "ReliefArm", arm, muralRelief, feet + new Vector3(side * 0.06f * scale, 0.36f * scale, 0.012f), Quaternion.Euler(0f, 0f, -side * 22f), false, s);
+            }
+        }
+    }
+
+    // 해 / 태양의 가면: 둥근 원판 + 빛살. 가면이면 금 상감에 눈구멍 두 개
+    private static void CarveSun(Transform panel, Vector3 center, float radius, bool isMask)
+    {
+        Material material = isMask ? goldInlay : muralRelief;
+        Mesh disc = ProceduralMeshLibrary.GetRoundedBox("RBox_MuralDisc_" + (isMask ? "M" : "S"), new Vector3(radius * 2f, radius * 2f, 0.025f), radius * 0.98f, 4);
+        Part(panel, "SunDisc", disc, material, center + new Vector3(0f, 0f, 0.012f), Quaternion.identity, false);
+        Mesh ray = ProceduralMeshLibrary.GetRoundedBox("RBox_MuralRay", new Vector3(0.018f, radius * 0.7f, 0.018f), 0.008f, 1);
+        int rays = isMask ? 9 : 8;
+        for (int i = 0; i < rays; i++)
+        {
+            float angle = isMask ? Mathf.PI * (0.05f + 0.9f * i / (rays - 1)) : i * Mathf.PI * 2f / rays; // 가면은 위쪽 부채꼴 (대원 해 문장처럼)
+            Vector3 direction = new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f);
+            Part(panel, "SunRay", ray, material, center + direction * radius * 1.45f + new Vector3(0f, 0f, 0.01f),
+                Quaternion.Euler(0f, 0f, angle * Mathf.Rad2Deg - 90f), false);
+        }
+        if (isMask)
+        {
+            Mesh eye = ProceduralMeshLibrary.GetRoundedBox("RBox_MuralMaskEye", new Vector3(0.03f, 0.026f, 0.006f), 0.012f, 2);
+            Part(panel, "MaskEye", eye, ink, center + new Vector3(-0.035f, 0.01f, 0.026f), Quaternion.identity, false);
+            Part(panel, "MaskEye", eye, ink, center + new Vector3(0.033f, 0.0f, 0.026f), Quaternion.identity, false, new Vector3(0.8f, 0.8f, 1f));
+        }
+    }
+
+    // 물결 줄 두 가닥 (amplitude가 0에 가까우면 곧은 줄 = 가라앉은 신기루)
+    private static void CarveWaves(Transform panel, string name, float centerX, float y, float width, float amplitude, float face)
+    {
+        for (int line = 0; line < 2; line++)
+        {
+            Vector3[] points = new Vector3[9];
+            Vector2[] radii = new Vector2[9];
+            for (int k = 0; k < points.Length; k++)
+            {
+                float u = k / (points.Length - 1f);
+                points[k] = new Vector3(centerX - width * 0.5f + width * u, y + line * 0.09f + Mathf.Sin(u * Mathf.PI * 4f + line) * amplitude, face + 0.008f);
+                radii[k] = new Vector2(0.011f, 0.011f);
+            }
+            Mesh wave = CrewBodyMeshLibrary.GetSweptTube("Tube_MuralWave_" + name + "_" + line, points, radii);
+            Part(panel, "ReliefWave", wave, muralRelief, Vector3.zero, Quaternion.identity, false);
+        }
+    }
+
+    // ---------------------------------------------------------------- 첫 장면 (가면 쓰기)
+
+    private const string TextureFolder = "Assets/_Project/Art/Textures/Generated";
+
+    /// <summary>
+    /// 첫 판 가면 쓰기 장면을 만든다: 1인칭 손 묶음 아래 가면 + 두 손, HUD에 검은 막과 금 자국 그림.
+    /// </summary>
+    public static void BuildOpening(Transform hud, GameObject player)
+    {
+        FirstPersonHands hands = Camera.main != null ? Camera.main.GetComponentInChildren<FirstPersonHands>(true) : null;
+        if (hands == null)
+        {
+            Debug.LogWarning("[이야기 소품] 1인칭 손이 없어 첫 장면을 만들지 못했습니다.");
+            return;
+        }
+        Transform rig = new GameObject("OpeningMask").transform;
+        rig.SetParent(hands.transform, false);
+        GameObject mask = BuildMaskShell(rig, "HeldMask", 0, 5);
+        Transform left = MaskCrewCharacterBuilder.BuildOpeningHand(rig, "OpeningLeftHand", -1f);
+        Transform right = MaskCrewCharacterBuilder.BuildOpeningHand(rig, "OpeningRightHand", 1f);
+        // 카메라에 붙은 모양은 그림자를 만들지 않고, 물리 광선에 맞지 않는 층에 둔다 (1인칭 손과 같다)
+        foreach (Renderer renderer in rig.GetComponentsInChildren<Renderer>(true))
+        {
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.gameObject.layer = 2;
+        }
+        mask.SetActive(false);
+        left.gameObject.SetActive(false);
+        right.gameObject.SetActive(false);
+
+        CanvasGroup black = MakeFullScreen(hud, "OpeningBlack", null, Color.black);
+        CanvasGroup crack = MakeFullScreen(hud, "OpeningCrack", GetCrackOverlayTexture(), Color.white);
+
+        OpeningMaskSequence sequence = rig.gameObject.AddComponent<OpeningMaskSequence>();
+        EditorAssetUtility.SetReference(sequence, "mask", mask.transform);
+        EditorAssetUtility.SetReference(sequence, "leftHand", left);
+        EditorAssetUtility.SetReference(sequence, "rightHand", right);
+        EditorAssetUtility.SetReference(sequence, "blackOverlay", black);
+        EditorAssetUtility.SetReference(sequence, "crackOverlay", crack);
+        EditorAssetUtility.SetReference(sequence, "movement", player.GetComponent<PlayerMovement>());
+    }
+
+    // 화면 전체를 덮는 그림 (맨 앞에 그려지게 HUD 마지막 자식으로). 처음에는 꺼 둔다
+    private static CanvasGroup MakeFullScreen(Transform hud, string name, Texture2D texture, Color color)
+    {
+        GameObject go = new GameObject(name, typeof(RectTransform));
+        go.transform.SetParent(hud, false);
+        RectTransform rect = go.GetComponent<RectTransform>();
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = Vector2.zero;
+        rect.offsetMax = Vector2.zero;
+        RawImage image = go.AddComponent<RawImage>();
+        image.texture = texture;
+        image.color = color;
+        image.raycastTarget = false;
+        CanvasGroup group = go.AddComponent<CanvasGroup>();
+        group.alpha = 0f;
+        group.interactable = false;
+        group.blocksRaycasts = false;
+        go.SetActive(false);
+        return group;
+    }
+
+    // 오른쪽 위 모서리에서 안쪽으로 뻗는 가는 금 (대원 가면의 금과 같은 자리). 나머지는 투명.
+    // 1024 x 576 한 장 (압축해 약 0.6MB, 처음 장면에만 쓴다). 금 바깥쪽에 아주 옅은 밝은 테를 둬서 어두운 곳에서도 보인다.
+    private static Texture2D GetCrackOverlayTexture()
+    {
+        EditorAssetUtility.EnsureFolder(TextureFolder);
+        string path = TextureFolder + "/T_OpeningMaskCrack.asset";
+        Texture2D existing = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        if (existing != null)
+        {
+            return existing;
+        }
+        const int width = 1024;
+        const int height = 576;
+        Color[] pixels = new Color[width * height];
+        // 금 줄기: (x, y) 0~1, 위가 1
+        Vector2[][] cracks =
+        {
+            new[] { new Vector2(1.0f, 0.93f), new Vector2(0.93f, 0.86f), new Vector2(0.9f, 0.76f), new Vector2(0.84f, 0.69f), new Vector2(0.81f, 0.6f) },
+            new[] { new Vector2(0.9f, 0.76f), new Vector2(0.95f, 0.7f), new Vector2(0.97f, 0.62f) },
+            new[] { new Vector2(0.93f, 0.86f), new Vector2(0.87f, 0.9f), new Vector2(0.8f, 0.91f) },
+            new[] { new Vector2(0.84f, 0.69f), new Vector2(0.78f, 0.71f) },
+        };
+        float[] widths = { 3.2f, 2.2f, 2.0f, 1.6f };
+        for (int c = 0; c < cracks.Length; c++)
+        {
+            for (int k = 0; k < cracks[c].Length - 1; k++)
+            {
+                float taper = 1f - 0.6f * k / Mathf.Max(1, cracks[c].Length - 1);
+                DrawLine(pixels, width, height, cracks[c][k], cracks[c][k + 1], widths[c] * taper);
+            }
+        }
+        Texture2D texture = new Texture2D(width, height, TextureFormat.RGBA32, false);
+        texture.wrapMode = TextureWrapMode.Clamp;
+        texture.SetPixels(pixels);
+        texture.Apply();
+        // 압축(DXT5, 투명 포함)해서 약 2.3MB → 0.6MB로 줄인다 (CLAUDE.md 1번: 용량)
+        EditorUtility.CompressTexture(texture, TextureFormat.DXT5, UnityEditor.TextureCompressionQuality.Best);
+        AssetDatabase.CreateAsset(texture, path);
+        return texture;
+    }
+
+    // 굵기 thickness(픽셀)의 금 하나를 칠한다. 가운데는 어두운 금, 바깥 1.5픽셀은 옅은 밝은 테
+    private static void DrawLine(Color[] pixels, int width, int height, Vector2 from, Vector2 to, float thickness)
+    {
+        Vector2 a = new Vector2(from.x * (width - 1), from.y * (height - 1));
+        Vector2 b = new Vector2(to.x * (width - 1), to.y * (height - 1));
+        float pad = thickness + 3f;
+        int minX = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.x, b.x) - pad));
+        int maxX = Mathf.Min(width - 1, Mathf.CeilToInt(Mathf.Max(a.x, b.x) + pad));
+        int minY = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.y, b.y) - pad));
+        int maxY = Mathf.Min(height - 1, Mathf.CeilToInt(Mathf.Max(a.y, b.y) + pad));
+        Vector2 ab = b - a;
+        float lengthSquared = Mathf.Max(0.0001f, ab.sqrMagnitude);
+        for (int y = minY; y <= maxY; y++)
+        {
+            for (int x = minX; x <= maxX; x++)
+            {
+                Vector2 p = new Vector2(x, y);
+                float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / lengthSquared);
+                float distance = (a + ab * t - p).magnitude;
+                float core = Mathf.Clamp01(thickness * 0.5f + 0.5f - distance);
+                float rim = Mathf.Clamp01(thickness * 0.5f + 2f - distance) * 0.25f;
+                int index = y * width + x;
+                Color current = pixels[index];
+                Color dark = new Color(0.07f, 0.06f, 0.05f, 1f);
+                Color light = new Color(0.85f, 0.8f, 0.72f, 1f);
+                Color next = core > 0f ? Color.Lerp(light, dark, core) : light;
+                float alpha = Mathf.Max(core * 0.9f, rim);
+                if (alpha > current.a)
+                {
+                    pixels[index] = new Color(next.r, next.g, next.b, alpha);
+                }
+            }
+        }
     }
 
     // ---------------------------------------------------------------- 읽기 화면
@@ -535,6 +841,12 @@ public static class StoryPropBuilder
         stain = EditorAssetUtility.CreateOrLoadLitMaterial(MaterialFolder, "M_Story_GroundStain", TestMapMaterials.HexColor("#211C17"), 0f, null);
         pebble = EditorAssetUtility.CreateOrLoadPhotoMaterial(MaterialFolder, "M_Story_Pebble", "granite",
             TestMapMaterials.HexColor("#9A928A"), 0.1f, 1f, 0.6f);
+        muralStone = EditorAssetUtility.CreateOrLoadPhotoMaterial(MaterialFolder, "M_Story_MuralStone", "ruin-sandstone-block",
+            TestMapMaterials.HexColor("#9C8F7E"), 0.06f, 1f, 0.7f);
+        muralRelief = EditorAssetUtility.CreateOrLoadPhotoMaterial(MaterialFolder, "M_Story_MuralRelief", "ruin-sandstone-block",
+            TestMapMaterials.HexColor("#BBAD96"), 0.06f, 2f, 0.5f);
+        // 금 상감: 빛나지 않는 바랜 금 (발광·블룸 없음)
+        goldInlay = EditorAssetUtility.CreateOrLoadLitMaterial(MaterialFolder, "M_Story_GoldInlay", TestMapMaterials.HexColor("#9A7A40"), 0.35f, ProceduralTextureLibrary.GetGrain());
     }
 
     // 그 자리 실제 땅 높이 (광선). 맞지 않으면 기준 높이를 쓴다

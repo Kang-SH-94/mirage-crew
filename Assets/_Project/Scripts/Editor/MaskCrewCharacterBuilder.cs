@@ -299,6 +299,17 @@ public static class MaskCrewCharacterBuilder
         return hand;
     }
 
+    /// <summary>
+    /// 첫 장면(가면 쓰기)에서 가면을 잡는 1인칭 손. 평소 1인칭 손과 같은 모양·색이라 같은 사람의 손으로 보인다.
+    /// </summary>
+    public static Transform BuildOpeningHand(Transform parent, string name, float side)
+    {
+        Palette p = CreatePalette(RustCrew());
+        Transform hand = BuildFirstPersonHand(name, parent, side, p);
+        SetLayerRecursively(hand.gameObject, IgnoreRaycastLayer);
+        return hand;
+    }
+
     // 1인칭 손 하나. 기준점 = 손바닥 가운데, +Z = 손끝 방향. 소매는 뒤(-Z, 어깨 쪽)로 뻗어 화면 밖으로 나간다.
     private static Transform BuildFirstPersonHand(string name, Transform parent, float side, Palette p)
     {
