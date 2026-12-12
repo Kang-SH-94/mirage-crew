@@ -1,0 +1,587 @@
+// =============================================================================
+// RunDirector.cs
+// 역할: 한 판(15분 원정)의 진행을 맡는다. 캠프에 모두 모였는지 보고, 초를 센 뒤 다음 지역 길을 열고,
+//       지나간 지역을 끄고, 새 지역의 환각을 다시 정하고, 마지막 탈출구에서 판을 끝낸다.
+// 붙이는 곳: 원정 맵 씬의 RunDirector 오브젝트 (원정 맵 빌더가 만든다). 씬에 하나.
+//
+// 누가 정하나 (사람이 아니라 게임 코드가 자동으로 정한다, CLAUDE.md 7번):
+//   - 혼자 하기·방장 PC: 이 스크립트가 직접 판정한다 (RunProgress 규칙). 방장 화면에 남의 숨은 정보는 없다.
+//   - 참가자 PC: 판정하지 않는다. 방장이 보낸 "지금 몇 번째 캠프로 가는 중, 몇 초 남음"만 받아서 화면에 맞춘다.
+//   네트워크로 주고받는 일은 RunNetworkChannel(각 대원 프리팹에 붙음)이 맡는다.
+//
+// 지역 켜고 끄기: 세 지역은 한 씬에 서로 떨어져 있다. "지금 지역 + 캠프에서 초를 세는 동안 다음 지역"만 켠다.
+//   꺼진 지역은 화면에 그려지지 않고 그 안의 스크립트 Update도 돌지 않는다 (CLAUDE.md 1번 "지나간 지역은 내린다").
+//   씬을 나눠 불러오는(Additive) 방식은 지역이 커질 때로 미뤘다 (LATER.md). 15분 맵은 지역이 작아 메모리 차이가 적고,
+//   멀티에서 씬을 따로 불러오면 맞추기가 어려워 버그가 생기기 쉽기 때문이다.
+//
+// 비용: 판정은 0.25초마다 한 번, 최대 8명의 거리만 잰다. 새 메모리를 만들지 않는다.
+// =============================================================================
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+public class RunDirector : MonoBehaviour
+{
+    [Header("맵 구성 (원정 맵 빌더가 채운다)")]
+    [SerializeField, Tooltip("모이는 곳 순서: 0 = 시작 캠프 출발점, 중간 캠프들, 마지막 = 탈출구")]
+    private RunWaypoint[] waypoints;
+
+    [SerializeField, Tooltip("지역 묶음 순서. 모이는 곳 i에서 출발하면 지역 i로 들어간다. 개수 = 모이는 곳 수 - 1")]
+    private GameObject[] regionRoots;
+
+    [SerializeField, Tooltip("지역마다의 분위기 번호 (RegionLookSwitcher 목록의 번호). 판을 다시 시작하거나 쓰러져서 지역 입구에서 일어날 때 입힌다. -1이면 바꾸지 않는다")]
+    private int[] regionLookIndices;
+
+    [Header("규칙")]
+    [SerializeField, Tooltip("캠프에 모두 모인 뒤 출발까지 세는 초. 짧은 대화나 정리할 시간")]
+    private float gatherSeconds = 10f;
+
+    [SerializeField, Tooltip("탈출구에 모두 모인 뒤 판이 끝날 때까지 세는 초")]
+    private float escapeSeconds = 3f;
+
+    [SerializeField, Tooltip("모두 유령이 되어 원정이 실패한 뒤, 처음부터 다시 시작할 때까지 기다리는 초. 실패 글자를 읽을 시간")]
+    private float failRestartSeconds = 5f;
+
+    [SerializeField, Tooltip("몇 초마다 모였는지 확인할지. 작을수록 빠르게 반응하지만 일이 늘어난다")]
+    private float checkInterval = 0.25f;
+
+    [Header("연결 (원정 맵 빌더가 채운다)")]
+    [SerializeField, Tooltip("이 PC의 플레이어 이동 (위치를 읽고, 늦게 들어왔을 때 옮긴다)")]
+    private PlayerMovement localPlayer;
+
+    [SerializeField, Tooltip("이 PC의 플레이어 체력 (부활 자리를 바꾼다)")]
+    private PlayerHealth localHealth;
+
+    [SerializeField, Tooltip("환각 서버 역할. 새 지역에 들어갈 때 다시 정하게 한다")]
+    private HallucinationAuthority hallucination;
+
+    [SerializeField, Tooltip("보상 서버 역할. 유물 배달 캠프를 바꾸고, 탈출하면 결과 화면을 띄운다")]
+    private RewardAuthority rewards;
+
+    [SerializeField, Tooltip("지역 분위기(빛·안개·랜턴) 바꾸기. 없으면 비워 둔다")]
+    private RegionLookSwitcher lookSwitcher;
+
+    /// <summary>상태가 바뀔 때 (HUD 글자를 고치라고 알려 준다). 바뀔 때만 불린다.</summary>
+    public event Action StateChanged;
+
+    // ---- 화면(HUD)이 읽는 값. 모두가 아는 정보만 있다. ----
+    public RunPhase Phase { get; private set; } = RunPhase.Exploring;
+    public int TargetWaypoint { get; private set; }
+    public int PlayersInside { get; private set; }
+    public int PlayersTotal { get; private set; } = 1;
+    public bool IsClientMode => launcher != null
+        && (launcher.State == NetworkSessionLauncher.SessionState.Client
+            || launcher.State == NetworkSessionLauncher.SessionState.Connecting);
+    public int WaypointCount => waypoints != null ? waypoints.Length : 0;
+    public bool IsHeadingToExit => TargetWaypoint == WaypointCount - 1;
+
+    /// <summary>지금 향하는 곳의 이름 번역표 키 (HUD "목표: ○○").</summary>
+    public string TargetNameKey =>
+        waypoints != null && TargetWaypoint < waypoints.Length ? waypoints[TargetWaypoint].DisplayNameKey : string.Empty;
+
+    /// <summary>지금 향하는 곳의 세계 위치. 유물 길잡이(화살표)가 가리킨다. 목표가 없으면 (0,0,0).</summary>
+    public Vector3 TargetPosition =>
+        waypoints != null && waypoints.Length > 0 ? waypoints[Mathf.Clamp(TargetWaypoint, 0, waypoints.Length - 1)].transform.position : Vector3.zero;
+
+    /// <summary>초 세기가 끝나는 시각 (이 PC의 Time.time 기준). Gathering일 때만 뜻이 있다.</summary>
+    public float CountdownEndTime { get; private set; }
+
+    /// <summary>시작 캠프 출발부터 지금(탈출했으면 탈출)까지 걸린 초.</summary>
+    public float ElapsedSeconds => runStartTime < 0f ? 0f : (runEndTime >= 0f ? runEndTime : Time.time) - runStartTime;
+
+    // ---- 혼자 하기·방장 PC만 쓰는 값 ----
+    private RunProgress progress;
+    private float nextCheckTime;
+
+    // 방 안 다른 사람의 통로 (위치를 읽어 인원을 센다). 방장 자신의 통로도 들어 있지만 셀 때 뺀다.
+    private readonly List<RunNetworkChannel> channels = new List<RunNetworkChannel>(8);
+    // 이 PC 주인의 통로. 방장일 때 "모두에게 알리기"를 이 통로로 한다.
+    private RunNetworkChannel localChannel;
+
+    // ---- 모든 PC가 쓰는 값: 이 PC 화면에 어디까지 적용했는지 ----
+    private int appliedDepartures;   // 출발을 몇 번 적용했는지 (= 문을 몇 개 열었는지)
+    private int preparedRegion;      // 켜 둔 지역 중 가장 앞 번호
+    private float runStartTime = -1f;
+    private float runEndTime = -1f;
+    private bool receivedFirstState; // 참가자: 방장 상태를 처음 받았는지 (늦게 들어왔으면 자리를 옮긴다)
+
+    private NetworkSessionLauncher launcher;
+
+    // ---------------------------------------------------------------- 시작
+
+    private void Awake()
+    {
+        // 씬에서 한 번만 찾는다.
+        launcher = FindAnyObjectByType<NetworkSessionLauncher>();
+        ResetToStart(false);
+    }
+
+    private void OnEnable()
+    {
+        if (launcher != null)
+        {
+            launcher.StateChanged += HandleSessionStateChanged;
+        }
+        if (localHealth != null)
+        {
+            localHealth.Respawned += HandleLocalRespawned;
+        }
+    }
+
+    private void OnDisable()
+    {
+        if (launcher != null)
+        {
+            launcher.StateChanged -= HandleSessionStateChanged;
+        }
+        if (localHealth != null)
+        {
+            localHealth.Respawned -= HandleLocalRespawned;
+        }
+    }
+
+    // 유령에서 살아나면(지금은 원정 실패 뒤 다시 시작할 때만), 지금 지역 분위기로 맞춘다.
+    // (동굴 안에서 유령이 됐다가 시작 캠프에서 살아나면, 동굴 분위기가 남아 있으면 안 된다)
+    private void HandleLocalRespawned()
+    {
+        ApplyRegionLook(Mathf.Max(0, appliedDepartures - 1));
+    }
+
+    private void ApplyRegionLook(int regionIndex)
+    {
+        if (lookSwitcher != null && regionLookIndices != null && regionIndex < regionLookIndices.Length
+            && regionLookIndices[regionIndex] >= 0)
+        {
+            lookSwitcher.Apply(regionLookIndices[regionIndex]);
+        }
+    }
+
+    // 혼자 하기 → 방장: 진행을 그대로 이어 간다 (방장 PC가 이미 판정하고 있었다).
+    // 남의 방에 들어가거나 방에서 나와 혼자가 되면: 처음부터 다시 한다. 방장 진행을 받아서(참가자) 다시 맞춘다.
+    // (참가자가 혼자 먼저 진행한 상태를 방장 판에 섞을 수 없어서다. LATER.md "로비 → 새 판 시작 흐름")
+    private void HandleSessionStateChanged(NetworkSessionLauncher.SessionState state)
+    {
+        switch (state)
+        {
+            case NetworkSessionLauncher.SessionState.Host:
+                BroadcastState();
+                break;
+            case NetworkSessionLauncher.SessionState.Connecting:
+                break;
+            case NetworkSessionLauncher.SessionState.Client:
+                ResetToStart(true);
+                receivedFirstState = false;
+                break;
+            default: // Offline
+                // 방장이 방을 닫았으면 진행을 그대로 이어 간다. 참가자였다가 나왔으면 처음부터 한다.
+                if (wasClient)
+                {
+                    ResetToStart(true);
+                }
+                receivedFirstState = false;
+                break;
+        }
+        wasClient = state == NetworkSessionLauncher.SessionState.Client
+            || state == NetworkSessionLauncher.SessionState.Connecting;
+    }
+
+    // 바로 전 상태가 참가자(또는 참가 중)였는지
+    private bool wasClient;
+
+    /// <summary>판을 처음 상태로 되돌린다: 문을 닫고, 첫 지역만 켜고, 플레이어를 시작 캠프로 보낸다.</summary>
+    private void ResetToStart(bool movePlayer)
+    {
+        int waypointCount = WaypointCount;
+        progress = new RunProgress(waypointCount, gatherSeconds, escapeSeconds);
+        Phase = RunPhase.Exploring;
+        TargetWaypoint = 0;
+        PlayersInside = 0;
+        PlayersTotal = 1;
+        appliedDepartures = 0;
+        runStartTime = -1f;
+        runEndTime = -1f;
+
+        for (int i = 0; i < waypointCount; i++)
+        {
+            waypoints[i].ResetToStart();
+        }
+        // 첫 지역은 시작 캠프에서 바로 보이게 켜 두고, 나머지는 끈다.
+        preparedRegion = 0;
+        for (int i = 0; i < RegionCount; i++)
+        {
+            SetRegionActive(i, i == 0);
+        }
+        if (waypointCount > 1)
+        {
+            SetRewardCamp(1);
+        }
+        if (localHealth != null && waypointCount > 0)
+        {
+            localHealth.SetRespawnPoint(waypoints[0].RespawnPoint);
+        }
+        if (movePlayer && localPlayer != null && waypointCount > 0)
+        {
+            localPlayer.TeleportTo(waypoints[0].RespawnPoint.position);
+        }
+        // 게임을 처음 켤 때(movePlayer = false)는 환각 쪽이 Start에서 첫 지역(0번)을 스스로 정한다.
+        // 여기서 부르면 화면 쪽(HallucinationView)이 아직 준비되기 전(Awake 전)일 수 있다.
+        if (movePlayer && hallucination != null)
+        {
+            hallucination.BeginRegion(0, HallucinationAuthority.NewRandomSeed());
+        }
+        if (movePlayer && rewards != null && !rewards.IsClientMode)
+        {
+            rewards.ServerBeginRegion(); // 새 판의 첫 지역: 유물 길잡이 칸은 0에서 시작
+        }
+        if (movePlayer)
+        {
+            ApplyRegionLook(0); // 처음 지역 분위기로 되돌린다
+        }
+        StateChanged?.Invoke();
+    }
+
+    private int RegionCount => regionRoots != null ? regionRoots.Length : 0;
+
+    // ---------------------------------------------------------------- 판정 (혼자 하기·방장)
+
+    private void Update()
+    {
+        if (IsClientMode || WaypointCount < 2 || Phase == RunPhase.Finished)
+        {
+            return;
+        }
+        if (Time.time < nextCheckTime)
+        {
+            return;
+        }
+        nextCheckTime = Time.time + checkInterval;
+
+        // 원정 실패 중: 정한 초가 지나면 처음부터 다시 시작한다.
+        if (Phase == RunPhase.Failed)
+        {
+            if (Time.time >= CountdownEndTime)
+            {
+                RestartAfterFailure();
+            }
+            return;
+        }
+
+        // 살아 있는 사람이 아무도 없으면 원정 실패. 판정은 혼자 하기·방장 PC만 한다 (참가자는 결과만 받는다).
+        if (IsEveryoneGhost())
+        {
+            Phase = RunPhase.Failed;
+            CountdownEndTime = Time.time + failRestartSeconds; // 다시 시작까지 남은 초를 화면에 보여 준다
+            BroadcastState();
+            StateChanged?.Invoke();
+            return;
+        }
+
+        // 모두가 지금 목표를 지나쳐 다음 모이는 곳(다음 캠프)에 와 있으면, 지금 목표에서 출발한 것으로 치고 넘어간다.
+        // (예: 시작 깃발에서 10초를 기다리지 않고 바로 떠나면, 다음 캠프 문이 안 열려 막혔다)
+        if (Phase == RunPhase.Exploring && TargetWaypoint + 1 < WaypointCount)
+        {
+            CountPlayers(waypoints[TargetWaypoint + 1], out int aheadInside, out int aheadTotal);
+            if (aheadTotal > 0 && aheadInside >= aheadTotal && progress.SkipAhead(Time.time))
+            {
+                if (runStartTime < 0f)
+                {
+                    runStartTime = progress.RunStartTime;
+                }
+                ApplyDepartures(progress.TargetWaypoint, true);
+                BroadcastState();
+                StateChanged?.Invoke();
+                return; // 다음 확인(0.25초 뒤)부터 새 목표에서 초 세기가 시작된다
+            }
+        }
+
+        CountPlayers(waypoints[TargetWaypoint], out int inside, out int total);
+        bool countsChanged = inside != PlayersInside || total != PlayersTotal;
+        PlayersInside = inside;
+        PlayersTotal = total;
+
+        RunStep step = progress.Tick(Time.time, inside, total);
+        switch (step)
+        {
+            case RunStep.CountdownStarted:
+                Phase = RunPhase.Gathering;
+                CountdownEndTime = progress.CountdownEndTime;
+                PrepareRegion(TargetWaypoint); // 문 너머 다음 지역을 미리 켠다
+                break;
+            case RunStep.CountdownCancelled:
+                Phase = RunPhase.Exploring;
+                break;
+            case RunStep.Departed:
+                if (runStartTime < 0f)
+                {
+                    runStartTime = progress.RunStartTime;
+                }
+                ApplyDepartures(progress.TargetWaypoint, true);
+                Phase = RunPhase.Exploring;
+                break;
+            case RunStep.Escaped:
+                Phase = RunPhase.Finished;
+                runEndTime = progress.RunEndTime;
+                if (rewards != null)
+                {
+                    rewards.EndRun(); // 모두의 돈과 기여도를 처음 공개 (결과 화면)
+                }
+                break;
+            default:
+                if (!countsChanged)
+                {
+                    return; // 아무것도 안 바뀌었으면 알리지 않는다
+                }
+                break;
+        }
+        BroadcastState();
+        StateChanged?.Invoke();
+    }
+
+    // 살아 있는 사람이 하나도 없는지 (모두 유령인지).
+    // 이 PC의 나는 "유령이 된 뒤"부터 센다: 쓰러지는 연출과 유령으로 바뀌는 모습을 본 다음에 실패가 뜨게 한다.
+    // 다른 사람은 쓰러졌는지(IsDowned)만 안다 (유령 전환은 그 사람 PC에서 보인다).
+    private bool IsEveryoneGhost()
+    {
+        if (localHealth == null || !localHealth.IsGhost)
+        {
+            return false;
+        }
+        for (int i = 0; i < channels.Count; i++)
+        {
+            RunNetworkChannel channel = channels[i];
+            if (channel != null && !channel.IsLocalOwner && !channel.IsDowned)
+            {
+                return false; // 아직 살아 있는 사람이 있다
+            }
+        }
+        return true;
+    }
+
+    // 원정 실패 뒤: 맵과 진행을 처음으로 되돌리고, 이 PC의 나를 시작 캠프에서 살려 낸다.
+    // 참가자 PC는 방장이 보낸 "실패 → 탐험" 상태를 받을 때 같은 일을 한다 (ClientApplyState).
+    private void RestartAfterFailure()
+    {
+        ResetToStart(true);
+        ResetWorldForRestart();
+        BroadcastState();
+    }
+
+    private void ResetWorldForRestart()
+    {
+        if (localHealth != null && WaypointCount > 0)
+        {
+            localHealth.Revive(waypoints[0].RespawnPoint.position);
+        }
+        // 무너진 굴 천장 돌을 다시 숨긴다. 판을 다시 시작할 때 한 번이라 찾기(Find) 비용은 괜찮다.
+        TunnelCollapseEvent[] collapses = FindObjectsByType<TunnelCollapseEvent>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        for (int i = 0; i < collapses.Length; i++)
+        {
+            collapses[i].ResetToStart();
+        }
+        // 혼자 하기면 보상(돈·상자·유물)도 처음으로. 방 안에서는 아직 맞춰 보낼 방법이 없어 그대로 둔다 (LATER.md)
+        if (rewards != null)
+        {
+            rewards.RestartSoloRun();
+        }
+    }
+
+    // 모이는 곳 안에 몇 명 있는지 센다. 이 PC의 나 + 방 안 다른 사람.
+    // 쓰러진 사람(유령)은 세지 않는다: 산 사람만 모이면 출발하고, 유령은 출발할 때 따라온다 (ApplyDepartures).
+    private void CountPlayers(RunWaypoint waypoint, out int inside, out int total)
+    {
+        inside = 0;
+        total = 0;
+        if (localPlayer != null && (localHealth == null || !localHealth.IsDead))
+        {
+            total++;
+            if (waypoint.Contains(localPlayer.transform.position))
+            {
+                inside++;
+            }
+        }
+        // for문: List를 foreach로 돌면 버전에 따라 메모리를 만들 수 있어 번호로 돈다.
+        for (int i = 0; i < channels.Count; i++)
+        {
+            RunNetworkChannel channel = channels[i];
+            if (channel == null || channel.IsLocalOwner || channel.IsDowned)
+            {
+                continue; // 내 대원은 위에서 이미 셌다. 유령은 세지 않는다
+            }
+            total++;
+            if (waypoint.Contains(channel.transform.position))
+            {
+                inside++;
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- 적용 (모든 PC)
+
+    // 출발을 target번째 모이는 곳까지 차례로 적용한다. 참가자가 늦게 들어오면 여러 번을 한꺼번에 적용한다.
+    private void ApplyDepartures(int target, bool isServer)
+    {
+        while (appliedDepartures < target && appliedDepartures < WaypointCount - 1)
+        {
+            int from = appliedDepartures; // 여기서 출발해서 지역 from으로 들어간다
+            waypoints[from].Depart();
+            PrepareRegion(from);
+            if (from > 0)
+            {
+                SetRegionActive(from - 1, false); // 지나온 지역을 끈다 (뒤는 장애물로 막혔다)
+            }
+            if (localHealth != null)
+            {
+                localHealth.SetRespawnPoint(waypoints[from].RespawnPoint);
+                // 유령이 캠프 밖을 떠돌다 출발을 놓치면, 꺼지는 지역에 갇힌다. 출발하는 캠프 출구로 데려간다.
+                if (localHealth.IsGhost && localPlayer != null
+                    && !waypoints[from].Contains(localPlayer.transform.position))
+                {
+                    localPlayer.TeleportTo(waypoints[from].RespawnPoint.position);
+                }
+            }
+            SetRewardCamp(from + 1); // 이 지역의 유물은 다음 캠프(마지막은 탈출구)로 나른다
+            // 분위기는 여기서 바꾸지 않는다. 출발 순간에는 아직 캠프에 서 있어서, 동굴 분위기로 바꾸면 캠프가 깜깜해진다.
+            // 지역 입구의 통로(RegionPassage)가 도착할 때 바꾼다.
+            // 첫 지역의 환각은 시작할 때 이미 정했다. 다음 지역부터 들어갈 때마다 다시 정한다 (방장·혼자 PC만).
+            if (isServer && from > 0 && hallucination != null)
+            {
+                hallucination.BeginRegion(from, HallucinationAuthority.NewRandomSeed());
+            }
+            if (isServer && from > 0 && rewards != null)
+            {
+                rewards.ServerBeginRegion(); // 지난 야영지에서 바친 유물이 이 지역의 길잡이를 밝힌다
+            }
+            appliedDepartures++;
+        }
+        TargetWaypoint = Mathf.Min(target, WaypointCount - 1);
+    }
+
+    private void PrepareRegion(int regionIndex)
+    {
+        if (regionIndex < RegionCount && regionIndex > preparedRegion)
+        {
+            preparedRegion = regionIndex;
+        }
+        SetRegionActive(regionIndex, true);
+    }
+
+    private void SetRegionActive(int regionIndex, bool active)
+    {
+        if (regionIndex < 0 || regionIndex >= RegionCount || regionRoots[regionIndex] == null)
+        {
+            return;
+        }
+        // 같은 값이면 건드리지 않는다 (SetActive는 바뀔 때 그 아래 모든 물체를 깨우거나 재워서 비싸다)
+        if (regionRoots[regionIndex].activeSelf != active)
+        {
+            regionRoots[regionIndex].SetActive(active);
+        }
+    }
+
+    private void SetRewardCamp(int waypointIndex)
+    {
+        if (rewards != null && waypointIndex < WaypointCount)
+        {
+            RunWaypoint camp = waypoints[waypointIndex];
+            rewards.SetCamp(camp.transform, camp.GatherRadius);
+        }
+    }
+
+    // ---------------------------------------------------------------- 네트워크
+
+    /// <summary>대원이 생길 때 그 대원의 통로가 부른다 (모든 PC).</summary>
+    public void RegisterChannel(RunNetworkChannel channel)
+    {
+        if (!channels.Contains(channel))
+        {
+            channels.Add(channel);
+        }
+        if (channel.IsLocalOwner)
+        {
+            localChannel = channel;
+        }
+    }
+
+    public void UnregisterChannel(RunNetworkChannel channel)
+    {
+        channels.Remove(channel);
+        if (localChannel == channel)
+        {
+            localChannel = null;
+        }
+    }
+
+    // 방장일 때만 모두에게 지금 상태를 보낸다. 혼자 하기에서는 보낼 사람이 없다.
+    private void BroadcastState()
+    {
+        if (launcher == null || launcher.State != NetworkSessionLauncher.SessionState.Host || localChannel == null)
+        {
+            return;
+        }
+        localChannel.BroadcastState(TargetWaypoint, (byte)Phase, GetCountdownRemaining(),
+            (byte)PlayersInside, (byte)PlayersTotal, ElapsedSeconds);
+    }
+
+    /// <summary>방장 PC: 늦게 들어온 참가자가 지금 상태를 달라고 했다. 그 사람에게만 보낸다.</summary>
+    public void ServerSendStateTo(RunNetworkChannel channel)
+    {
+        if (IsClientMode)
+        {
+            return;
+        }
+        channel.SendStateToOwner(TargetWaypoint, (byte)Phase, GetCountdownRemaining(),
+            (byte)PlayersInside, (byte)PlayersTotal, ElapsedSeconds);
+    }
+
+    /// <summary>참가자 PC: 방장이 보낸 상태를 화면에 맞춘다. 판정은 하지 않는다.</summary>
+    public void ClientApplyState(int target, byte phase, float countdownRemaining, byte inside, byte total, float elapsed)
+    {
+        if (!IsClientMode)
+        {
+            return;
+        }
+        bool firstState = !receivedFirstState;
+        receivedFirstState = true;
+
+        // 방장 쪽이 원정 실패 뒤 처음부터 다시 시작했다: 이 PC도 맵을 되돌리고 나를 살려 낸다.
+        if (Phase == RunPhase.Failed && (RunPhase)phase != RunPhase.Failed)
+        {
+            ResetToStart(true);
+            ResetWorldForRestart();
+        }
+
+        ApplyDepartures(Mathf.Clamp(target, 0, WaypointCount - 1), false);
+        Phase = (RunPhase)phase;
+        PlayersInside = inside;
+        PlayersTotal = total;
+        CountdownEndTime = Time.time + countdownRemaining;
+        // 걸린 시간은 방장 값을 기준으로 이 PC 시계에 맞춘다
+        if (elapsed > 0f)
+        {
+            runStartTime = Time.time - elapsed;
+        }
+        if (Phase == RunPhase.Gathering)
+        {
+            PrepareRegion(TargetWaypoint);
+        }
+        if (Phase == RunPhase.Finished && runEndTime < 0f)
+        {
+            runEndTime = Time.time;
+        }
+
+        // 늦게 들어왔는데 방장 팀이 이미 출발했으면, 지금 지역 입구(지나온 캠프 출구)로 옮긴다.
+        // (그대로 두면 꺼진 지역이나 장애물 뒤 시작 캠프에 갇힌다)
+        if (firstState && appliedDepartures > 0 && localPlayer != null)
+        {
+            localPlayer.TeleportTo(waypoints[appliedDepartures - 1].RespawnPoint.position);
+        }
+        StateChanged?.Invoke();
+    }
+
+    private float GetCountdownRemaining()
+    {
+        // 초 세기 중이거나 실패 뒤 다시 시작을 기다리는 중이면 남은 초를 보낸다
+        return Phase == RunPhase.Gathering || Phase == RunPhase.Failed
+            ? Mathf.Max(0f, CountdownEndTime - Time.time) : 0f;
+    }
+}

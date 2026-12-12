@@ -1,0 +1,32 @@
+{
+    "name": "MirageCrew.Tests.EditMode",
+    "rootNamespace": "",
+    "references": [
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "MirageCrew.HallucinationLogic",
+        "MirageCrew.RewardLogic",
+        "MirageCrew.SettingsLogic",
+        "MirageCrew.MonsterLogic",
+        "MirageCrew.RunLogic",
+        "MirageCrew.PuzzleLogic",
+        "MirageCrew.InventoryLogic",
+        "MirageCrew.CampLogic",
+        "MirageCrew.MapLogic"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
