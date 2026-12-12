@@ -668,6 +668,9 @@ public static class TestMapBuilder
         CanvasScaler scaler = canvasObject.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1920f, 1080f);
+        // 높이 기준으로 크기를 맞춘다(match = 1). 개발용 글자(OnGUI)들도 "화면 높이 / 1080" 비율로 자리를 잡아서,
+        // 가로 기준이면 21:9 같은 넓은 화면에서 HUD만 커져 개발용 글자와 겹친다. 둘의 기준을 같게 맞춘 것.
+        scaler.matchWidthOrHeight = 1f;
         // GraphicRaycaster(클릭 감지)는 누를 버튼이 없어서 붙이지 않는다. 그만큼 가볍다.
 
         // 체력은 숫자가 들어간 체력 막대(DamageFeedbackBuilder)가 왼쪽 위에 보여 준다.

@@ -28,6 +28,8 @@ public static class OptionsMenuBuilder
     // ---------------------------------------------------------------- 크기와 색
 
     private static readonly Vector2 WindowSize = new Vector2(1120f, 900f);
+    private const int MenuSortingOrder = 100; // HUD(0)보다 위
+
     private const float RowHeight = 56f;
     private const float KeyRowHeight = 40f; // 키 줄은 개수가 많아서 조금 낮게
     private const float RowSpacing = 8f;
@@ -55,15 +57,23 @@ public static class OptionsMenuBuilder
         font = HudStyle.LoadFont();
         EnsureEventSystem();
 
-        // 메뉴 전용 Canvas: HUD보다 위에 그리고, 클릭 감지(GraphicRaycaster)를 붙인다.
-        // HUD 자체에는 클릭 감지가 없어서(가벼움) 메뉴만 따로 Canvas를 둔다.
-        GameObject menuObject = CreateUiObject("OptionsMenu", hud);
-        Stretch(menuObject.GetComponent<RectTransform>());
+        // 메뉴 전용 Canvas: HUD 안이 아니라 따로 둔다 (씬 맨 위 단계).
+        //   - 정렬 순서(sortingOrder)를 HUD(0)보다 크게 해서 늘 HUD 위에 그린다.
+        //   - 화면 비율이 달라도(4:3, 21:9) 창이 화면 안에 들어오게, 높이 기준으로 크기를 맞춘다(match = 1).
+        //     세로가 늘 1080 기준이라 900 높이 창이 잘리지 않고, 가로는 4:3에서도 1440이라 1120 창이 들어간다.
+        //   - 클릭 감지(GraphicRaycaster)는 메뉴에만 붙인다 (HUD는 누를 버튼이 없어서 가볍게 둔다).
+        GameObject menuObject = new GameObject("OptionsMenu", typeof(RectTransform));
         Canvas canvas = menuObject.AddComponent<Canvas>();
-        canvas.overrideSorting = true;
-        canvas.sortingOrder = 50;
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = MenuSortingOrder;
+        CanvasScaler scaler = menuObject.AddComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = 1f;
         menuObject.AddComponent<GraphicRaycaster>();
         OptionsMenu menu = menuObject.AddComponent<OptionsMenu>();
+        // 메뉴가 열려 있는 동안 HUD(체력, 골드, 목표 등)를 숨겨서 메뉴와 겹쳐 보이지 않게 한다.
+        EditorAssetUtility.SetReference(menu, "hudCanvas", hud.GetComponent<Canvas>());
 
         // 화면 전체를 살짝 어둡게 덮는 판. 메뉴 뒤의 게임 화면을 클릭해도 아무 일이 없게 막는 역할도 한다.
         GameObject panel = CreateImage("Panel", menuObject.transform, DimColor, true);
@@ -82,6 +92,9 @@ public static class OptionsMenuBuilder
         PlaceTop(tabRect, 96f, 56f, 40f);
         HorizontalLayoutGroup tabLayout = tabBar.AddComponent<HorizontalLayoutGroup>();
         tabLayout.spacing = 10f;
+        // 버튼 크기를 탭 줄에 꽉 맞춘다. (Control을 켜지 않으면 버튼이 기본 100x100 크기 그대로라 아래 목록을 덮는다)
+        tabLayout.childControlWidth = true;
+        tabLayout.childControlHeight = true;
         tabLayout.childForceExpandWidth = true;
         tabLayout.childForceExpandHeight = true;
 
