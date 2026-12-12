@@ -1,6 +1,7 @@
 // =============================================================================
 // RegionLookSwitcher.cs
-// 역할: 지역(맵)마다 다른 배경 분위기를 입힌다. A 황혼 협곡 / B 안개 고원 / C 노을 산악.
+// 역할: 지역(맵)마다 다른 배경 분위기를 입힌다. A 황혼 협곡 / B 안개 고원 / C 노을 산악 /
+//       D 어두운 동굴 / E 지하 던전 / F 숲속 유적. 어두운 지역(동굴·던전)에서는 대원 랜턴을 켜라고 알린다.
 //       머티리얼(땅·바위·나무·천), 하늘, 해, 주변광, 안개, 후처리 색보정을 한 번에 바꾼다.
 //       [개발용] F6을 누르면 다음 지역 분위기로 바뀐다 (테스트 맵 하나로 세 분위기를 모두 보려고).
 // 붙이는 곳: 씬의 빈 오브젝트 하나 ("RegionLook"). Build Test Map이 만들고 칸을 모두 채운다.
@@ -48,6 +49,29 @@ public class RegionLookSwitcher : MonoBehaviour
         public float fogStart = 20f;
         [Tooltip("안개에 완전히 묻히는 거리 (미터)")]
         public float fogEnd = 140f;
+
+        [Header("어두운 지역")]
+        [Tooltip("켜면 이 지역에서 대원 랜턴(CrewLantern)이 켜진다. 동굴·던전처럼 하늘빛이 안 드는 곳")]
+        public bool needsLantern;
+    }
+
+    // ---- 랜턴 알림 ----
+    // 랜턴은 내 대원뿐 아니라 나중에 다른 사람 대원에도 붙는다. 랜턴마다 이 스크립트를 찾아 연결하는 대신,
+    // "지금 랜턴이 필요한가"를 static(씬에 하나뿐인 값)으로 두고, 바뀔 때 이벤트로 알린다.
+    // event Action<bool>: "랜턴 필요 여부가 바뀌면 부를 함수 목록". 랜턴이 += 로 자기 함수를 등록한다.
+
+    /// <summary>지금 지역에서 랜턴이 필요한지. 새로 생긴 랜턴은 이 값으로 시작한다.</summary>
+    public static bool LanternNeeded { get; private set; }
+
+    /// <summary>랜턴 필요 여부가 바뀔 때 알린다 (지역이 바뀔 때만, 매 프레임 아님).</summary>
+    public static event Action<bool> LanternNeedChanged;
+
+    // Play를 다시 누를 때 지난 판의 값과 등록 목록을 비운다. (에디터에서 "도메인 다시 불러오기"를 끈 경우에도 안전하게)
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics()
+    {
+        LanternNeeded = false;
+        LanternNeedChanged = null;
     }
 
     [SerializeField, Tooltip("지역 분위기 목록 (0 = 협곡, 1 = 고원, 2 = 산악)")]
@@ -147,6 +171,12 @@ public class RegionLookSwitcher : MonoBehaviour
         SwapMaterials(look.slotMaterials);
         ApplyLighting(look);
 
+        if (LanternNeeded != look.needsLantern)
+        {
+            LanternNeeded = look.needsLantern;
+            LanternNeedChanged?.Invoke(LanternNeeded); // ?. = 등록한 랜턴이 없으면 부르지 않는다
+        }
+
         debugLabel = "[개발용] F6 지역 분위기: " + look.debugName;
     }
 
@@ -186,6 +216,8 @@ public class RegionLookSwitcher : MonoBehaviour
             sun.color = look.sunColor;
             sun.intensity = look.sunIntensity;
             sun.shadowStrength = look.shadowStrength;
+            // 동굴·던전은 해 세기가 0이다. 꺼 두면 해 그림자 계산(꽤 비싸다)도 건너뛴다.
+            sun.enabled = look.sunIntensity > 0f;
         }
 
         RenderSettings.ambientMode = AmbientMode.Trilight;

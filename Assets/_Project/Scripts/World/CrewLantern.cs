@@ -1,0 +1,77 @@
+// =============================================================================
+// CrewLantern.cs
+// 역할: 대원이 배낭에 단 랜턴의 불빛. 동굴·던전처럼 어두운 지역에 들어가면 천천히 켜지고, 밖으로 나오면 꺼진다.
+//       켤지 말지는 RegionLookSwitcher가 지역 분위기를 바꿀 때 알려 준다 (LanternNeeded).
+// 붙이는 곳: 플레이어 아래 "Lantern" 오브젝트 (Point Light가 같이 붙어 있다). 지역 테스트 씬 만들기 도구가 붙인다.
+//
+// 성능 (CLAUDE.md 1번):
+//   - 그림자를 만들지 않는다. 점 조명 그림자는 방향 6개를 따로 그려서 저사양 PC에서 비싸다.
+//   - 켜지거나 꺼지는 중(0.6초)에만 Update가 돈다. 다 바뀌면 enabled = false로 매 프레임 비용 0.
+//   - 깜빡임(일렁임)은 넣지 않는다. 눈 피로 방지 규칙 (CLAUDE.md 11번).
+// =============================================================================
+using UnityEngine;
+
+public class CrewLantern : MonoBehaviour
+{
+    [SerializeField, Tooltip("랜턴 불빛 (Point Light). 비워 두면 같은 오브젝트의 Light를 쓴다")]
+    private Light lanternLight;
+
+    [SerializeField, Tooltip("다 켜졌을 때 밝기. 높이면 주변이 넓게 밝아진다")]
+    private float litIntensity = 2.4f;
+
+    [SerializeField, Tooltip("켜지고 꺼지는 데 걸리는 시간 (초). 갑자기 번쩍이지 않게 천천히")]
+    private float fadeSeconds = 0.6f;
+
+    private float targetIntensity;
+
+    private void Awake()
+    {
+        if (lanternLight == null)
+        {
+            lanternLight = GetComponent<Light>();
+        }
+        // Awake/OnDestroy에서 등록·해제한다. (OnEnable에서 하면, 다 켜진 뒤 enabled = false로 쉴 때 알림을 못 받는다)
+        RegionLookSwitcher.LanternNeedChanged += OnLanternNeedChanged;
+    }
+
+    private void OnDestroy()
+    {
+        RegionLookSwitcher.LanternNeedChanged -= OnLanternNeedChanged;
+    }
+
+    private void Start()
+    {
+        // 처음에는 지금 지역 값으로 바로 맞춘다 (시작부터 동굴이면 켜진 채로)
+        targetIntensity = RegionLookSwitcher.LanternNeeded ? litIntensity : 0f;
+        SetIntensity(targetIntensity);
+        enabled = false;
+    }
+
+    private void OnLanternNeedChanged(bool needed)
+    {
+        targetIntensity = needed ? litIntensity : 0f;
+        enabled = true; // 바뀌는 동안만 Update를 돌린다
+    }
+
+    private void Update()
+    {
+        float step = litIntensity / Mathf.Max(0.01f, fadeSeconds) * Time.deltaTime;
+        float next = Mathf.MoveTowards(lanternLight.intensity, targetIntensity, step);
+        SetIntensity(next);
+        if (Mathf.Approximately(next, targetIntensity))
+        {
+            enabled = false;
+        }
+    }
+
+    private void SetIntensity(float intensity)
+    {
+        if (lanternLight == null)
+        {
+            return;
+        }
+        lanternLight.intensity = intensity;
+        // 밝기가 0이면 조명 자체를 꺼서 조명 계산에서 빠지게 한다
+        lanternLight.enabled = intensity > 0f;
+    }
+}

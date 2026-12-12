@@ -163,3 +163,8 @@ crashlytics-build.properties
 # 이 질감을 쓰는 머티리얼도 Build Test Map이 각 PC에서 새로 만들므로 GUID를 맞출 필요가 없다.
 # 올리지 않아야 유니티가 .meta를 고쳐 써도 GitHub Desktop 변경 목록에 남지 않는다.
 /Assets/_Project/Art/Textures/Regions/**/*.meta
+
+# 지역 테스트 맵 메뉴(Mirage Crew → Region Test Maps)가 만드는 씬. 원본은 RegionTestSceneBuilder.cs.
+# 폴더는 .gitkeep으로 남기고 씬 파일만 뺀다 (씬 GUID는 만드는 코드가 고정 값으로 쓴다).
+/Assets/_Project/Scenes/Regions/*.unity
+/Assets/_Project/Scenes/Regions/*.unity.meta

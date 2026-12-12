@@ -1,7 +1,8 @@
 // =============================================================================
 // RegionLightingSetup.cs  (에디터 전용)
-// 역할: 지역 분위기 세 벌(A 황혼 협곡, B 안개 고원, C 노을 산악)의 하늘·해·주변광·안개·후처리를 만들고,
-//       씬에 RegionLookSwitcher(F6으로 바꾸기)를 놓아 머티리얼 세 벌과 함께 연결한다.
+// 역할: 지역 분위기(A 황혼 협곡, B 안개 고원, C 노을 산악, D 어두운 동굴, E 지하 던전, F 숲속 유적)의
+//       하늘·해·주변광·안개·후처리를 만들고, 씬에 RegionLookSwitcher(F6으로 바꾸기)를 놓아 머티리얼과 함께 연결한다.
+//       동굴·던전처럼 어두운 지역은 해를 끄고 대원 랜턴을 켠다 (needsLantern).
 // 붙이는 곳: 어디에도 붙이지 않는다. TestMapBuilder가 불러 쓴다. (예전 DuskLightingSetup을 대신한다)
 //
 // 눈 피로 방지 (CLAUDE.md 11번):
@@ -42,12 +43,57 @@ public static class RegionLightingSetup
         // 후처리
         public float contrast, saturation, postExposure;
         public string colorFilter, splitShadows, splitHighlights;
+        // 어두운 지역: 대원 랜턴을 켠다 (CrewLantern)
+        public bool needsLantern;
     }
 
     private static LightingValues ValuesFor(RegionStyle region)
     {
         switch (region)
         {
+            case RegionStyle.Cave:
+                // 가장 어두운 곳. 해는 끄고(동굴 안은 하늘이 안 보인다) 대원 랜턴과 천장 틈 빛, 빛 버섯으로만 본다.
+                // 그래도 완전한 검정은 길이 안 보이고 눈이 피로하다: 주변광을 아주 낮은 푸른 회색으로 남겨 벽 윤곽은 보이게.
+                // 안개는 "어둠" 역할: 가까운 곳부터 짙은 남색으로 사라진다.
+                return new LightingValues
+                {
+                    debugName = "D 어두운 동굴",
+                    sunEuler = new Vector3(60f, 120f, 0f), sunColor = "#FFC89C", sunIntensity = 0f, shadowStrength = 0f,
+                    ambientSky = "#262C38", ambientEquator = "#1E222A", ambientGround = "#14161A",
+                    fogColor = "#0C0E14", fogStart = 4f, fogEnd = 34f,
+                    skyTop = "#2A2E44", skyMiddle = "#5A5068", skyHorizon = "#A07A72", skyGround = "#101014",
+                    sunGlow = "#E0B090", sunGlowStrength = 0.2f,
+                    contrast = 4f, saturation = -8f, postExposure = 0.45f,
+                    colorFilter = "#F4F2F0", splitShadows = "#4A5A78", splitHighlights = "#F0B880",
+                    needsLantern = true,
+                };
+            case RegionStyle.Dungeon:
+                // 벽 횃불이 띄엄띄엄 밝히는 돌 복도. 횃불 사이는 어둡고 따뜻한 갈색 그림자.
+                return new LightingValues
+                {
+                    debugName = "E 지하 던전",
+                    sunEuler = new Vector3(60f, 120f, 0f), sunColor = "#FFC89C", sunIntensity = 0f, shadowStrength = 0f,
+                    ambientSky = "#2E2A2E", ambientEquator = "#2A2420", ambientGround = "#181412",
+                    fogColor = "#120E0E", fogStart = 6f, fogEnd = 42f,
+                    skyTop = "#141216", skyMiddle = "#1A1618", skyHorizon = "#221C1C", skyGround = "#0E0C0C",
+                    sunGlow = "#000000", sunGlowStrength = 0f,
+                    contrast = 5f, saturation = -6f, postExposure = 0.35f,
+                    colorFilter = "#FFF4EA", splitShadows = "#4E4A60", splitHighlights = "#F0A870",
+                    needsLantern = true,
+                };
+            case RegionStyle.Ruins:
+                // 숲에 묻힌 돌 신전. 낮게 깔린 노을 해가 기둥 사이로 긴 그림자를 만든다. 바깥이라 랜턴은 필요 없다.
+                return new LightingValues
+                {
+                    debugName = "F 숲속 유적",
+                    sunEuler = new Vector3(16f, 245f, 0f), sunColor = "#FFBE8C", sunIntensity = 1.5f, shadowStrength = 0.85f,
+                    ambientSky = "#6A7090", ambientEquator = "#9C8478", ambientGround = "#3E3A36",
+                    fogColor = "#A89088", fogStart = 20f, fogEnd = 130f,
+                    skyTop = "#34406A", skyMiddle = "#8A7486", skyHorizon = "#E8A27A", skyGround = "#504A4C",
+                    sunGlow = "#FFC898", sunGlowStrength = 0.45f,
+                    contrast = 6f, saturation = -6f, postExposure = 0.15f,
+                    colorFilter = "#FFFAF4", splitShadows = "#56688A", splitHighlights = "#E8B088",
+                };
             case RegionStyle.Canyon:
                 // 낮게 깔린 주황 노을, 붉은 사암에 긴 그림자. 먼 곳은 먼지 낀 살구빛.
                 return new LightingValues
@@ -91,10 +137,54 @@ public static class RegionLightingSetup
     }
 
     /// <summary>
-    /// 세 지역 분위기를 만들어 RegionLookSwitcher에 넣고, 시작 지역(C)을 바로 입힌다 (Scene 창에서도 보이게).
+    /// 지역 하나의 분위기 묶음(하늘·해·주변광·안개·후처리·랜턴)을 만든다. 하늘 머티리얼과 후처리 파일도 이때 만든다.
+    /// 다른 만들기 도구(지역 내용 빌더, 15분 탐험 맵)가 지역을 이어 붙일 때도 이 함수로 분위기 값을 얻는다.
+    /// </summary>
+    public static RegionLookSwitcher.RegionLook CreateLook(RegionStyle region, TestMapMaterials materials)
+    {
+        LightingValues v = ValuesFor(region);
+        return new RegionLookSwitcher.RegionLook
+        {
+            debugName = v.debugName,
+            slotMaterials = materials.AllSlots(),
+            skybox = CreateOrLoadSky(region, v),
+            postProfile = CreateOrLoadPostProfile(region, v),
+            sunEuler = v.sunEuler,
+            sunColor = Hex(v.sunColor),
+            sunIntensity = v.sunIntensity,
+            shadowStrength = v.shadowStrength,
+            ambientSky = Hex(v.ambientSky),
+            ambientEquator = Hex(v.ambientEquator),
+            ambientGround = Hex(v.ambientGround),
+            fogColor = Hex(v.fogColor),
+            fogStart = v.fogStart,
+            fogEnd = v.fogEnd,
+            needsLantern = v.needsLantern,
+        };
+    }
+
+    /// <summary>
+    /// 바깥 세 지역 분위기를 만들어 RegionLookSwitcher에 넣고, 시작 지역을 바로 입힌다 (Scene 창에서도 보이게).
     /// regionMaterials: RegionStyle 순서(Canyon, Highland, Alpine)의 머티리얼 세 벌.
     /// </summary>
-    public static RegionLookSwitcher Apply(Camera camera, Light sun, TestMapMaterials[] regionMaterials, InstancedGrassRenderer grass)
+    public static RegionLookSwitcher Apply(Camera camera, Light sun, TestMapMaterials[] regionMaterials, InstancedGrassRenderer grass,
+        RegionStyle startRegion = StartRegion)
+    {
+        RegionStyle[] styles = { RegionStyle.Canyon, RegionStyle.Highland, RegionStyle.Alpine };
+        RegionLookSwitcher.RegionLook[] looks = new RegionLookSwitcher.RegionLook[styles.Length];
+        for (int i = 0; i < styles.Length; i++)
+        {
+            looks[i] = CreateLook(styles[i], regionMaterials[i]);
+        }
+        int startIndex = Mathf.Max(0, System.Array.IndexOf(styles, startRegion));
+        return CreateSwitcher(camera, sun, looks, startIndex, grass);
+    }
+
+    /// <summary>
+    /// 해·안개 기본 설정, 후처리 Volume, RegionLookSwitcher를 씬에 만들고 시작 분위기를 입힌다.
+    /// 지역 하나짜리 씬(동굴 테스트 씬 등)은 looks에 한 벌만 넣는다 (F6을 눌러도 바뀌지 않는다).
+    /// </summary>
+    public static RegionLookSwitcher CreateSwitcher(Camera camera, Light sun, RegionLookSwitcher.RegionLook[] looks, int startIndex, InstancedGrassRenderer grass)
     {
         if (sun != null)
         {
@@ -102,30 +192,6 @@ public static class RegionLightingSetup
             // 부드러운 그림자. 품질은 그래픽 설정(GraphicsPresets)이 정한다.
             sun.shadows = LightShadows.Soft;
             RenderSettings.sun = sun;
-        }
-
-        RegionStyle[] styles = { RegionStyle.Canyon, RegionStyle.Highland, RegionStyle.Alpine };
-        RegionLookSwitcher.RegionLook[] looks = new RegionLookSwitcher.RegionLook[styles.Length];
-        for (int i = 0; i < styles.Length; i++)
-        {
-            LightingValues v = ValuesFor(styles[i]);
-            looks[i] = new RegionLookSwitcher.RegionLook
-            {
-                debugName = v.debugName,
-                slotMaterials = regionMaterials[i].AllSlots(),
-                skybox = CreateOrLoadSky(styles[i], v),
-                postProfile = CreateOrLoadPostProfile(styles[i], v),
-                sunEuler = v.sunEuler,
-                sunColor = Hex(v.sunColor),
-                sunIntensity = v.sunIntensity,
-                shadowStrength = v.shadowStrength,
-                ambientSky = Hex(v.ambientSky),
-                ambientEquator = Hex(v.ambientEquator),
-                ambientGround = Hex(v.ambientGround),
-                fogColor = Hex(v.fogColor),
-                fogStart = v.fogStart,
-                fogEnd = v.fogEnd,
-            };
         }
 
         // 안개 방식: 직선(Linear)이 가장 싸고, 그래픽 설정의 "그리는 거리"가 시작·끝 거리를 늘린다.
@@ -143,7 +209,6 @@ public static class RegionLightingSetup
 
         GameObject switcherObject = new GameObject("RegionLook");
         RegionLookSwitcher switcher = switcherObject.AddComponent<RegionLookSwitcher>();
-        int startIndex = System.Array.IndexOf(styles, StartRegion);
         switcher.SetRegions(looks, startIndex, sun, volume, grass);
 
         // 만들 때도 시작 지역을 입혀 둔다 (Play 전 Scene 창 모습 = 게임 첫 모습)
@@ -159,6 +224,7 @@ public static class RegionLightingSetup
             sun.color = look.sunColor;
             sun.intensity = look.sunIntensity;
             sun.shadowStrength = look.shadowStrength;
+            sun.enabled = look.sunIntensity > 0f; // 동굴·던전: 해를 꺼서 그림자 계산도 안 한다
         }
         RenderSettings.ambientMode = AmbientMode.Trilight;
         RenderSettings.ambientSkyColor = look.ambientSky;
