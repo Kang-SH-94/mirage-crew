@@ -463,20 +463,39 @@ public static class TestMapBuilder
         // 가면 원정대 캐릭터 겉모습 + 팔다리 움직임 스크립트를 붙인다.
         // 컨트롤러 중심이 몸 한가운데(높이 2m의 절반)이므로 발바닥은 -1m 위치다.
         MaskCrewCharacterBuilder.Build(player.transform, MaskCrewCharacterBuilder.CoralCrew(), -1f);
+        AddFirstPersonBodyHider(player.transform);
         return player;
+    }
+
+    // 1인칭: 내 눈 앞을 가리는 조각(머리·모자·가면, 배낭, 어깨 망토, 목도리)은 내 화면에서만 숨긴다 (그림자는 남김).
+    // 다른 사람에게 보이는 내 모습은 네트워크 대원 프리팹이라 영향이 없다.
+    private static void AddFirstPersonBodyHider(Transform player)
+    {
+        Transform visual = player.Find("Visual");
+        Transform upperBody = visual.Find("UpperBody");
+        FirstPersonBodyHider hider = visual.gameObject.AddComponent<FirstPersonBodyHider>();
+        EditorAssetUtility.SetReferenceArray(hider, "hiddenParts", new[]
+        {
+            upperBody.Find("Head"),
+            upperBody.Find("Backpack"),
+            upperBody.Find("ShoulderCape"),
+            upperBody.Find("Scarf"),
+        });
     }
 
     private static void SetupCamera(Transform player)
     {
         Camera camera = Camera.main;
-        camera.transform.position = player.position + new Vector3(0f, 3f, -6f);
-        camera.transform.rotation = Quaternion.identity;
+        camera.transform.position = player.position + new Vector3(0f, 0.7f, 0f);
+        camera.transform.rotation = player.rotation;
 
         // 멀리까지 그릴수록 느려진다. 안개가 140m에서 끝나므로 그 뒤는 그릴 필요가 없다.
         camera.farClipPlane = 150f;
 
+        // 1인칭 카메라: 눈 높이에 두고, 쓰러짐·매달림 때는 머리 피벗을 따라간다.
         PlayerCameraController cameraController = camera.gameObject.AddComponent<PlayerCameraController>();
         EditorAssetUtility.SetReference(cameraController, "target", player);
+        EditorAssetUtility.SetReference(cameraController, "head", player.Find("Visual/UpperBody/Head"));
         // 함정이 가까이서 터지면 화면을 살짝 흔든다 (설정에서 끌 수 있다)
         camera.gameObject.AddComponent<CameraShake>();
 
