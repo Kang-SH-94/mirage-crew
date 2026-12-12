@@ -9,7 +9,7 @@ public enum LootKind
 {
     OldCoins = 0,       // 흙더미에 반쯤 묻힌 옛 동전 몇 닢
     ExplorerPouch = 1,  // 먼저 왔던 탐험가가 떨어뜨린 가죽 주머니 (부러진 지팡이 옆)
-    RoughGem = 2,       // 바위 틈에 박힌 원석
+    RoughGem = 2,       // 땅 위에 놓인 원석 결정 다발
     IdolFragment = 3,   // 땅에 반쯤 묻힌 금빛 우상 조각
 }
 
