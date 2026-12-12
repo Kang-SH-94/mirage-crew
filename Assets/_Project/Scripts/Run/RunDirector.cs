@@ -39,6 +39,9 @@ public class RunDirector : MonoBehaviour
     [SerializeField, Tooltip("탈출구에 모두 모인 뒤 판이 끝날 때까지 세는 초")]
     private float escapeSeconds = 3f;
 
+    [SerializeField, Tooltip("모두 유령이 되어 원정이 실패한 뒤, 처음부터 다시 시작할 때까지 기다리는 초. 실패 글자를 읽을 시간")]
+    private float failRestartSeconds = 5f;
+
     [SerializeField, Tooltip("몇 초마다 모였는지 확인할지. 작을수록 빠르게 반응하지만 일이 늘어난다")]
     private float checkInterval = 0.25f;
 
@@ -133,8 +136,8 @@ public class RunDirector : MonoBehaviour
         }
     }
 
-    // 쓰러졌다가 지역 시작 자리에서 일어나면, 그 지역 분위기로 맞춘다.
-    // (지역 안에서 통로를 지나 분위기가 바뀐 뒤(예: 동굴 → 던전) 쓰러지면, 일어나는 곳은 지역 입구라서 다시 맞춰야 한다)
+    // 유령에서 살아나면(지금은 원정 실패 뒤 다시 시작할 때만), 지금 지역 분위기로 맞춘다.
+    // (동굴 안에서 유령이 됐다가 시작 캠프에서 살아나면, 동굴 분위기가 남아 있으면 안 된다)
     private void HandleLocalRespawned()
     {
         ApplyRegionLook(Mathf.Max(0, appliedDepartures - 1));
@@ -245,6 +248,26 @@ public class RunDirector : MonoBehaviour
         }
         nextCheckTime = Time.time + checkInterval;
 
+        // 원정 실패 중: 정한 초가 지나면 처음부터 다시 시작한다.
+        if (Phase == RunPhase.Failed)
+        {
+            if (Time.time >= CountdownEndTime)
+            {
+                RestartAfterFailure();
+            }
+            return;
+        }
+
+        // 살아 있는 사람이 아무도 없으면 원정 실패. 판정은 혼자 하기·방장 PC만 한다 (참가자는 결과만 받는다).
+        if (IsEveryoneGhost())
+        {
+            Phase = RunPhase.Failed;
+            CountdownEndTime = Time.time + failRestartSeconds; // 다시 시작까지 남은 초를 화면에 보여 준다
+            BroadcastState();
+            StateChanged?.Invoke();
+            return;
+        }
+
         // 모두가 지금 목표를 지나쳐 다음 모이는 곳(다음 캠프)에 와 있으면, 지금 목표에서 출발한 것으로 치고 넘어간다.
         // (예: 시작 깃발에서 10초를 기다리지 않고 바로 떠나면, 다음 캠프 문이 안 열려 막혔다)
         if (Phase == RunPhase.Exploring && TargetWaypoint + 1 < WaypointCount)
@@ -306,12 +329,61 @@ public class RunDirector : MonoBehaviour
         StateChanged?.Invoke();
     }
 
+    // 살아 있는 사람이 하나도 없는지 (모두 유령인지).
+    // 이 PC의 나는 "유령이 된 뒤"부터 센다: 쓰러지는 연출과 유령으로 바뀌는 모습을 본 다음에 실패가 뜨게 한다.
+    // 다른 사람은 쓰러졌는지(IsDowned)만 안다 (유령 전환은 그 사람 PC에서 보인다).
+    private bool IsEveryoneGhost()
+    {
+        if (localHealth == null || !localHealth.IsGhost)
+        {
+            return false;
+        }
+        for (int i = 0; i < channels.Count; i++)
+        {
+            RunNetworkChannel channel = channels[i];
+            if (channel != null && !channel.IsLocalOwner && !channel.IsDowned)
+            {
+                return false; // 아직 살아 있는 사람이 있다
+            }
+        }
+        return true;
+    }
+
+    // 원정 실패 뒤: 맵과 진행을 처음으로 되돌리고, 이 PC의 나를 시작 캠프에서 살려 낸다.
+    // 참가자 PC는 방장이 보낸 "실패 → 탐험" 상태를 받을 때 같은 일을 한다 (ClientApplyState).
+    private void RestartAfterFailure()
+    {
+        ResetToStart(true);
+        ResetWorldForRestart();
+        BroadcastState();
+    }
+
+    private void ResetWorldForRestart()
+    {
+        if (localHealth != null && WaypointCount > 0)
+        {
+            localHealth.Revive(waypoints[0].RespawnPoint.position);
+        }
+        // 무너진 굴 천장 돌을 다시 숨긴다. 판을 다시 시작할 때 한 번이라 찾기(Find) 비용은 괜찮다.
+        TunnelCollapseEvent[] collapses = FindObjectsByType<TunnelCollapseEvent>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        for (int i = 0; i < collapses.Length; i++)
+        {
+            collapses[i].ResetToStart();
+        }
+        // 혼자 하기면 보상(돈·상자·유물)도 처음으로. 방 안에서는 아직 맞춰 보낼 방법이 없어 그대로 둔다 (LATER.md)
+        if (rewards != null)
+        {
+            rewards.RestartSoloRun();
+        }
+    }
+
     // 모이는 곳 안에 몇 명 있는지 센다. 이 PC의 나 + 방 안 다른 사람.
+    // 쓰러진 사람(유령)은 세지 않는다: 산 사람만 모이면 출발하고, 유령은 출발할 때 따라온다 (ApplyDepartures).
     private void CountPlayers(RunWaypoint waypoint, out int inside, out int total)
     {
         inside = 0;
         total = 0;
-        if (localPlayer != null)
+        if (localPlayer != null && (localHealth == null || !localHealth.IsDead))
         {
             total++;
             if (waypoint.Contains(localPlayer.transform.position))
@@ -323,9 +395,9 @@ public class RunDirector : MonoBehaviour
         for (int i = 0; i < channels.Count; i++)
         {
             RunNetworkChannel channel = channels[i];
-            if (channel == null || channel.IsLocalOwner)
+            if (channel == null || channel.IsLocalOwner || channel.IsDowned)
             {
-                continue; // 내 대원은 위에서 이미 셌다
+                continue; // 내 대원은 위에서 이미 셌다. 유령은 세지 않는다
             }
             total++;
             if (waypoint.Contains(channel.transform.position))
@@ -352,6 +424,12 @@ public class RunDirector : MonoBehaviour
             if (localHealth != null)
             {
                 localHealth.SetRespawnPoint(waypoints[from].RespawnPoint);
+                // 유령이 캠프 밖을 떠돌다 출발을 놓치면, 꺼지는 지역에 갇힌다. 출발하는 캠프 출구로 데려간다.
+                if (localHealth.IsGhost && localPlayer != null
+                    && !waypoints[from].Contains(localPlayer.transform.position))
+                {
+                    localPlayer.TeleportTo(waypoints[from].RespawnPoint.position);
+                }
             }
             SetRewardCamp(from + 1); // 이 지역의 유물은 다음 캠프(마지막은 탈출구)로 나른다
             // 분위기는 여기서 바꾸지 않는다. 출발 순간에는 아직 캠프에 서 있어서, 동굴 분위기로 바꾸면 캠프가 깜깜해진다.
@@ -453,6 +531,13 @@ public class RunDirector : MonoBehaviour
         bool firstState = !receivedFirstState;
         receivedFirstState = true;
 
+        // 방장 쪽이 원정 실패 뒤 처음부터 다시 시작했다: 이 PC도 맵을 되돌리고 나를 살려 낸다.
+        if (Phase == RunPhase.Failed && (RunPhase)phase != RunPhase.Failed)
+        {
+            ResetToStart(true);
+            ResetWorldForRestart();
+        }
+
         ApplyDepartures(Mathf.Clamp(target, 0, WaypointCount - 1), false);
         Phase = (RunPhase)phase;
         PlayersInside = inside;
@@ -483,6 +568,8 @@ public class RunDirector : MonoBehaviour
 
     private float GetCountdownRemaining()
     {
-        return Phase == RunPhase.Gathering ? Mathf.Max(0f, CountdownEndTime - Time.time) : 0f;
+        // 초 세기 중이거나 실패 뒤 다시 시작을 기다리는 중이면 남은 초를 보낸다
+        return Phase == RunPhase.Gathering || Phase == RunPhase.Failed
+            ? Mathf.Max(0f, CountdownEndTime - Time.time) : 0f;
     }
 }

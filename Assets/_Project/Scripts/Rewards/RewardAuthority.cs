@@ -800,6 +800,21 @@ public class RewardAuthority : MonoBehaviour
     // ---------------------------------------------------------------- 판 끝
 
     /// <summary>
+    /// 원정 실패 뒤 처음부터 다시 할 때: 혼자 하기면 돈·상자·유물을 처음 상태로 되돌린다.
+    /// 방 안(방장·참가자)에서는 아무것도 하지 않는다. 모두에게 맞춰 보낼 방법은 아직 없다 (LATER.md "로비 → 새 판 시작 흐름").
+    /// </summary>
+    public void RestartSoloRun()
+    {
+        if (clientMode || remoteChannels.Count > 0)
+        {
+            return;
+        }
+        CreateLedger();
+        world.ResetAll();
+        SetLocalMoney(0);
+    }
+
+    /// <summary>
     /// 판이 끝났다 (탈출). 모두의 돈과 기여도를 처음으로 공개하고 순위를 매겨 결과 화면에 보낸다.
     /// 지금은 탈출 기능이 없어서 개발용 키(F11, RewardDebugTools)로 부른다.
     /// 참가자 PC에서는 아무 일도 하지 않는다 (결과는 방장 PC가 정해서 보내 준다).

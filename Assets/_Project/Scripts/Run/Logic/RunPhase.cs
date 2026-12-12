@@ -12,4 +12,6 @@ public enum RunPhase
     Gathering = 1,
     // 탈출했다. 판이 끝났다
     Finished = 2,
+    // 모두 유령이 됐다. 원정 실패. 잠시 뒤 처음부터 다시 시작한다 (RunDirector가 판정한다)
+    Failed = 3,
 }

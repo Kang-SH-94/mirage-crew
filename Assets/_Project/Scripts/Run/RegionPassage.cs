@@ -55,9 +55,9 @@ public class RegionPassage : MonoBehaviour
         {
             return; // 이 PC의 플레이어가 아니다
         }
-        if (other.TryGetComponent(out PlayerHealth health) && health.IsDead)
+        if (other.TryGetComponent(out PlayerHealth health) && health.IsDead && !health.IsGhost)
         {
-            return; // 쓰러진 몸이 굴러 들어온 경우는 옮기지 않는다
+            return; // 쓰러지는 중(유령이 되기 전)에 굴러 들어온 경우는 옮기지 않는다. 유령은 지나갈 수 있다 (팀을 따라간다)
         }
         if (fader != null && fader.IsBusy)
         {

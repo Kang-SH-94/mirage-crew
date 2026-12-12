@@ -1,10 +1,9 @@
 // =============================================================================
 // DownedNotice.cs
-// 역할: 쓰러져 있는 동안 화면 가운데 아래에 "쓰러졌다" 안내 글자를 보여 준다.
+// 역할: 쓰러지면 화면 가운데 아래에 "털썩… 기절!", 몸을 떠나 유령이 되면 "유령이 되었다" 안내를 보여 준다.
 // 붙이는 곳: HUD Canvas 안의 Text 오브젝트. playerHealth와 글자(Text)를 연결한다.
 //
 // 글자는 번역표(Localization)의 키로 불러온다 (CLAUDE.md 6번).
-// 나중에 유령 상태가 생기면 이 글자를 "유령이 되었다" 안내로 바꾸면 된다.
 // =============================================================================
 using UnityEngine;
 using UnityEngine.UI;
@@ -18,6 +17,7 @@ public class DownedNotice : MonoBehaviour
     private Text noticeText;
 
     private const string DownedKey = "hud.downed";
+    private const string GhostKey = "hud.ghost";
 
     private void OnEnable()
     {
@@ -28,6 +28,7 @@ public class DownedNotice : MonoBehaviour
             return;
         }
         playerHealth.Died += OnDied;
+        playerHealth.BecameGhost += OnBecameGhost;
         playerHealth.Respawned += OnRespawned;
         Localization.LanguageChanged += RefreshText;
         RefreshText();
@@ -39,6 +40,7 @@ public class DownedNotice : MonoBehaviour
         if (playerHealth != null)
         {
             playerHealth.Died -= OnDied;
+            playerHealth.BecameGhost -= OnBecameGhost;
             playerHealth.Respawned -= OnRespawned;
         }
         Localization.LanguageChanged -= RefreshText;
@@ -46,12 +48,18 @@ public class DownedNotice : MonoBehaviour
 
     private void RefreshText()
     {
-        noticeText.text = Localization.Get(DownedKey);
+        noticeText.text = Localization.Get(playerHealth.IsGhost ? GhostKey : DownedKey);
     }
 
     private void OnDied(DeathCause cause)
     {
+        RefreshText();
         noticeText.enabled = true;
+    }
+
+    private void OnBecameGhost()
+    {
+        RefreshText(); // 바뀔 때 한 번만 글자를 고친다
     }
 
     private void OnRespawned()

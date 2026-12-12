@@ -87,6 +87,13 @@ public static class NetworkSetupBuilder
         EditorAssetUtility.SetReference(avatar, "visualRoot", visual);
         EditorAssetUtility.SetReference(avatar, "bodyCollider", body);
 
+        // 쓰러지면 몸은 그 자리에 남고, 반투명 유령이 빠져나와 돌아다닌다. 유령은 산 사람 길을 막지 않는다.
+        GameObject ghost = GhostVisualBuilder.BuildFrom(visual, root.transform);
+        CrewGhostForm ghostForm = root.AddComponent<CrewGhostForm>();
+        EditorAssetUtility.SetReference(ghostForm, "body", visual.transform);
+        EditorAssetUtility.SetReference(ghostForm, "ghostVisual", ghost);
+        EditorAssetUtility.SetReference(ghostForm, "blockingCollider", body);
+
         EditorAssetUtility.EnsureFolder(PrefabFolder);
         GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, AvatarPrefabPath);
         Object.DestroyImmediate(root);

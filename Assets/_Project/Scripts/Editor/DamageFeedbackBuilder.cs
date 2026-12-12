@@ -32,6 +32,9 @@ public static class DamageFeedbackBuilder
         // 캐릭터: 두 스크립트 모두 같은 Visual의 CharacterLimbAnimator에서 팔다리를 알아서 가져간다.
         visual.gameObject.AddComponent<CharacterHitReaction>();
         visual.gameObject.AddComponent<CharacterDeathMotion>();
+        // 쓰러지면 몸은 땅에 남기고 유령이 된다. 1인칭이라 내 유령 모양은 없다 (화면 물듦과 글자로 알린다).
+        CrewGhostForm ghostForm = player.AddComponent<CrewGhostForm>();
+        EditorAssetUtility.SetReference(ghostForm, "body", visual);
 
         // 카메라
         CameraHitKick kick = camera.gameObject.AddComponent<CameraHitKick>();
