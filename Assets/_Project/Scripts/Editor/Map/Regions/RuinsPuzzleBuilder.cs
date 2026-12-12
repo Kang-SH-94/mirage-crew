@@ -23,6 +23,14 @@ public static class RuinsPuzzleBuilder
     private static TestMapMaterials m;
     private static Material paint;
 
+    // 만드는 동안 모아 두었다가 마지막에 RuinsPuzzleSync(여럿이 할 때 맞추기)에 연결한다
+    private static SlidingStoneDoor gateDoor;
+    private static SlidingStoneDoor shrineDoor;
+    private static PuzzleWeight pushStone;
+    private static PressurePlateDoorLock gateLock;
+    private static MaskDialPuzzle dialPuzzle;
+    private static MaskDial[] dialList;
+
     /// <summary>퍼즐 두 개를 만든다. 사당 문 돌판과 다이얼 판도 여기서 만든다.</summary>
     public static void Build(Transform temple, Transform shrine, TestMapMaterials materials)
     {
@@ -34,6 +42,24 @@ public static class RuinsPuzzleBuilder
         puzzles.SetParent(temple, false);
         BuildEntrancePlateDoor(puzzles);
         BuildMaskDialShrine(puzzles, shrine);
+        ConnectSync(puzzles);
+    }
+
+    // 여럿이 할 때 문·다이얼·미는 돌을 모든 PC에서 똑같이 보이게 맞추는 RuinsPuzzleSync를 붙이고 연결한다.
+    // (정답 판정과 힌트는 방장 PC만 한다. 자세한 설명은 RuinsPuzzleSync.cs 맨 위)
+    private static void ConnectSync(Transform puzzles)
+    {
+        RuinsPuzzleSync sync = puzzles.gameObject.AddComponent<RuinsPuzzleSync>();
+        // 문 번호는 RuinsPuzzleSync.GateDoorId(0), ShrineDoorId(1)와 순서가 같아야 한다
+        EditorAssetUtility.SetReferenceArray(sync, "doors", new[] { gateDoor, shrineDoor });
+        EditorAssetUtility.SetReference(sync, "dialPuzzle", dialPuzzle);
+        EditorAssetUtility.SetReferenceArray(sync, "weights", new[] { pushStone });
+        EditorAssetUtility.SetReference(gateLock, "sync", sync);
+        EditorAssetUtility.SetReference(dialPuzzle, "sync", sync);
+        for (int i = 0; i < dialList.Length; i++)
+        {
+            EditorAssetUtility.SetReference(dialList[i], "sync", sync);
+        }
     }
 
     // ------------------------------------------------------------------ 1) 입구 발판 문
@@ -60,6 +86,7 @@ public static class RuinsPuzzleBuilder
         // 문 돌판: 다 열리면 단 속으로 3.7m 내려간다
         GameObject slab = RegionMeshKit.Block("GateSlab", gate, RuinsRegionBuilder.W(-2.6f, top - 0.05f, 7.25f), RuinsRegionBuilder.W(2.6f, top + 3.7f, 7.7f), m.boulder);
         SlidingStoneDoor door = MakeMovingDoor(slab, 3.8f);
+        gateDoor = door;
         // 돌판 가운데의 가면 문양 (이 문이 퍼즐이라는 표시). 앞(계단 쪽 -z)을 본다.
         Transform emblem = CreateFace("Emblem", slab.transform, RuinsRegionBuilder.W(0f, top + 2.3f, 7.24f), 180f);
         CreateMaskEmblem(emblem, 0.9f);
@@ -69,7 +96,7 @@ public static class RuinsPuzzleBuilder
         PressurePlate right = CreatePlate(puzzles, "PressurePlate_Right", RuinsRegionBuilder.Ground(5.6f, 1.2f));
 
         // 혼자 할 때 쓰는 미는 돌: 왼쪽 발판에서 2.5m. 네모나고 가면 문양이 있어서 "쓰는 물건"으로 보인다.
-        CreatePushStone(puzzles, RuinsRegionBuilder.Ground(-7.8f, -0.4f));
+        pushStone = CreatePushStone(puzzles, RuinsRegionBuilder.Ground(-7.8f, -0.4f));
 
         GameObject lockObject = new GameObject("EntranceLock");
         lockObject.transform.SetParent(puzzles, false);
@@ -77,6 +104,7 @@ public static class RuinsPuzzleBuilder
         PressurePlateDoorLock doorLock = lockObject.AddComponent<PressurePlateDoorLock>();
         EditorAssetUtility.SetReferenceArray(doorLock, "plates", new[] { left, right });
         EditorAssetUtility.SetReference(doorLock, "door", door);
+        gateLock = doorLock;
     }
 
     // 단(과 뒤뜰) 둘레의 낮은 돌담. 바깥 땅에서 2m 넘게 높아 뛰어 넘을 수 없다.
@@ -118,7 +146,10 @@ public static class RuinsPuzzleBuilder
         }
     }
 
-    // 발판: 땅에 박힌 테두리 돌 + 눌리는 윗돌 + 밟는 범위(Trigger). 윗돌 위면은 땅보다 8cm 높다 (걸어 올라가는 턱 없이).
+    // 발판: 땅에 박힌 테두리 돌 + 눌리는 윗돌 + 밟는 범위(Trigger).
+    // 윗돌 위면은 땅보다 3cm, 테두리는 5cm만 높다: 사람 발과 미는 돌이 발판 속에 잠겨 보이지 않게 (발판 윗돌은 충돌체가 없어
+    // 사람은 땅을 밟고 선다. 예전 8cm는 발이 돌 속에 묻혀 보였다).
+    // 계단 옆 땅이 약 11도 기울어 있어서, 다 만든 뒤 발판 전체를 비탈에 맞춰 눕힌다 (평평하게 두면 아래쪽 모서리가 20cm 떴다).
     private static PressurePlate CreatePlate(Transform parent, string name, Vector3 groundPoint)
     {
         GameObject plate = new GameObject(name);
@@ -126,7 +157,7 @@ public static class RuinsPuzzleBuilder
         plate.transform.position = groundPoint;
 
         // 테두리 (4조각, 땅속 0.3m부터)
-        Vector3[] rimCenters = { new Vector3(0f, -0.1f, 0.72f), new Vector3(0f, -0.1f, -0.72f), new Vector3(0.72f, -0.1f, 0f), new Vector3(-0.72f, -0.1f, 0f) };
+        Vector3[] rimCenters = { new Vector3(0f, -0.15f, 0.72f), new Vector3(0f, -0.15f, -0.72f), new Vector3(0.72f, -0.15f, 0f), new Vector3(-0.72f, -0.15f, 0f) };
         Vector3[] rimSizes = { new Vector3(1.6f, 0.4f, 0.16f), new Vector3(1.6f, 0.4f, 0.16f), new Vector3(0.16f, 0.4f, 1.3f), new Vector3(0.16f, 0.4f, 1.3f) };
         for (int i = 0; i < rimCenters.Length; i++)
         {
@@ -135,9 +166,9 @@ public static class RuinsPuzzleBuilder
 
         // 눌리는 윗돌 (충돌체 없음: 사람은 아래 땅을 밟고 서고, 돌은 눈으로만 내려간다)
         GameObject top = RegionMeshKit.Place("Top", plate.transform, RegionMeshKit.Box(new Vector3(1.28f, 0.4f, 1.28f)), m.boulder,
-            groundPoint + new Vector3(0f, -0.12f, 0f), Quaternion.identity, RegionMeshKit.ColliderKind.None);
+            groundPoint + new Vector3(0f, -0.17f, 0f), Quaternion.identity, RegionMeshKit.ColliderKind.None);
         ClearStatic(top);
-        Transform face = CreateFace("Mark", top.transform, groundPoint + new Vector3(0f, 0.081f, 0f), 0f);
+        Transform face = CreateFace("Mark", top.transform, groundPoint + new Vector3(0f, 0.031f, 0f), 0f);
         face.rotation = Quaternion.Euler(-90f, 0f, 0f); // 위를 보게 눕힌다
         CreateMaskEmblem(face, 0.6f);
         // 닳은 발자국 두 개: 많이 밟힌 돌이라 "올라서는 곳"으로 읽힌다 (글자 안내보다 모양이 먼저, CLAUDE.md 11번).
@@ -145,7 +176,7 @@ public static class RuinsPuzzleBuilder
         for (int s = -1; s <= 1; s += 2)
         {
             GameObject foot = RegionMeshKit.Place("WornFootprint", top.transform, OrganicMeshKit.FlatBlob(7 + s), WornMaterial(),
-                groundPoint + new Vector3(s * 0.4f, 0.082f, s * 0.05f), Quaternion.Euler(0f, s * 8f, 0f), RegionMeshKit.ColliderKind.None, false);
+                groundPoint + new Vector3(s * 0.4f, 0.032f, s * 0.05f), Quaternion.Euler(0f, s * 8f, 0f), RegionMeshKit.ColliderKind.None, false);
             foot.transform.localScale = new Vector3(0.11f, 1f, 0.26f); // 발바닥 모양 (좁고 긴 얼룩)
             ClearStatic(foot);
         }
@@ -158,19 +189,27 @@ public static class RuinsPuzzleBuilder
 
         PressurePlate pressurePlate = plate.AddComponent<PressurePlate>();
         EditorAssetUtility.SetReference(pressurePlate, "top", top.transform);
+
+        // 비탈에 맞춰 눕힌다 (어느 모서리도 뜨지 않게. 테두리는 땅속 0.35m까지 있어 틈이 안 보인다)
+        plate.transform.SetPositionAndRotation(
+            new Vector3(groundPoint.x, SlopeGround(groundPoint, 0.8f), groundPoint.z),
+            SlopeRotation(groundPoint, 0f, 0.8f));
         return pressurePlate;
     }
 
-    private static void CreatePushStone(Transform parent, Vector3 groundPoint)
+    private static PuzzleWeight CreatePushStone(Transform parent, Vector3 groundPoint)
     {
         const float size = 0.9f;
+        // 비탈(약 11도)에 맞춰 눕혀 놓는다. 똑바로 세워 두면 아래쪽 모서리가 18cm 떠 보였다.
+        Quaternion slope = SlopeRotation(groundPoint, 12f, size * 0.5f);
+        Vector3 bottom = new Vector3(groundPoint.x, SlopeGround(groundPoint, size * 0.5f), groundPoint.z);
         GameObject stone = RegionMeshKit.Place("PushStone", parent, RegionMeshKit.Box(new Vector3(size, size, size)), m.boulder,
-            groundPoint + Vector3.up * (size * 0.5f + 0.02f), Quaternion.Euler(0f, 12f, 0f), RegionMeshKit.ColliderKind.Box);
+            bottom + slope * Vector3.up * (size * 0.5f + 0.01f), slope, RegionMeshKit.ColliderKind.Box);
         ClearStatic(stone);
         // 네 옆면에 가면 문양: 어느 쪽에서 봐도 발판의 문양과 같은 돌인 걸 알 수 있다
         for (int k = 0; k < 4; k++)
         {
-            Quaternion side = Quaternion.Euler(0f, 12f + k * 90f, 0f);
+            Quaternion side = slope * Quaternion.Euler(0f, k * 90f, 0f);
             Transform face = CreateFace("Mark", stone.transform, stone.transform.position + side * new Vector3(0f, 0f, size * 0.5f + 0.001f), 0f);
             face.rotation = side;
             CreateMaskEmblem(face, 0.5f);
@@ -179,7 +218,7 @@ public static class RuinsPuzzleBuilder
         // 미는 돌이라는 표시 (모양으로 읽히게): 옆면마다 손바닥으로 닳은 자국 두 개 (어깨 높이 아래, 밀기 좋은 자리)
         for (int k = 0; k < 4; k++)
         {
-            Quaternion side = Quaternion.Euler(0f, 12f + k * 90f, 0f);
+            Quaternion side = slope * Quaternion.Euler(0f, k * 90f, 0f);
             for (int h = -1; h <= 1; h += 2)
             {
                 Vector3 local = new Vector3(h * 0.27f, 0.12f, size * 0.5f + 0.003f);
@@ -194,34 +233,86 @@ public static class RuinsPuzzleBuilder
 
         Rigidbody body = stone.AddComponent<Rigidbody>();
         body.mass = 150f;
-        // 넘어지거나 굴러가지 않게 기울기 회전은 막는다 (밀면 미끄러지기만 한다)
-        body.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
+        // 기울기 회전을 막지 않는다: 막으면 비탈에서 모서리 하나로 서서 떠 보인다. 대신 무게중심을 낮춰(PuzzleWeight) 넘어지지 않게 한다.
+        // (밀 때 바닥 마찰 0.6 × 무게중심 높이가 반 폭 0.45m보다 작아야 넘어지지 않는다 → 0.25m × 0.6 = 0.15m라 안전)
+        body.angularDamping = 2f;
         body.interpolation = RigidbodyInterpolation.Interpolate;
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic; // 얇은 발판 테두리를 뚫고 지나가지 않게
-        stone.AddComponent<PuzzleWeight>();
+        return stone.AddComponent<PuzzleWeight>();
+    }
+
+    // 지역 땅 공식(RuinsRegionBuilder.GroundHeight)으로 그 자리 비탈 방향을 구해, yaw만큼 돈 물체를 비탈에 눕히는 회전.
+    // 물리 광선 대신 공식을 쓴다: 근처 계단·바위에 광선이 걸려 엉뚱하게 기우는 일이 없다 (땅 메시는 같은 공식의 1m 격자).
+    private static Quaternion SlopeRotation(Vector3 center, float yaw, float radius)
+    {
+        float east = RuinsRegionBuilder.GroundHeight(center.x + radius, center.z);
+        float west = RuinsRegionBuilder.GroundHeight(center.x - radius, center.z);
+        float north = RuinsRegionBuilder.GroundHeight(center.x, center.z + radius);
+        float south = RuinsRegionBuilder.GroundHeight(center.x, center.z - radius);
+        Vector3 normal = Vector3.Cross(new Vector3(0f, north - south, 2f * radius), new Vector3(2f * radius, east - west, 0f)).normalized;
+        return Quaternion.FromToRotation(Vector3.up, normal) * Quaternion.Euler(0f, yaw, 0f);
+    }
+
+    // 비탈에 눕힌 판을 놓을 높이: 중심 땅과 네 방향 땅의 평균 중 낮은 쪽 (GroundAlign과 같은 방식).
+    // 오목한 땅에서는 평균이 낮아 판이 뜨지 않고, 볼록한 땅에서는 중심에 맞춘다.
+    private static float SlopeGround(Vector3 center, float radius)
+    {
+        float middle = RuinsRegionBuilder.GroundHeight(center.x, center.z);
+        float average = (RuinsRegionBuilder.GroundHeight(center.x + radius, center.z) + RuinsRegionBuilder.GroundHeight(center.x - radius, center.z)
+            + RuinsRegionBuilder.GroundHeight(center.x, center.z + radius) + RuinsRegionBuilder.GroundHeight(center.x, center.z - radius)) * 0.25f;
+        return Mathf.Min(middle, average);
     }
 
     // ------------------------------------------------------------------ 2) 가면 무늬 사당
 
     private static void BuildMaskDialShrine(Transform puzzles, Transform shrine)
     {
-        // 사당 앞벽 (문 자리를 남기고) + 무너진 오른쪽 벽 끝을 막는 조각. 사당 기준 좌표, 앞이 +z.
-        PlaceLocal(shrine, "ShrineFrontLeft", new Vector3(-1.15f, 0.9f, 1.45f), new Vector3(0.9f, 2.6f, 0.4f), m.cliffRock);
-        PlaceLocal(shrine, "ShrineFrontRight", new Vector3(1.15f, 0.6f, 1.45f), new Vector3(0.9f, 2.0f, 0.4f), m.cliffRock);
-        PlaceLocal(shrine, "ShrineRightEnd", new Vector3(1.45f, 0.6f, 1.05f), new Vector3(0.4f, 2.0f, 0.6f), m.cliffRock);
-        PlaceLocal(shrine, "ShrineDoorLintel", new Vector3(0f, 2.15f, 1.45f), new Vector3(1.5f, 0.5f, 0.44f), m.boulder);
+        // 사당 앞벽 (문 자리를 남기고) + 오른쪽 벽 끝을 막는 조각. 사당 기준 좌표, 앞이 +z.
+        // 높이는 사당 바닥(RuinsRegionBuilder.ShrineFloorTop)에 맞춘다: 문 2.5m (2.2m 대원이 지나간다), 벽은 지붕 밑까지.
+        float floor = RuinsRegionBuilder.ShrineFloorTop;
+        float wallTop = floor + RuinsRegionBuilder.ShrineWallTop;
+        float doorTop = floor + 2.5f;
+        const float bottom = -0.45f;
+        PlaceLocal(shrine, "ShrineFrontLeft", new Vector3(-1.15f, (bottom + wallTop) * 0.5f, 1.45f), new Vector3(0.9f, wallTop - bottom, 0.4f), m.cliffRock);
+        PlaceLocal(shrine, "ShrineFrontRight", new Vector3(1.15f, (bottom + wallTop) * 0.5f, 1.45f), new Vector3(0.9f, wallTop - bottom, 0.4f), m.cliffRock);
+        PlaceLocal(shrine, "ShrineRightEnd", new Vector3(1.45f, (bottom + wallTop) * 0.5f, 1.05f), new Vector3(0.4f, wallTop - bottom, 0.6f), m.cliffRock);
+        PlaceLocal(shrine, "ShrineDoorLintel", new Vector3(0f, (doorTop + wallTop) * 0.5f, 1.45f), new Vector3(1.5f, wallTop - doorTop, 0.44f), m.boulder);
 
-        // 사당 돌문 (문 폭 1.4m, 높이 1.9m). 다 열리면 땅속으로 2.1m.
-        GameObject slab = PlaceLocal(shrine, "ShrineDoorSlab", new Vector3(0f, 0.95f, 1.45f), new Vector3(1.4f, 1.9f, 0.24f), m.boulder);
-        SlidingStoneDoor door = MakeMovingDoor(slab, 2.1f);
-        Transform emblem = CreateFace("Emblem", slab.transform, shrine.TransformPoint(new Vector3(0f, 1.25f, 1.575f)), 0f);
+        // 사당 돌문 (문 폭 1.4m, 높이 2.55m: 바닥 5cm 아래부터 들보까지). 다 열리면 바닥 속으로 2.75m.
+        float slabBottom = floor - 0.05f;
+        GameObject slab = PlaceLocal(shrine, "ShrineDoorSlab", new Vector3(0f, (slabBottom + doorTop) * 0.5f, 1.45f), new Vector3(1.4f, doorTop - slabBottom, 0.24f), m.boulder);
+        SlidingStoneDoor door = MakeMovingDoor(slab, 2.75f);
+        shrineDoor = door;
+        Transform emblem = CreateFace("Emblem", slab.transform, shrine.TransformPoint(new Vector3(0f, floor + 1.6f, 1.575f)), 0f);
         emblem.rotation = shrine.rotation;
         CreateMaskEmblem(emblem, 0.55f);
 
-        // 다이얼 받침돌: 사당 앞 1.1m. 구덩이 비탈이라 받침 밑을 그 자리 땅 높이에 맞춘다.
-        Vector3 panelGround = shrine.TransformPoint(new Vector3(0f, 0f, 2.55f));
-        float baseY = RuinsRegionBuilder.GroundHeight(panelGround.x, panelGround.z) - shrine.position.y;
-        PlaceLocal(shrine, "DialPanel", new Vector3(0f, baseY + 0.35f, 2.55f), new Vector3(2.7f, 1.6f, 0.45f), m.cliffRock);
+        // 다이얼 받침돌: 사당 문 앞 1.5m 떨어진 곳 (z 3.35). 받침 뒤와 사당 앞벽 사이 1.5m가 비어 있어 문이 열리면 받침을
+        // 돌아 들어갈 수 있다. (예전에는 받침이 문 바로 앞 0.7m에 있어서 몸(폭 1m)이 못 지나가 문이 열려도 못 들어갔다)
+        // 구덩이 비탈(약 25~30도)이라 높이를 두 군데에서 잰다:
+        //   - 서는 자리 땅: 다이얼 높이의 기준. 다이얼 가운데가 서는 땅보다 1.15m 위 (2.2m 대원의 가슴~배 높이, 손이 편한 곳)
+        //   - 받침 밑 땅의 가장 낮은 곳: 받침이 땅속 0.35m까지 묻히게 (어느 쪽에서 봐도 뜬 틈이 없게)
+        const float panelZ = 3.35f;
+        const float panelHalfDepth = 0.225f;
+        const float mountZ = panelZ + panelHalfDepth + 0.005f; // 받침 앞면에 붙는다
+        const float standOut = 0.85f;                          // 다이얼 앞 서는 자리 거리
+        const float dialAboveStand = 1.15f;
+        Vector3 standWorld = shrine.TransformPoint(new Vector3(0f, 0f, mountZ + standOut));
+        float standGroundY = RuinsRegionBuilder.GroundHeight(standWorld.x, standWorld.z) - shrine.position.y;
+        float dialY = standGroundY + dialAboveStand;
+        float panelBottom = float.MaxValue;
+        for (int sx = -1; sx <= 1; sx++)
+        {
+            for (int sz = -1; sz <= 1; sz += 2)
+            {
+                Vector3 corner = shrine.TransformPoint(new Vector3(sx * 1.35f, 0f, panelZ + sz * panelHalfDepth));
+                panelBottom = Mathf.Min(panelBottom, RuinsRegionBuilder.GroundHeight(corner.x, corner.z) - shrine.position.y);
+            }
+        }
+        panelBottom -= 0.35f;
+        float panelTop = dialY + 0.45f; // 홈 표시(V)가 다이얼 위 0.32m에 새겨진다
+        PlaceLocal(shrine, "DialPanel", new Vector3(0f, (panelBottom + panelTop) * 0.5f, panelZ), new Vector3(2.7f, panelTop - panelBottom, panelHalfDepth * 2f), m.cliffRock);
+        Vector3 panelGround = shrine.TransformPoint(new Vector3(0f, 0f, panelZ));
 
         GameObject puzzleObject = new GameObject("MaskDialPuzzle");
         puzzleObject.transform.SetParent(puzzles, false);
@@ -233,10 +324,10 @@ public static class RuinsPuzzleBuilder
         Mesh notch = RegionMeshKit.Box(new Vector3(0.035f, 0.07f, 0.05f));
         for (int i = 0; i < DialLocalX.Length; i++)
         {
-            // 받침 앞면(z 2.775)에 붙은 원판. 원판 기준점이 밑면이라 앞쪽(+z)으로 0.1m 나온다.
+            // 받침 앞면에 붙은 원판. 원판 기준점이 밑면이라 앞쪽(+z)으로 0.1m 나온다.
             Transform mount = new GameObject("DialMount_" + i).transform;
             mount.SetParent(shrine, false);
-            mount.localPosition = new Vector3(DialLocalX[i], baseY + 0.8f, 2.78f);
+            mount.localPosition = new Vector3(DialLocalX[i], dialY, mountZ);
 
             GameObject dialObject = new GameObject("MaskDial_" + i);
             dialObject.transform.SetParent(mount, false);
@@ -281,7 +372,11 @@ public static class RuinsPuzzleBuilder
 
             Transform standPoint = new GameObject("StandPoint").transform;
             standPoint.SetParent(mount, false);
-            standPoint.localPosition = new Vector3(0f, -0.8f, 0.85f);
+            // 서는 자리는 그 다이얼 앞 실제 땅 높이 (예전에는 비탈 아래 받침 밑 높이를 써서 땅속 0.5m였다).
+            // 비탈이 옆으로도 조금 기울어 다이얼마다 따로 잰다.
+            standPoint.localPosition = new Vector3(0f, 0f, standOut);
+            Vector3 standHere = standPoint.position;
+            standPoint.position = new Vector3(standHere.x, RuinsRegionBuilder.GroundHeight(standHere.x, standHere.z), standHere.z);
 
             MaskDial dial = dialObject.AddComponent<MaskDial>();
             SetInt(dial, "slotIndex", i);
@@ -295,6 +390,8 @@ public static class RuinsPuzzleBuilder
         EditorAssetUtility.SetReferenceArray(puzzle, "dials", dials);
         EditorAssetUtility.SetReference(puzzle, "localTablet", tablet);
         EditorAssetUtility.SetReference(puzzle, "door", door);
+        dialPuzzle = puzzle;
+        dialList = dials;
         // hallucination(환각 서버 역할)은 씬을 만드는 쪽이 환각 시스템을 만든 뒤 연결한다 (RegionTestSceneBuilder)
     }
 
@@ -419,7 +516,9 @@ public static class RuinsPuzzleBuilder
                     continue;
                 }
                 // 홈은 절반이 땅 속 (어두운 줄로만 보인다)
-                RegionMeshKit.Place("Scrape", group, piece, WornMaterial(), hit.point, facing, RegionMeshKit.ColliderKind.None, false);
+                // 비탈을 따라 눕힌다 (평평하게 두면 내리막 쪽 끝이 떠 보인다)
+                Quaternion along = Quaternion.FromToRotation(Vector3.up, hit.normal) * facing;
+                RegionMeshKit.Place("Scrape", group, piece, WornMaterial(), hit.point, along, RegionMeshKit.ColliderKind.None, false);
             }
         }
     }

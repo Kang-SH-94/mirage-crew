@@ -37,5 +37,6 @@ public class PlayerWeightPusher : MonoBehaviour
         Vector3 velocity = push.normalized * weight.PushSpeed;
         velocity.y = body.linearVelocity.y;
         body.linearVelocity = velocity;
+        weight.MarkPushedLocally(); // 멈추면 그 자리를 다른 PC에 알린다
     }
 }
