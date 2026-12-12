@@ -318,7 +318,7 @@ public class ExpeditionCampSiteBuilder
         }
     }
 
-    // 봉화: 납작한 돌을 쌓은 기둥(약 3.8m) 위에 쇠 불 그릇. 따뜻한 점 조명 (그림자 없음, 깜빡임 없음).
+    // 봉화: 납작한 돌을 쌓은 기둥(약 3.8m) 위에 세 발 쇠 화로와 장작불. 따뜻한 점 조명 (그림자 없음, 깜빡임 없음).
     // 남쪽 굴에서 나오자마자 정면 오른쪽 위에 보이도록 광장 북동쪽에 둔다.
     private void BuildBeacon(Transform site)
     {
@@ -341,31 +341,9 @@ public class ExpeditionCampSiteBuilder
         pillar.height = y;
         pillar.radius = 0.6f;
 
-        // 불 그릇: 쇠 대야 + 타는 불덩이
-        GameObject bowl = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        bowl.name = "BeaconBowl";
-        bowl.transform.SetParent(beacon, false);
-        bowl.transform.localPosition = new Vector3(0f, y + 0.12f, 0f);
-        bowl.transform.localScale = new Vector3(1.1f, 0.14f, 1.1f);
-        bowl.GetComponent<MeshRenderer>().sharedMaterial = materials.plankDark;
-        Object.DestroyImmediate(bowl.GetComponent<Collider>());
-        GameObject flame = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        flame.name = "BeaconFire";
-        flame.transform.SetParent(beacon, false);
-        flame.transform.localPosition = new Vector3(0f, y + 0.4f, 0f);
-        flame.transform.localScale = new Vector3(0.8f, 0.55f, 0.8f);
-        flame.GetComponent<MeshRenderer>().sharedMaterial = materials.ember;
-        Object.DestroyImmediate(flame.GetComponent<Collider>());
-
-        GameObject lightObject = new GameObject("BeaconLight");
-        lightObject.transform.SetParent(beacon, false);
-        lightObject.transform.localPosition = new Vector3(0f, y + 1f, 0f);
-        Light light = lightObject.AddComponent<Light>();
-        light.type = LightType.Point;
-        light.color = TestMapMaterials.HexColor("#FFB070");
-        light.intensity = 3f;
-        light.range = 16f;
-        light.shadows = LightShadows.None;
+        // 쇠 화로 + 진짜 불 (장작, 숯, 불꽃, 불티, 연기). 예전엔 빛나는 공 하나라 "알"처럼 보였다 (테스트 지적).
+        // 연기는 멀리서도 "저기가 목적지 캠프"로 보이게 해 준다.
+        FireBuilder.BuildBrazier(beacon, new Vector3(0f, y - 0.05f, 0f), materials, 3f, 16f);
     }
 
     // ---------------------------------------------------------------- 출발 문과 길 끝 입구

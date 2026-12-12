@@ -130,7 +130,7 @@ public static class TrapEffectsSetup
     }
 
     // URP 파티클용 반투명 머티리얼. 부드러운 동그라미 텍스처 하나를 먼지와 파편이 같이 쓴다 (그리기 호출 절약).
-    private static Material CreateOrLoadParticleMaterial()
+    internal static Material CreateOrLoadParticleMaterial()
     {
         EditorAssetUtility.EnsureFolder(MaterialFolder);
         string path = MaterialFolder + "/M_FX_SoftDust.mat";

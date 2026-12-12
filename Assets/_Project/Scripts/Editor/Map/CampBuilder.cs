@@ -215,32 +215,8 @@ public class CampBuilder
                 local, Quaternion.Euler(0f, NextRange(0f, 360f), 0f), new Vector3(size * 1.3f, size, size * 1.1f), local: true);
         }
 
-        // 장작 3개를 원뿔 모양으로 기대어 세운다
-        for (int i = 0; i < 3; i++)
-        {
-            float angle = i * Mathf.PI * 2f / 3f;
-            Vector3 bottom = new Vector3(Mathf.Cos(angle) * 0.38f, 0.02f, Mathf.Sin(angle) * 0.38f);
-            Vector3 top = new Vector3(0f, 0.42f, 0f);
-            CreateLocalLog(fire.transform, bottom, top, 0.06f);
-        }
-
-        // 불씨: 스스로 빛나는 납작한 덩어리 (실제 불꽃 이펙트는 나중에)
-        NatureDecorator.CreateMeshObject("Embers", fire.transform, stoneMesh, materials.ember,
-            new Vector3(0f, 0.05f, 0f), Quaternion.identity, new Vector3(0.32f, 0.1f, 0.3f), local: true);
-
-        // 타는 소리 (3D 루프). 가까이 가면 들리고, 캠프 음악을 고르는 기준도 된다.
-        fire.AddComponent<CampfireAudio>();
-
-        // 은은한 불빛. 그림자는 끈다 (점 조명 그림자는 아주 비싸다).
-        GameObject lightObject = new GameObject("FireLight");
-        lightObject.transform.SetParent(fire.transform, false);
-        lightObject.transform.localPosition = new Vector3(0f, 0.7f, 0f);
-        Light light = lightObject.AddComponent<Light>();
-        light.type = LightType.Point;
-        light.color = TestMapMaterials.HexColor("#FFB38A");
-        light.range = 7f;
-        light.intensity = 2.2f;
-        light.shadows = LightShadows.None;
+        // 장작·숯·불꽃·불티·연기·불빛은 봉화와 같은 FireBuilder가 만든다 (예전엔 빛나는 덩어리 하나뿐이었다)
+        FireBuilder.BuildFire(fire.transform, Vector3.zero, 1f, materials, 2.2f, 7f);
     }
 
     // ---------------------------------------------------------------- 상자와 깃발
@@ -257,14 +233,8 @@ public class CampBuilder
     private void PlaceCrate(Transform parent, Vector2 position, float size, float yaw, float stackHeight)
     {
         float ground = heightAt(position.x, position.y);
-        GameObject crate = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        crate.name = "Crate";
-        crate.transform.SetParent(parent, false);
-        // 땅에 1cm 묻어 틈이 안 보이게
-        crate.transform.position = new Vector3(position.x, ground + stackHeight + size * 0.5f - 0.01f, position.y);
-        crate.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
-        crate.transform.localScale = Vector3.one * size;
-        crate.GetComponent<MeshRenderer>().sharedMaterial = materials.crateWood;
+        // 널빤지 틈·모서리 각목·쇠 띠가 있는 상자 (예전엔 맨 정육면체였다 — 테스트 지적)
+        CampPropBuilder.BuildCrate(parent, new Vector3(position.x, ground + stackHeight, position.y), size, yaw, materials);
     }
 
     private void BuildFlag(Transform parent, Vector2 position)
@@ -277,15 +247,12 @@ public class CampBuilder
         // 깃대 3m 중 0.5m는 땅속
         CreateWoodPole(flag.transform, new Vector3(0f, 1.0f, 0f), 3f, 0.05f, "FlagPole");
 
-        // 천: 얇은 상자. 바람에 날리는 느낌으로 살짝 비튼다.
-        GameObject cloth = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        cloth.name = "Cloth";
-        cloth.transform.SetParent(flag.transform, false);
-        cloth.transform.localPosition = new Vector3(0.48f, 2.15f, 0f);
-        cloth.transform.localRotation = Quaternion.Euler(0f, -12f, -4f);
-        cloth.transform.localScale = new Vector3(0.9f, 0.55f, 0.02f);
-        cloth.GetComponent<MeshRenderer>().sharedMaterial = materials.flagCloth;
-        Object.DestroyImmediate(cloth.GetComponent<Collider>());
+        // 천: 처지고 물결치며 끝이 해진 원정대 깃발 (예전엔 납작한 빨간 상자였다 — 테스트 지적).
+        // 깃대 꼭대기 바로 아래에 윗변을 묶고, 묶은 자리에 밧줄 고리 두 개를 둔다.
+        float poleTop = 2.5f;
+        CampPropBuilder.BuildBanner(flag.transform, "Cloth", new Vector3(0.05f, poleTop - 0.08f, 0f), 0.95f, 0.6f, materials.flagCloth, 61);
+        CreateLocalRope(flag.transform, new Vector3(-0.05f, poleTop - 0.1f, 0f), new Vector3(0.08f, poleTop - 0.1f, 0f), 0.018f);
+        CreateLocalRope(flag.transform, new Vector3(-0.05f, poleTop - 0.62f, 0f), new Vector3(0.08f, poleTop - 0.66f, 0f), 0.018f);
 
         // 밑동을 괸 돌
         for (int i = 0; i < 3; i++)
