@@ -31,13 +31,16 @@ public static class MaskCrewCharacterBuilder
     // 허리 높이. 다리는 여기에 매달리고, 허리 위(몸통·머리·팔·배낭)는 여기서 기울어진다.
     private const float HipHeight = 0.54f;
 
+    // 배낭 크기 배율 (1 = 처음 시안 크기). 몸보다 큰 배낭이 PEAK와 닮아 보여 0.7로 줄였다.
+    private const float PackScale = 0.7f;
+
     /// <summary>가면 장식 종류. 멀리서도 실루엣으로 누군지 알아보게 해 준다.</summary>
     public enum MaskOrnament { None, Ears, Horns, SunCrest }
 
     /// <summary>대원마다 다른 생김새(색과 장식).</summary>
     public struct CrewLook
     {
-        public string id;            // 머티리얼 이름에 붙는 구분자 (예: "Coral")
+        public string id;            // 머티리얼 이름에 붙는 구분자 (예: "Rust")
         public Color bodyColor;      // 윗옷
         public Color rimColor;       // 가면 테두리·목도리 (대원 색). 신기루용 연보라는 쓰지 않는다
         public Color hoodColor;      // 두건
@@ -46,62 +49,62 @@ public static class MaskCrewCharacterBuilder
         public MaskOrnament ornament;
     }
 
-    /// <summary>첫 번째 대원: 산호색 옷, 귀 장식 (시안 가운데 대원)</summary>
-    public static CrewLook CoralCrew()
+    /// <summary>첫 번째 대원: 녹슨 주황 옷, 귀 장식</summary>
+    public static CrewLook RustCrew()
     {
         return new CrewLook
         {
-            id = "Coral",
-            bodyColor = Hex("#D9806C"),
-            rimColor = Hex("#E39A88"),
-            hoodColor = Hex("#D2BDA6"),
-            patchColor = Hex("#CCA581"),
-            bedrollColor = Hex("#93ADC0"),
+            id = "Rust",
+            bodyColor = Hex("#8E4630"),
+            rimColor = Hex("#A86448"),
+            hoodColor = Hex("#A89A82"),
+            patchColor = Hex("#6E5A44"),
+            bedrollColor = Hex("#4E5A5E"),
             ornament = MaskOrnament.Ears,
         };
     }
 
-    /// <summary>두 번째 대원: 하늘색 옷, 뿔 장식 (시안 왼쪽 뒷모습 대원)</summary>
-    public static CrewLook SkyCrew()
+    /// <summary>두 번째 대원: 쪽빛 옷, 뿔 장식</summary>
+    public static CrewLook IndigoCrew()
     {
         return new CrewLook
         {
-            id = "Sky",
-            bodyColor = Hex("#6F9CCB"),
-            rimColor = Hex("#A9C6DE"),
-            hoodColor = Hex("#CFC2B0"),
-            patchColor = Hex("#B88E6C"),
-            bedrollColor = Hex("#C98E70"),
+            id = "Indigo",
+            bodyColor = Hex("#37476A"),
+            rimColor = Hex("#56688E"),
+            hoodColor = Hex("#A4987F"),
+            patchColor = Hex("#6A5640"),
+            bedrollColor = Hex("#7A4A36"),
             ornament = MaskOrnament.Horns,
         };
     }
 
-    /// <summary>세 번째 대원: 호박색 옷, 해 왕관 장식 (시안 오른쪽 대원)</summary>
-    public static CrewLook AmberCrew()
+    /// <summary>세 번째 대원: 황토색 옷, 해 왕관 장식</summary>
+    public static CrewLook OchreCrew()
     {
         return new CrewLook
         {
-            id = "Amber",
-            bodyColor = Hex("#DDA640"),
-            rimColor = Hex("#E8C46A"),
-            hoodColor = Hex("#D6C29E"),
-            patchColor = Hex("#B07C52"),
-            bedrollColor = Hex("#86A283"),
+            id = "Ochre",
+            bodyColor = Hex("#9C7430"),
+            rimColor = Hex("#B8924A"),
+            hoodColor = Hex("#AA9C80"),
+            patchColor = Hex("#5E4A38"),
+            bedrollColor = Hex("#4A5E50"),
             ornament = MaskOrnament.SunCrest,
         };
     }
 
-    /// <summary>네 번째 대원: 이끼색 옷, 장식 없는 동그란 가면</summary>
-    public static CrewLook SageCrew()
+    /// <summary>네 번째 대원: 녹청(청록)색 옷, 장식 없는 동그란 가면</summary>
+    public static CrewLook VerdigrisCrew()
     {
         return new CrewLook
         {
-            id = "Sage",
-            bodyColor = Hex("#86A47E"),
-            rimColor = Hex("#C9D79E"),
-            hoodColor = Hex("#CDBFA8"),
-            patchColor = Hex("#A8835E"),
-            bedrollColor = Hex("#C7A15E"),
+            id = "Verdigris",
+            bodyColor = Hex("#3C6660"),
+            rimColor = Hex("#5E8A80"),
+            hoodColor = Hex("#A29882"),
+            patchColor = Hex("#6A5440"),
+            bedrollColor = Hex("#8A6A3A"),
             ornament = MaskOrnament.None,
         };
     }
@@ -109,7 +112,7 @@ public static class MaskCrewCharacterBuilder
     /// <summary>모든 대원 생김새. 멀티플레이에서 들어온 순서(번호)대로 돌아가며 쓴다.</summary>
     public static CrewLook[] AllLooks()
     {
-        return new[] { CoralCrew(), SkyCrew(), AmberCrew(), SageCrew() };
+        return new[] { RustCrew(), IndigoCrew(), OchreCrew(), VerdigrisCrew() };
     }
 
     // 여러 조각이 같이 쓰는 머티리얼 묶음.
@@ -287,7 +290,7 @@ public static class MaskCrewCharacterBuilder
     /// </summary>
     public static Transform BuildLanternGripHand(Transform lantern, Vector3 handleTop, float side)
     {
-        Palette p = CreatePalette(CoralCrew());
+        Palette p = CreatePalette(RustCrew());
         Transform hand = BuildFirstPersonHand("GripHand", lantern, side, p);
         hand.localPosition = handleTop;
         // 손잡이를 감싸 쥔 손가락: 손바닥 앞쪽에서 아래로 말려 내려와 손잡이 아래쪽까지 덮는다
@@ -464,7 +467,10 @@ public static class MaskCrewCharacterBuilder
     private static void BuildBackpack(Transform upperBody, Palette p)
     {
         // 배낭 묶음의 기준점 = 어깨끈이 걸리는 배낭 윗부분. 출렁일 때 여기를 중심으로 매달린 것처럼 기운다.
-        Transform pack = CreatePivot("Backpack", upperBody, new Vector3(0f, 0.95f, -0.51f));
+        // 2026-12: PEAK처럼 보이지 않게 배낭을 몸통 크기로 30% 줄였다 (모든 부품을 같은 비율로 줄이려고 기준점에 크기를 준다).
+        // 줄어든 만큼 등에 붙도록 기준점을 앞·아래로 옮겼다 (배낭 앞면이 어깨끈 끝(-0.32)에 닿는다).
+        Transform pack = CreatePivot("Backpack", upperBody, new Vector3(0f, 0.9f, -0.47f));
+        pack.localScale = Vector3.one * PackScale;
         Vector3 c = new Vector3(0f, -0.35f, 0f); // 배낭 가운데 (기준점에서 아래로)
 
         AddMesh(RoundedBox("RBox_Pack", 0.62f, 0.7f, 0.36f, 0.12f), "Sack", pack, c, Vector3.zero, Vector3.one, p.pack);
@@ -537,7 +543,7 @@ public static class MaskCrewCharacterBuilder
         };
 
         // 모든 대원이 같이 쓰는 색
-        p.pants = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Pants", Hex("#7E7896"), 0.08f, fabric);
+        p.pants = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Pants", Hex("#4C4852"), 0.08f, fabric);
         p.boot = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Boot", Hex("#6E5548"), 0.15f, grain);
         p.sole = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Sole", Hex("#4E3E38"), 0.1f, null);
         p.leather = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Leather", Hex("#A87A58"), 0.2f, grain);
@@ -546,8 +552,8 @@ public static class MaskCrewCharacterBuilder
         p.ink = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_EyeInk", Hex("#2E2840"), 0.4f, null);
         p.eyeShine = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_EyeShine", Color.white, 0.6f, null);
         p.brass = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Brass", Hex("#C8B078"), 0.45f, null);
-        p.pack = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Pack", Hex("#A8805C"), 0.08f, fabric);
-        p.packFlap = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_PackFlap", Hex("#936E4E"), 0.08f, fabric);
+        p.pack = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Pack", Hex("#6A4C36"), 0.08f, fabric);
+        p.packFlap = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_PackFlap", Hex("#5A3F2C"), 0.08f, fabric);
         p.rope = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Rope", Hex("#D0BC92"), 0.05f, fabric);
         p.canteen = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Canteen", Hex("#7E9CB2"), 0.45f, null);
         p.wood = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Wood", Hex("#94735C"), 0.15f, grain);
