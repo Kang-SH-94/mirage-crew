@@ -248,6 +248,8 @@ public static class TestMapBuilder
 
         // 1) 땅과 경계
         TerrainMeshBuilder.Build(world, materials.grass, materials.path, materials.cliffRock);
+        DistantLandBuilder.Build(world, materials.grass, materials.cliffRock); // 경계 너머 능선과 먼 산 (배경)
+        BuildChasmRubble(world, materials);                                    // 협곡 바닥의 무너진 바위, 벽에 박힌 바위
         BuildBoundaryWalls(world);
 
         // 2) 사람이 만든 것: 다리와 캠프
@@ -317,6 +319,55 @@ public static class TestMapBuilder
         CreateFakeSpots(world, out parts.fakeTrapSpots, out parts.fakeTreasureSpots);
         return parts;
 
+    }
+
+    // ---------------------------------------------------------------- 협곡 바위
+
+    // 협곡 바닥에 무너져 내린 바위와, 벽 중간에 반쯤 박힌 바위 덩어리를 놓는다.
+    // 높이 공식만으로 만든 벽은 회반죽을 바른 것처럼 매끈해 보여서 (art-mock 교훈) 바위 덩어리로 깨 준다.
+    // 같은 seed라 매번 같은 자리에 놓인다. 바위끼리 겹치지 않게 x를 3m 넘게 띄운다.
+    private static void BuildChasmRubble(Transform world, TestMapMaterials materials)
+    {
+        Transform parent = new GameObject("ChasmRubble").transform;
+        parent.SetParent(world, false);
+        System.Random random = new System.Random(9137);
+        Mesh rockA = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_A", 1, 0.16f, 21);
+        Mesh rockB = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);
+        float limit = TestMapLayout.MapHalfSize - 4f; // 맵 끝(협곡을 메운 곳)은 비운다
+        int index = 0;
+        for (float x = -limit; x <= limit; x += 3.2f + (float)random.NextDouble() * 2.5f)
+        {
+            float center = TestMapLayout.ChasmCenterZ(x);
+            float floorHalf = TestMapLayout.ChasmFloorHalfWidthAt(x);
+            float topHalf = TestMapLayout.ChasmTopHalfWidthAt(x);
+
+            // 바닥 바위: 벽 밑에 몰리게 (가운데보다 벽 가까이에 무너진 돌이 쌓인다)
+            float side = random.NextDouble() < 0.5 ? -1f : 1f;
+            float floorZ = center + side * floorHalf * (0.35f + 0.5f * (float)random.NextDouble());
+            float size = 0.9f + (float)random.NextDouble() * 1.6f;
+            PlaceRubble(parent, "FloorRock_" + index, index % 2 == 0 ? rockA : rockB, materials.cliffRock,
+                x, floorZ, size, 0.3f, random);
+
+            // 벽에 박힌 바위: 두 칸에 하나씩, 벽 중간 높이. 반 넘게 벽 속에 묻는다.
+            if (index % 2 == 0)
+            {
+                float wallSide = -side;
+                float wallZ = center + wallSide * (floorHalf + (topHalf - floorHalf) * 0.55f);
+                PlaceRubble(parent, "WallRock_" + index, rockB, materials.cliffRock, x + 0.8f, wallZ, 1.2f + (float)random.NextDouble(), 0.5f, random);
+            }
+            index++;
+        }
+        GameObjectUtility.SetStaticEditorFlags(parent.gameObject, StaticEditorFlags.BatchingStatic);
+    }
+
+    // 바위 하나: 땅 높이에 놓고 크기의 sinkRatio만큼 땅에 묻는다 (떠 보이지 않게).
+    private static void PlaceRubble(Transform parent, string name, Mesh mesh, Material material, float x, float z, float size, float sinkRatio, System.Random random)
+    {
+        float ground = TestMapLayout.GetSurfaceHeight(x, z);
+        Vector3 scale = new Vector3(size, size * (0.55f + 0.3f * (float)random.NextDouble()), size * (0.8f + 0.3f * (float)random.NextDouble()));
+        GameObject rock = NatureDecorator.CreateMeshObject(name, parent, mesh, material,
+            new Vector3(x, ground - scale.y * sinkRatio, z), Quaternion.Euler(0f, (float)random.NextDouble() * 360f, (float)random.NextDouble() * 12f), scale);
+        GameObjectUtility.SetStaticEditorFlags(rock, StaticEditorFlags.BatchingStatic);
     }
 
     // ---------------------------------------------------------------- 경계
@@ -589,8 +640,9 @@ public static class TestMapBuilder
         camera.transform.position = player.position + new Vector3(0f, 0.7f, 0f);
         camera.transform.rotation = player.rotation;
 
-        // 멀리까지 그릴수록 느려진다. 안개가 140m에서 끝나므로 그 뒤는 그릴 필요가 없다.
-        camera.farClipPlane = 150f;
+        // 멀리까지 그릴수록 느려진다. 안개는 지역마다 130~190m에서 끝나므로 그보다 조금 멀리까지만 그린다.
+        // (맵 밖 먼 산 메시가 안개 속으로 사라져야 하늘과 맞닿는 잘린 선이 안 보인다. 먼 산은 점 3,700개짜리 한 장이라 싸다)
+        camera.farClipPlane = 220f;
 
         // 1인칭 카메라: 눈 높이에 두고, 쓰러짐·매달림 때는 머리 피벗을 따라간다.
         PlayerCameraController cameraController = camera.gameObject.AddComponent<PlayerCameraController>();
