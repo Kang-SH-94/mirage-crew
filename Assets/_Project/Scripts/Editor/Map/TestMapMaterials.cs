@@ -3,6 +3,7 @@
 // 역할: 테스트 맵에 쓰는 머티리얼을 지역 분위기(RegionStyle)마다 한 벌씩 만든다.
 //       A 황혼 협곡(Canyon), B 안개 고원(Highland), C 노을 산악(Alpine). 시안: art-mock/explore-*.png
 //       D 어두운 동굴(Cave), E 지하 던전(Dungeon), F 숲속 유적(Ruins). 시안: art-mock/region-*.png
+//       G 소금 사막(SaltFlats), H 포자 버섯 늪(SporeBog), I 버려진 노천 광산(Mine). 시안: art-mock/theme-*.png
 // 붙이는 곳: 어디에도 붙이지 않는다. 맵 만들기 도구들이 불러 쓴다.
 //
 // 한 벌의 "칸"(grass, path, cliffRock ...)은 세 지역이 모두 같다. 맵은 C(노을 산악) 벌로 만들고,
@@ -20,9 +21,10 @@ using UnityEngine;
 /// 지역 분위기 종류. 맵(지역)마다 배경이 달라진다.
 /// 바깥 지역: Canyon(A 황혼 협곡), Highland(B 안개 고원), Alpine(C 노을 산악)
 /// 어둡거나 막힌 지역: Cave(D 어두운 동굴), Dungeon(E 지하 던전), Ruins(F 숲속 유적)
+/// 새 테마(2026-12): SaltFlats(G 소금 사막·신기루 호수), SporeBog(H 포자 버섯 늪), Mine(I 버려진 노천 광산)
 /// 순서를 바꾸면 이미 저장된 씬의 번호가 어긋나므로, 새 지역은 항상 맨 뒤에 붙인다.
 /// </summary>
-public enum RegionStyle { Canyon, Highland, Alpine, Cave, Dungeon, Ruins }
+public enum RegionStyle { Canyon, Highland, Alpine, Cave, Dungeon, Ruins, SaltFlats, SporeBog, Mine }
 
 public class TestMapMaterials
 {
@@ -229,6 +231,52 @@ public class TestMapMaterials
                         leavesA = Hex("#4E5A3A"), leavesB = Hex("#3E5046"), leavesC = Hex("#66643E"),
                         pine = Hex("#2E3E30"), grassBlade = Hex("#7A7A48"),
                         canvas = Hex("#C8B494"), flag = Hex("#8E3E2E"), deepShadow = Hex("#24202A"),
+                    };
+                case RegionStyle.SaltFlats:
+                    // G 소금 사막: 말라붙은 소금 호수. 소금은 새하얗게 두면 눈이 부시다 → 따뜻한 회백색으로 누른다 (CLAUDE.md 11번).
+                    // 바위섬은 어두운 갈색 바위, 나무 대신 바랜 덤불. 길은 수레가 다져 조금 어두운 소금.
+                    return new RegionPalette
+                    {
+                        groundSet = "salt-crust", groundTint = Hex("#F0ECE8"),
+                        pathSet = "salt-crust", pathTint = Hex("#E2DAD0"),
+                        cliffSet = "granite", cliffTint = Hex("#8C7E78"),
+                        boulderSet = "granite", boulderTint = Hex("#9A8E88"),
+                        mossRockSet = "orange-boulder", mossRockTint = Hex("#A89488"),
+                        litterSet = "salt-crust", litterTint = Hex("#DAD2C8"),
+                        barkTint = Hex("#B8ACA4"), // 볕에 하얗게 바랜 나무
+                        leavesA = Hex("#7A7E66"), leavesB = Hex("#6C7468"), leavesC = Hex("#868066"),
+                        pine = Hex("#4A5040"), grassBlade = Hex("#A89C78"),
+                        canvas = Hex("#D8C8B0"), flag = Hex("#8E4A3E"), deepShadow = Hex("#2A2428"),
+                    };
+                case RegionStyle.SporeBog:
+                    // H 포자 버섯 늪: 젖은 이끼, 진흙, 어두운 물. 채도 낮은 녹회색. 버섯 색은 WideSporeBogRegionBuilder가 따로 만든다.
+                    return new RegionPalette
+                    {
+                        groundSet = "moss", groundTint = Hex("#A8B094"),
+                        pathSet = "wet-soil", pathTint = Hex("#B8ACA0"),
+                        cliffSet = "mossy-rock", cliffTint = Hex("#A8AC9C"),
+                        boulderSet = "mossy-rock", boulderTint = Hex("#B0B4A8"),
+                        mossRockSet = "mossy-rock", mossRockTint = Hex("#A8AE9E"),
+                        litterSet = "forest-ground", litterTint = Hex("#B4AC98"),
+                        barkTint = Hex("#8C8478"), // 물을 먹은 어두운 나무
+                        leavesA = Hex("#4A5438"), leavesB = Hex("#3C4A40"), leavesC = Hex("#565638"),
+                        pine = Hex("#2A3428"), grassBlade = Hex("#6A6A44"),
+                        canvas = Hex("#A8A08C"), flag = Hex("#7A4E5E"), deepShadow = Hex("#1A1C1E"),
+                    };
+                case RegionStyle.Mine:
+                    // I 버려진 노천 광산: 황토빛 채석 벽, 자갈 운반로, 먼지. 녹슨 철(레일)은 WideMineRegionBuilder가 따로 만든다.
+                    return new RegionPalette
+                    {
+                        groundSet = "dry-dirt-rocks", groundTint = Hex("#CDB8A4"),
+                        pathSet = "gravel-path", pathTint = Hex("#C8BAA8"),
+                        cliffSet = "granite", cliffTint = Hex("#C0A898"),
+                        boulderSet = "granite", boulderTint = Hex("#BCA898"),
+                        mossRockSet = "damp-rocky-ground", mossRockTint = Hex("#B0A498"),
+                        litterSet = "dry-dirt-rocks", litterTint = Hex("#C0AC98"),
+                        barkTint = Hex("#B4A498"),
+                        leavesA = Hex("#5E6040"), leavesB = Hex("#545A40"), leavesC = Hex("#6E6442"),
+                        pine = Hex("#3A4632"), grassBlade = Hex("#9A8A5C"),
+                        canvas = Hex("#C8B496"), flag = Hex("#8E4434"), deepShadow = Hex("#221C1C"),
                     };
                 case RegionStyle.Canyon:
                     // A 황혼 협곡: 붉은 사암 지층, 마른 풀, 바랜 흙. 나무는 메마른 올리브.

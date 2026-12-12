@@ -26,3 +26,8 @@
 - 출처: [Remnant 2 Stalking Statue](https://remnant2.wiki.fextralife.com/Stalking+Statue)(안 볼 때만 다가오고 공격 예고 동작이 약점), [TV Tropes: Living Motion Detector](https://tvtropes.org/pmwiki/pmwiki.php/Main/LivingMotionDetector), 수·당 무덤 문지기상([대만 중앙연구원 박물관](https://museum.sinica.edu.tw/en/collection/34/item/414/): 넓은 소매 옷에 갑옷, 칼을 몸 앞에 세워 두 손으로 잡음), 왕릉 무인석([Google Arts & Culture 장군석](https://artsandculture.google.com/asset/장군석/DwEn639ALZdnPA)).
 - 핵심: 움직이는 석상이 무섭게 읽히려면 먼저 "진짜 조각상"으로 보여야 한다. 실제 문지기상은 사람 비율에 곧게 서서 칼자루에 두 손을 얹는다. 팔을 앞으로 뻗은 자세는 조각상이 아니라 좀비로 읽힌다.
 - 우리가 따른 것: 투구·넓은 소매 옷·칼을 세운 문지기 자세, 한 덩어리로 깎은 돌(작은 이음 폭으로 또렷한 주름). 심리전: 똑같은 장식 석상 사이에 섞여서 "어느 것이 움직였나"를 모른다. 흉내 상자는 곁의 진짜 상자와 크기까지 같다.
+
+## G 소금 사막 (신기루 호수) — 2026-12-13
+- 출처: [Salar de Uyuni (Wikipedia)](https://en.wikipedia.org/wiki/Salar_de_Uyuni), [Incahuasi Island (Wikipedia)](https://en.wikipedia.org/wiki/Incahuasi_Island), [Mirage (Wikipedia)](https://en.wikipedia.org/wiki/Mirage), [Bonneville Salt Flats (Wikipedia)](https://en.wikipedia.org/wiki/Bonneville_Salt_Flats)
+- 핵심: ① 소금 평원 바닥은 다각형(육각형에 가까운) 소금 껍질 무늬 ② 평원 한가운데 바위섬(인카와시 섬)이 유일한 높은 땅이라 멀리서 길잡이가 된다 ③ 소금 캐는 사람들이 소금 덩어리를 쌓아 두고 썰매로 나른다 ④ 더운 날 아래쪽 신기루는 멀리서 물웅덩이처럼 보이고 가까이 가면 사라진다.
+- 우리가 따른 것: 직접 만든 다각형 소금 질감(낮은 대비), 둥근 바위섬 6개를 랜드마크로, 소금 블록 광부 야영지·썰매, 돌탑 대신 소금 블록 이정표. 신기루 물은 60m→22m에서 사라지고 진짜 짠물 웅덩이는 똑같이 생겼지만 남아 있다(걸어가 봐야 안다 = 확인할지 믿을지 고르는 순간). 길은 바닥 색 차이를 작게 두고 이정표로 찾게 했다.
