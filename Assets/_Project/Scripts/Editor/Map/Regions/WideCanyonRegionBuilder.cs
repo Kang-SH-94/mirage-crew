@@ -52,7 +52,7 @@ public static class WideCanyonRegionBuilder
         Vector2[] lootSpots = LootSpots();
         Vector2[] chestSpots =
         {
-            WideCanyonLayout.WestCampEnd + new Vector2(3.5f, 2.5f),       // 0 보통 상자: 버려진 야영지
+            WideCanyonLayout.WestCampEnd + new Vector2(4.6f, 3.6f),       // 0 보통 상자: 버려진 야영지 (통나무 의자와 1m 넘게 떨어지게)
             WideCanyonLayout.RestCamp + new Vector2(4f, -4.5f),          // 1 작은 궤짝: 쉼터 (길 반대쪽)
             WideCanyonLayout.NookEnd + new Vector2(2.5f, 4f),            // 2 큰 보물상자: 숨은 공터 (가장 깊은 막다른 길)
             WideCanyonLayout.TowerSpot + new Vector2(4.5f, -3.5f),        // 3 보통 상자: 망루 밑 (사다리 반대쪽)
@@ -91,7 +91,7 @@ public static class WideCanyonRegionBuilder
         Transform nature = new GameObject("Nature").transform;
         nature.SetParent(root, false);
         BuildNature(nature, clear, mapSeed);
-        BuildWashPebbles(nature, mapSeed.Stream("canyon/wash"));
+        BuildWashPebbles(nature, mapSeed.Stream("canyon/wash"), clear);
 
         // ---- 보물·함정·환각 자리 ----
         RegionBuildResult region = new RegionBuildResult
@@ -158,9 +158,18 @@ public static class WideCanyonRegionBuilder
 
     // ------------------------------------------------------------------ 땅
 
+    // 땅 위 점. 설계도 공식 높이를 땅 메시(1m 격자, 점 사이는 직선)에서 다시 잰다:
+    // 공식과 메시가 점 사이에서 몇 cm 어긋나 소품·보물이 뜨거나 묻히지 않게 (CLAUDE.md 1번: 실제 메시 면에 광선으로 붙인다).
+    // 땅 조각("Ground" 아래)에 맞은 것만 쓴다. 바위·나무에 맞으면 공식 높이를 그대로 쓴다.
     private static Vector3 Ground(Vector2 p)
     {
-        return new Vector3(p.x, WideCanyonLayout.Height(p.x, p.y), p.y);
+        Vector3 formula = new Vector3(p.x, WideCanyonLayout.Height(p.x, p.y), p.y);
+        if (Physics.Raycast(formula + Vector3.up * 0.6f, Vector3.down, out RaycastHit hit, 1.6f, ~0, QueryTriggerInteraction.Ignore)
+            && hit.collider.transform.parent != null && hit.collider.transform.parent.name == "Ground")
+        {
+            return hit.point;
+        }
+        return formula;
     }
 
     // 땅을 50m 조각으로 만든다. 조각마다 풀밭 / 흙길·개울 바닥 / 가파른 바위 세 재질.
@@ -366,6 +375,7 @@ public static class WideCanyonRegionBuilder
                 || Mathf.Max(Mathf.Abs(p.x), Mathf.Abs(p.y)) > WideCanyonLayout.BorderStart - 2f
                 || Mathf.Abs(p.y - WideCanyonLayout.WashCenterZ(p.x)) < WideCanyonLayout.WashFloorHalfWidth + margin,
             lowestGrassHeight = -100f,
+            maxRockSlope = 0.35f, // 약 19도 넘는 비탈에는 바위·통나무를 두지 않는다
         };
         site.paths.AddRange(WideCanyonLayout.AllPaths);
 
@@ -413,7 +423,7 @@ public static class WideCanyonRegionBuilder
     }
 
     // 마른 개울 바닥의 둥근 자갈 (발에 걸리지 않게 충돌체 없음). 물이 흐르던 곳이라 바닥 가운데에 모인다
-    private static void BuildWashPebbles(Transform nature, System.Random random)
+    private static void BuildWashPebbles(Transform nature, System.Random random, List<NatureDecorator.ClearSpot> clear)
     {
         Transform group = new GameObject("WashPebbles").transform;
         group.SetParent(nature, false);
@@ -422,9 +432,9 @@ public static class WideCanyonRegionBuilder
         {
             float x = Range(random, -128f, 128f);
             float z = WideCanyonLayout.WashCenterZ(x) + Range(random, -1f, 1f) * Range(random, 0f, WideCanyonLayout.WashFloorHalfWidth);
-            if (WideCanyonLayout.DistanceFromPaths(x, z) < WideCanyonLayout.PathHalfWidth + 0.3f)
+            if (WideCanyonLayout.DistanceFromPaths(x, z) < WideCanyonLayout.PathHalfWidth + 0.3f || NearClearSpot(clear, new Vector2(x, z), 1.5f))
             {
-                continue;
+                continue; // 길, 보물·상자 자리와 그 앞 함정 덮개 위에는 자갈을 두지 않는다 (덮개를 뚫고 보이지 않게)
             }
             float size = Range(random, 0.08f, 0.22f);
             GameObject pebble = NatureDecorator.CreateMeshObject("Pebble", group, stone, m.boulder,
@@ -433,6 +443,18 @@ public static class WideCanyonRegionBuilder
             pebble.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; // 작은 돌은 그림자 끔
         }
         NatureDecorator.MarkStatic(group.gameObject);
+    }
+
+    private static bool NearClearSpot(List<NatureDecorator.ClearSpot> clear, Vector2 p, float margin)
+    {
+        for (int i = 0; i < clear.Count; i++)
+        {
+            if ((clear[i].center - p).magnitude < clear[i].radius + margin)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static float Range(System.Random random, float min, float max)
@@ -489,8 +511,8 @@ public static class WideCanyonRegionBuilder
         Transform camp = CreatePlace(places, "RestCamp", WideCanyonLayout.RestCamp);
         BuildFirePit(camp, 1.2f);
         BuildSeatLogs(camp, 4, 2.6f, 10);
-        CampPropBuilder.BuildClothSheet(camp, "Bedroll", LocalGround(camp, new Vector2(-3.6f, -1.5f)) + Vector3.up * 0.03f,
-            Quaternion.Euler(0f, 25f, 0f), 0.9f, 2f, 0f, m.tentCanvas, 81);
+        CampPropBuilder.BuildClothSheet(camp, "Bedroll", LocalGround(camp, new Vector2(-4.8f, -2.4f)) + Vector3.up * 0.03f,
+            Quaternion.Euler(0f, 25f, 0f), 0.9f, 2f, 0f, m.tentCanvas, 81); // 통나무 의자(반지름 2.6m) 바깥
         CampPropBuilder.BuildCrate(camp, camp.position + LocalGround(camp, new Vector2(3.4f, 2.4f)), 0.65f, 35f, m);
         BuildFlagPole(camp, new Vector2(4.2f, -2.8f), 4f, 83);
         BuildFlagPole(camp, new Vector2(4.6f, 2.8f), 3.6f, 84);
@@ -634,8 +656,7 @@ public static class WideCanyonRegionBuilder
     private static Vector3 LocalGround(Transform place, Vector2 local)
     {
         Vector3 world = place.position + new Vector3(local.x, 0f, local.y);
-        world.y = WideCanyonLayout.Height(world.x, world.z);
-        return world - place.position;
+        return Ground(new Vector2(world.x, world.z)) - place.position;
     }
 
     private static void BuildFirePit(Transform camp, float size)
