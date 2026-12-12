@@ -103,18 +103,16 @@ public static class LootShapeBuilder
         Mesh stick = NatureMeshLibrary.GetTaperedCylinder("Taper_WalkingStick", 0.025f, 0.02f, 0.8f, 8);
         Place(setting, "BrokenStick", stick, m.bark, new Vector3(-0.35f, 0.02f, -0.2f), new Vector3(0f, 35f, 88f), Vector3.one);
 
-        // 가죽 주머니: 바닥이 눌려 땅에 앉아 있다. 입구를 묶은 끈.
-        Material leather = EditorAssetUtility.CreateOrLoadPhotoMaterial(MaterialFolder, "M_Map_Leather", "leather",
-            TestMapMaterials.HexColor("#B89A84"), 0.25f, 1f, 0.8f);
-        Mesh pouch = NatureMeshLibrary.GetLumpySphere("Lumpy_Pouch", 1, 0.05f, 9);
-        Place(visual, "Pouch", pouch, leather, new Vector3(0f, 0.07f, 0f), new Vector3(0f, 0f, 12f), new Vector3(0.13f, 0.09f, 0.11f));
-        Mesh tie = ProceduralMeshLibrary.GetTorus("Torus_PouchTie", 0.04f, 0.012f, 14, 6);
-        Place(visual, "Tie", tie, m.rope, new Vector3(0.015f, 0.15f, 0f), new Vector3(0f, 0f, 12f), Vector3.one);
+        // 가죽 돈주머니: 끈으로 졸라맨 입구, 주름진 입구 천, 매듭과 늘어진 끈, 솔기, 덧댄 조각 (PouchBuilder).
+        // 입구가 +X 쪽으로 기울어 그쪽으로 동전이 흘러나왔다.
+        PouchBuilder.Build(visual, "Pouch", Vector3.zero, 0.12f, -12f, LeatherMaterial(), m.plankDark, m.rope, m.tentCanvas);
 
-        // 입구에서 흘러나온 동전 두 닢 (땅에 납작하게)
+        // 입구에서 흘러나온 동전: 땅에 납작하게 누운 세 닢 + 주머니에 기대 선 한 닢 (입구에서 멀어질수록 드문드문)
         Mesh coin = NatureMeshLibrary.GetTaperedCylinder("Taper_Coin", 0.045f, 0.045f, 0.012f, 12);
-        Place(visual, "SpilledCoin", coin, m.treasure, new Vector3(0.16f, 0.002f, 0.04f), new Vector3(0f, 30f, 4f), Vector3.one);
-        Place(visual, "SpilledCoin", coin, m.treasure, new Vector3(0.22f, 0.002f, -0.04f), new Vector3(0f, 70f, -6f), Vector3.one);
+        Place(visual, "SpilledCoin", coin, m.treasure, new Vector3(0.17f, 0.002f, 0.03f), new Vector3(0f, 30f, 4f), Vector3.one);
+        Place(visual, "SpilledCoin", coin, m.treasure, new Vector3(0.24f, 0.002f, -0.05f), new Vector3(0f, 70f, -6f), Vector3.one);
+        Place(visual, "SpilledCoin", coin, m.treasure, new Vector3(0.31f, 0.002f, 0.04f), new Vector3(0f, 110f, 3f), Vector3.one);
+        Place(visual, "LeaningCoin", coin, m.treasure, new Vector3(0.135f, 0.035f, -0.02f), new Vector3(0f, 10f, 62f), Vector3.one);
     }
 
     // ---------------------------------------------------------------- 원석
@@ -191,6 +189,13 @@ public static class LootShapeBuilder
     }
 
     // ---------------------------------------------------------------- 도움 함수
+
+    /// <summary>주머니 가죽 머티리얼 (사진 질감 + 색). 상자 속 주머니도 같은 가죽을 쓴다.</summary>
+    public static Material LeatherMaterial()
+    {
+        return EditorAssetUtility.CreateOrLoadPhotoMaterial(MaterialFolder, "M_Map_Leather", "leather",
+            TestMapMaterials.HexColor("#B89A84"), 0.25f, 1f, 0.8f);
+    }
 
     private static Transform CreateGroup(string name, Transform parent)
     {
