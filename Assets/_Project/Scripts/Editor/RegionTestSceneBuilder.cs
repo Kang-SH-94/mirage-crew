@@ -109,6 +109,7 @@ public static class RegionTestSceneBuilder
 
         // 2) 환각 시스템 (지역이 정해 준 가짜 자리를 쓴다)
         TestMapBuilder.BuildHallucinationSystem(materials, region.traps, region.fakeTrapSpots, region.fakeTreasureSpots);
+        ConnectPuzzlesToHallucination();
 
         // 3) 플레이어: 입구 바닥에서 1.1m 위 (CharacterController 중심이 몸 가운데라서)
         Transform spawnPoint = TestMapBuilder.CreateSpawnPoint(region.entrance + Vector3.up * 1.1f);
@@ -122,6 +123,7 @@ public static class RegionTestSceneBuilder
         }
         TestMapBuilder.SetupCamera(player.transform);
         AddLantern(player.transform);
+        player.AddComponent<PlayerWeightPusher>(); // 유적 퍼즐의 미는 돌 (몸으로 밀기)
 
         // 4) 분위기: 이 지역 한 벌만 넣는다 (F6을 눌러도 같은 지역). 랜턴 켜짐은 분위기의 needsLantern이 정한다.
         RegionLightingSetup.CreateSwitcher(Camera.main, TestMapBuilder.FindSun(), new[] { region.look }, 0, null);
@@ -148,6 +150,18 @@ public static class RegionTestSceneBuilder
         TestMapBuilder.EnsureSceneMetaWithFixedGuid(scenePath, sceneGuid);
         EditorSceneManager.SaveScene(scene, scenePath);
         Debug.Log("[RegionTestSceneBuilder] 지역 테스트 맵을 만들었습니다: " + scenePath + "  Play 버튼을 눌러 보세요.");
+    }
+
+    // 퍼즐(유적 가면 무늬)이 "누가 환각인지" 물어볼 수 있게 환각 서버 역할을 연결한다.
+    // 환각에 걸린 사람에게는 석판 힌트가 다르게 보인다.
+    private static void ConnectPuzzlesToHallucination()
+    {
+        HallucinationAuthority authority = Object.FindFirstObjectByType<HallucinationAuthority>();
+        MaskDialPuzzle[] puzzles = Object.FindObjectsByType<MaskDialPuzzle>(FindObjectsSortMode.None);
+        for (int i = 0; i < puzzles.Length; i++)
+        {
+            EditorAssetUtility.SetReference(puzzles[i], "hallucination", authority);
+        }
     }
 
     /// <summary>
