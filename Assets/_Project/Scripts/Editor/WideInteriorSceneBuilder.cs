@@ -88,6 +88,32 @@ public static class WideInteriorSceneBuilder
         });
     }
 
+    [MenuItem("Mirage Crew/Region Test Maps/V Wide Cave 15min (넓은 동굴)", priority = 143)]
+    private static void BuildCaveMenu()
+    {
+        BuildCave(WideCaveRegionBuilder.DefaultSeed);
+    }
+
+    /// <summary>씨앗으로 넓은 동굴 씬을 만든다. 씨앗은 장식 배치만 바꾼다 (굴 모양·보물 자리는 늘 같다).</summary>
+    public static void BuildCave(int seed)
+    {
+        BuildScene("Region_WideCave", "5d1a7c3e9b2f4a6c8e0d1f3a5c7e9b2d", RegionStyle.Cave, seed, (world, materials) =>
+        {
+            WideCaveRegionBuilder.Result built = WideCaveRegionBuilder.Build(world, materials, seed);
+            return new WideRegion
+            {
+                region = built.region,
+                chestPositions = built.chestPositions,
+                chestYaws = built.chestYaws,
+                relicPositions = built.relicPositions,
+                relicDeliveryCenter = built.relicDeliveryCenter,
+                routes = built.routes,
+                heatRoute = WideCaveRegionBuilder.HeatRoute(built.routes),
+                indoor = true,
+            };
+        });
+    }
+
     // ------------------------------------------------------------------ 씬 껍데기 (세 지역 공통)
 
     // System.Func<A, B, C> = "A와 B를 받아 C를 돌려주는 함수"를 담는 칸. 지역마다 다른 빌더를 넘겨받아 쓴다.
@@ -177,6 +203,7 @@ public static class WideInteriorSceneBuilder
         lootSpots.AddRange(region.fakeTreasureSpots);
         PlacementCheck.SettleAll(lootSpots);
         RegionSanityCheck.Run(region, sceneName);
+        CaveTunnelKit.Current = null; // 넓은 동굴 점검이 끝났다 (다음에 만드는 지역 점검이 옛 굴을 세지 않게)
         if (wide.indoor)
         {
             RegionMaterialCheck.Run(region.root);
