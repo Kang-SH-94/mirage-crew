@@ -13,7 +13,11 @@
 //   FakeTreasureSpotIndices = 가짜 보물 후보 자리 목록에서 몇 번째인지
 // =============================================================================
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 
+// [NoAutoStaticsCleanup]: 아래 static 값(None)은 한 번 만들고 바뀌지 않는 빈 정답표라서,
+// Play를 누를 때마다 되돌릴 필요가 없다고 Unity에 알려 준다 (경고 UAL0013 정리).
+[NoAutoStaticsCleanup]
 public class HallucinationPlan
 {
     // 환각에 안 걸린 플레이어가 쓰는 빈 정답표. 매번 새로 만들지 않고 하나를 같이 쓴다.
