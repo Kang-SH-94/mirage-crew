@@ -17,7 +17,7 @@
 //   - 만든 씬은 결과물이라 git에 올리지 않는다 (.gitignore: Scenes/Expedition.unity).
 //   - 씬 GUID는 아래 고정 값을 쓴다. "저장할까요?" 창을 띄우지 않는다.
 //   - 빌드 설정(Build Settings) 맨 뒤에 넣는다. 멀티플레이(Netcode)는 빌드 설정에 있는 씬만 쓸 수 있다.
-//     같은 줄을 ProjectSettings/EditorBuildSettings.asset에 미리 넣어 두어, 메뉴를 눌러도 변경 목록이 생기지 않는다.
+//     빌드 설정 파일(ProjectSettings/EditorBuildSettings.asset)은 PC마다 이 메뉴가 채우므로 git에 올리지 않는다 (.gitignore).
 // =============================================================================
 using System.Collections.Generic;
 using UnityEditor;
