@@ -41,6 +41,10 @@ public class CampfireRest : Interactable
 
     public override string GetPromptKey(PlayerInteractor who)
     {
+        if (ExileVoteAuthority.IsLocalPlayerExiled)
+        {
+            return "interact.camp.exiled"; // 추방된 대원은 모닥불에서 쉴 수 없다
+        }
         // 나무 조각이 있으면 "나무 조각을 넣고 쉬기"로 알려 줘서 불이 세진다는 것을 미리 알게 한다
         PlayerInventory inventory = PlayerInventory.Local;
         bool hasWood = inventory != null && inventory.Data.GetCount(ItemKind.WoodPiece) > 0;
@@ -64,6 +68,16 @@ public class CampfireRest : Interactable
 
     public override void BeginInteraction(PlayerInteractor who)
     {
+        if (ExileVoteAuthority.IsLocalPlayerExiled)
+        {
+            // 추방된 "길 잃은 자"는 야영지 시설을 쓸 수 없다 (안내만 하고 끝낸다)
+            if (PlayerInventory.Local != null)
+            {
+                PlayerInventory.Local.ShowNotice("exile.camp.denied");
+            }
+            who.FinishInteraction(this);
+            return;
+        }
         PlayerHealth health = who.GetComponent<PlayerHealth>(); // 쉬기를 시작하는 순간 한 번이라 괜찮다
         PlayerInventory inventory = PlayerInventory.Local;
         if (health == null || health.CurrentHealth >= health.MaxHealth)

@@ -110,6 +110,15 @@ public class MiragePlanter : MonoBehaviour
         {
             return;
         }
+        // 추방된 신기루는 심을 수 없다 (방장도 한 번 더 막는다). 손을 짚기 전에 이유를 알려 준다.
+        if (ExileVoteAuthority.IsLocalPlayerExiled)
+        {
+            if (PlayerInventory.Local != null)
+            {
+                PlayerInventory.Local.ShowNotice("mirage.plant.exiled");
+            }
+            return;
+        }
         Camera view = Camera.main; // 누른 순간 한 번만 찾는다
         if (view == null)
         {

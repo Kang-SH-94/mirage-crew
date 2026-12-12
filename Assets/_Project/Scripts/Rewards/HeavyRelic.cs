@@ -211,7 +211,8 @@ public class HeavyRelic : Interactable
             // 캠프 안이면 "캠프에 내려놓기"로 안내해서 어디에 둬야 하는지 알게 한다 (캠프 위치는 공개 정보).
             return authority != null && authority.IsInsideCamp(who.transform.position) ? "interact.deliver" : "interact.putdown";
         }
-        return "interact.carry";
+        // 추방된 "길 잃은 자"는 태양의 가면 조각을 들 수 없다. 안내 글자로 이유를 알린다 (방장도 한 번 더 막는다)
+        return ExileVoteAuthority.IsLocalPlayerExiled ? "interact.relic.exiled" : "interact.carry";
     }
 
     public override bool CanInteract(PlayerInteractor who)
@@ -228,6 +229,11 @@ public class HeavyRelic : Interactable
         if (phase == Phase.Carried && carrier == who)
         {
             BeginLowering();
+            return;
+        }
+        if (ExileVoteAuthority.IsLocalPlayerExiled)
+        {
+            who.FinishInteraction(this);
             return;
         }
         if (authority == null || !authority.TryTakeRelic(who.PlayerId, relicId))

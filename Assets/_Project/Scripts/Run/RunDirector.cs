@@ -107,12 +107,17 @@ public class RunDirector : MonoBehaviour
 
     private NetworkSessionLauncher launcher;
 
+    // 야영지 추방 투표 (신기루 모드). 투표 중에는 출발 초를 세지 않고, 추방된 대원은 모이는 인원에서 뺀다.
+    // 시험 맵처럼 없으면 null이라 예전과 똑같이 돈다.
+    private ExileVoteAuthority exileVote;
+
     // ---------------------------------------------------------------- 시작
 
     private void Awake()
     {
         // 씬에서 한 번만 찾는다.
         launcher = FindAnyObjectByType<NetworkSessionLauncher>();
+        exileVote = FindAnyObjectByType<ExileVoteAuthority>();
         ResetToStart(false);
     }
 
@@ -278,7 +283,8 @@ public class RunDirector : MonoBehaviour
 
         // 모두가 지금 목표를 지나쳐 다음 모이는 곳(다음 캠프)에 와 있으면, 지금 목표에서 출발한 것으로 치고 넘어간다.
         // (예: 시작 깃발에서 10초를 기다리지 않고 바로 떠나면, 다음 캠프 문이 안 열려 막혔다)
-        if (Phase == RunPhase.Exploring && TargetWaypoint + 1 < WaypointCount)
+        bool voteOpen = exileVote != null && exileVote.IsVoteOpen;
+        if (Phase == RunPhase.Exploring && TargetWaypoint + 1 < WaypointCount && !voteOpen)
         {
             CountPlayers(waypoints[TargetWaypoint + 1], out int aheadInside, out int aheadTotal);
             if (aheadTotal > 0 && aheadInside >= aheadTotal && progress.SkipAhead(Time.time))
@@ -299,7 +305,9 @@ public class RunDirector : MonoBehaviour
         PlayersInside = inside;
         PlayersTotal = total;
 
-        RunStep step = progress.Tick(Time.time, inside, total);
+        // 추방 투표 중에는 "아직 아무도 안 모였다"로 쳐서 출발 초 세기를 멈춘다 (세던 중이면 취소된다).
+        // 투표가 끝나면 다시 모인 인원으로 처음부터 센다. 화면의 인원 숫자는 실제 값 그대로 보여 준다.
+        RunStep step = progress.Tick(Time.time, voteOpen ? 0 : inside, total);
         switch (step)
         {
             case RunStep.CountdownStarted:
@@ -389,9 +397,21 @@ public class RunDirector : MonoBehaviour
     // 쓰러진 사람(유령)은 세지 않는다: 산 사람만 모이면 출발하고, 유령은 출발할 때 따라온다 (ApplyDepartures).
     private void CountPlayers(RunWaypoint waypoint, out int inside, out int total)
     {
+        CountPlayers(waypoint, true, out inside, out total);
+        // 살아 있는 사람이 모두 추방된 대원뿐이면 그 사람들로 센다 (아무도 안 세면 출발을 영영 못 한다)
+        if (total == 0)
+        {
+            CountPlayers(waypoint, false, out inside, out total);
+        }
+    }
+
+    // skipExiled: 추방된 대원("길 잃은 자")은 야영지가 기다려 주지 않는다 (모이는 인원에서 뺀다).
+    private void CountPlayers(RunWaypoint waypoint, bool skipExiled, out int inside, out int total)
+    {
         inside = 0;
         total = 0;
-        if (localPlayer != null && (localHealth == null || !localHealth.IsDead))
+        bool localSkipped = skipExiled && exileVote != null && exileVote.IsLocalExiled;
+        if (localPlayer != null && (localHealth == null || !localHealth.IsDead) && !localSkipped)
         {
             total++;
             if (waypoint.Contains(localPlayer.transform.position))
@@ -406,6 +426,10 @@ public class RunDirector : MonoBehaviour
             if (channel == null || channel.IsLocalOwner || channel.IsDowned)
             {
                 continue; // 내 대원은 위에서 이미 셌다. 유령은 세지 않는다
+            }
+            if (skipExiled && exileVote != null && exileVote.IsClientExiled(channel.OwnerClientId))
+            {
+                continue; // 길 잃은 자는 세지 않는다
             }
             total++;
             if (waypoint.Contains(channel.transform.position))
@@ -433,7 +457,9 @@ public class RunDirector : MonoBehaviour
             {
                 localHealth.SetRespawnPoint(waypoints[from].RespawnPoint);
                 // 유령이 캠프 밖을 떠돌다 출발을 놓치면, 꺼지는 지역에 갇힌다. 출발하는 캠프 출구로 데려간다.
-                if (localHealth.IsGhost && localPlayer != null
+                // 추방된 대원도 같다: 야영지가 기다려 주지 않지만, 꺼진 지역에 갇히게 두지는 않는다.
+                bool leftBehind = localHealth.IsGhost || (exileVote != null && exileVote.IsLocalExiled);
+                if (leftBehind && localPlayer != null
                     && !waypoints[from].Contains(localPlayer.transform.position))
                 {
                     localPlayer.TeleportTo(waypoints[from].RespawnPoint.position);
@@ -486,6 +512,15 @@ public class RunDirector : MonoBehaviour
             rewards.SetCamp(camp.transform, camp.GatherRadius);
         }
     }
+
+    /// <summary>이 위치가 지금 목표인 모이는 곳(캠프·탈출구) 안인지. 추방 투표 돌판과 길 잃은 자 탈출 판정이 쓴다.</summary>
+    public bool IsInsideTargetWaypoint(Vector3 position)
+    {
+        return waypoints != null && TargetWaypoint < waypoints.Length && waypoints[TargetWaypoint].Contains(position);
+    }
+
+    /// <summary>이 PC의 내 위치 (판 끝 판정용). 없으면 (0,0,0).</summary>
+    public Vector3 LocalPlayerPosition => localPlayer != null ? localPlayer.transform.position : Vector3.zero;
 
     /// <summary>
     /// 판 끝 판정용(신기루 승리 조건): 이 PC의 나가 살아 있는지 (유령이 아닌지).

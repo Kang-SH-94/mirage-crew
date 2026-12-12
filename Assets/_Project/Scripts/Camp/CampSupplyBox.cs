@@ -23,6 +23,10 @@ public class CampSupplyBox : Interactable
 
     public override string GetPromptKey(PlayerInteractor who)
     {
+        if (ExileVoteAuthority.IsLocalPlayerExiled)
+        {
+            return "interact.camp.exiled"; // 추방된 대원은 쓸 수 없다 (이유를 안내 글자로)
+        }
         return "interact.camp.supply";
     }
 
@@ -41,6 +45,16 @@ public class CampSupplyBox : Interactable
 
     public override void BeginInteraction(PlayerInteractor who)
     {
+        if (ExileVoteAuthority.IsLocalPlayerExiled)
+        {
+            // 추방된 "길 잃은 자"는 야영지 시설을 쓸 수 없다 (안내만 하고 끝낸다)
+            if (PlayerInventory.Local != null)
+            {
+                PlayerInventory.Local.ShowNotice("exile.camp.denied");
+            }
+            who.FinishInteraction(this);
+            return;
+        }
         // 창을 열면 캐릭터 조작이 잠기므로 상호작용 자체는 바로 끝낸다 (창이 열린 동안 E가 다시 눌리지 않는다)
         who.FinishInteraction(this);
         if (menu.Open())

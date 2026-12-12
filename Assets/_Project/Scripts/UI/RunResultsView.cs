@@ -30,6 +30,8 @@ public class RunResultsView : MonoBehaviour
     private string[] rowSuffixes;
     // 두 번째 줄 끝 글자 (신기루 정체 공개 "· 신기루 승리"). 의뢰 결과 뒤에 붙는다.
     private string[] roleSuffixes;
+    // 세 번째 줄 끝 글자 (추방 결과 "· 추방됨", "· 길 잃은 자 탈출 +40").
+    private string[] exileSuffixes;
     private int[] lastRanking;
     private int[] lastMoney;
     private int[] lastContribution;
@@ -71,6 +73,10 @@ public class RunResultsView : MonoBehaviour
             {
                 builder.Append(roleSuffixes[player]);
             }
+            if (exileSuffixes != null && player < exileSuffixes.Length && !string.IsNullOrEmpty(exileSuffixes[player]))
+            {
+                builder.Append(exileSuffixes[player]);
+            }
         }
         titleText.text = Localization.Get("results.title");
         rowsText.text = builder.ToString();
@@ -97,6 +103,16 @@ public class RunResultsView : MonoBehaviour
     public void SetRoleSuffixes(string[] suffixByPlayer)
     {
         roleSuffixes = suffixByPlayer;
+        if (IsShown && lastRanking != null)
+        {
+            Show(lastRanking, lastMoney, lastContribution);
+        }
+    }
+
+    /// <summary>추방 결과 글자를 정한다. 결과가 이미 떠 있으면 다시 그린다.</summary>
+    public void SetExileSuffixes(string[] suffixByPlayer)
+    {
+        exileSuffixes = suffixByPlayer;
         if (IsShown && lastRanking != null)
         {
             Show(lastRanking, lastMoney, lastContribution);
