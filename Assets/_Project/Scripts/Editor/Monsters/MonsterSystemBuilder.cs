@@ -391,7 +391,7 @@ public static class MonsterSystemBuilder
         Transform cameraTransform = Camera.main.transform;
         Transform lanternRoot = new GameObject("HeldLantern").transform;
         lanternRoot.SetParent(cameraTransform, false);
-        lanternRoot.localPosition = new Vector3(0.3f, -0.38f, 0.55f);
+        lanternRoot.localPosition = new Vector3(0.25f, -0.33f, 0.6f);
 
         Material metal = EditorAssetUtility.CreateOrLoadLitMaterial("Assets/_Project/Art/Materials/Map/Monsters", "LanternMetal",
             TestMapMaterials.HexColor("#3E3832"), 0.35f, null);
@@ -412,6 +412,17 @@ public static class MonsterSystemBuilder
         Part("Glass", lanternRoot, cage, glass, Vector3.zero, Vector3.zero, Vector3.one);
         Part("Handle", lanternRoot, handle, metal, new Vector3(0f, 0.11f, 0f), new Vector3(90f, 0f, 0f), Vector3.one);
         GameObject flameObject = Part("Flame", lanternRoot, lump, flame, new Vector3(0f, -0.01f, 0f), Vector3.zero, new Vector3(0.018f, 0.035f, 0.018f));
+        // 네 모서리 철 기둥: 유리 상자 둘레에 세워 "등잔 틀"로 읽히게 한다 (기둥이 없으면 위아래 판만 떠 보였다)
+        Mesh post = ProceduralMeshLibrary.GetRoundedBox("RBox_LanternPost", new Vector3(0.012f, 0.14f, 0.012f), 0.004f, 1);
+        for (int x = -1; x <= 1; x += 2)
+        {
+            for (int z = -1; z <= 1; z += 2)
+            {
+                Part("Post", lanternRoot, post, metal, new Vector3(x * 0.043f, 0f, z * 0.043f), Vector3.zero, Vector3.one);
+            }
+        }
+        // 손잡이를 쥔 오른손 (1인칭 손과 같은 모양). 손잡이 고리 꼭대기 = 0.11 + 고리 반지름 0.045
+        MaskCrewCharacterBuilder.BuildLanternGripHand(lanternRoot, new Vector3(0f, 0.155f, 0f));
         foreach (MeshRenderer renderer in lanternRoot.GetComponentsInChildren<MeshRenderer>())
         {
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; // 내 화면 앞 소품: 그림자는 비용만 든다
