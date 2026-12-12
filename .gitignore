@@ -158,3 +158,8 @@ crashlytics-build.properties
 
 # 맵 빌더(NetworkSetupBuilder)가 만드는 네트워크 대원 프리팹. 원본은 만드는 코드다.
 /Assets/_Project/Prefabs/Generated/
+
+# 사진 질감(CC0, 원본 jpg는 올린다)의 .meta. 들여오기 설정은 RegionTextureImporter(코드)가 정하고,
+# 이 질감을 쓰는 머티리얼도 Build Test Map이 각 PC에서 새로 만들므로 GUID를 맞출 필요가 없다.
+# 올리지 않아야 유니티가 .meta를 고쳐 써도 GitHub Desktop 변경 목록에 남지 않는다.
+/Assets/_Project/Art/Textures/Regions/**/*.meta

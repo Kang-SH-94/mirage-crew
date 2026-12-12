@@ -45,7 +45,7 @@ public class DamageVignette : MonoBehaviour
     private float lowHealthAlpha = 0.14f;
 
     [SerializeField, Tooltip("쓰러져 있는 동안 가장자리 색 (어둑한 저녁 보라)")]
-    private Color downedColor = new Color(0.18f, 0.14f, 0.22f);
+    private Color downedColor = new Color(0.16f, 0.12f, 0.10f);
 
     [SerializeField, Tooltip("쓰러져 있는 동안 진하기 (0~1)")]
     private float downedAlpha = 0.55f;

@@ -17,7 +17,7 @@ using UnityEngine.UI;
 
 public static class RewardSystemBuilder
 {
-    private const string MaterialFolder = "Assets/_Project/Art/Materials/Map";
+    private const string MaterialFolder = "Assets/_Project/Art/Materials/Map/Props"; // 지역과 상관없는 소품 (예전 파스텔 색이 다시 쓰이지 않게 새 폴더)
     private const int IgnoreRaycastLayer = 2;
 
     // 상자 자리와 방향(앞면이 보는 쪽, 도). 앞면은 사람이 오는 길 쪽을 본다.
@@ -100,7 +100,7 @@ public static class RewardSystemBuilder
         Transform rewards = new GameObject("Rewards").transform;
         rewards.SetParent(world, false);
         Material relicClay = EditorAssetUtility.CreateOrLoadLitMaterial(MaterialFolder, "M_Map_RelicClay",
-            TestMapMaterials.HexColor("#C79F8A"), 0.08f, ProceduralTextureLibrary.GetGrain());
+            TestMapMaterials.HexColor("#9C7660"), 0.08f, ProceduralTextureLibrary.GetGrain()); // 구운 흙빛 유물
 
         for (int i = 0; i < ChestPositions.Length; i++)
         {
@@ -248,8 +248,9 @@ public static class RewardSystemBuilder
         EditorAssetUtility.SetReference(pose, "leftLeg", visual.Find("LeftLeg"));
         EditorAssetUtility.SetReference(pose, "rightLeg", visual.Find("RightLeg"));
 
-        // 짐을 안는 자리: 발에서 0.6m 위(항아리 바닥), 몸 앞 0.62m. 플레이어 기준점은 몸 가운데(발 + 1m).
-        Transform carryAnchor = CreatePoint("CarryAnchor", player.transform, new Vector3(0f, -0.4f, 0.62f));
+        // 짐을 안는 자리: 발에서 0.8m 위(항아리 바닥), 몸 앞 0.45m. 플레이어 기준점은 몸 가운데(발 + 1m).
+        // 새 체형(약 6등신, 어깨 1.44m, 팔 0.6m)은 몸이 얇아서, 배 앞에 끌어안는 높이로 올렸다.
+        Transform carryAnchor = CreatePoint("CarryAnchor", player.transform, new Vector3(0f, -0.2f, 0.45f));
 
         EditorAssetUtility.SetReference(interactor, "actionPose", pose);
         EditorAssetUtility.SetReference(interactor, "carryAnchor", carryAnchor);
@@ -268,7 +269,7 @@ public static class RewardSystemBuilder
         promptText.enabled = false;
 
         RectTransform barRoot = CreatePanel("InteractProgress", hud, new Vector2(0.5f, 0f), new Vector2(0f, 150f), new Vector2(320f, 14f),
-            new Color(0.15f, 0.13f, 0.18f, 0.55f));
+            new Color(0.14f, 0.11f, 0.09f, 0.55f));
         RectTransform barFill = CreatePanel("Fill", barRoot, new Vector2(0f, 0.5f), Vector2.zero, new Vector2(320f, 14f),
             TestMapMaterials.HexColor("#E9C77B"));
         barFill.pivot = new Vector2(0f, 0.5f); // 왼쪽 기준이라 가로 크기를 늘리면 오른쪽으로 찬다
@@ -291,7 +292,7 @@ public static class RewardSystemBuilder
 
         // 판 끝 결과 화면: 가운데. 차분한 어두운 바탕 (눈부시지 않게)
         RectTransform panel = CreatePanel("RunResultsPanel", hud, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(760f, 420f),
-            new Color(0.17f, 0.14f, 0.2f, 0.85f));
+            new Color(0.16f, 0.12f, 0.10f, 0.85f));
         Text title = CreateText("Title", panel, new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(700f, 56f), 42, TextAnchor.MiddleCenter);
         Text rows = CreateText("Rows", panel, new Vector2(0.5f, 1f), new Vector2(0f, -100f), new Vector2(700f, 300f), 30, TextAnchor.UpperCenter);
 

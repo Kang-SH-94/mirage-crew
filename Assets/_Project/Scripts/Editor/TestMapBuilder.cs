@@ -126,7 +126,7 @@ public static class TestMapBuilder
         // 기본 카메라와 조명이 들어 있는 새 씬에서 시작한다.
         Scene scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
 
-        TestMapMaterials materials = TestMapMaterials.CreateOrLoad();
+        TestMapMaterials materials = TestMapMaterials.CreateOrLoad(RegionLightingSetup.StartRegion);
         Transform world = new GameObject("World").transform;
 
         // 1) 땅과 경계
@@ -197,7 +197,14 @@ public static class TestMapBuilder
         Transform spawnPoint = CreateSpawnPoint(new Vector3(spawn.x, TestMapLayout.GetSurfaceHeight(spawn.x, spawn.y) + 1.1f, spawn.y));
         GameObject player = CreatePlayer(spawnPoint);
         SetupCamera(player.transform);
-        DuskLightingSetup.Apply(Camera.main, FindSun());
+        // 지역 분위기 세 벌 (A 협곡, B 고원, C 산악). 맵은 C 머티리얼로 만들었고, F6으로 나머지로 바꿔 볼 수 있다.
+        TestMapMaterials[] regionMaterials =
+        {
+            TestMapMaterials.CreateOrLoad(RegionStyle.Canyon),
+            TestMapMaterials.CreateOrLoad(RegionStyle.Highland),
+            materials,
+        };
+        RegionLightingSetup.Apply(Camera.main, FindSun(), regionMaterials, Object.FindFirstObjectByType<InstancedGrassRenderer>());
         Transform hud = CreateHud(player);
         DamageFeedbackBuilder.Build(player, Camera.main, hud); // 맞았을 때·쓰러졌을 때 효과
         // 올가미에 거꾸로 매달린 자세 (함정이 PlayerMovement를 "매달림" 상태로 바꾸면 이 스크립트가 몸을 뒤집는다)
@@ -441,9 +448,9 @@ public static class TestMapBuilder
 
         CharacterController controller = player.AddComponent<CharacterController>();
         controller.height = 2f;
-        // 반지름 0.55m: 통통한 몸과 배낭까지 감싸는 크기.
+        // 반지름 0.45m: 몸과 나무 프레임 배낭까지 감싸는 크기 (예전 통통한 몸은 0.55m).
         // CharacterController끼리는 서로 밀고 들어갈 수 없어서, 캐릭터 몸이 겹치지 않고 좁은 길에서는 서로 길을 막는다.
-        controller.radius = 0.55f;
+        controller.radius = 0.45f;
         controller.center = Vector3.zero;
 
         player.AddComponent<PlayerMovement>();

@@ -53,6 +53,16 @@ public class InstancedGrassRenderer : MonoBehaviour
         RefreshRenderParams();
     }
 
+    /// <summary>지금 그리는 풀 머티리얼 (지역 분위기 바꾸기가 읽는다).</summary>
+    public Material GrassMaterial => grassMaterial;
+
+    /// <summary>풀 색(머티리얼)만 바꾼다. 지역 분위기 바꾸기(RegionLookSwitcher, F6)에서 부른다.</summary>
+    public void SetMaterial(Material material)
+    {
+        grassMaterial = material;
+        RefreshRenderParams();
+    }
+
     private void OnEnable()
     {
         mainCamera = Camera.main;
