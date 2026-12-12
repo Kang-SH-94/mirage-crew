@@ -141,6 +141,7 @@ public static class RewardSystemBuilder
 
         // 비밀 의뢰 (2명 이상일 때 사람마다 하나씩 몰래). 오른쪽 위 골드 아래에 내 의뢰 한 줄
         ContractSystemBuilder.Build(systemObject, authority, hud);
+        MirageRoleBuilder.Build(systemObject, authority, hud); // 4명 이상 판의 숨은 신기루 역할
 
         // 개발용: F11 = 판 끝내기(결과 화면). 탈출 기능이 생기면 그쪽에서 EndRun을 부른다.
         RewardDebugTools debugTools = systemObject.AddComponent<RewardDebugTools>();
