@@ -37,7 +37,7 @@ public static class RuinsRegionBuilder
     // 확대 유적 단지 뼈대 미리보기 스위치. 메뉴 "F2 Ruins Compound"만 잠시 켠다 (기본은 꺼짐: 다른 맵은 그대로).
     // 켜면 지역 북쪽 빈 땅(z +50)에 단지 뼈대를 짓고 시작 자리를 그 정문 앞으로 옮긴다. 퍼즐·땅 연결은 다음 단계.
     internal static bool PreviewCompound;
-    private const float CompoundOffsetZ = 50f;
+    private static float CompoundOffsetZ = 50f; // 미리보기는 50, 넓은 맵에 넣을 때는 0 (BuildCompoundPrecinct)
 
     private static Vector3 origin;
     private static TestMapMaterials m;
@@ -51,6 +51,7 @@ public static class RuinsRegionBuilder
         RegionMeshKit.ResetCache();
         origin = regionOrigin;
         m = materials;
+        CompoundOffsetZ = 50f;
         Transform root = new GameObject("Region_Ruins").transform;
         root.SetParent(parent, false);
         root.position = origin;
@@ -125,6 +126,57 @@ public static class RuinsRegionBuilder
             new[] { Ground(0.3f, -8f), Ground(-7.5f, 3f), Ground(-14f, 11.5f) });
         result.fakeTreasureSpots = RegionContentBuilder.CreateSpots(root, "FakeTreasureSpot",
             new[] { W(-5.6f, PlatformTop, 9.2f), Ground(4.2f, -3.5f), Ground(-21f, 23.5f) });
+        return result;
+    }
+
+    /// <summary>
+    /// 넓은 유적 맵의 "신전 구역" 자리에 확대 유적 단지만 짓는다 (옛 신전·옛 땅·옛 퍼즐은 만들지 않는다).
+    /// regionOrigin = 단지 좌표 (0, 0, 0)이 놓일 월드 위치. 단지 좌표 z 6~108이 그대로 이 원점 기준 z 6~108이 된다.
+    /// 왜 따로: Build()는 옛 신전과 옛 땅까지 같이 지어서 넓은 맵의 땅·길과 겹친다.
+    /// </summary>
+    public static RegionBuildResult BuildCompoundPrecinct(Transform parent, Vector3 regionOrigin, TestMapMaterials materials)
+    {
+        RegionMeshKit.ResetCache();
+        origin = regionOrigin;
+        m = materials;
+        CompoundOffsetZ = 0f;
+        Transform root = new GameObject("Region_RuinsCompound").transform;
+        root.SetParent(parent, false);
+        root.position = origin;
+
+        BuildCompoundGround(root);
+        Transform compound = RuinsCompoundBuilder.Build(root, W(0f, 0f, 0f), materials, 20261213);
+        RuinsPuzzleBuilder.BuildInCompound(root, W(0f, 0f, 0f), materials);
+        RuinsCompoundAging.Build(compound, W(0f, 0f, 0f), materials, 20261214);
+
+        RegionBuildResult result = new RegionBuildResult
+        {
+            style = RegionStyle.Ruins,
+            root = root,
+            entrance = W(0f, 0f, 4f),
+            exit = CompoundPoint(0f, RuinsCompoundLayout.PlatformFloorY, 117f),
+            groundHeight = (x, z) => origin.y,
+            look = RegionLightingSetup.CreateLook(RegionStyle.Ruins, materials),
+            traps = new Trap[0],
+        };
+        result.treasureKinds = new[] { LootKind.OldCoins, LootKind.RoughGem, LootKind.ExplorerPouch, LootKind.IdolFragment };
+        result.treasures = RegionContentBuilder.BuildTreasures(root, materials,
+            new[]
+            {
+                CompoundPoint(RuinsCompoundLayout.CryptTreasure[0], RuinsCompoundLayout.CryptFloorY, RuinsCompoundLayout.CryptTreasure[1]),
+                CompoundPoint(RuinsCompoundLayout.SideCellBItem[0], 0f, RuinsCompoundLayout.SideCellBItem[1]),
+                CompoundPoint(RuinsCompoundLayout.LibraryTreasure[0], RuinsCompoundLayout.PlatformFloorY, RuinsCompoundLayout.LibraryTreasure[1]),
+                CompoundPoint(RuinsCompoundLayout.BigTreasure[0], RuinsCompoundLayout.PlatformFloorY, RuinsCompoundLayout.BigTreasure[1]),
+            },
+            result.treasureKinds);
+        result.fakeTrapSpots = RegionContentBuilder.CreateSpots(root, "FakeTrapSpot", new Vector3[0]);
+        result.fakeTreasureSpots = RegionContentBuilder.CreateSpots(root, "FakeTreasureSpot",
+            new[]
+            {
+                CompoundPoint(RuinsCompoundLayout.SideCellAItem[0], 0f, RuinsCompoundLayout.SideCellAItem[1]),
+                CompoundPoint(RuinsCompoundLayout.HallFakeSpot[0], 0f, RuinsCompoundLayout.HallFakeSpot[1]),
+                CompoundPoint(RuinsCompoundLayout.PlatformFakeSpot[0], RuinsCompoundLayout.PlatformFloorY, RuinsCompoundLayout.PlatformFakeSpot[1]),
+            });
         return result;
     }
 
