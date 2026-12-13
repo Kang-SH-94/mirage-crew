@@ -384,10 +384,11 @@ public class ExpeditionCampSiteBuilder
     // 사람은 남쪽(모닥불)에서 다가오므로 울타리 앞(+Z)이 남쪽을 보게 180도 돌린다. 문은 북쪽으로 젖혀진다.
     private void BuildGate(Transform site)
     {
-        // 폭: 기둥이 평평한 길 안쪽(길 끝에서 0.1m)에 서게 한다. 예전엔 길보다 0.3m 넓어 기둥과 큰 매듭이 길 옆 암벽 비탈 속에
+        // 폭: 기둥이 평평한 길 안쪽에 서게 한다. 예전엔 길보다 0.3m 넓어 기둥과 큰 매듭이 길 옆 암벽 비탈 속에
         // 묻혀서, 매듭 울타리 모양을 고친 뒤에도 "매듭이 안 보인다"는 지적이 다시 나왔다 (2026-12-13).
-        // 기둥 바깥은 0.6m 안에 2m 넘게 솟는 암벽이라 그 틈으로는 몸(반지름 0.5m)이 못 지나간다.
-        float width = TrailHalfWidth * 2f - 0.2f;
+        // 2026-12-13 다시 지적: 기둥이 벽 발치에 바로 붙어 매듭이 "벽과 겹쳐" 보였다 → 기둥을 길 가장자리에서 0.4m 안쪽에 세운다.
+        // 기둥 바깥 0.4m 틈은 몸 폭(1m)보다 좁고, FenceBuilder가 그 틈에 보이지 않는 막이(GapStop)를 둔다 (GateSwingMathTests).
+        float width = TrailHalfWidth * 2f - 0.8f;
         ForwardFence = FenceBuilder.BuildKnot(site, "ForwardFence", origin + new Vector3(0f, 0f, GateZ), 180f, width, materials, random.Next());
     }
 
