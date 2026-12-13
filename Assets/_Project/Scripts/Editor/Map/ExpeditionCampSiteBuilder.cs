@@ -89,6 +89,11 @@ public class ExpeditionCampSiteBuilder
                 return origin.y + Mathf.Min(rim, -drop - 0.08f);
             }
         }
+        // 북쪽 굴 끝에서 왼쪽으로 꺾여 더 내려가는 굴(PassageMouthDeepBend) 밑도 판다 (뒤 산 비탈이 꺾인 굴 안을 가로지르지 않게)
+        if (PassageMouthDeepBend.TryGetFloor(localX, localZ - MouthZ, MouthDepth, -1f, out float bendFloor))
+        {
+            return origin.y + Mathf.Min(rim, bendFloor);
+        }
         return origin.y + rim;
     }
 
