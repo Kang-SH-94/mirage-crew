@@ -139,34 +139,75 @@ def mix2(a, b):
     return out
 
 
+# 발소리 전용 난수: 발소리를 고쳐도 다른 소리의 무작위가 흔들리지 않게 따로 둔다
+srng = np.random.default_rng(20261213)
+
+
+def snoise(sec):
+    return srng.standard_normal(int(SR * sec))
+
+
+def sgrains(sec, count, lo, hi, spread, decay=0.002):
+    """발소리용 알갱이: 신발 밑에서 흙·자갈이 하나씩 으스러지는 아주 짧은 소리 (크기·시각·높이가 모두 무작위)."""
+    out = np.zeros(int(SR * sec))
+    for _ in range(count):
+        at = min(abs(srng.normal(0, spread)), sec * 0.85)
+        f0 = lo * srng.uniform(0.7, 1.4)
+        g = band(snoise(0.02), f0, hi) * env_exp(0.02, decay * srng.uniform(0.6, 1.5), 0.0004)
+        place(out, g, at, srng.uniform(0.25, 1.0))
+    return out
+
+
+def pebble_clicks(sec, count, lo, hi):
+    """자갈끼리 부딪히는 작고 단단한 "딱": 짧게 울리다 사라지는 높은 소리 (고음은 낮게 눌러 둔다)."""
+    out = np.zeros(int(SR * sec))
+    for _ in range(count):
+        f = srng.uniform(lo, hi)
+        c = sine(f, 0.012) * env_exp(0.012, 0.003, 0.0003)
+        place(out, c, srng.uniform(0, sec * 0.7), srng.uniform(0.2, 0.6))
+    return out
+
+
+def impact(sec, lo, hi, decay, attack=0.004):
+    """발이 땅에 닿는 충격: 음높이가 있는 사인파(북소리처럼 "둥" 하는 소리) 대신 낮은 대역의 잡음 덩어리.
+    실제 발소리는 음정이 없는 둔탁한 소리라서, 잡음을 낮은 대역으로만 거르고 빠르게 줄인다."""
+    return band(snoise(sec), lo, hi) * soft_env(sec, attack, decay)
+
+
 def step(kind, i):
-    """발걸음: 뒤꿈치(무게 실림) → 앞꿈치(굴러감)의 두 번 작은 소리.
-    '슈슈' 하는 바람 같은 소리를 피하려고 매끈한 잡음 대신 짧은 알갱이 + 둔한 낮은 울림을 쓴다."""
-    sec = 0.22
+    """발걸음: 뒤꿈치 닿음(딱 하는 시작 + 둔탁한 충격 + 알갱이 으스러짐) → 앞꿈치가 내려앉음.
+    예전에는 70~100Hz 사인파 울림을 깔아서 북소리처럼 들렸다 (2026-12-13 테스트 지적: "너무 북소리에 가까워").
+    참고: Nordahl·Serafin·Turchet의 발소리 합성 연구는 걸음을 "신발 밑 작은 충돌 여러 개 + 마찰"로 보고,
+    Cook의 걸음 분석은 뒤꿈치→앞꿈치 두 번의 닿음과 알갱이 밀도로 바닥 질감을 나눈다. 그 구조를 따랐다."""
+    sec = 0.24
     x = np.zeros(int(SR * sec))
-    gap = 0.06 + 0.01 * i
-    if kind == "dirt":     # 마른 흙: 낮고 둔함, 알갱이는 적고 부드럽다
-        heel = mix2(body(0.12, 78 + 6 * i, 0.03) * 0.9, band(noise(0.1), 80, 700) * soft_env(0.1, 0.012, 0.025) * 0.5)
-        toe = mix2(body(0.1, 95 + 5 * i, 0.02) * 0.4, band(noise(0.08), 100, 900) * soft_env(0.08, 0.010, 0.02) * 0.3)
-        g1 = grains(0.1, 7, 500, 2200, 0.02)
-        g2 = grains(0.1, 4, 600, 2400, 0.02)
-        gg = 0.28
-    elif kind == "stone":  # 돌바닥/자갈: 알갱이가 많고 조금 밝다 (그래도 낮은 쪽)
-        heel = mix2(body(0.1, 105 + 6 * i, 0.022) * 0.6, band(noise(0.08), 150, 1400) * soft_env(0.08, 0.006, 0.018) * 0.5)
-        toe = body(0.08, 130, 0.015) * 0.25
-        g1 = grains(0.12, 14, 900, 3800, 0.025)
-        g2 = grains(0.1, 8, 1000, 4000, 0.02)
-        gg = 0.45
-    else:                  # 젖은 바닥: 둔하고 질척
-        heel = mix2(body(0.14, 70 + 5 * i, 0.04, 0.016) * 0.8, band(noise(0.12), 80, 600) * soft_env(0.12, 0.016, 0.04) * 0.55)
-        toe = band(noise(0.1), 100, 800) * soft_env(0.1, 0.014, 0.03) * 0.3
-        g1 = grains(0.1, 4, 500, 1800, 0.02)
-        g2 = grains(0.08, 3, 500, 1800, 0.02)
-        gg = 0.15
+    gap = 0.075 + 0.008 * i
+    if kind == "dirt":     # 마른 흙: 둔한 충격 + 부드러운 으스러짐
+        heel = impact(0.09, 120, 700, 0.018) * 0.9
+        tick = band(snoise(0.01), 1200, 3000) * env_exp(0.01, 0.0025, 0.0004) * 0.25
+        crunch = sgrains(0.12, 16, 600, 2600, 0.035)
+        toe = impact(0.07, 150, 900, 0.012) * 0.45
+        toe_crunch = sgrains(0.09, 8, 600, 2600, 0.025)
+        cg = 0.45
+    elif kind == "stone":  # 돌바닥·자갈: 충격은 가볍고 단단한 "딱"과 알갱이가 많다
+        heel = impact(0.07, 200, 1100, 0.012) * 0.65
+        tick = band(snoise(0.01), 1800, 4200) * env_exp(0.01, 0.002, 0.0003) * 0.45
+        crunch = sgrains(0.13, 26, 1000, 4000, 0.04, 0.0018) + pebble_clicks(0.13, 3, 1400, 2600)
+        toe = impact(0.06, 250, 1200, 0.010) * 0.4
+        toe_crunch = sgrains(0.1, 12, 1000, 4000, 0.03, 0.0018)
+        cg = 0.5
+    else:                  # 젖은 바닥: 눅눅하게 눌리는 소리 (낮고 길게 번진다)
+        heel = impact(0.12, 90, 600, 0.03, 0.008) * 0.9
+        tick = np.zeros(int(SR * 0.01))
+        crunch = band(snoise(0.12), 250, 1400) * soft_env(0.12, 0.014, 0.03) * 0.35 + sgrains(0.12, 5, 400, 1600, 0.03, 0.003)
+        toe = impact(0.09, 120, 700, 0.02, 0.008) * 0.45
+        toe_crunch = sgrains(0.08, 3, 400, 1600, 0.025, 0.003)
+        cg = 0.3
     place(x, heel, 0.0)
-    place(x, g1, 0.004, gg)
+    place(x, tick, 0.0)
+    place(x, crunch, 0.003, cg)
     place(x, toe, gap)
-    place(x, g2, gap + 0.003, gg * 0.7)
+    place(x, toe_crunch, gap + 0.003, cg * 0.7)
     return fade(norm(x, 0.30), 10)
 
 
@@ -197,10 +238,15 @@ def water_exit():
 
 
 def land(kind):
-    x = step(kind, 0)
-    x = np.concatenate([x, np.zeros(int(SR * 0.08))])
-    x += thud(65, len(x) / SR, 0.1) * 0.3  # 착지는 몸무게가 실리니 낮은 울림을 약하게 유지
-    return fade(norm(x, 0.5))
+    """착지: 두 발이 거의 동시에 닿는다. 걸음보다 충격이 크고 알갱이가 많이 튄다 (여전히 음정 없는 소리)."""
+    sec = 0.34
+    x = np.zeros(int(SR * sec))
+    lo, hi, d = {"dirt": (80, 600, 0.03), "stone": (140, 1000, 0.02), "wet": (70, 500, 0.045)}[kind]
+    place(x, impact(0.16, lo, hi, d, 0.005), 0.0, 0.9)
+    place(x, impact(0.14, lo * 1.2, hi, d * 0.8, 0.005), 0.03, 0.6)
+    gl = 1000 if kind == "stone" else 600
+    place(x, sgrains(0.18, 30, gl, 3200 if kind != "wet" else 1800, 0.05, 0.003), 0.004, 0.5)
+    return fade(norm(x, 0.5), 12)
 
 
 def make_sfx():
@@ -213,7 +259,8 @@ def make_sfx():
         s["step_water_%d" % i] = water_step(i)
     s["water_enter"] = water_enter()
     s["water_exit"] = water_exit()
-    s["jump"] = fade(norm(mix2(body(0.12, 90, 0.035) * 0.7, grains(0.12, 5, 400, 1800, 0.02) * 0.4), 0.18), 8)  # 점프: 바람 소리 대신 발로 땅을 미는 낮은 소리
+    # 점프: 발로 땅을 미는 둔한 소리 (음정 있는 울림 없이 낮은 잡음 + 알갱이 몇 개)
+    s["jump"] = fade(norm(mix2(impact(0.12, 100, 600, 0.035, 0.012) * 0.8, sgrains(0.12, 6, 700, 2400, 0.03) * 0.4), 0.18), 8)
 
     # 함정
     spike = band(noise(0.45), 1500, 7000) * env_exp(0.45, 0.025) * 0.4
@@ -544,9 +591,17 @@ def save(folder, name, data, quality):
 
 
 def main():
+    # 사용법: 인자 없이 = 전부 만든다.  인자(이름 앞부분)를 주면 그 이름으로 시작하는 효과음만 저장한다
+    # 예: python3 Tools/audio/generate_sounds.py step_ land_ jump  (발소리만 다시 만들 때: 다른 소리 파일은 건드리지 않는다)
+    only = tuple(sys.argv[1:])
     total = 0
     for name, data in make_sfx().items():
+        if only and not name.startswith(only):
+            continue
         total += save("Sfx", name, data, 3)
+    if only:
+        print("OGG 합계: %.2f MB (일부만 저장)" % (total / 1e6))
+        return
     for name, data in make_ambience().items():
         total += save("Ambience", name, data, 1)
     # 배경음악은 generate_music.py가 따로 만든다 (곡 길이가 길고 테마가 많아서 나눴다)
