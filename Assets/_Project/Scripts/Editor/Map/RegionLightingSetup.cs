@@ -60,8 +60,8 @@ public static class RegionLightingSetup
                 {
                     debugName = "D 어두운 동굴",
                     sunEuler = new Vector3(60f, 120f, 0f), sunColor = "#FFC89C", sunIntensity = 0f, shadowStrength = 0f,
-                    ambientSky = "#262C38", ambientEquator = "#1E222A", ambientGround = "#14161A",
-                    fogColor = "#0C0E14", fogStart = 4f, fogEnd = 34f,
+                    ambientSky = "#323A48", ambientEquator = "#2A303C", ambientGround = "#1C1F26", // 살짝 올림: 랜턴이 안 닿는 벽 윤곽도 읽히게 (번쩍임 없이 은은하게)
+                    fogColor = "#0C0E14", fogStart = 8f, fogEnd = 44f, // 안개가 4m부터 어둠으로 먹어 랜턴 빛이 닿는 곳까지 묻혔다
                     skyTop = "#2A2E44", skyMiddle = "#5A5068", skyHorizon = "#A07A72", skyGround = "#101014",
                     sunGlow = "#E0B090", sunGlowStrength = 0.2f,
                     contrast = 4f, saturation = -8f, postExposure = 0.45f,
