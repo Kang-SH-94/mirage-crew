@@ -109,6 +109,8 @@ public static class WideRuinsRegionBuilder
         Transform nature = new GameObject("Nature").transform;
         nature.SetParent(root, false);
         BuildNature(nature, clear, mapSeed);
+        // 가장자리 능선 발치의 무너진 돌무더기 (BorderRidgeShape 시안: 곧은 벽 대신 자연 능선)
+        BorderRidgeShape.BuildFootScree(nature, WideRuinsLayout.Height, WideRuinsLayout.BorderStart, WideRuinsLayout.HalfSize - 3f, m.boulderMoss, mapSeed.Stream("ruins/borderScree"));
 
         // 5) 보물·함정·환각 자리 (바깥 것 + 신전 구역 것을 합친다)
         List<Vector3> treasurePositions = new List<Vector3>();
@@ -219,7 +221,8 @@ public static class WideRuinsRegionBuilder
         float step = WideRuinsLayout.GridStep;
         int chunks = Mathf.RoundToInt(half * 2f / size);
         int cells = Mathf.RoundToInt(size / step);
-        Material[] materials = { m.grass, trailMaterial, m.cliffRock };
+        // 가파른 바깥 땅(가장자리 능선)은 자연 이끼 바위. cliffRock은 이 지역에서 유적 돌벽 질감이라 능선이 쌓은 벽처럼 보였다 (테스트 지적)
+        Material[] materials = { m.grass, trailMaterial, m.boulderMoss };
 
         for (int cz = 0; cz < chunks; cz++)
         {
