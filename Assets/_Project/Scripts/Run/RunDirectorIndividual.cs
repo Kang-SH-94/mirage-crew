@@ -14,8 +14,8 @@
 // 누가 아는가: 대원마다 어느 지역에 들어갔는지는 방장(혼자 하기 포함) PC만 모은다 (RunNetworkChannel.ServerRegionProgress).
 //   참가자 PC는 방장이 보낸 "열린 문 개수"와 자기 진행만 안다. 숨은 정보는 없다.
 //
-// 이번 단계에서 아직 안 한 것 (LATER.md): 추방 투표·오래 머문 지역 압박은 아직 "한 지역을 모두가 같이" 가정한다.
-//   추방 투표는 개인 이동 원정에서 꺼 둔다. (환각은 사람마다 자기 지역 기준으로 정한다.)
+// 이번 단계에서 아직 안 한 것 (LATER.md): 오래 머문 지역 압박은 아직 "한 지역을 모두가 같이" 가정한다.
+//   (환각은 사람마다 자기 지역 기준, 추방 투표는 캠프 과반 기준이다.)
 // =============================================================================
 using UnityEngine;
 
@@ -46,6 +46,32 @@ public partial class RunDirector
 
     // 방장이 모두에게 보내는 "목표" 값. 한 방향 진행에서는 지금 목표 캠프 번호, 개인 이동에서는 열린 문 개수다.
     private int StateTarget => individualRegionMovement ? appliedDepartures : TargetWaypoint;
+
+    /// <summary>이 위치가 있는 캠프의 모이는 곳 번호 (중간 캠프만, 1부터). 캠프 밖이면 -1. 사람마다 따로 가는 원정의 추방 투표가 쓴다.</summary>
+    public int CampIndexAt(Vector3 position)
+    {
+        if (waypoints == null)
+        {
+            return -1;
+        }
+        for (int i = 1; i < waypoints.Length - 1; i++)
+        {
+            if (waypoints[i].Contains(position))
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /// <summary>이 위치가 탈출구 안인지 (마지막 모이는 곳). 판이 끝날 때 길 잃은 자의 탈출을 가린다.</summary>
+    public bool IsInsideExitZone(Vector3 position)
+    {
+        return waypoints != null && waypoints.Length > 0 && waypoints[waypoints.Length - 1].Contains(position);
+    }
+
+    /// <summary>판이 아직 시작 캠프를 떠나기 전인지. 판을 다시 시작했을 때 투표·추방을 처음으로 되돌리는 기준이다.</summary>
+    public bool IsRunAtStart => individualRegionMovement ? runStartTime < 0f : TargetWaypoint == 0;
 
     // ---------------------------------------------------------------- 연결
 

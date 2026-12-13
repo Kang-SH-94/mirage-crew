@@ -154,6 +154,7 @@ public class ExileVoteView : MonoBehaviour
             case ExileOpenResult.CannotVote: key = "exile.deny.cannot"; break;
             case ExileOpenResult.TooFewVoters: key = "exile.deny.few"; break;
             case ExileOpenResult.NotMirageMode: key = "exile.deny.mode"; break;
+            case ExileOpenResult.NotEnoughHere: key = "exile.deny.majority"; break;
             default: key = "exile.deny.camp"; break;
         }
         if (PlayerInventory.Local != null)
