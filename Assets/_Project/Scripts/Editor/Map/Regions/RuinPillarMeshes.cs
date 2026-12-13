@@ -29,6 +29,15 @@ public static class RuinPillarMeshes
     /// </summary>
     public static Mesh FlutedColumn(string name, float bottomRadius, float topRadius, float height, float wear, int seed)
     {
+        return FlutedColumn(name, bottomRadius, topRadius, height, wear, seed, 0f, 0f);
+    }
+
+    /// <summary>
+    /// 위가 부러진 기둥. breakDrop(m) = 부러진 윗면에서 가장 낮은 쪽이 내려앉는 깊이, breakAngle(라디안) = 가장 낮은 쪽 방향.
+    /// 윗면이 한쪽으로 비스듬히 깨져 있고 위쪽 띠 일부가 들쭉날쭉하게 뜯겨 나간다 (0이면 평평한 윗면).
+    /// </summary>
+    public static Mesh FlutedColumn(string name, float bottomRadius, float topRadius, float height, float wear, int seed, float breakDrop, float breakAngle)
+    {
         int segments = FluteCount * SegmentsPerFlute;
         List<Vector3> vertices = new List<Vector3>();
         List<Vector2> uvs = new List<Vector2>();
@@ -46,6 +55,13 @@ public static class RuinPillarMeshes
                 float flute = 1f - 0.07f * (0.5f + 0.5f * Mathf.Cos(angle * FluteCount));
                 Vector3 p = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * (radius * flute) + Vector3.up * (t * height);
                 p += Vector3.Scale(RadialWear(p, seed), new Vector3(1f, 0.3f, 1f)) * wear; // 위아래보다 둘레 쪽으로 더 닳게
+                if (breakDrop > 0f && t > 0.7f)
+                {
+                    // 부러진 윗부분: 한쪽이 더 깊이 내려앉은 비스듬한 면 + 들쭉날쭉한 뜯김
+                    float rise = Mathf.SmoothStep(0f, 1f, (t - 0.7f) / 0.3f);
+                    float side = 0.5f + 0.5f * Mathf.Cos(angle - breakAngle);
+                    p.y -= breakDrop * rise * side + 0.18f * rise * Noise3(p * 3.1f, seed + 40);
+                }
                 vertices.Add(p);
                 uvs.Add(new Vector2(s / (float)segments * perimeter, t * height) * UvPerMeter);
             }
