@@ -30,10 +30,16 @@ public static class LootShapeBuilder
     /// <summary>
     /// 보물 하나를 만든다. 루트 위치를 땅 표면에 두면 된다.
     /// </summary>
+    private static RegionStyle currentStyle = RegionStyle.Canyon;
+    private static int currentSeed;
+
     public static GameObject Create(LootKind kind, string name, Transform parent, TestMapMaterials materials)
     {
         GameObject root = new GameObject(name);
         root.transform.SetParent(parent, false);
+        // 유품 모양이 자리마다 다르도록 지역 분위기와 씨앗을 알려 준다 (호출하는 곳 열두 군데를 고치지 않으려고 이름 계층에서 읽는다)
+        currentStyle = FallenExplorerRemainsBuilder.StyleFromHierarchy(parent);
+        currentSeed = FallenExplorerRemainsBuilder.SeedFor(parent, name);
         Transform visual = CreateGroup("Visual", root.transform);
         Transform setting = CreateGroup("Setting", root.transform);
 
@@ -79,7 +85,7 @@ public static class LootShapeBuilder
         // 2026-12-13 테스트 지적: "맵에 뜬금없이 돈이 떨어져 있는 건 이상해". 항아리 대신 "죽은 모험가의 유품"으로 바꿨다.
         // 받침(주워 가도 남는 것): 무너진 배낭 + 담요 말이 + 부서진 등불 + 모래에 덮인 모자 (FallenExplorerRemainsBuilder).
         // 줍는 것(Visual): 배낭 입구에서 앞(+Z, 길 쪽)으로 쏟아진 동전. 금빛이라 유품과 확실히 구분된다.
-        FallenExplorerRemainsBuilder.BuildCollapsedPack(setting, m);
+        FallenExplorerRemainsBuilder.BuildVaried(setting, LootKind.OldCoins, currentStyle, currentSeed, m);
 
         // 금화 크기: 예전엔 반지름 4.5cm(x2.2배라 지름 20cm)로 너무 컸다 (2026-12-13 테스트 지적). 3cm, 두께 0.8cm로 줄였다.
         // 바닥에서 떨어져 있던 0.008 높이는 없앴다 (동전 바닥이 바로 땅에 닿는다)
@@ -113,7 +119,7 @@ public static class LootShapeBuilder
     {
         // 흩어진 소지품 (FallenExplorerRemainsBuilder): 먼저 왔다가 죽었고 아무도 거두지 못한 탐험가의 짐.
         // 주머니는 모래에 반쯤 묻혀 있다. 주워 가도 둘레 소지품은 남는다.
-        FallenExplorerRemainsBuilder.BuildScatteredGear(setting, m);
+        FallenExplorerRemainsBuilder.BuildVaried(setting, LootKind.ExplorerPouch, currentStyle, currentSeed, m);
 
         // 가죽 돈주머니: 끈으로 졸라맨 입구, 주름진 입구 천, 매듭과 늘어진 끈, 솔기, 덧댄 조각 (PouchBuilder).
         // 입구가 +X 쪽으로 기울어 그쪽으로 동전이 흘러나왔다.
