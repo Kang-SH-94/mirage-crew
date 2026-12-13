@@ -64,6 +64,27 @@ public static class WideRegionKit
 
     // ------------------------------------------------------------------ 길
 
+    /// <summary>
+    /// 꺾인 선을 부드러운 곡선으로 다듬은 점들 (Catmull-Rom 곡선: 원래 점을 모두 지나고 모서리만 둥글어진다).
+    /// 구간마다 perSegment개로 쪼갠다. 길이 각진 다각형처럼 보이지 않게 하려고 쓴다.
+    /// </summary>
+    public static Vector2[] SmoothLine(Vector2[] points, int perSegment)
+    {
+        List<Vector2> result = new List<Vector2>();
+        for (int i = 0; i < points.Length - 1; i++)
+        {
+            // 양 끝 구간은 바깥 이웃이 없으니 끝점을 되풀이해서 쓴다
+            Vector2 p0 = points[Mathf.Max(i - 1, 0)], p1 = points[i], p2 = points[i + 1], p3 = points[Mathf.Min(i + 2, points.Length - 1)];
+            for (int k = 0; k < perSegment; k++)
+            {
+                float t = k / (float)perSegment;
+                result.Add(0.5f * ((2f * p1) + (-p0 + p2) * t + (2f * p0 - 5f * p1 + 4f * p2 - p3) * t * t + (-p0 + 3f * p1 - 3f * p2 + p3) * t * t * t));
+            }
+        }
+        result.Add(points[points.Length - 1]);
+        return result.ToArray();
+    }
+
     /// <summary>가장 가까운 길까지 거리와 그 점 (out = 함수가 값을 하나 더 돌려주는 칸)</summary>
     public static float DistanceFromPaths(Vector2[][] paths, float x, float z, out Vector2 nearest)
     {
@@ -297,22 +318,41 @@ public static class WideRegionKit
         }
     }
 
-    /// <summary>땅에 0.4m 박힌 깃대 + 천 + 밑동 괴임돌 (CLAUDE.md 11번: 기둥은 땅에 박힌다)</summary>
+    /// <summary>
+    /// 깃발 (2026-12-13 새 디자인): 땅에 0.4m 박힌 가는 장대 + 끝 장식 + 길쭉한 제비꼬리 깃발(바람에 물결) + 밑동 돌무더기.
+    /// 예전 네모 천 깃발은 멀리서 "빨래"처럼 보였다. 제비꼬리는 실루엣만으로 깃발로 읽힌다.
+    /// 깃발은 의미 있는 자리(시작 캠프, 쉼터, 출구)에만 둔다 (여기저기 많으면 뜻이 흐려진다).
+    /// </summary>
     public static void BuildFlagPole(Transform camp, Vector2 at, float height, int seed)
     {
         Vector3 foot = LocalGround(camp, at) - Vector3.up * 0.4f;
-        Mesh poleMesh = RegionMeshKit.Cylinder(0.06f, 0.045f, height + 0.4f, 8);
+        float poleLength = height + 0.4f;
+        Mesh poleMesh = RegionMeshKit.Cylinder(0.055f, 0.035f, poleLength, 8);
         GameObject pole = NatureDecorator.CreateMeshObject("FlagPole", camp, poleMesh, m.plankDark, foot, Quaternion.identity, Vector3.one, local: true);
         CapsuleCollider collider = pole.AddComponent<CapsuleCollider>();
         collider.radius = 0.08f;
-        collider.height = height + 0.4f;
-        collider.center = new Vector3(0f, (height + 0.4f) * 0.5f, 0f);
-        CampPropBuilder.BuildBanner(pole.transform, "Cloth", new Vector3(0.05f, height + 0.3f, 0f), 0.95f, 0.6f, m.flagCloth, seed);
+        collider.height = poleLength;
+        collider.center = new Vector3(0f, poleLength * 0.5f, 0f);
+        // 장대 끝 장식: 작은 둥근 매듭 (장대와 한 몸으로 붙는다)
+        Mesh finial = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_C", 1, 0.07f, 23);
+        NatureDecorator.CreateMeshObject("FlagFinial", pole.transform, finial, m.plankDark, new Vector3(0f, poleLength, 0f), Quaternion.identity,
+            new Vector3(1f, 1.3f, 1f), local: true);
+        // 깃발: 장대 윗부분에 달린다. 장대에서 +X 방향으로 길게 늘어진다 (메시 기준점 = 장대에 닿는 가운데)
+        Mesh pennant = ThemeMeshKit.Pennant("Pennant_" + seed, 1.9f, 0.72f, seed);
+        GameObject cloth = NatureDecorator.CreateMeshObject("FlagCloth", pole.transform, pennant, m.flagCloth,
+            new Vector3(0.05f, poleLength - 0.65f, 0f), Quaternion.identity, Vector3.one, local: true);
+        cloth.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; // 천 그림자는 얇은 줄이라 끈다
+        // 밑동 돌무더기: 바람에 쓰러지지 않게 괴어 놓은 돌 (땅에 닿는 곳 접지 표시)
         Mesh stone = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_C", 1, 0.16f, 23);
-        NatureDecorator.CreateMeshObject("PoleStone", camp, stone, m.boulder, foot + new Vector3(0.18f, 0.45f, 0.05f), Quaternion.identity,
-            new Vector3(0.16f, 0.1f, 0.14f), local: true);
-        NatureDecorator.CreateMeshObject("PoleStone", camp, stone, m.boulder, foot + new Vector3(-0.14f, 0.44f, -0.12f), Quaternion.Euler(0f, 70f, 0f),
-            new Vector3(0.13f, 0.09f, 0.12f), local: true);
+        for (int k = 0; k < 6; k++)
+        {
+            float angle = k / 6f * Mathf.PI * 2f + seed;
+            float distance = 0.26f + 0.06f * (k % 2);
+            float size = 0.11f + 0.04f * ((k * 7 + seed) % 3);
+            NatureDecorator.CreateMeshObject("PoleStone", camp, stone, m.boulder,
+                foot + new Vector3(Mathf.Cos(angle) * distance, 0.43f, Mathf.Sin(angle) * distance), Quaternion.Euler(0f, k * 50f, 0f),
+                new Vector3(size * 1.2f, size * 0.8f, size), local: true);
+        }
     }
 
     /// <summary>시작 캠프: 불 피운 모닥불, 통나무 의자 셋, 짐 상자 둘, 깃발.</summary>
@@ -327,7 +367,7 @@ public static class WideRegionKit
     }
 
     /// <summary>중간 쉼터: 모닥불, 의자 넷, 깔개, 상자, 깃발 둘 (멀리서도 "쉬는 곳"으로 보이게). 유물을 가져다 놓는 곳.</summary>
-    public static Transform BuildRestCamp(Transform places, Vector2 center)
+    public static Transform BuildRestCamp(Transform places, Vector2 center, int flagCount = 2)
     {
         Transform camp = CreatePlace(places, "RestCamp", center);
         BuildFirePit(camp, 1.2f, true);
@@ -336,7 +376,10 @@ public static class WideRegionKit
             Quaternion.Euler(0f, 25f, 0f), 0.9f, 2f, 0f, m.tentCanvas, 81);
         CampPropBuilder.BuildCrate(camp, camp.position + LocalGround(camp, new Vector2(3.4f, 2.4f)), 0.65f, 35f, m);
         BuildFlagPole(camp, new Vector2(4.2f, -2.8f), 4f, 83);
-        BuildFlagPole(camp, new Vector2(4.6f, 2.8f), 3.6f, 84);
+        if (flagCount > 1)
+        {
+            BuildFlagPole(camp, new Vector2(4.6f, 2.8f), 3.6f, 84);
+        }
         return camp;
     }
 
@@ -442,6 +485,45 @@ public static class WideRegionKit
             vertices.Add(new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r));
             normals.Add(Vector3.up);
             uvs.Add(new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 0.5f + new Vector2(0.5f, 0.5f));
+        }
+        for (int i = 0; i < sides; i++)
+        {
+            // 위에서 봤을 때 시계 방향 = 위가 앞면
+            triangles.Add(0);
+            triangles.Add(1 + (i + 1) % sides);
+            triangles.Add(1 + i);
+        }
+        Mesh mesh = new Mesh { name = name };
+        mesh.SetVertices(vertices);
+        mesh.SetNormals(normals);
+        mesh.SetUVs(0, uvs);
+        mesh.SetTriangles(triangles, 0);
+        mesh.RecalculateBounds();
+        return RegionMeshKit.SaveMesh(mesh);
+    }
+
+    /// <summary>
+    /// 길쭉한 호수 물 판 (위만 보는 판). radiusX = 긴 반지름, radiusZ = 짧은 반지름, yawDegrees = 누운 방향.
+    /// 가장자리는 큰 굽이와 작은 굽이로 울퉁불퉁하다. 둘레 점이 많아(48) 타원이 각져 보이지 않는다.
+    /// </summary>
+    public static Mesh WaterEllipse(string name, float radiusX, float radiusZ, float yawDegrees, int seed)
+    {
+        const int sides = 48;
+        System.Random random = new System.Random(seed);
+        float phase = (float)random.NextDouble() * 6f;
+        float yaw = yawDegrees * Mathf.Deg2Rad;
+        List<Vector3> vertices = new List<Vector3> { Vector3.zero };
+        List<Vector3> normals = new List<Vector3> { Vector3.up };
+        List<Vector2> uvs = new List<Vector2> { new Vector2(0.5f, 0.5f) };
+        List<int> triangles = new List<int>();
+        for (int i = 0; i < sides; i++)
+        {
+            float a = i / (float)sides * Mathf.PI * 2f;
+            float wobble = 1f + 0.10f * Mathf.Sin(a * 3f + phase) + 0.06f * Mathf.Sin(a * 5f + phase * 2f) + 0.03f * Mathf.Sin(a * 9f + phase * 3f);
+            float px = Mathf.Cos(a) * radiusX * wobble, pz = Mathf.Sin(a) * radiusZ * wobble;
+            vertices.Add(new Vector3(px * Mathf.Cos(yaw) - pz * Mathf.Sin(yaw), 0f, px * Mathf.Sin(yaw) + pz * Mathf.Cos(yaw)));
+            normals.Add(Vector3.up);
+            uvs.Add(new Vector2(px / radiusX, pz / radiusZ) * 0.5f + new Vector2(0.5f, 0.5f));
         }
         for (int i = 0; i < sides; i++)
         {

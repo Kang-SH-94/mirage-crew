@@ -1,75 +1,95 @@
 # =============================================================================
 # generate_salt_crust.py
 # 역할: 소금 사막 땅 질감(salt-crust)을 코드로 만든다. 알맞은 CC0 사진 질감이 없어서 직접 그린다.
-#       말라붙은 소금 호수 바닥의 "다각형 무늬"(가장자리가 조금 솟은 육각형 판)를 흉내 낸다.
-# 결과: Assets/_Project/Art/Textures/Regions/salt-crust/{albedo,normal,ao}.jpg (1024px, 끊김 없이 반복)
-# 실행: python3 Tools/textures/generate_salt_crust.py   (numpy, scipy, pillow 필요)
+#       말라붙은 소금 호수 바닥: 크기가 제각각인 갈라진 판, 군데군데 끊긴 금, 부드러운 얼룩, 잔 결정 알갱이.
+# 결과: <출력폴더>/{albedo,normal,ao}.jpg (1024px, 끊김 없이 반복)
+# 실행: python3 Tools/textures/generate_salt_crust.py [출력폴더]   (numpy, scipy, pillow 필요)
+#       출력폴더를 안 적으면 Assets/_Project/Art/Textures/Regions/salt-crust
 #
+# 왜 이렇게 바꿨나: 예전 질감은 크기가 같은 육각형 판이 빈틈없이 깔려서 딱딱한 타일처럼 보였다.
+#   - 판 크기를 두 종류(큰 판, 잔 조각)로 섞고, 점을 균등하게 펴지 않아 크기가 들쭉날쭉하게 했다.
+#   - 금은 무늬 잡음으로 일그러뜨리고, 군데군데 사라지게(끊긴 금) 했다.
+#   - 판 가장자리 솟음은 약하게, 판 안쪽은 부드러운 얼룩으로 색이 조금씩 다르게 했다.
 # 눈 피로 방지 (CLAUDE.md 11번): 소금은 새하얗지 않게 따뜻한 회백색, 무늬 대비는 낮게.
 # =============================================================================
 import os
+import sys
 import numpy as np
 from PIL import Image
 from scipy.spatial import cKDTree
 from scipy.ndimage import gaussian_filter
 
 SIZE = 1024
-CELLS = 11            # 한 장(땅 4m)에 다각형 약 11개 = 판 하나 약 1.2m
-SEED = 20261213
-OUT = os.path.join(os.path.dirname(__file__), "..", "..", "Assets", "_Project", "Art", "Textures", "Regions", "salt-crust")
-
+SEED = 20261214
+DEFAULT_OUT = os.path.join(os.path.dirname(__file__), "..", "..", "Assets", "_Project", "Art", "Textures", "Regions", "salt-crust")
+OUT = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_OUT
 rng = np.random.default_rng(SEED)
 
-# 끊김 없이 반복되게: 점을 3x3으로 복사해 가장자리 너머 이웃까지 계산한다
-count = CELLS * CELLS
-points = rng.random((count, 2))
-# 점을 고르게 펴서(로이드 완화 3번) 판 크기가 비슷한 육각형에 가깝게 만든다. 너무 뾰족한 조각이 생기지 않게
-for _ in range(3):
-    grid = (np.stack(np.mgrid[0:128, 0:128], axis=-1).reshape(-1, 2) + 0.5) / 128
-    copies = np.concatenate([points + np.array([dx, dy]) for dx in (-1, 0, 1) for dy in (-1, 0, 1)])
-    _, owner = cKDTree(copies).query(grid)
-    owner = owner % count
-    for i in range(count):
-        mine = grid[owner == i]
-        if len(mine):
-            # 반복 경계를 넘는 점은 가까운 쪽 복사본으로 옮겨 평균을 낸다
-            delta = (mine - points[i] + 0.5) % 1.0 - 0.5
-            points[i] = (points[i] + delta.mean(axis=0)) % 1.0
-tiled = np.concatenate([points + np.array([dx, dy]) for dx in (-1, 0, 1) for dy in (-1, 0, 1)])
-tree = cKDTree(tiled)
+
+def periodic_noise(sigma):
+    """끊김 없이 반복되는 0~1 부드러운 잡음 (sigma가 클수록 큼직한 얼룩)"""
+    noise = gaussian_filter(rng.random((SIZE, SIZE)), sigma=sigma, mode="wrap")
+    return (noise - noise.min()) / (noise.max() - noise.min())
+
 
 ys, xs = np.mgrid[0:SIZE, 0:SIZE] / SIZE
-coords = np.stack([xs.ravel(), ys.ravel()], axis=1)
-distances, _ = tree.query(coords, k=2)
-edge = (distances[:, 1] - distances[:, 0]).reshape(SIZE, SIZE) * CELLS  # 0 = 판 경계
 
-def periodic_noise(scale, sigma):
-    noise = rng.random((SIZE, SIZE))
-    return gaussian_filter(noise, sigma=sigma, mode="wrap") * scale
+# 금이 곧은 선이 되지 않게 좌표를 잡음으로 일그러뜨린다 (끊김 없이 반복되는 잡음이라 이음매도 맞는다)
+warp_x = (periodic_noise(40) - 0.5) * 0.10 + (periodic_noise(12) - 0.5) * 0.03
+warp_y = (periodic_noise(40) - 0.5) * 0.10 + (periodic_noise(12) - 0.5) * 0.03
+wx = (xs + warp_x) % 1.0
+wy = (ys + warp_y) % 1.0
+coords = np.stack([wx.ravel(), wy.ravel()], axis=1)
 
-# 높이: 경계에서 솟은 능선(소금이 밀려 올라온 자리) + 판 안쪽은 아주 조금 오목 + 잔 결정 알갱이
-ridge = np.exp(-(edge / 0.09) ** 2)
-crack = np.exp(-(edge / 0.018) ** 2)                # 능선 꼭대기의 가는 금
-# 능선 폭은 판마다 조금씩 다르게(잡음), 판 안쪽은 부드럽게 오목
-wobble = 1.0 + (periodic_noise(1.0, 18.0) - 0.5) * 3.0
-ridge = np.exp(-(edge / (0.09 * wobble)) ** 2)
-height = ridge * 0.9 - crack * 0.5 - 0.25 * (1 - np.exp(-edge / 0.35))
-height += periodic_noise(1.0, 2.0) * 0.6 + periodic_noise(1.0, 10.0) * 1.2
-height = gaussian_filter(height, 0.8, mode="wrap")
+
+def voronoi_edge(cells, jitter_seed):
+    """판 경계까지 거리(0 = 금 위). 점을 그냥 흩뿌려 판 크기가 들쭉날쭉하다 (고르게 펴지 않는다)."""
+    local = np.random.default_rng(jitter_seed)
+    points = local.random((cells * cells, 2))
+    tiled = np.concatenate([points + np.array([dx, dy]) for dx in (-1, 0, 1) for dy in (-1, 0, 1)])
+    distances, owner = cKDTree(tiled).query(coords, k=2)
+    # 판마다 다른 밝기 값(0~1): 같은 판이면 같은 값이라 판마다 색이 조금씩 다르다
+    cell_tone = local.random(len(tiled))[owner[:, 0]]
+    return ((distances[:, 1] - distances[:, 0]) * cells).reshape(SIZE, SIZE), cell_tone.reshape(SIZE, SIZE)
+
+
+big_edge, big_tone = voronoi_edge(7, SEED + 1)     # 큰 판 (한 장 7개 안팎)
+small_edge, small_tone = voronoi_edge(19, SEED + 2)  # 잔 조각 판
+
+# 어느 쪽 무늬를 쓸지: 큼직한 얼룩 잡음으로 정한다 (잔 조각이 모인 자리와 큰 판 자리가 번갈아)
+patch = periodic_noise(70)
+use_small = np.clip((patch - 0.52) * 8.0, 0, 1)
+edge = big_edge * (1 - use_small) + small_edge * use_small
+cell_tone = big_tone * (1 - use_small) + small_tone * use_small
+
+# 금이 보이는 정도: 군데군데 끊기고 약해진다 (모든 판이 닫힌 타일처럼 보이지 않게)
+presence = np.clip((periodic_noise(30) - 0.22) * 4.0, 0, 1)
+width = 0.03 + 0.03 * periodic_noise(25)          # 금 폭도 자리마다 다르게
+crack = np.exp(-(edge / width) ** 2) * presence
+rim = np.exp(-(edge / (width * 3.4)) ** 2) * presence * (0.4 + 0.6 * periodic_noise(20))
+
+# 높이: 판 가장자리 살짝 솟음 + 금 파임 + 부드러운 기복 + 잔 결정 알갱이
+height = rim * 0.45 - crack * 0.9 + (cell_tone - 0.5) * 0.35
+height += periodic_noise(45) * 0.5 + periodic_noise(9) * 0.3 + periodic_noise(2.4) * 0.3 + periodic_noise(1.0) * 0.25
+height = gaussian_filter(height, 0.7, mode="wrap")
 height = (height - height.min()) / (height.max() - height.min())
 
-# 색: 차가운 쪽 회백색 (따뜻하면 모래처럼 보인다). 능선은 조금 밝게, 오목한 판 가운데·금은 흙빛이 비친다
-base = np.array([234, 232, 228], dtype=float)
-grime = np.array([192, 186, 178], dtype=float)
-blotch = periodic_noise(1.0, 24.0)
-blotch = (blotch - blotch.min()) / (blotch.max() - blotch.min())
-mix = np.clip(0.55 - height * 0.6 + crack * 0.5 + blotch * 0.25, 0, 1)[..., None]
-albedo = base * (1 - mix * 0.45) + grime * (mix * 0.45)
-albedo += (periodic_noise(1.0, 0.7)[..., None] - 0.5) * 10  # 결정 반짝임 대신 아주 작은 얼룩
+# 색: 따뜻한 회백색 바탕 + 큼직한 얼룩(밝은 소금 / 약간 누런 흙빛) + 금 속 흙빛. 대비는 낮게
+base = np.array([226, 220, 212], dtype=float)
+bright = np.array([240, 237, 231], dtype=float)
+earthy = np.array([196, 184, 168], dtype=float)
+tone = periodic_noise(55)
+tone2 = periodic_noise(14)
+albedo = base[None, None, :] * np.ones((SIZE, SIZE, 1))
+albedo = albedo + (bright - base) * (np.clip((tone - 0.45) * 2.2, 0, 1))[..., None] * 0.7
+albedo = albedo + (earthy - base) * (np.clip((0.5 - tone) * 2.0, 0, 1) * 0.5 + tone2 * 0.15)[..., None] * 0.6
+albedo = albedo + (cell_tone[..., None] - 0.5) * 16
+albedo = albedo + (earthy - albedo) * (crack * 0.6)[..., None]
+albedo += (periodic_noise(0.8)[..., None] - 0.5) * 20   # 결정 알갱이 느낌의 잔 얼룩
 albedo = np.clip(albedo, 0, 255).astype(np.uint8)
 
 # 노멀맵 (OpenGL 방식, 유니티와 같다): 높이 기울기에서 계산. 세기는 약하게
-strength = 3.0
+strength = 3.2
 gx = (np.roll(height, -1, axis=1) - np.roll(height, 1, axis=1)) * strength
 gy = (np.roll(height, -1, axis=0) - np.roll(height, 1, axis=0)) * strength
 normal = np.stack([-gx, gy, np.ones_like(gx)], axis=-1)
@@ -77,8 +97,8 @@ normal /= np.linalg.norm(normal, axis=-1, keepdims=True)
 normal_img = ((normal * 0.5 + 0.5) * 255).astype(np.uint8)
 
 # 틈새 그늘: 주변보다 낮은 곳일수록 어둡게
-cavity = gaussian_filter(height, 6, mode="wrap") - height
-ao = np.clip(1.0 - np.clip(cavity, 0, None) * 4.0, 0.55, 1.0)
+cavity = gaussian_filter(height, 5, mode="wrap") - height
+ao = np.clip(1.0 - np.clip(cavity, 0, None) * 3.0, 0.62, 1.0)
 ao_img = (ao * 255).astype(np.uint8)
 
 os.makedirs(OUT, exist_ok=True)
