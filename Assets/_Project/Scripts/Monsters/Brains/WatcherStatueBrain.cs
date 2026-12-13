@@ -50,7 +50,9 @@ public class WatcherStatueBrain : MonsterBrain
                 SetState(MonsterState.Act);
             }
             MoveToward(target.FeetPosition, Rules.moveSpeed, deltaTime);
-            if (FlatSqrDistance(position, target.FeetPosition) <= Rules.hitRadius * Rules.hitRadius)
+            // 손이 닿는 거리여도 사이에 벽이 있으면 밀치지 않는다 (테스트 지적: "수호 석상이 벽을 뚫고 공격해").
+            // 시선 검사는 사람 눈에서 석상 몸 쪽으로 쏜다: 사람 몸 안에서 시작한 광선은 자기 몸을 무시한다.
+            if (CanReach(target, position, Rules.hitRadius))
             {
                 Shove(target);
             }
