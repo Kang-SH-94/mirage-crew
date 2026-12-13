@@ -176,8 +176,8 @@ public static class WideRuinsLayout
             float d = new Vector2(x - h.x, z - h.y).magnitude;
             mounds = Mathf.Max(mounds, h.w * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(h.z * 0.25f, h.z, d))));
         }
-        float edge = Mathf.Max(Mathf.Abs(x), Mathf.Abs(z)) + 5f * (Mathf.PerlinNoise(x * 0.03f + 5f, z * 0.03f + 1f) - 0.5f);
-        float border = BorderHeight * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(BorderStart, HalfSize - 3f, edge));
+        // 가장자리 능선: 굽이치는 발치 + 층진 절벽 (BorderRidgeShape, 테스트 지적: "외곽 부분이 자연스럽지 않아")
+        float border = BorderRidgeShape.Height(x, z, BorderStart, HalfSize - 3f, BorderHeight);
         float outside = hills + mounds + border;
 
         // 신전 구역 둘레: 가장자리에서는 신전 땅 높이 그대로, 멀어질수록 바깥 땅으로 (12m에 걸쳐 섞는다)
