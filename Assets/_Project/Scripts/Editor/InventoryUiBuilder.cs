@@ -69,6 +69,13 @@ public static class InventoryUiBuilder
         SupplyBoxMenu supplyMenu = ShopWindowBuilder.BuildSupplyMenu(hud, inventory, rewards, wallet);
         TraderSellMenu traderMenu = ShopWindowBuilder.BuildTraderMenu(hud, inventory, rewards, wallet);
 
+        // 쓰러진 대원의 배낭 뒤지기 창 (멀티에서 시체를 뒤질 때 열린다). 서버 역할은 보상 시스템 오브젝트에 같이 있다.
+        CorpseLootAuthority corpseLoot = rewards != null ? rewards.GetComponent<CorpseLootAuthority>() : null;
+        if (corpseLoot != null)
+        {
+            CorpseLootWindowBuilder.Build(hud, inventory, corpseLoot);
+        }
+
         CampMapWindow campMap = BuildCampMapWindow(hud);
 
         return new Result { supplyMenu = supplyMenu, traderMenu = traderMenu, inventory = inventory, campMap = campMap };
