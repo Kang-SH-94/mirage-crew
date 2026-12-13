@@ -65,6 +65,10 @@ public static class LootShapeBuilder
         serializedPickup.FindProperty("goesToBag").boolValue = !LootKindInfo.PaysGoldImmediately(kind);
         serializedPickup.FindProperty("lootKind").enumValueIndex = (int)kind;
         serializedPickup.ApplyModifiedPropertiesWithoutUndo();
+        // 중력: 게임이 시작할 때(가짜 보물은 나타날 때) 바로 아래 땅으로 내려앉는다. 맵 빌더가 잡은 자리 높이가
+        // 실제 땅과 어긋나도(협곡 가장자리, 바뀐 지형) 공중에 뜨지 않는다 (2026-12-13 테스트: "아이템이 공중에 떠 있는 건 여전해").
+        // 진짜·가짜 모두 같은 부품이라 놓인 모양으로는 구별되지 않는다.
+        root.AddComponent<GravityDrop>();
         return root;
     }
 

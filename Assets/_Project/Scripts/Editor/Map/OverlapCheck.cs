@@ -243,6 +243,14 @@ public static class OverlapCheck
                 return null;
             }
         }
+        // 물리로 내려앉히는 소품 묶음(오크통 = 통 + 쇠테 + 괴임돌 + 때 자국)은 묶음째 뺀다. 통만 빼면 쇠테가 허공에 남는다.
+        for (Transform up = collider.transform; up != null; up = up.parent)
+        {
+            if (up.name.StartsWith(PropPhysicsSettle.Prefix))
+            {
+                return up.gameObject;
+            }
+        }
         Transform t = collider.transform;
         for (int depth = 0; t != null && depth < 3; depth++, t = t.parent)
         {

@@ -1,13 +1,16 @@
 // =============================================================================
 // InventoryWindow.cs
-// 역할: 가방 창(아이템 창). Tab 키로 열고 닫는다. 아이템마다 이름, 개수(들고 있는 수 / 최대), 설명, [사용] 버튼이 한 줄씩 있다.
-// 붙이는 곳: 가방 창 캔버스 오브젝트 (야영지 활동 만들기 도구가 만든다). 칸 연결은 도구가 채운다.
+// 역할: 가방 창(아이템 창). Tab 키로 열고 닫는다. 배낭을 열어 본 모습으로,
+//       왼쪽에 내 대원 모습, 오른쪽 위에 고른 아이템 설명 쪽지, 아래에 도구 주머니 9칸과 보물 자루 칸이 있다.
+// 붙이는 곳: 가방 창 캔버스 오브젝트 (가방 창 만들기 도구 BagWindowBuilder가 만든다). 칸 연결은 도구가 채운다.
 //
+// 도구 칸에는 가진 도구만 정해 둔 순서대로 앞에서부터 들어간다. 없는 도구는 칸에 나오지 않는다 (BagToolSlots).
+// 조작: 칸을 한 번 누르면 설명 쪽지에 그 아이템이 나오고, 두 번 누르면 바로 쓴다 (쓸 수 있는 물건만).
+//   쪽지의 [사용] 버튼도 같다. [사용]은 랜턴 기름·큰 기름통·붕대·심리전 도구(신호탄·위조 표식·진실의 가루)에만 있다.
+//   돌은 던지는 도구, 나무 조각은 모닥불에서, 소매치기 장갑은 동료 등 뒤에서 쓰는 것이라 쪽지에 설명만 나온다.
 // 열려 있는 동안은 캐릭터가 움직이지 않고 마우스 커서가 풀린다 (옵션 메뉴와 같은 방식, 게임 시간은 멈추지 않는다).
-// [사용]은 랜턴 기름·큰 기름통·붕대·심리전 도구(신호탄·위조 표식·진실의 가루)에 있다. 돌은 던지는 도구, 나무 조각은 모닥불에서 쓰는 것이라 줄에 설명만 있다.
-// 줄마다 코드로 그린 아이템 그림이 왼쪽에 있고, 아래쪽에 랜턴 켜기·끄기 버튼이 있다 (랜턴 키, 기본 R).
 //
-// 성능: 가방 개수나 언어가 바뀔 때, 또 창을 열 때만 글자를 고친다.
+// 성능: 가방 개수·연료·언어가 바뀔 때, 또 창을 열 때만 글자를 고친다. 매 프레임 하는 일은 Tab 키 확인뿐이다.
 // =============================================================================
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -15,66 +18,106 @@ using UnityEngine.UI;
 
 public class InventoryWindow : GameplayPanel
 {
-    // 한 줄의 화면 칸 묶음. [System.Serializable]이 있어야 Inspector에 보이고 씬에 저장된다.
-    [System.Serializable]
-    public class ItemRow
-    {
-        [Tooltip("이 줄이 보여 줄 아이템 종류")]
-        public ItemKind kind;
-        [Tooltip("아이템 그림 (ItemIconLibrary가 코드로 그린 그림이 들어간다)")]
-        public Image iconImage;
-        [Tooltip("아이템 이름 글자")]
-        public Text nameText;
-        [Tooltip("개수 글자 (예: 1 / 2)")]
-        public Text countText;
-        [Tooltip("설명 글자")]
-        public Text descriptionText;
-        [Tooltip("사용 버튼. 쓸 수 없는 종류는 비워 둔다")]
-        public Button useButton;
-    }
-
-    [Header("연결 (야영지 활동 만들기 도구가 채움)")]
+    [Header("연결 (가방 창 만들기 도구가 채움)")]
     [SerializeField, Tooltip("내 가방")]
     private PlayerInventory inventory;
 
     [SerializeField, Tooltip("아이템을 쓰는 스크립트")]
     private ItemUser itemUser;
 
-    [SerializeField, Tooltip("랜턴 연료 (연료 글자와 사용 가능 여부에 쓴다)")]
+    [SerializeField, Tooltip("랜턴 연료 (연료 막대와 사용 가능 여부에 쓴다)")]
     private LanternFuel lanternFuel;
 
     [SerializeField, Tooltip("붕대를 쓸 수 있는지(체력이 가득이 아닌지) 보려고 읽는 체력")]
     private PlayerHealth health;
 
-    [SerializeField, Tooltip("랜턴 켜기·끄기 버튼 (랜턴 키와 같다)")]
+    [Header("도구 주머니")]
+    [SerializeField, Tooltip("도구 칸들 (칸마다 정해진 아이템이 들어간다)")]
+    private BagItemSlot[] toolSlots;
+
+    [SerializeField, Tooltip("도구를 칸에 넣는 순서. 가진 것만 이 순서로 앞 칸부터 채운다")]
+    private ItemKind[] toolKinds;
+
+    [SerializeField, Tooltip("단축키가 있는 아이템 (딱지·쪽지에 키를 보여 준다)")]
+    private ItemKind[] quickKeyKinds;
+
+    [SerializeField, Tooltip("quickKeyKinds와 같은 순서의 키 이름 (키보드 글자라 언어와 상관없다)")]
+    private string[] quickKeyLabels;
+
+    [Header("보물 자루")]
+    [SerializeField, Tooltip("보물 칸들 (주운 보물이 한 칸에 하나씩)")]
+    private BagItemSlot[] lootSlots;
+
+    [SerializeField, Tooltip("보물 제목 옆 글자 (예: 3 / 6 · 야영지 상자에서 팔 수 있어요)")]
+    private Text lootSummaryText;
+
+    [Header("설명 쪽지")]
+    [SerializeField] private Image detailIcon;
+    [SerializeField] private Text detailName;
+    [SerializeField, Tooltip("가진 수 글자")] private Text detailCount;
+    [SerializeField, Tooltip("단축키 줄 묶음 (키가 없는 아이템은 끈다)")] private GameObject detailKeyRow;
+    [SerializeField, Tooltip("단축키 줄의 키 글자")] private Text detailKeyText;
+    [SerializeField] private Text detailDescription;
+    [SerializeField, Tooltip("[사용]이 없는 아이템에 나오는 한 줄 (어디서 쓰는지)")] private Text detailNote;
+    [SerializeField] private Button detailUseButton;
+
+    [Header("손 / 랜턴")]
+    [SerializeField, Tooltip("손 칸의 랜턴 그림 (넣어 두면 흐리게)")]
+    private Image handIcon;
+
+    [SerializeField, Tooltip("손 칸 아래 글자 (손: 랜턴 / 손: 비어 있음)")]
+    private Text handLabel;
+
+    [SerializeField, Tooltip("랜턴 들기·넣기 버튼 (랜턴 키와 같다, 기본 R)")]
     private Button lanternToggleButton;
 
-    [SerializeField, Tooltip("랜턴 켜기·끄기 버튼 글자")]
-    private Text lanternToggleText;
+    [SerializeField] private Text lanternToggleText;
 
-    [SerializeField, Tooltip("아이템 한 줄씩")]
-    private ItemRow[] rows;
-
-    [SerializeField, Tooltip("주운 보물 줄 글자 (예: 보물 3/6: 옛 동전 x2, 원석 x1 - 야영지 상자에서 팔 수 있어요)")]
-    private Text lootText;
-
-    [SerializeField, Tooltip("랜턴 연료 퍼센트 글자")]
+    [SerializeField, Tooltip("랜턴 연료 글자 (예: 랜턴 연료 72%)")]
     private Text fuelText;
+
+    [SerializeField, Tooltip("연료 막대 채움 (오른쪽 끝을 연료 비율로 옮긴다)")]
+    private RectTransform fuelFill;
+
+    [Header("그 밖")]
+    [SerializeField, Tooltip("내 대원 모습")]
+    private BagCharacterPreview characterPreview;
 
     [SerializeField, Tooltip("닫기 버튼")]
     private Button closeButton;
 
+    [Header("모양")]
+    [SerializeField, Tooltip("손에 랜턴이 없을 때 손 칸 그림 투명도")]
+    [Range(0f, 1f)]
+    private float stowedLanternAlpha = 0.35f;
+
+    private ItemKind selectedKind = ItemKind.None;
+    private ItemKind[] toolSlotKinds; // 도구 칸마다 지금 든 종류 (BagToolSlots가 채운다). 한 번 만들고 다시 쓴다
+    private ItemKind[] lootSlotKinds; // 보물 칸마다 지금 든 종류 (BagLootSlots가 채운다)
+
     protected override void Awake()
     {
         base.Awake();
-        for (int i = 0; i < rows.Length; i++)
+        toolSlotKinds = new ItemKind[toolSlots != null ? toolSlots.Length : 0];
+        lootSlotKinds = new ItemKind[lootSlots != null ? lootSlots.Length : 0];
+        if (toolSlots != null)
         {
-            ItemRow row = rows[i];
-            if (row.useButton != null)
+            for (int i = 0; i < toolSlots.Length; i++)
             {
-                ItemKind kind = row.kind; // 버튼마다 자기 종류를 기억 (반복문 변수를 그대로 쓰지 않는 C# 함정 피하기)
-                row.useButton.onClick.AddListener(() => OnUseClicked(kind));
+                toolSlots[i].Clicked += OnSlotClicked;
+                toolSlots[i].DoubleClicked += OnSlotDoubleClicked;
             }
+        }
+        if (lootSlots != null)
+        {
+            for (int i = 0; i < lootSlots.Length; i++)
+            {
+                lootSlots[i].Clicked += OnSlotClicked;
+            }
+        }
+        if (detailUseButton != null)
+        {
+            detailUseButton.onClick.AddListener(OnUseClicked);
         }
         if (closeButton != null)
         {
@@ -143,7 +186,19 @@ public class InventoryWindow : GameplayPanel
 
     protected override void OnOpened()
     {
+        if (characterPreview != null)
+        {
+            characterPreview.SetShown(true);
+        }
         Refresh();
+    }
+
+    protected override void OnClosed()
+    {
+        if (characterPreview != null)
+        {
+            characterPreview.SetShown(false);
+        }
     }
 
     private void OnFuelChanged(int percent)
@@ -163,40 +218,86 @@ public class InventoryWindow : GameplayPanel
         }
     }
 
-    private void OnUseClicked(ItemKind kind)
+    private void OnSlotClicked(BagItemSlot slot)
     {
-        if (itemUser != null)
+        selectedKind = slot.Kind;
+        Refresh();
+    }
+
+    // 두 번 누르기 = 바로 쓰기. 쓸 수 없는 물건(돌·나무·장갑·보물)은 설명만 보여 준 채 아무 일도 하지 않는다.
+    private void OnSlotDoubleClicked(BagItemSlot slot)
+    {
+        if (CanUse(slot.Kind))
         {
-            itemUser.TryUse(kind); // 개수가 바뀌면 Data.Changed가 화면을 다시 그린다
+            itemUser.TryUse(slot.Kind); // 개수가 바뀌면 Data.Changed가 화면을 다시 그린다
         }
     }
 
-    // 보물은 종류가 많고 평소엔 비어 있어서, 줄마다 칸을 두지 않고 한 줄 글자로 요약한다.
-    private void RefreshLoot(InventoryData data)
+    private void OnUseClicked()
     {
-        string list = string.Empty;
-        for (int i = ItemKindInfo.FirstLoot; i <= ItemKindInfo.LastLoot; i++)
+        if (CanUse(selectedKind))
         {
-            ItemKind kind = (ItemKind)i;
-            int count = data.GetCount(kind);
-            if (count > 0)
+            itemUser.TryUse(selectedKind);
+        }
+    }
+
+    // 가방 창에서 [사용]으로 바로 쓰는 물건인지 (예전 줄 목록에서 [사용] 버튼이 있던 종류와 같다)
+    private static bool IsUsableFromBag(ItemKind kind)
+    {
+        switch (kind)
+        {
+            case ItemKind.LanternOil:
+            case ItemKind.OilCan:
+            case ItemKind.Bandage:
+            case ItemKind.Flare:
+            case ItemKind.ForgedMarker:
+            case ItemKind.TruthPowder:
+            case ItemKind.RelicMask:      // 작은 유물: [사용] = 야영지에서 꺼내 바친다
+            case ItemKind.RelicStarDisc:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    // 지금 눌러서 쓸 수 있는지: 가진 것이 있고, 쓸 필요가 있을 때 (연료·체력이 가득이면 아끼게 막는다)
+    private bool CanUse(ItemKind kind)
+    {
+        if (itemUser == null || inventory == null || inventory.Data == null || !IsUsableFromBag(kind))
+        {
+            return false;
+        }
+        if (inventory.Data.GetCount(kind) <= 0)
+        {
+            return false;
+        }
+        switch (kind)
+        {
+            case ItemKind.Bandage:
+                return health != null && health.CurrentHealth < health.MaxHealth;
+            case ItemKind.LanternOil:
+            case ItemKind.OilCan:
+                return lanternFuel == null || !lanternFuel.IsFull;
+            default: // 심리전 도구는 언제든 쓸 수 있다 (쓸지 말지가 판단이다)
+                return true;
+        }
+    }
+
+    // 단축키 글자. 없으면 null.
+    private string GetQuickKey(ItemKind kind)
+    {
+        if (quickKeyKinds == null || quickKeyLabels == null)
+        {
+            return null;
+        }
+        for (int i = 0; i < quickKeyKinds.Length && i < quickKeyLabels.Length; i++)
+        {
+            if (quickKeyKinds[i] == kind)
             {
-                list += (list.Length > 0 ? ", " : string.Empty) + PlayerInventory.GetItemName(kind) + " x" + count;
+                return quickKeyLabels[i];
             }
         }
-        // 작은 유물도 보물 칸을 차지하므로 같이 적는다 (이름 옆 개수만. 바치는 법은 아래 유물 줄의 [사용]).
-        for (int i = ItemKindInfo.FirstRelic; i <= ItemKindInfo.LastRelic; i++)
-        {
-            ItemKind kind = (ItemKind)i;
-            int count = data.GetCount(kind);
-            if (count > 0)
-            {
-                list += (list.Length > 0 ? ", " : string.Empty) + PlayerInventory.GetItemName(kind) + " x" + count;
-            }
-        }
-        lootText.text = list.Length > 0
-            ? string.Format(Localization.Get("loot.bagFormat"), data.GetSackTotal(), data.LootCapacity, list)
-            : string.Format(Localization.Get("loot.bagEmpty"), data.LootCapacity);
+        return null;
     }
 
     private void Refresh()
@@ -206,53 +307,180 @@ public class InventoryWindow : GameplayPanel
             return;
         }
         InventoryData data = inventory.Data;
-        for (int i = 0; i < rows.Length; i++)
+        // 칸 내용을 먼저 정하고, 고른 아이템이 칸에서 사라졌으면(다 썼거나 팔았으면) 다른 칸을 고른다
+        BagToolSlots.Fill(data, toolKinds, toolSlotKinds);
+        int hiddenLoot = BagLootSlots.Fill(data, lootSlotKinds);
+        if (!IsShownInSlots(selectedKind))
         {
-            ItemRow row = rows[i];
-            int count = data.GetCount(row.kind);
-            if (row.iconImage != null)
+            selectedKind = FirstShownKind();
+        }
+        RefreshTools(data);
+        RefreshLoot(data, hiddenLoot);
+        RefreshDetail(data);
+        RefreshLantern();
+    }
+
+    private bool IsShownInSlots(ItemKind kind)
+    {
+        if (kind == ItemKind.None)
+        {
+            return false;
+        }
+        for (int i = 0; i < toolSlotKinds.Length; i++)
+        {
+            if (toolSlotKinds[i] == kind) return true;
+        }
+        for (int i = 0; i < lootSlotKinds.Length; i++)
+        {
+            if (lootSlotKinds[i] == kind) return true;
+        }
+        return false;
+    }
+
+    // 첫 도구 칸 → 첫 보물 칸 → 아무것도 없으면 None (쪽지에 "빈 가방"이 나온다)
+    private ItemKind FirstShownKind()
+    {
+        if (toolSlotKinds.Length > 0 && toolSlotKinds[0] != ItemKind.None)
+        {
+            return toolSlotKinds[0];
+        }
+        if (lootSlotKinds.Length > 0 && lootSlotKinds[0] != ItemKind.None)
+        {
+            return lootSlotKinds[0];
+        }
+        return ItemKind.None;
+    }
+
+    private void RefreshTools(InventoryData data)
+    {
+        string countFormat = Localization.Get("inventory.count.short");
+        for (int i = 0; i < toolSlots.Length; i++)
+        {
+            ItemKind kind = toolSlotKinds[i];
+            if (kind == ItemKind.None)
             {
-                row.iconImage.sprite = ItemIconLibrary.Get(row.kind);
-                row.iconImage.color = count > 0 ? Color.white : new Color(1f, 1f, 1f, 0.35f); // 없는 물건은 흐리게
+                toolSlots[i].SetContent(ItemKind.None, null, false, null); // 빈 주머니
+                toolSlots[i].SetKeyBadge(null);
+                toolSlots[i].SetSelected(false);
+                continue;
             }
-            row.nameText.text = PlayerInventory.GetItemName(row.kind);
-            row.countText.text = string.Format(Localization.Get("inventory.count"), count, data.GetMax(row.kind));
-            row.descriptionText.text = Localization.Get("item." + (int)row.kind + ".desc");
-            if (row.useButton != null)
+            toolSlots[i].SetContent(kind, ItemIconLibrary.Get(kind), true, string.Format(countFormat, data.GetCount(kind), data.GetMax(kind)));
+            toolSlots[i].SetKeyBadge(GetQuickKey(kind));
+            toolSlots[i].SetSelected(kind == selectedKind);
+        }
+    }
+
+    private void RefreshLoot(InventoryData data, int hiddenLoot)
+    {
+        // 칸 채우기 규칙(한 칸에 하나, 넘치면 마지막 칸에 +N)은 BagLootSlots가 정한다 (자동 테스트가 지킨다)
+        for (int i = 0; i < lootSlots.Length; i++)
+        {
+            ItemKind kind = lootSlotKinds[i];
+            bool isLast = i == lootSlots.Length - 1;
+            string overflow = isLast && hiddenLoot > 0 ? string.Format(Localization.Get("inventory.lootOverflow"), hiddenLoot) : null;
+            lootSlots[i].SetContent(kind, kind != ItemKind.None ? ItemIconLibrary.Get(kind) : null, true, overflow);
+            lootSlots[i].SetKeyBadge(null);
+            lootSlots[i].SetSelected(kind != ItemKind.None && kind == selectedKind);
+        }
+        if (lootSummaryText != null)
+        {
+            lootSummaryText.text = string.Format(Localization.Get("inventory.lootSummary"), data.GetSackTotal(), data.LootCapacity); // 작은 유물도 칸을 쓴다
+        }
+    }
+
+    private void RefreshDetail(InventoryData data)
+    {
+        ItemKind kind = selectedKind;
+        if (kind == ItemKind.None)
+        {
+            ShowEmptyDetail();
+            return;
+        }
+        int count = data.GetCount(kind);
+        if (detailIcon != null)
+        {
+            detailIcon.enabled = true;
+            detailIcon.sprite = ItemIconLibrary.Get(kind);
+        }
+        detailCount.gameObject.SetActive(true);
+        detailName.text = PlayerInventory.GetItemName(kind);
+        detailCount.text = ItemKindInfo.UsesLootSlot(kind)
+            ? string.Format(Localization.Get("inventory.lootCount"), count)
+            : string.Format(Localization.Get("inventory.carrying"), count, data.GetMax(kind));
+        detailDescription.text = Localization.Get("item." + (int)kind + ".desc");
+
+        string quickKey = GetQuickKey(kind);
+        if (detailKeyRow != null)
+        {
+            detailKeyRow.SetActive(quickKey != null);
+        }
+        if (quickKey != null && detailKeyText != null)
+        {
+            detailKeyText.text = quickKey;
+        }
+
+        bool usable = IsUsableFromBag(kind);
+        detailUseButton.gameObject.SetActive(usable);
+        detailUseButton.interactable = CanUse(kind);
+        if (detailNote != null)
+        {
+            // [사용]이 없는 물건은 어디서 쓰는지 한 줄로 알려 준다 (버튼이 없는 이유가 보이게)
+            detailNote.gameObject.SetActive(!usable);
+            if (!usable)
             {
-                // 없거나, 쓸 필요가 없으면(연료·체력이 가득) 누를 수 없다 (아끼게)
-                bool needed;
-                switch (row.kind)
-                {
-                    case ItemKind.Bandage:
-                        needed = health != null && health.CurrentHealth < health.MaxHealth;
-                        break;
-                    case ItemKind.LanternOil:
-                    case ItemKind.OilCan:
-                        needed = lanternFuel == null || !lanternFuel.IsFull;
-                        break;
-                    case ItemKind.RelicMask:
-                    case ItemKind.RelicStarDisc:
-                        needed = true; // 야영지 밖이면 눌렀을 때 안내가 뜬다 (ItemUser)
-                        break;
-                    default: // 심리전 도구는 언제든 쓸 수 있다 (쓸지 말지가 판단이다)
-                        needed = true;
-                        break;
-                }
-                row.useButton.interactable = count > 0 && needed;
+                detailNote.text = Localization.Get(ItemKindInfo.IsLoot(kind) ? "inventory.note.loot" : "inventory.note." + (int)kind);
             }
         }
-        if (lootText != null)
+    }
+
+    // 가방에 아무것도 없을 때 쪽지: 그림·개수·버튼 없이 "빈 가방" 안내만
+    private void ShowEmptyDetail()
+    {
+        if (detailIcon != null)
         {
-            RefreshLoot(data);
+            detailIcon.enabled = false;
         }
-        if (lanternToggleText != null && itemUser != null)
+        detailName.text = Localization.Get("inventory.empty.title");
+        detailCount.gameObject.SetActive(false);
+        if (detailKeyRow != null)
         {
-            lanternToggleText.text = string.Format(Localization.Get(itemUser.IsLanternOn() ? "lantern.toggle.turnOff" : "lantern.toggle.turnOn"), LanternKey.DisplayName());
+            detailKeyRow.SetActive(false);
         }
-        if (fuelText != null && lanternFuel != null)
+        detailDescription.text = Localization.Get("inventory.empty.desc");
+        detailUseButton.gameObject.SetActive(false);
+        if (detailNote != null)
         {
-            fuelText.text = string.Format(Localization.Get("inventory.fuel"), lanternFuel.FuelPercent);
+            detailNote.gameObject.SetActive(false);
+        }
+    }
+
+    private void RefreshLantern()
+    {
+        bool held = itemUser != null && itemUser.IsLanternOn();
+        if (lanternToggleText != null)
+        {
+            // 버튼 글자에 지금 정해진 랜턴 키 이름을 넣는다 (옵션에서 키를 바꿀 수 있다).
+            lanternToggleText.text = string.Format(Localization.Get(held ? "lantern.toggle.turnOff" : "lantern.toggle.turnOn"), LanternKey.DisplayName());
+        }
+        if (handIcon != null)
+        {
+            handIcon.color = held ? Color.white : new Color(1f, 1f, 1f, stowedLanternAlpha);
+        }
+        if (handLabel != null)
+        {
+            handLabel.text = Localization.Get(held ? "inventory.hand.lantern" : "inventory.hand.empty");
+        }
+        if (lanternFuel != null)
+        {
+            int percent = lanternFuel.FuelPercent;
+            if (fuelText != null)
+            {
+                fuelText.text = string.Format(Localization.Get("inventory.fuel"), percent);
+            }
+            if (fuelFill != null)
+            {
+                fuelFill.anchorMax = new Vector2(Mathf.Clamp01(percent / 100f), 1f);
+            }
         }
     }
 }

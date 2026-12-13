@@ -141,6 +141,8 @@ public class PhantomObject : MonoBehaviour
         VisualHeight = world.size.y;
     }
 
+    private GravityDrop gravityDrop; // 가짜 보물에만 있다 (처음 나타날 때 한 번 찾아 둔다)
+
     public void Show(int sightingId, Vector3 position, float yawDegrees)
     {
         SightingId = sightingId;
@@ -149,6 +151,19 @@ public class PhantomObject : MonoBehaviour
         if (alignToGround)
         {
             GroundAlign.Align(transform, 0.5f, 0.012f); // 가짜 함정 판도 진짜처럼 비탈에 맞춰 눕힌다 (튀어나오면 티가 난다)
+        }
+        else
+        {
+            // 가짜 보물: 진짜 보물(GravityDrop이 시작할 때 땅으로 내려앉음)과 똑같이 바로 아래 땅에 앉힌다.
+            // 자리 높이가 땅과 어긋나 가짜만 떠 있으면 "떠 있는 게 가짜"라는 정답 표시가 된다. 나타날 때 한 번뿐이라 비용은 작다.
+            if (gravityDrop == null)
+            {
+                gravityDrop = GetComponent<GravityDrop>();
+            }
+            if (gravityDrop != null)
+            {
+                gravityDrop.SettleNow();
+            }
         }
         visual.localScale = visualBaseScale;
         visual.localPosition = visualBasePosition;

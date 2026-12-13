@@ -2,10 +2,11 @@
 // GameplayPanel.cs
 // 역할: 게임 중에 열고 닫는 창(가방 창, 보급 상자 창)의 공통 틀. 열면 캐릭터 조작을 막고 마우스를 풀어 주고,
 //       닫으면 원래대로 돌린다 (GameplayInputGate: 옵션 메뉴와 같은 방식).
-// 붙이는 곳: 직접 붙이지 않는다. InventoryWindow, SupplyBoxMenu가 물려받는다.
+// 붙이는 곳: 직접 붙이지 않는다. InventoryWindow, SupplyBoxMenu, TraderSellMenu 등 창들이 물려받는다.
 //
-// Esc를 누르면 옵션 메뉴(OptionsMenu)가 같이 열리려고 한다. 그래서 이 창은 Esc에서 "화면에서만" 사라지고,
-// 조작 잠금은 옵션 메뉴가 닫을 때 풀게 맡긴다. 안 그러면 두 창이 겹쳐 보이거나, 한쪽이 잠금을 먼저 풀어 버린다.
+// Esc를 누르면 이 창이 먼저 닫히고 옵션 메뉴(OptionsMenu)는 열리지 않는다 (사용자 요청: 가방 닫기 우선).
+// 닫으면서 "이번 프레임 Esc는 썼다"고 남기고(GameplayInputGate.MarkEscapeUsedThisFrame), 옵션 메뉴는
+// EscapeKeyRouting 규칙으로 이를 보고 열지 않는다. 옵션 메뉴를 열려면 Esc를 한 번 더 누른다.
 // =============================================================================
 using System;
 using UnityEngine;
@@ -56,8 +57,9 @@ public abstract class GameplayPanel : MonoBehaviour
         Keyboard keyboard = Keyboard.current;
         if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
         {
-            // 옵션 메뉴가 같은 Esc로 열린다. 잠금은 건드리지 않고 화면에서만 닫는다.
-            HideOnly();
+            // 이 창만 닫는다. 같은 Esc로 옵션 메뉴가 열리지 않게 표시를 남긴다.
+            GameplayInputGate.MarkEscapeUsedThisFrame();
+            Close();
         }
     }
 

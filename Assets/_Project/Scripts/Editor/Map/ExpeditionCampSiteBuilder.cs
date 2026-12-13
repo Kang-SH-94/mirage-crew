@@ -92,6 +92,37 @@ public class ExpeditionCampSiteBuilder
         return origin.y + rim;
     }
 
+    /// <summary>
+    /// 보호할 길 (ProtectedZoneCheck가 사람 몸으로 걸어 본다): 지역 이동 굴은 진행에 꼭 필요한 길이라 아무것도 막으면 안 된다.
+    ///   - 남쪽 도착 굴 입구 안쪽 → 빈터 끝 (무너진 돌은 굴 더 안쪽이라 넣지 않는다)
+    ///   - 매듭 문 바로 뒤 → 북쪽 떠나는 굴 안 통로 상자 (닫힌 문은 막이라 넣지 않는다)
+    /// 2026-12-13 테스트: 굴 뒤 받침 바위가 떠나는 굴 안을 채워 구석으로만 들어갈 수 있었는데, 캠프 길이 검사 목록에 없어 못 잡았다.
+    /// </summary>
+    public ProtectedZoneCheck.Route[] ProtectedRoutes(string label)
+    {
+        return new[]
+        {
+            new ProtectedZoneCheck.Route
+            {
+                name = label + " 도착 굴",
+                points = new[] { World(0f, -(MouthZ + 0.5f)), World(0f, -(FlatRadius - 1.5f)) },
+                halfWidth = 1.2f,
+            },
+            new ProtectedZoneCheck.Route
+            {
+                name = label + " 떠나는 굴",
+                points = new[] { World(0f, GateZ + 1f), World(0f, MouthZ + MouthDepth * 0.6f) },
+                halfWidth = 1.2f,
+            },
+        };
+    }
+
+    // 캠프 기준(빈터 가운데)의 x, z를 월드 x, z로
+    private Vector2 World(float localX, float localZ)
+    {
+        return new Vector2(origin.x + localX, origin.z + localZ);
+    }
+
     public void Build(Transform parent, string name)
     {
         rockMesh = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);

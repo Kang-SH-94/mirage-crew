@@ -205,11 +205,18 @@ public static class ExpeditionMapBuilder
 
         // 모든 배치가 끝났으니 단단한 물체끼리 겹친 곳을 찾아 장식(바위·나무·통나무)을 치운다 (OverlapCheck).
         // 보물 자리 검사(PlacementCheck)보다 먼저 해야, 치운 바위 자리를 보물이 다시 쓸 수 있다.
+        // 오크통·나무 상자 같은 소품 묶음을 물리로 한 번 떨어뜨려 바닥·이웃에 기대 멈추게 한 뒤 고정한다 (PropPhysicsSettle).
+        // 겹침 검사보다 먼저 돌아야, 겹쳐 놓인 통이 지워지지 않고 서로 밀려나 자리를 잡는다.
+        PropPhysicsSettle.Run(world, "ExpeditionMapBuilder");
         OverlapCheck.Run(world);
         // 길·지역 입구·사다리·기믹 앞은 보호 구역이다. 그 안의 장식(바위·나무)을 치우고,
         // 시작점부터 다음 지역 굴 안까지 사람 몸이 지나가는지 걸어 보며 검사한다 (ProtectedZoneCheck).
         // Console에 "길 막힘 0곳"이 나와야 테스트로 넘긴다.
-        ProtectedZoneCheck.Run(world, BuildProtectedRoutes());
+        // 캠프 두 곳의 남북 굴 길(도착 굴 → 빈터, 매듭 문 뒤 → 떠나는 굴 안 통로)도 같이 걷는다 (지역 이동 길은 막히면 안 된다)
+        List<ProtectedZoneCheck.Route> protectedRoutes = BuildProtectedRoutes();
+        protectedRoutes.AddRange(camp1.ProtectedRoutes("캠프 1"));
+        protectedRoutes.AddRange(camp2.ProtectedRoutes("캠프 2"));
+        ProtectedZoneCheck.Run(world, protectedRoutes);
         // 실내 지역(동굴·던전)에 야외 풀·낙엽 재질이 남았는지 확인하고 장식이면 치운다 (RegionMaterialCheck)
         RegionMaterialCheck.Run(undergroundRoot);
         // 메시 자체에 뚫린 구멍(닫히지 않은 끝, 빠진 면)이 있는지 센다 (MeshHoleCheck). Console에 "구멍 있는 메시 0종"이 나와야 한다

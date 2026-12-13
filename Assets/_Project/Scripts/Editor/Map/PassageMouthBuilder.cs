@@ -310,10 +310,15 @@ public static class PassageMouthBuilder
             }
         }
         // 뒤: 굴 언덕 뒤를 낮은 바위 두 개가 비탈처럼 받친다 (뒤에서 봐도 끊긴 단면이 없다)
+        // 바위 앞 끝이 굴 안쪽 끝(depth)보다 뒤에 오게 중심을 잡는다. 예전 식(depth + size x 0.25)은 반지름 약 5m 바위가
+        // 굴 안 절반까지 파고들어, 굴 속이 돌로 막혀 구석으로만 비집고 들어갈 수 있었다 (2026-12-13 테스트 지적:
+        // "입구 안이 돌로 막혀 있는 것처럼 보인다", "돌에 막혀서 구석으로밖에 못 들어가").
+        // 가로 반지름 = 메시 반지름(울퉁불퉁 1.16) x 가장 큰 배율(1.1). 어느 쪽으로 돌아가도 이만큼은 닿는다.
         for (int i = 0; i < 2; i++)
         {
             float size = outerHeight * (0.7f - i * 0.15f);
-            Vector3 position = new Vector3((i == 0 ? -0.35f : 0.45f) * outerHalfWidth, size * 0.1f - 0.5f, depth + size * 0.25f + i * 0.8f);
+            float reach = size * 1.1f * 1.16f;
+            Vector3 position = new Vector3((i == 0 ? -0.35f : 0.45f) * outerHalfWidth, size * 0.1f - 0.5f, depth + reach + 0.3f + i * 0.8f);
             GameObject back = NatureDecorator.CreateMeshObject("Shoulder", root, stone, rock, position,
                 Quaternion.Euler(0f, i * 80f + seed, 0f), new Vector3(size * 1.1f, size * 0.6f, size * 0.9f), local: true);
             NatureDecorator.AddSolidCollider(back);

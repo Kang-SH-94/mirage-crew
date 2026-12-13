@@ -64,6 +64,15 @@ public static class MonsterRuleMath
     }
 
     /// <summary>
+    /// 빛을 먹은 무리가 다시 불빛에 달려들 수 있는지: 몸이 빛나는 동안은 배불러 달려들지 않고, 빛이 다 꺼지면 다시 노린다.
+    /// 사용자 결정 (2026-12-13): "빛이 안 날 때만 달려드는 걸로 하자" — 빛남이 곧 "지금은 안전" 신호라 눈으로 읽힌다.
+    /// </summary>
+    public static bool LightEatersReadyToHunt(float secondsSinceFed, float glowSeconds)
+    {
+        return LightEatersGlow(secondsSinceFed, glowSeconds) <= 0f;
+    }
+
+    /// <summary>
     /// 여우가 이 사람을 노려도 되는지: 주머니에 골드가 있어야 한다 (테스트 지적: 골드 0인데 훔치는 동작·소리가 났다).
     /// </summary>
     public static bool FoxMayTarget(int pocket)
@@ -285,5 +294,19 @@ public static class MonsterRuleMath
     public static bool StoneBreaks(float impactSpeed, float breakImpactSpeed)
     {
         return impactSpeed >= breakImpactSpeed;
+    }
+    /// <summary>
+    /// 몸을 낮출 때 다리를 벌리는 각도(도). 엉덩이가 drop만큼 내려가도 발이 땅에 남도록
+    /// 길이 legLength인 다리를 기울인다: cos(각도) = (다리 길이 - 낮춘 높이) / 다리 길이.
+    /// 몸만 내리고 다리를 그대로 두면 발이 땅 속으로 들어가 다리가 짧아 보인다 (테스트 지적: 여우 디자인이 이상해).
+    /// </summary>
+    public static float CrouchLegSplayDegrees(float drop, float legLength)
+    {
+        if (legLength <= 0f || drop <= 0f)
+        {
+            return 0f;
+        }
+        float ratio = System.Math.Max(0f, (legLength - drop) / legLength);
+        return (float)(System.Math.Acos(System.Math.Min(1f, ratio)) * 180.0 / System.Math.PI);
     }
 }

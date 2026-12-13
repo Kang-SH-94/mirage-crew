@@ -38,6 +38,41 @@ public class RewardLedgerTests
     }
 
     [Test]
+    public void SellOne_SellsOnlyThatKind_AndPaysItsValue()
+    {
+        RewardRules rules = new RewardRules();
+        LootKind[] kinds = { LootKind.RoughGem, LootKind.RoughGem, LootKind.IdolFragment };
+        RewardLedger ledger = new RewardLedger(rules, 2, kinds, 0, 0, 1);
+        for (int i = 0; i < kinds.Length; i++)
+        {
+            Assert.IsTrue(ledger.TryClaimPickup(PlayerA, i, out _));
+        }
+
+        Assert.IsTrue(ledger.TrySellOneLoot(PlayerA, LootKind.RoughGem, out int gold));
+        Assert.AreEqual(rules.GetLootValue(LootKind.RoughGem), gold);
+        Assert.AreEqual(gold, ledger.GetPocket(PlayerA), "판 값은 판 사람 주머니로만");
+        Assert.AreEqual(1, ledger.GetLootHeld(PlayerA, LootKind.RoughGem), "원석은 하나만 줄어든다");
+        Assert.AreEqual(1, ledger.GetLootHeld(PlayerA, LootKind.IdolFragment), "다른 종류는 그대로");
+        Assert.AreEqual(0, ledger.GetPocket(PlayerB));
+    }
+
+    [Test]
+    public void SellOne_WithoutThatKind_ChangesNothing()
+    {
+        RewardRules rules = new RewardRules();
+        RewardLedger ledger = new RewardLedger(rules, 2, new[] { LootKind.RoughGem }, 0, 0, 1);
+        Assert.IsTrue(ledger.TryClaimPickup(PlayerA, 0, out _));
+
+        // 가방에 없는 종류를 팔겠다는 요청 (이상한 클라이언트) → 거절, 돈 그대로
+        Assert.IsFalse(ledger.TrySellOneLoot(PlayerA, LootKind.IdolFragment, out int gold));
+        Assert.AreEqual(0, gold);
+        Assert.AreEqual(0, ledger.GetPocket(PlayerA));
+        // 남의 보물은 팔 수 없다
+        Assert.IsFalse(ledger.TrySellOneLoot(PlayerB, LootKind.RoughGem, out _));
+        Assert.AreEqual(1, ledger.GetLootHeld(PlayerA, LootKind.RoughGem));
+    }
+
+    [Test]
     public void Treasure_GoesToBag_AndPaysOnlyWhenSold()
     {
         RewardRules rules = new RewardRules();   // 기본값: 동전 8, 주머니 15, 원석 22, 우상 조각 35

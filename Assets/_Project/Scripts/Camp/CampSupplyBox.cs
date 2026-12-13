@@ -1,7 +1,7 @@
 // =============================================================================
 // CampSupplyBox.cs
-// 역할: 야영지 보급·매입 상자. E를 누르면 창(SupplyBoxMenu)이 열린다. 돈을 내고 랜턴 기름과 던질 돌을 사고,
-//       길에서 주운 보물을 팔아 골드로 바꾼다.
+// 역할: 야영지 보급 상자. E를 누르면 창(SupplyBoxMenu)이 열린다. 돈을 내고 랜턴 기름·붕대·던질 돌 같은 도구를 산다.
+//       보물은 여기서 팔지 않고 곁에 선 저울지기(TraderNpc)에게 판다 (2026-12-13 사용자: "보급상자에서 보물을 파는 건 이상하다").
 // 붙이는 곳: 보급 상자 오브젝트 (야영지 활동 만들기 도구가 중간 야영지 두 곳에 놓는다).
 //
 // 이 스크립트는 창을 여는 일만 한다. 값과 잔액 계산은 서버 역할(RewardAuthority)이 하고, 구매 창이 요청을 보낸다.
@@ -10,7 +10,7 @@ using UnityEngine;
 
 public class CampSupplyBox : Interactable
 {
-    [SerializeField, Tooltip("열 구매 창")]
+    [SerializeField, Tooltip("열 보급 상자 창")]
     private SupplyBoxMenu menu;
 
     [SerializeField, Tooltip("뚜껑 (열었을 때 살짝 들리는 모습). 비워 두면 움직임 없음")]

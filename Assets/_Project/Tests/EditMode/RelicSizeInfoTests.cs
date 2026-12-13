@@ -77,4 +77,21 @@ public class RelicSizeInfoTests
         Assert.IsFalse(data.TryAdd(ItemKind.RelicStarDisc, 1, out _), "보물 칸이 가득이면 작은 유물도 못 넣는다");
         Assert.AreEqual(0, data.GetLootFreeSpace());
     }
+
+    [Test]
+    public void BagWindowSlots_ShowRelicsAfterTreasure()
+    {
+        InventoryData data = new InventoryData(ItemRules.CreateDefault());
+        data.TryAdd(ItemKind.RelicStarDisc, 1, out _);
+        data.TryAdd(ItemKind.RoughGem, 1, out _);
+        data.TryAdd(ItemKind.Bandage, 1, out _); // 도구는 보물 칸에 들어가지 않는다
+        ItemKind[] slots = new ItemKind[6];
+
+        int hidden = BagLootSlots.Fill(data, slots);
+
+        Assert.AreEqual(0, hidden);
+        Assert.AreEqual(ItemKind.RoughGem, slots[0]);
+        Assert.AreEqual(ItemKind.RelicStarDisc, slots[1]);
+        Assert.AreEqual(ItemKind.None, slots[2]);
+    }
 }

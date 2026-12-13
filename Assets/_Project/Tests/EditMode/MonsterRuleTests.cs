@@ -222,8 +222,8 @@ public class MonsterRuleTests
     {
         // "리젠량을 좀 줄이자": 한 번 덮은 뒤 곧바로 다시 덮치지 않게 오래 쉰다 (예전 5초)
         LightEaterRules rules = new LightEaterRules();
-        Assert.GreaterOrEqual(rules.restAfterFeedSeconds, 20f);
-        Assert.Greater(rules.restAfterFeedSeconds, rules.snuffSeconds, "랜턴이 다시 켜진 뒤에도 한동안은 오지 않는다");
+        Assert.GreaterOrEqual(rules.glowSeconds, 20f);
+        Assert.Greater(rules.glowSeconds, rules.snuffSeconds, "랜턴이 다시 켜진 뒤에도 빛나는 동안은 오지 않는다 (쉬는 시간 = 빛나는 시간)");
     }
 
     [Test]
@@ -243,5 +243,25 @@ public class MonsterRuleTests
         Assert.Greater(MonsterRuleMath.LightEatersGlow(5f, 20f), MonsterRuleMath.LightEatersGlow(15f, 20f));
         Assert.AreEqual(0f, MonsterRuleMath.LightEatersGlow(20f, 20f), 0.001f);
         Assert.AreEqual(0f, MonsterRuleMath.LightEatersGlow(-1f, 20f), 0.001f, "먹기 전에는 빛나지 않는다");
+    }
+
+    [Test]
+    public void LightEaters_HuntOnlyWhenNotGlowing()
+    {
+        // 사용자 결정: "빛이 안 날 때만 달려드는 걸로 하자"
+        Assert.IsFalse(MonsterRuleMath.LightEatersReadyToHunt(0f, 25f), "막 먹었을 때(가장 밝음)는 달려들지 않는다");
+        Assert.IsFalse(MonsterRuleMath.LightEatersReadyToHunt(24.5f, 25f), "희미하게라도 빛나면 달려들지 않는다");
+        Assert.IsTrue(MonsterRuleMath.LightEatersReadyToHunt(25f, 25f), "빛이 다 꺼지면 다시 노린다");
+    }
+    [Test]
+    public void Fox_CrouchKeepsFeetOnGround()
+    {
+        // 다리를 벌린 뒤 발 높이 = 엉덩이 높이 - 낮춘 높이 - 다리 길이 × cos(각도) = 땅(0) 그대로
+        float legLength = 0.42f, hip = 0.44f, drop = 0.07f;
+        float angle = MonsterRuleMath.CrouchLegSplayDegrees(drop, legLength);
+        float foot = hip - drop - legLength * (float)System.Math.Cos(angle * System.Math.PI / 180.0);
+        Assert.AreEqual(hip - legLength, foot, 0.001f);
+        Assert.AreEqual(0f, MonsterRuleMath.CrouchLegSplayDegrees(0f, legLength));
+        Assert.AreEqual(90f, MonsterRuleMath.CrouchLegSplayDegrees(1f, legLength), 0.001f); // 다리보다 더 낮추면 바닥에 눕는 각도까지만
     }
 }

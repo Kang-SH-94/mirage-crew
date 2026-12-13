@@ -20,6 +20,7 @@ public static class ProtectedZoneCheck
     private const float BodyHeight = 2.2f;
     private const float StepHeight = 0.5f;    // 이 높이 아래 물체는 넘어간다 (오를 수 있는 턱)
     private const float SampleStep = 0.5f;
+    private const float MaxRisePerStep = 0.6f; // 0.5m 걸음 하나에 오를 수 있는 높이 (턱 0.5m, 50도 비탈 0.6m)
 
     /// <summary>
     /// 길 하나: 월드 좌표 점들(x, z). 맵 빌더가 넣는다. 높이는 검사할 때 아래로 광선을 쏴 땅에서 잰다.
@@ -133,6 +134,16 @@ public static class ProtectedZoneCheck
                 if (!TryGround(p, lastGroundY, out float groundY))
                 {
                     continue;
+                }
+                // 앞 점보다 한 걸음에 오를 수 없을 만큼 높으면 막힘이다. 굴 속을 바위가 채우면 땅 광선이 바위 꼭대기(또는 굴 지붕)에
+                // 맞아 몸 검사가 그 위에서 돌아 "안 막힘"으로 지나갔다 (2026-12-13 테스트: 굴 뒤 바위가 굴 안을 막았는데 못 잡음).
+                // 오를 수 있는 높이 = 턱(0.5m)과 50도 비탈 한 칸(0.5m x tan50 = 0.6m) 중 큰 값.
+                if (!float.IsNaN(lastGroundY) && groundY - lastGroundY > MaxRisePerStep)
+                {
+                    blocked++;
+                    Debug.LogWarning("[보호 구역] 길 막힘: " + route.name + " (" + p.x.ToString("F1") + ", " + p.y.ToString("F1")
+                        + ") 한 걸음에 " + (groundY - lastGroundY).ToString("F2") + "m 솟은 턱 (바위·벽이 길을 채움)");
+                    continue; // 막힌 높이를 발 높이로 삼지 않는다 (뒤 점들도 원래 바닥 기준으로 검사)
                 }
                 lastGroundY = groundY;
                 Vector3 bottom = new Vector3(p.x, groundY + StepHeight + BodyRadius, p.y);

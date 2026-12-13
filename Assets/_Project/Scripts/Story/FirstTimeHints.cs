@@ -203,7 +203,7 @@ public class FirstTimeHints : MonoBehaviour
         }
         if ((position - transform.position).sqrMagnitude < swarmHintRadius * swarmHintRadius)
         {
-            Try("swarm", "tutorial.swarm", LanternKey.DisplayName()); // 안내 글에 지금 설정된 랜턴 키 이름을 넣는다
+            Try("swarm", "tutorial.swarm", null); // 무엇이 오는지만 알린다. 피하는 법은 적지 않는다 (직접 알아내게)
         }
     }
 

@@ -135,10 +135,10 @@ public class LightEaterRules
     public int damage = 5;
     [Tooltip("돌에 맞은 뒤 흩어져 있는 시간")]
     public float scatterSeconds = 5f;
-    [Tooltip("빛을 먹은 뒤 배불러 쉬는 시간 (초). 이 동안은 불빛이 있어도 오지 않는다. 길게 둬서 자꾸 다시 덮치지 않게 한다")]
+    [Tooltip("(지금은 쓰지 않음: 쉬는 시간 = glowSeconds) 예전 '빛을 먹은 뒤 쉬는 시간'. 옛 값이 남아 있어도 영향 없다")]
     public float restAfterFeedSeconds = 25f;
-    [Tooltip("빛을 먹은 뒤 몸이 빛나는 시간 (초). 서서히 어두워진다")]
-    public float glowSeconds = 20f;
+    [Tooltip("빛을 먹은 뒤 몸이 빛나는 시간 (초). 서서히 어두워지고, 빛나는 동안은 불빛에 달려들지 않는다 (빛이 다 꺼지면 다시 노린다)")]
+    public float glowSeconds = 25f;
     [Tooltip("쫓던 불빛이 꺼지면(랜턴을 넣으면) 마지막 불빛 자리를 맴도는 시간 (초). 그 사이 다시 켜면 바로 덮친다")]
     public float searchSeconds = 6f;
     [Tooltip("켜진 화로 불이 이 거리 안에 있으면 무엇보다 먼저 불로 날아든다")]
