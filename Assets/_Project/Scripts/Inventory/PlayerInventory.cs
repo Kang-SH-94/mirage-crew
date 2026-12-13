@@ -104,6 +104,12 @@ public class PlayerInventory : MonoBehaviour
         return Data.TryAdd(kind, amount, out added);
     }
 
+    /// <summary>새 판 시작(혼자 하기 재시작): 가방을 통째로 비운다. 기름·돌·나무 조각·보물·도구 모두.</summary>
+    public void ResetForNewRun()
+    {
+        Data.Clear();
+    }
+
     /// <summary>번역표 키로 안내를 띄운다. 키의 글자에 {0}, {1}이 있으면 인자로 채운다.</summary>
     public void ShowNotice(string key, object argument0 = null, object argument1 = null)
     {

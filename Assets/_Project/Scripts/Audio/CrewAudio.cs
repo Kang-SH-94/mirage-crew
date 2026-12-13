@@ -49,6 +49,7 @@ public class CrewAudio : MonoBehaviour
     private float airTime;
     private int stepCounter;
     private bool jumpSoundPlayed;
+    private bool isDowned; // 쓰러졌거나 유령인 동안 true. 이때는 걷기·점프·착지 소리를 내지 않는다 (유령은 소리 없이 떠다닌다)
 
     private void Awake()
     {
@@ -82,6 +83,14 @@ public class CrewAudio : MonoBehaviour
 
     private void Update()
     {
+        if (isDowned)
+        {
+            // 유령의 움직임에는 소리를 넣지 않는다. 땅 상태만 따라가서 되살아날 때 착지 소리가 터지지 않게 한다.
+            wasGrounded = motion.IsGrounded;
+            airTime = 0f;
+            distanceAccumulator = 0f;
+            return;
+        }
         bool grounded = motion.IsGrounded;
         Vector3 position = transform.position;
 
@@ -163,11 +172,13 @@ public class CrewAudio : MonoBehaviour
 
     private void OnDied(DeathCause cause)
     {
+        isDowned = true;
         AudioDirector.PlaySfx(SfxNames.Death, transform.position, healthSoundVolume);
     }
 
     private void OnRespawned()
     {
+        isDowned = false;
         AudioDirector.PlaySfx(SfxNames.Respawn, transform.position, healthSoundVolume);
     }
 }
