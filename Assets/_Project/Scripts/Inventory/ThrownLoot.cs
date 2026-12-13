@@ -79,7 +79,9 @@ public class ThrownLoot : Interactable
 
     public override bool CanInteract(PlayerInteractor who)
     {
-        return phase == Phase.Resting && who.CarriedRelic == null && who.HeldLoot == null;
+        // 모양이 없으면(지워진 경우) 줍기 안내가 허공에 뜨므로 고르지 않는다
+        return phase == Phase.Resting && visual != null && who.CarriedRelic == null
+            && (who.HeldLoot == null || !who.HeldLoot.IsHolding); // HeldLoot는 늘 붙어 있는 부품이라 "들고 있는지"로 본다 (예전엔 던진 보물을 다시 못 주웠다)
     }
 
     public override void BeginInteraction(PlayerInteractor who)
