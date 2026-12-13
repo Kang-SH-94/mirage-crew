@@ -64,6 +64,15 @@ public static class MonsterRuleMath
     }
 
     /// <summary>
+    /// 몬스터가 사람을 칠 수 있는지: 손이 닿는 거리 안이고, 둘 사이에 벽이 없어야 한다.
+    /// 거리만 보면 벽 너머 사람도 맞는다 (테스트 지적: "수호 석상이 벽을 뚫고 공격해").
+    /// </summary>
+    public static bool CanStrike(float flatDistance, float hitRadius, bool clearLine)
+    {
+        return clearLine && flatDistance <= hitRadius;
+    }
+
+    /// <summary>
     /// 빛을 먹은 무리가 다시 불빛에 달려들 수 있는지: 몸이 빛나는 동안은 배불러 달려들지 않고, 빛이 다 꺼지면 다시 노린다.
     /// 사용자 결정 (2026-12-13): "빛이 안 날 때만 달려드는 걸로 하자" — 빛남이 곧 "지금은 안전" 신호라 눈으로 읽힌다.
     /// </summary>
