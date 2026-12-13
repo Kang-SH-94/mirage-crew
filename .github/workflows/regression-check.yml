@@ -54,3 +54,5 @@ jobs:
       - uses: actions/checkout@v4
       - name: Check .meta files
         run: python3 Tools/check_meta_files.py
+      - name: Check generated folders are git-ignored
+        run: python3 Tools/check_generated_ignored.py

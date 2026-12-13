@@ -27,7 +27,9 @@ public static class HudSprites
     public const string Wood = "hud_wood";
     public const string Gem = "hud_gem";
 
-    private const string Folder = "Assets/_Project/Art/UI/Hud";
+    // 코드로 그리는 결과물이라 git에 올리지 않는 Textures/Generated 아래에 둔다 (.gitignore).
+    // 예전 Art/UI/Hud는 .gitignore에 없어 Build 뒤 GitHub Desktop 변경 목록에 그림 파일이 떴다 (2026-12-13 테스트).
+    private const string Folder = "Assets/_Project/Art/Textures/Generated/Hud";
     private const int IconSize = 64;
     private const int PanelSize = 32;
     private const int PanelRadius = 11;   // 판 모서리 둥글기 (픽셀)
