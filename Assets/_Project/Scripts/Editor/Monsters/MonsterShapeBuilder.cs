@@ -427,17 +427,17 @@ public static class MonsterShapeBuilder
         ParticleSystem.MainModule main = particles.main;
         main.loop = false;
         main.playOnAwake = false;
-        main.duration = 0.6f;
-        main.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 1.3f);
-        main.startSpeed = new ParticleSystem.MinMaxCurve(0.4f, 1.4f);
+        main.duration = 1.3f; // 무리가 한 마리씩 타는 시간 동안 불똥이 이어서 난다 (LightEatersPose.burnSpreadSeconds)
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.9f, 1.8f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(0.3f, 1.0f);
         main.startSize = new ParticleSystem.MinMaxCurve(0.03f, 0.07f);
         main.startColor = new ParticleSystem.MinMaxGradient(TestMapMaterials.HexColor("#FFC27A"), TestMapMaterials.HexColor("#E8783E"));
         main.gravityModifier = -0.15f; // 뜨거운 불똥이라 살짝 떠오른다
         main.simulationSpace = ParticleSystemSimulationSpace.World;
-        main.maxParticles = 40;
+        main.maxParticles = 48;
         ParticleSystem.EmissionModule emission = particles.emission;
-        emission.rateOverTime = 0f;
-        emission.SetBursts(new[] { new ParticleSystem.Burst(0f, 28), new ParticleSystem.Burst(0.2f, 10) });
+        emission.rateOverTime = 26f;
+        emission.SetBursts(new[] { new ParticleSystem.Burst(0f, 8) }); // 맨 처음 불똥이 확 퍼진다 (번쩍임 없는 작은 점)
         ParticleSystem.ShapeModule shape = particles.shape;
         shape.shapeType = ParticleSystemShapeType.Sphere;
         shape.radius = 0.35f;
@@ -447,6 +447,50 @@ public static class MonsterShapeBuilder
         fade.SetKeys(
             new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(TestMapMaterials.HexColor("#8A5A3A"), 1f) },
             new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.8f, 0.5f), new GradientAlphaKey(0f, 1f) });
+        color.color = fade;
+        ParticleSystemRenderer renderer = go.GetComponent<ParticleSystemRenderer>();
+        renderer.sharedMaterial = TrapEffectsSetup.CreateOrLoadParticleMaterial();
+        renderer.renderMode = ParticleSystemRenderMode.Billboard;
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+
+        BuildSwarmBurnAsh(go.transform);
+    }
+
+    // 타고 남은 재 연기: 옅은 회갈색 덩이가 천천히 피어올라 흩어진다 (불똥 시스템의 자식이라 같이 한 번 난다).
+    // 투명도를 낮게(최대 0.22) 해서 눈이 편하고, 큰 덩이 몇 개뿐이라 비용이 작다.
+    private static void BuildSwarmBurnAsh(Transform parent)
+    {
+        GameObject go = new GameObject("BurnAsh");
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = new Vector3(0f, 0.2f, 0f);
+        ParticleSystem ash = go.AddComponent<ParticleSystem>();
+        ash.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        ParticleSystem.MainModule main = ash.main;
+        main.loop = false;
+        main.playOnAwake = false;
+        main.duration = 1.2f;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(1.8f, 2.8f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(0.15f, 0.4f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.35f, 0.6f);
+        main.startColor = new ParticleSystem.MinMaxGradient(TestMapMaterials.HexColor("#9A8F8A"), TestMapMaterials.HexColor("#6E6560"));
+        main.gravityModifier = -0.05f; // 가볍게 위로
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.maxParticles = 12;
+        ParticleSystem.EmissionModule emission = ash.emission;
+        emission.rateOverTime = 7f;
+        ParticleSystem.ShapeModule shape = ash.shape;
+        shape.shapeType = ParticleSystemShapeType.Sphere;
+        shape.radius = 0.3f;
+        ParticleSystem.SizeOverLifetimeModule size = ash.sizeOverLifetime;
+        size.enabled = true;
+        size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.6f), new Keyframe(1f, 1.5f))); // 피어오르며 퍼진다
+        ParticleSystem.ColorOverLifetimeModule color = ash.colorOverLifetime;
+        color.enabled = true;
+        Gradient fade = new Gradient();
+        fade.SetKeys(
+            new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+            new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.22f, 0.25f), new GradientAlphaKey(0f, 1f) });
         color.color = fade;
         ParticleSystemRenderer renderer = go.GetComponent<ParticleSystemRenderer>();
         renderer.sharedMaterial = TrapEffectsSetup.CreateOrLoadParticleMaterial();

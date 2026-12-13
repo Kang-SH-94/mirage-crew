@@ -38,6 +38,9 @@ public class MonsterView : MonoBehaviour
     [SerializeField, Tooltip("빛먹이 무리만: 화로 불에 타 사라질 때 튀는 불티 (몸 부모 밖에 있어 몸이 사라져도 남는다). 다른 몬스터는 비워 둔다")]
     private ParticleSystem burnEffect;
 
+    [SerializeField, Tooltip("빛먹이 무리만: 화로 불에 타는 데 걸리는 시간 (초). 이 동안 한 마리씩 달아오르고 오그라들며 사라진다 (몸을 통째로 줄이지 않는다)")]
+    private float burnSeconds = 1.6f;
+
     [SerializeField, Tooltip("자세 계산에 쓰는 빠르기 상한 (m/s). 순간이동한 프레임에 다리가 미친 듯이 도는 것을 막는다")]
     private float maxAnimatedSpeed = 14f;
 
@@ -46,6 +49,7 @@ public class MonsterView : MonoBehaviour
     private MonsterState state = MonsterState.Idle;
     private float stateStartTime;
     private float vanishTimer;     // 0보다 크면 사라지는 중
+    private bool burning;          // 사라지는 이유가 화로 불에 탄 것인지 (그러면 몸을 통째로 줄이지 않고 자세 쪽이 한 마리씩 태운다)
     private bool hidden;
     private Vector3 visualScale = Vector3.one;
     private Vector3 lastPosition;
@@ -118,8 +122,11 @@ public class MonsterView : MonoBehaviour
         if (newState == MonsterState.Gone)
         {
             vanishTimer = vanishSeconds; // 천천히 줄어들며 사라진다
+            burning = false;
             if (!hidden && kind == MonsterKind.LightEaters && FireBrazier.AnyLitNear(position + Vector3.up, BurnCheckRadius))
             {
+                burning = true;
+                vanishTimer = burnSeconds;
                 PlayBurn(position); // 불에 날아들어 탔다 (화로 곁에서 사라졌다). 상태가 바뀔 때 한 번만 찾는다
             }
         }
@@ -168,9 +175,10 @@ public class MonsterView : MonoBehaviour
     {
         AudioDirector.PlaySfx(SfxNames.SwarmBurn, position, 0.9f);
         LocalSwarmBurned?.Invoke(position);
+        FireBrazier.FlareNear(position + Vector3.up, BurnCheckRadius); // 불꽃이 잠깐 부드럽게 커진다
         if (burnEffect != null)
         {
-            burnEffect.Play(); // 한 번 터지는 불티 (반복 없음)
+            burnEffect.Play(true); // 불똥 + 재 연기(자식)를 한 번 낸다 (반복 없음)
         }
     }
 
@@ -178,6 +186,7 @@ public class MonsterView : MonoBehaviour
     {
         hidden = false;
         vanishTimer = 0f;
+        burning = false;
         if (visual != null)
         {
             visual.localScale = visualScale;
@@ -213,7 +222,7 @@ public class MonsterView : MonoBehaviour
         if (vanishTimer > 0f)
         {
             vanishTimer -= deltaTime;
-            if (visual != null)
+            if (visual != null && !burning)
             {
                 visual.localScale = visualScale * Mathf.Clamp01(vanishTimer / Mathf.Max(0.01f, vanishSeconds));
             }

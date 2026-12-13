@@ -45,6 +45,68 @@ public class FireBrazier : Interactable
     private PlayerInteractor cachedWho;
     private LanternRaise cachedLantern;
 
+    // 빛먹이 무리가 타 들어올 때 불꽃이 잠깐 부드럽게 커진다 (번쩍이지 않게 불빛 세기만 천천히 +35%, 소리 없음)
+    private const float FlareSeconds = 0.9f;
+    private const float FlareExtra = 0.35f;
+    private Light[] flameLights;
+    private float[] baseLightIntensity;
+    private float flareTime = -1f;
+
+    /// <summary>position에서 radius 안의 불붙은 화로를 잠깐 키운다 (빛먹이가 탈 때). 화면 효과만.</summary>
+    public static void FlareNear(Vector3 position, float radius)
+    {
+        for (int i = 0; i < active.Count; i++)
+        {
+            FireBrazier brazier = active[i];
+            if (brazier.lit && (brazier.FirePosition - position).sqrMagnitude <= radius * radius)
+            {
+                brazier.StartFlare();
+            }
+        }
+    }
+
+    private void StartFlare()
+    {
+        if (flameLights == null)
+        {
+            // 처음 한 번만 불빛을 찾아 둔다 (매 프레임 아님)
+            System.Collections.Generic.List<Light> found = new System.Collections.Generic.List<Light>(2);
+            for (int i = 0; fireParts != null && i < fireParts.Length; i++)
+            {
+                if (fireParts[i] != null)
+                {
+                    found.AddRange(fireParts[i].GetComponentsInChildren<Light>(true));
+                }
+            }
+            flameLights = found.ToArray();
+            baseLightIntensity = new float[flameLights.Length];
+            for (int i = 0; i < flameLights.Length; i++)
+            {
+                baseLightIntensity[i] = flameLights[i].intensity;
+            }
+        }
+        flareTime = 0f;
+        enabled = true; // 커지는 동안만 Update를 돌린다
+    }
+
+    private void UpdateFlare()
+    {
+        flareTime += Time.deltaTime;
+        float t = Mathf.Clamp01(flareTime / FlareSeconds);
+        float bump = Mathf.Sin(Mathf.PI * t); // 천천히 커졌다 천천히 돌아온다
+        for (int i = 0; i < flameLights.Length; i++)
+        {
+            if (flameLights[i] != null)
+            {
+                flameLights[i].intensity = baseLightIntensity[i] * (1f + FlareExtra * bump);
+            }
+        }
+        if (t >= 1f)
+        {
+            flareTime = -1f;
+        }
+    }
+
     public bool IsLit => lit;
     public Vector3 FirePosition => firePoint != null ? firePoint.position : transform.position + Vector3.up * 0.6f;
     public override float Progress01 => user != null ? Mathf.Clamp01(holdTime / holdSeconds) : -1f;
@@ -156,9 +218,13 @@ public class FireBrazier : Interactable
 
     private void Update()
     {
+        if (flareTime >= 0f)
+        {
+            UpdateFlare();
+        }
         if (user == null)
         {
-            enabled = false;
+            enabled = flareTime >= 0f; // 불꽃이 커지는 중이면 계속 돈다
             return;
         }
         if (!user.IsInteractHeld || !CanInteract(user))

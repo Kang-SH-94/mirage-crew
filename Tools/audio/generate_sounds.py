@@ -411,13 +411,20 @@ def make_monster_sfx():
     for k in range(5):
         place(whoomp, band(noise(0.03), 900, 3500) * env_exp(0.03, 0.006), 0.35 + k * 0.15 + r.uniform(0, 0.06), 0.35)
     s["brazier_light"] = fade(norm(whoomp, 0.45), 40)
-    # 빛먹이 무리가 불에 타 버림: 날개 붕붕이 잦아들며 타닥타닥 튀는 소리 + 낮은 "화르륵"
-    t = t_axis(1.4)
-    burn = np.sin(2 * np.pi * (200 - 70 * t) * t) * env_exp(1.4, 0.35) * 0.25
-    burn += band(noise(1.4), 120, 900) * env_swell(1.4, 0.25) * 0.6
-    for k in range(9):
-        place(burn, band(noise(0.025), 1000, 4000) * env_exp(0.025, 0.005), 0.1 + k * 0.12 + r.uniform(0, 0.05), 0.5 - k * 0.04)
-    s["monster_swarm_burn"] = fade(norm(burn, 0.45), 40)
+    # 빛먹이 무리가 불에 타 버림 (2026-12-13 개선): 부드럽게 커지는 "화르륵" + 점점 뜸해지는 타닥 + 낮아지며 잦아드는 날갯짓
+    # 가장 마지막에 사라지는 한 마리의 가는 "치익". 날카로운 고음 없이 낮고 부드럽게.
+    dur = 2.2
+    tt = t_axis(dur)
+    burn = band(noise(dur), 90, 800) * env_swell(dur, 0.2) * 0.55                       # 화르륵
+    flutter_freq = 210 - 90 * (tt / dur)                                                # 날갯짓 소리가 낮아지며
+    flutter = np.sin(2 * np.pi * np.cumsum(flutter_freq) / SR) * (0.6 + 0.4 * np.sin(2 * np.pi * 22 * tt))
+    burn += flutter * np.exp(-tt / 0.7) * 0.22                                          # 잦아든다
+    n_ticks = 14
+    for k in range(n_ticks):                                                             # 타닥: 처음엔 촘촘, 갈수록 뜸하게
+        at = 0.12 + (k / n_ticks) ** 1.6 * 1.6 + r.uniform(0, 0.04)
+        place(burn, band(noise(0.025), 900, 3800) * env_exp(0.025, 0.005), at, 0.5 * (1 - 0.6 * k / n_ticks))
+    place(burn, band(noise(0.5), 1500, 5000) * env_swell(0.5, 0.3) * 0.12, 1.55, 1.0)  # 마지막 가는 치익
+    s["monster_swarm_burn"] = fade(norm(burn, 0.45), 60)
     return s
 
 
