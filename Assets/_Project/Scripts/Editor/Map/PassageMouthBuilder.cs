@@ -561,7 +561,15 @@ public static class PassageMouthBuilder
         {
             float z0 = depth * k / DepthSlices;
             float z1 = depth * (k + 1) / DepthSlices;
-            List<int> innerTriangles = shadeTriangles[ShadeIndex((float)k / DepthSlices)];
+            int shade = ShadeIndex((float)k / DepthSlices);
+            if (openBack)
+            {
+                // 떠나는 굴은 뒤로 꺾인 굴이 등불로 밝게 이어진다. 안쪽 끝을 어둠(칸 3)·아주 어두운 바위(칸 2)로 칠하면
+                // 밝은 입구와 밝은 꺾인 굴 사이에 새까만 구간이 생겨 "굴이 끊어졌다"로 보였다 (2026-12-13 테스트).
+                // 꺾인 굴 안쪽과 같은 밝기(칸 1)까지만 어둡게 해서 벽이 끊김 없이 이어지게 한다.
+                shade = Mathf.Min(shade, 1);
+            }
+            List<int> innerTriangles = shadeTriangles[shade];
             for (int i = 0; i < count - 1; i++)
             {
                 // 바깥: 바깥쪽(가운데에서 멀어지는 쪽)을 본다

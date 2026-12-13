@@ -87,7 +87,8 @@ public static class WideSaltFlatsRegionBuilder
         nature.SetParent(root, false);
         BuildIslandNature(nature, clear, mapSeed);
         // 가장자리 능선 발치의 무너진 돌무더기 (BorderRidgeShape 시안: 곧은 벽 대신 자연 능선)
-        BorderRidgeShape.BuildFootScree(nature, WideSaltFlatsLayout.Height, WideSaltFlatsLayout.BorderStart, WideRegionKit.HalfSize - 2f, m.boulder, mapSeed.Stream("salt/borderScree"));
+        BorderRidgeShape.BuildFootScree(nature, WideSaltFlatsLayout.Height, WideSaltFlatsLayout.BorderStart, WideRegionKit.HalfSize - 2f, m.boulder, mapSeed.Stream("salt/borderScree"),
+            (x, z) => WideRegionKit.NearExitTunnel(x, z, WideSaltFlatsLayout.ExitMouth, WideSaltFlatsLayout.ExitTunnelDepth));
         BuildSaltPillars(nature, clear, mapSeed.Stream("salt/pillars"));
         BuildDriftwood(nature, clear, mapSeed.Stream("salt/driftwood"));
 
@@ -318,6 +319,8 @@ public static class WideSaltFlatsRegionBuilder
     {
         List<Vector2> main = new List<Vector2>(WideSaltFlatsLayout.MainPath);
         main.Add(WideSaltFlatsLayout.ExitMouth + Vector2.up * (WideSaltFlatsLayout.ExitTunnelDepth - 1.5f));
+        // 굴 안(곧은 굴 끝 → 꺾인 굴 끝)까지 사람 몸으로 걸어 보고, 그 안의 장식을 치운다 (2026-12-13 테스트: 굴 깊숙이 돌덩이)
+        WideRegionKit.AddExitTunnelRoute(main, WideSaltFlatsLayout.ExitMouth, WideSaltFlatsLayout.ExitTunnelDepth);
         float width = WideRegionKit.PathHalfWidth + 0.2f;
         return new List<ProtectedZoneCheck.Route>
         {
