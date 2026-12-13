@@ -153,7 +153,7 @@ public static class BagWindowBuilder
         fuelFillRect.offsetMin = new Vector2(2f, 2f);
         fuelFillRect.offsetMax = new Vector2(-2f, -2f);
 
-        // ---- 버튼: 랜턴 들기·넣기 (L), 닫기 (Tab) ----
+        // ---- 버튼: 랜턴 들기·넣기 (랜턴 키, 기본 R), 닫기 (Tab) ----
         Button lanternButton = MakeButton("LanternToggle", b, LanternButtonColor, TextColor, out Text lanternText);
         Place(lanternButton.gameObject, 740f, 700f, 200f, 58f);
         lanternText.fontSize = 23;

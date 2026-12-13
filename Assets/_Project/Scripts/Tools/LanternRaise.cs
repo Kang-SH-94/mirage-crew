@@ -6,7 +6,7 @@
 // 붙이는 곳: 플레이어 오브젝트 (몬스터 시스템 만들기 도구가 붙인다). 랜턴 모양은 카메라 자식 "HeldLantern".
 //
 // 1인칭 랜턴 모양 (테스트 지적 2026-12-12 "1인칭 랜턴이 이상하다"를 고친 방식):
-//   - 랜턴은 장비다 (2026-12-12 사용자 결정): 기본은 맨손이고, L 키나 가방 창에서 꺼내 들면 아래에서 올라온다.
+//   - 랜턴은 장비다 (2026-12-12 사용자 결정): 기본은 맨손이고, 랜턴 키(기본 R)나 가방 창에서 꺼내 들면 아래에서 올라온다.
 //     넣으면 화면 아래로 내려가 사라지고 불빛도 꺼진다. 손에 든 동안에만 오른쪽 클릭으로 들어 올릴 수 있다.
 //   - 랜턴은 늘 왼손에 하나만 든다. 밝은 곳·어두운 곳 모두 같은 모양 (예전에는 지역에 따라 오른쪽/왼쪽, 모양도 두 가지였다).
 //   - 랜턴 몸통이 화면 안에 다 보이는 높이에 든다 (예전에는 화면 아래에 잘려 고리와 주먹만 보였다).
@@ -120,7 +120,7 @@ public class LanternRaise : MonoBehaviour
     private bool wasLit = true;
     private bool wasShownLit = true;
 
-    // 랜턴을 손에 들었는지 (장비, L 키). 기본은 맨손이라 랜턴 모양도 손도 화면에 없다.
+    // 랜턴을 손에 들었는지 (장비, 랜턴 키). 기본은 맨손이라 랜턴 모양도 손도 화면에 없다.
     // 넣어 두면 화면 아래로 내려가 사라지고, 들면 아래에서 올라온다 (왼손이 바쁠 때 내려 두는 것과 같은 움직임).
     public bool IsEquipped => regionLantern == null || regionLantern.IsPlayerOn;
 
@@ -262,7 +262,7 @@ public class LanternRaise : MonoBehaviour
             }
             LitChanged?.Invoke(lit);
         }
-        // 화면 앞 랜턴이 "불 켜진 모양"인지: 빛먹이에게 안 꺼졌고, 스위치(L 키, CrewLantern)도 켜져 있을 때
+        // 화면 앞 랜턴이 "불 켜진 모양"인지: 빛먹이에게 안 꺼졌고, 스위치(랜턴 키, CrewLantern)도 켜져 있을 때
         bool shownLit = ShowsFlame;
         if (shownLit != wasShownLit)
         {

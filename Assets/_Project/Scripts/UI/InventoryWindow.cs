@@ -68,7 +68,7 @@ public class InventoryWindow : GameplayPanel
     [SerializeField, Tooltip("손 칸 아래 글자 (손: 랜턴 / 손: 비어 있음)")]
     private Text handLabel;
 
-    [SerializeField, Tooltip("랜턴 들기·넣기 버튼 (L 키와 같다)")]
+    [SerializeField, Tooltip("랜턴 들기·넣기 버튼 (랜턴 키와 같다, 기본 R)")]
     private Button lanternToggleButton;
 
     [SerializeField] private Text lanternToggleText;
@@ -457,7 +457,8 @@ public class InventoryWindow : GameplayPanel
         bool held = itemUser != null && itemUser.IsLanternOn();
         if (lanternToggleText != null)
         {
-            lanternToggleText.text = Localization.Get(held ? "lantern.toggle.turnOff" : "lantern.toggle.turnOn");
+            // 버튼 글자에 지금 정해진 랜턴 키 이름을 넣는다 (옵션에서 키를 바꿀 수 있다).
+            lanternToggleText.text = string.Format(Localization.Get(held ? "lantern.toggle.turnOff" : "lantern.toggle.turnOn"), LanternKey.DisplayName());
         }
         if (handIcon != null)
         {

@@ -115,7 +115,7 @@ public class InventoryStripView : MonoBehaviour
         ShowFuel();
         if (hintText != null)
         {
-            hintText.text = Localization.Get("hud.bagHint");
+            hintText.text = string.Format(Localization.Get("hud.bagHint"), LanternKey.DisplayName()); // 바뀌었을 때만 불린다
         }
     }
 

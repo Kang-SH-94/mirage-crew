@@ -104,7 +104,7 @@ public class DarkUnease : MonoBehaviour
         int stage = unease >= 0.9f ? 2 : (unease >= 0.45f ? 1 : 0);
         if (stage > shownStage && inventory != null)
         {
-            inventory.ShowNotice(stage == 2 ? "dark.unease2" : "dark.unease1");
+            inventory.ShowNotice(stage == 2 ? "dark.unease2" : "dark.unease1", LanternKey.DisplayName()); // unease2에는 {0}이 없어 그냥 무시된다
         }
         if (unease < 0.2f) { shownStage = 0; } else if (stage > shownStage) { shownStage = stage; }
     }
