@@ -129,7 +129,8 @@ public static class WideSporeBogRegionBuilder
             treasurePositions[lootSpots.Length + i] = extraLoot[i];
         }
         // 늪에는 탐험가가 잃어버린 짐(주머니·동전)과 버섯 사이 원석이 많다
-        LootKind[] kindCycle = { LootKind.ExplorerPouch, LootKind.RoughGem, LootKind.OldCoins, LootKind.ExplorerPouch, LootKind.IdolFragment };
+        // 땅에 놓이는 보물은 여행 중 떨어뜨렸을 법한 것(동전, 주머니, 원석)만 둔다. 우상 조각은 유적 신전에서만 (2026-12-13 테스트 지적).
+        LootKind[] kindCycle = { LootKind.ExplorerPouch, LootKind.RoughGem, LootKind.OldCoins, LootKind.ExplorerPouch, LootKind.RoughGem };
         region.treasureKinds = new LootKind[treasurePositions.Length];
         for (int i = 0; i < region.treasureKinds.Length; i++)
         {

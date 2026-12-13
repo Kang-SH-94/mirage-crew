@@ -145,12 +145,13 @@ public static class WideCaveRegionBuilder
         AddLoot(kit, loot, reserved, loop, 70f, 1.2f);
         AddLoot(kit, loot, reserved, deep, 30f, -1f);
         AddLoot(kit, loot, reserved, deep, 44.5f, 1.8f);
+        // 땅에 놓이는 보물은 여행 중 떨어뜨렸을 법한 것(동전, 주머니, 원석)만 둔다. 우상 조각은 유적 신전에서만 (2026-12-13 테스트 지적).
         LootKind[] kinds =
         {
             LootKind.OldCoins, LootKind.ExplorerPouch, LootKind.RoughGem, LootKind.OldCoins, LootKind.ExplorerPouch,
-            LootKind.RoughGem, LootKind.OldCoins, LootKind.ExplorerPouch, LootKind.IdolFragment, LootKind.OldCoins,
-            LootKind.OldCoins, LootKind.RoughGem, LootKind.ExplorerPouch, LootKind.IdolFragment, LootKind.RoughGem,
-            LootKind.OldCoins, LootKind.ExplorerPouch, LootKind.IdolFragment,
+            LootKind.RoughGem, LootKind.OldCoins, LootKind.ExplorerPouch, LootKind.RoughGem, LootKind.OldCoins,
+            LootKind.OldCoins, LootKind.RoughGem, LootKind.ExplorerPouch, LootKind.RoughGem, LootKind.RoughGem,
+            LootKind.OldCoins, LootKind.ExplorerPouch, LootKind.RoughGem,
         };
 
         // 상자 (번호 순서로 보통 / 작은 궤짝 / 큰 보물상자 / 보통): 막다른 굴 끝 셋 + 쉼터. 앞면은 들어온 쪽을 본다.

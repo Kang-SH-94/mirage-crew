@@ -519,6 +519,14 @@ public static class TestMapBuilder
                 FallenExplorerRemainsBuilder.BuildShelter(parent, positions[i], yaw,
                     p => TestMapLayout.GetSurfaceHeight(p.x, p.y), materials);
             }
+            else if (kind == LootKind.RoughGem && i < 7)
+            {
+                // 땅 위 원석(바위 계단 위 두 곳은 이미 바위 위라서 뺀다)도 길 한가운데 홀로 두지 않고 바위 곁에 둔다
+                Vector2 toCamp = TestMapLayout.CampCenter - new Vector2(positions[i].x, positions[i].z);
+                float yaw = Mathf.Atan2(toCamp.x, toCamp.y) * Mathf.Rad2Deg;
+                FallenExplorerRemainsBuilder.BuildRockBeside(parent, positions[i], yaw,
+                    p => TestMapLayout.GetSurfaceHeight(p.x, p.y), materials);
+            }
             pickups[i] = treasure.GetComponent<TreasurePickup>(); // 번호와 서버 연결은 RewardSystemBuilder가 한다
         }
         return pickups;

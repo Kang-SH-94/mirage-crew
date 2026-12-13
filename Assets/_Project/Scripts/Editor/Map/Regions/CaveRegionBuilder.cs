@@ -138,7 +138,8 @@ public static class CaveRegionBuilder
             new[] { PointAt(main, 13f, 0.3f), PointAt(main, 29f, -0.6f), PointAt(branch, 13.8f, 0.2f) }, // 곁굴 함정은 막다른 끝 보물(15.5) 바로 앞 (욕심 테스트)
             new[] { 10f, 75f, 40f }, true); // 실내: 동굴 바닥 돌 덮개
         // 막다른 곁굴 끝 보물이 가장 비싸다 (우상 조각). 길 위 보물은 싸게.
-        result.treasureKinds = new[] { LootKind.OldCoins, LootKind.RoughGem, LootKind.ExplorerPouch, LootKind.IdolFragment };
+        // 땅에 놓이는 보물은 여행 중 떨어뜨렸을 법한 것(동전, 주머니, 원석)만 둔다. 우상 조각은 유적 신전에서만 (2026-12-13 테스트 지적).
+        result.treasureKinds = new[] { LootKind.OldCoins, LootKind.RoughGem, LootKind.ExplorerPouch, LootKind.RoughGem };
         result.treasures = RegionContentBuilder.BuildTreasures(root, materials,
             new[] { PointAt(main, 10f, -1.5f), PointAt(main, 26f, -3.0f), PointAt(main, 37f, 1.6f), PointAt(branch, 15.5f, 0.4f) },
             result.treasureKinds);

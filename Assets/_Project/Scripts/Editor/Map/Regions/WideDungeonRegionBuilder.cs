@@ -676,7 +676,7 @@ public static class WideDungeonRegionBuilder
                 else
                 {
                     lootPoints.Add(Floor(far.x, far.y));
-                    lootKinds.Add(r.treeDepth > 8 ? LootKind.IdolFragment : LootKind.RoughGem);
+                    lootKinds.Add(r.treeDepth > 8 ? LootKind.RoughGem : LootKind.RoughGem);
                 }
                 Vector2 trap = Vector2.Lerp(door, far, 0.55f);
                 trapPoints.Add(Floor(trap.x, trap.y));

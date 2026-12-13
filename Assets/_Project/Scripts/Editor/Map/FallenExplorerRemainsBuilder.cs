@@ -151,6 +151,25 @@ public static class FallenExplorerRemainsBuilder
         return site;
     }
 
+    /// <summary>
+    /// 땅에 놓인 원석 곁에 바위를 하나 기대어 둔다 (2026-12-13 테스트 지적: 길 한가운데 홀로 서 있는 보물이 뜬금없다).
+    /// 원석은 바위 틈에서 자란 결정이라, 길 쪽을 보고 선 결정 곁(뒤쪽 옆)에 큰 바위 하나 + 작은 돌 하나를 둔다.
+    /// </summary>
+    public static Transform BuildRockBeside(Transform parent, Vector3 center, float forwardYaw,
+        Func<Vector2, float> groundAt, TestMapMaterials m)
+    {
+        Transform site = new GameObject("GemRockSite").transform;
+        site.SetParent(parent, false);
+        float yawRad = forwardYaw * Mathf.Deg2Rad;
+        Vector2 forward = new Vector2(Mathf.Sin(yawRad), Mathf.Cos(yawRad));
+        Vector2 right = new Vector2(forward.y, -forward.x);
+        Vector2 origin = new Vector2(center.x, center.z);
+        Mesh rock = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_A", 1, 0.16f, 21);
+        AddShelterRock(site, rock, m, origin, groundAt, -forward * 1.15f + right * 0.55f, new Vector3(0.85f, 0.65f, 0.8f), 40f);
+        AddShelterRock(site, rock, m, origin, groundAt, -forward * 0.55f + right * 1.35f, new Vector3(0.38f, 0.28f, 0.36f), 110f);
+        return site;
+    }
+
     private static void AddShelterRock(Transform site, Mesh rock, TestMapMaterials m, Vector2 origin,
         Func<Vector2, float> groundAt, Vector2 offset, Vector3 radii, float yaw)
     {
