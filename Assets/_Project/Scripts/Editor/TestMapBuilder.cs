@@ -469,7 +469,7 @@ public static class TestMapBuilder
         LootKind.IdolFragment,    // 언덕 꼭대기
         LootKind.RoughGem,        // 가시 발판 바로 옆
         LootKind.IdolFragment,    // 꺼지는 땅 너머
-        LootKind.ExplorerPouch,   // 다리 건너편: 다리를 건너다 변을 당한 모험가의 돌무덤 (유품)
+        LootKind.ExplorerPouch,   // 다리 건너편: 다리를 건너다 변을 당한 모험가의 흩어진 짐 (유품)
         LootKind.RoughGem,        // 남서쪽 구석
         LootKind.OldCoins,        // 북서쪽 숲 속: 길 잃고 쓰러진 모험가의 배낭 (유품)
         LootKind.RoughGem,        // 바위 계단 2번째 위

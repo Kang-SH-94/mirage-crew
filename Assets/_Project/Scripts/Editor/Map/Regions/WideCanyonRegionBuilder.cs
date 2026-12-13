@@ -329,7 +329,7 @@ public static class WideCanyonRegionBuilder
         return System.Array.IndexOf(MoneyRemainsSpots, lootIndex) >= 0;
     }
 
-    // 보물 번호별 종류. 돈 자리(유품)는 주머니(돌무덤)와 동전(배낭)을 번갈아, 나머지는 원석 둘에 우상 하나 비율로.
+    // 보물 번호별 종류. 돈 자리(유품)는 주머니(흩어진 소지품)와 동전(찢긴 배낭)을 번갈아, 나머지는 원석 둘에 우상 하나 비율로.
     private static LootKind LootKindAt(int lootIndex)
     {
         int remainsNumber = System.Array.IndexOf(MoneyRemainsSpots, lootIndex);

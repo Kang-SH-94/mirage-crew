@@ -2,7 +2,7 @@
 // LootShapeBuilder.cs  (에디터 전용)
 // 역할: 땅에서 줍는 보물 네 종류의 모양을 만든다. 진짜 보물과 환각 속 가짜 보물이 이 함수 하나로 만들어진다.
 //         옛 동전       : 죽은 모험가의 무너진 배낭(유품 A), 입구에서 쏟아진 동전 더미
-//         탐험가 주머니 : 모험가의 돌무덤과 모자 쓴 지팡이(유품 B), 앞에 놓인 가죽 주머니 (모양은 FallenExplorerRemainsBuilder)
+//         탐험가 주머니 : 흩어진 소지품 사이 모래에 묻힌 가죽 주머니(유품 B) (모양은 FallenExplorerRemainsBuilder)
 //         원석          : 땅 위에 따로 놓인 육각기둥 결정 다발 (바위·흙 받침 없음)
 //         우상 조각     : 땅 위에 똑바로 선 작은 금빛 조각상 (받침판·몸통·얼굴·눈·관이 보인다)
 // 읽기 규칙 (테스트 지적 "보물이 왜 돌이랑 합쳐져 있어?"): 보물은 한눈에 "줍는 물건"으로 보여야 한다.
@@ -103,14 +103,14 @@ public static class LootShapeBuilder
 
     private static void BuildExplorerPouch(Transform visual, Transform setting, TestMapMaterials m)
     {
-        // 돌무덤 + 꽂힌 지팡이 + 걸린 모자 (FallenExplorerRemainsBuilder): 먼저 왔다가 죽은 탐험가를 동료가 묻어 준 자리.
-        // 주머니는 무덤 앞 땅에 놓인 유품이다. 주워 가도 무덤은 남는다.
-        FallenExplorerRemainsBuilder.BuildCairn(setting, m);
+        // 흩어진 소지품 (FallenExplorerRemainsBuilder): 먼저 왔다가 죽었고 아무도 거두지 못한 탐험가의 짐.
+        // 주머니는 모래에 반쯤 묻혀 있다. 주워 가도 둘레 소지품은 남는다.
+        FallenExplorerRemainsBuilder.BuildScatteredGear(setting, m);
 
         // 가죽 돈주머니: 끈으로 졸라맨 입구, 주름진 입구 천, 매듭과 늘어진 끈, 솔기, 덧댄 조각 (PouchBuilder).
         // 입구가 +X 쪽으로 기울어 그쪽으로 동전이 흘러나왔다.
-        visual.localPosition = new Vector3(-0.05f, 0f, 0.2f); // 무덤 앞 (+Z = 길 쪽)
-        PouchBuilder.Build(visual, "Pouch", Vector3.zero, 0.09f, -12f, LeatherMaterial(), m.plankDark, m.rope, m.tentCanvas);
+        visual.localPosition = new Vector3(0.05f, -0.015f, 0.06f); // 모래에 살짝 묻힘
+        PouchBuilder.Build(visual, "Pouch", Vector3.zero, 0.1f, -38f, LeatherMaterial(), m.plankDark, m.rope, m.tentCanvas);
 
         // 입구에서 흘러나온 동전: 땅에 납작하게 누운 세 닢 + 주머니에 기대 선 한 닢 (입구에서 멀어질수록 드문드문)
         Mesh coin = NatureMeshLibrary.GetTaperedCylinder("Taper_Coin", 0.045f, 0.045f, 0.012f, 12);
