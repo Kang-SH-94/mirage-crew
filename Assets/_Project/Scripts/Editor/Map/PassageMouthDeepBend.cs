@@ -12,7 +12,8 @@
 //   곧은 굴 끝(z = depth, 바닥 -DescentDepth)에서 같은 단면(PassageMouthBuilder.InnerOutline)으로 이어
 //   반지름 TurnRadius로 TurnDegrees만큼 왼쪽으로 돌고, TailLength만큼 곧게 간 뒤 어둠 판으로 끝난다.
 //   그동안 바닥은 ExtraDrop만큼 더 내려간다. 바깥 껍질도 닫아서 어느 쪽에서 봐도 구멍이 없다 (CLAUDE.md 11번: 닫힌 메시).
-//   통로 상자(굴 안 0.6 지점)에서 넘어가므로 사람은 꺾인 굴에 들어가지 않는다 → 충돌체를 두지 않는다 (보이기만 하는 곳).
+//   원정 맵은 통로 상자(굴 안 0.6 지점)에서 넘어가지만, 넓은 테스트 맵에서는 사람이 꺾인 굴 끝까지 걸어 들어온다.
+//   그래서 메시 충돌체를 둔다: 벽을 뚫고 나가 굴 바깥 빈 곳(검은 틈)으로 빠지지 않고, 바닥을 밟고 걷는다 (2026-12-13 테스트).
 //
 // 성능: 메시 하나(점 약 2천 개) + 등불 넷(그림자 없는 점 조명) + 새어 나오는 빛 하나. 지역마다 떠나는 굴은 하나뿐이다.
 // =============================================================================
@@ -47,6 +48,7 @@ public static class PassageMouthDeepBend
         {
             rock, PassageMouthBuilder.GetShadedRock(rock, PassageMouthBuilder.ShadeBrightness[0]), darkness,
         };
+        body.AddComponent<MeshCollider>().sharedMesh = mesh;
 
         BuildTimberFrames(root, materials, depth);
         BuildLanternLine(root, materials, depth, centers);
@@ -108,6 +110,20 @@ public static class PassageMouthDeepBend
         {
             return false; // 곧은 굴 구간은 각 지형 공식이 이미 판다
         }
+        float best = DistanceToCenterLine(localX, localZ, depth, turn, out float bestY);
+        if (best > PassageMouthBuilder.InnerHalfWidth + CutMargin)
+        {
+            return false;
+        }
+        floor = bestY - 0.15f; // 굴 바닥 면보다 조금 아래 (지형 칸 사이 비스듬한 면이 바닥을 뚫고 올라오지 않게)
+        return true;
+    }
+
+    /// <summary>
+    /// 꺾인 굴 중심선(위에서 본 선)까지의 거리. floorY = 가장 가까운 점의 굴 바닥 높이(굴 입구 기준).
+    /// </summary>
+    public static float DistanceToCenterLine(float localX, float localZ, float depth, float turn, out float floorY)
+    {
         if (cachedCenters.Count == 0 || cachedDepth != depth || cachedTurn != turn)
         {
             cachedCenters.Clear();
@@ -117,7 +133,7 @@ public static class PassageMouthDeepBend
             cachedTurn = turn;
         }
         float best = float.MaxValue;
-        float bestY = 0f;
+        floorY = 0f;
         for (int k = 0; k < cachedCenters.Count - 1; k++)
         {
             Vector3 a = cachedCenters[k];
@@ -129,15 +145,42 @@ public static class PassageMouthDeepBend
             if (distance < best)
             {
                 best = distance;
-                bestY = Mathf.Lerp(a.y, b.y, t);
+                floorY = Mathf.Lerp(a.y, b.y, t);
             }
         }
-        if (best > PassageMouthBuilder.InnerHalfWidth + CutMargin)
+        return best;
+    }
+
+    /// <summary>
+    /// 떠나는 굴 안 공간(곧은 굴 + 꺾인 굴, 바위 껍질까지)에 margin을 더한 범위 안인지. 굴 입구 기준 좌표.
+    /// 맵 장식(가장자리 발치 돌무더기 등)이 굴 안에 생기지 않게 묻는다 (2026-12-13 테스트: "안쪽 깊숙한 곳에 돌덩이").
+    /// </summary>
+    public static bool IsInsideTunnelSpace(float localX, float localZ, float depth, float turn, float margin)
+    {
+        if (localZ > -1f && localZ < depth + 0.5f && Mathf.Abs(localX) < PassageMouthBuilder.InnerHalfWidth + margin)
         {
-            return false;
+            return true;
         }
-        floor = bestY - 0.15f; // 굴 바닥 면보다 조금 아래 (지형 칸 사이 비스듬한 면이 바닥을 뚫고 올라오지 않게)
-        return true;
+        return DistanceToCenterLine(localX, localZ, depth, turn, out _) < PassageMouthBuilder.InnerHalfWidth * OuterScaleX + margin;
+    }
+
+    /// <summary>
+    /// 꺾인 굴 바닥을 따라 걷는 길 점들 (굴 입구 기준 x, z). 보호 구역 길 검사(ProtectedZoneCheck)가 굴 끝까지 사람 몸으로 걸어 보게
+    /// 맵의 본길 끝에 붙인다. 끝의 어둠 판 1m 앞에서 멈춘다.
+    /// </summary>
+    public static List<Vector2> RoutePoints(float depth, float turn)
+    {
+        List<Vector3> centers = new List<Vector3>();
+        List<Vector3> forwards = new List<Vector3>();
+        SampleCenterLine(depth, turn, centers, forwards);
+        List<Vector2> points = new List<Vector2>();
+        for (int k = 0; k < centers.Count - 1; k += 2)
+        {
+            points.Add(new Vector2(centers[k].x, centers[k].z));
+        }
+        Vector3 end = centers[centers.Count - 1] - forwards[forwards.Count - 1] * 1f;
+        points.Add(new Vector2(end.x, end.z));
+        return points;
     }
 
     // 굴 안쪽 벽 바깥으로 이만큼 더 판다. 지형 점 간격이 1m(대각선 1.41m)라 판 곳 경계의 비탈이 그만큼 안쪽까지 기울어 들어온다.

@@ -90,7 +90,8 @@ public static class WideMineRegionBuilder
         nature.SetParent(root, false);
         BuildMineNature(nature, clear, mapSeed);
         // 가장자리 능선 발치의 무너진 돌무더기 (BorderRidgeShape 시안: 곧은 벽 대신 자연 능선)
-        BorderRidgeShape.BuildFootScree(nature, WideMineLayout.Height, WideMineLayout.BorderStart, WideRegionKit.HalfSize - 2f, m.boulder, mapSeed.Stream("mine/borderScree"));
+        BorderRidgeShape.BuildFootScree(nature, WideMineLayout.Height, WideMineLayout.BorderStart, WideRegionKit.HalfSize - 2f, m.boulder, mapSeed.Stream("mine/borderScree"),
+            (x, z) => WideRegionKit.NearExitTunnel(x, z, WideMineLayout.ExitMouth, WideMineLayout.ExitTunnelDepth));
 
         // ---- 보물·함정·환각 자리 ----
         RegionBuildResult region = new RegionBuildResult
@@ -354,6 +355,8 @@ public static class WideMineRegionBuilder
     {
         List<Vector2> main = new List<Vector2>(WideMineLayout.MainPath);
         main.Add(WideMineLayout.ExitMouth + Vector2.up * (WideMineLayout.ExitTunnelDepth - 1.5f));
+        // 굴 안(곧은 굴 끝 → 꺾인 굴 끝)까지 사람 몸으로 걸어 보고, 그 안의 장식을 치운다 (2026-12-13 테스트: 굴 깊숙이 돌덩이)
+        WideRegionKit.AddExitTunnelRoute(main, WideMineLayout.ExitMouth, WideMineLayout.ExitTunnelDepth);
         float width = WideRegionKit.PathHalfWidth + 0.2f;
         return new List<ProtectedZoneCheck.Route>
         {

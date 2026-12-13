@@ -356,6 +356,25 @@ public static class WideRegionKit
     }
 
     /// <summary>
+    /// 출구 굴(정북으로 뚫린 곧은 굴 + 왼쪽으로 꺾인 굴) 안이나 바로 옆인지. 장식(발치 돌무더기)을 두지 않는 자리.
+    /// margin 2m: 큰 돌(지름 약 2m)이 자리만 바깥이고 몸은 굴 안으로 들어오지 않게.
+    /// </summary>
+    public static bool NearExitTunnel(float x, float z, Vector2 mouth, float tunnelDepth)
+    {
+        return PassageMouthDeepBend.IsInsideTunnelSpace(x - mouth.x, z - mouth.y, tunnelDepth, -1f, 2f);
+    }
+
+    /// <summary>본길 끝에 출구 굴 안 길(곧은 굴 끝 → 꺾인 굴 끝)을 붙인다: 보호 구역 검사가 굴 끝까지 걸어 본다.</summary>
+    public static void AddExitTunnelRoute(List<Vector2> route, Vector2 mouth, float tunnelDepth)
+    {
+        List<Vector2> bend = PassageMouthDeepBend.RoutePoints(tunnelDepth, -1f);
+        for (int i = 0; i < bend.Count; i++)
+        {
+            route.Add(mouth + bend[i]);
+        }
+    }
+
+    /// <summary>
     /// 출구 굴 밑 땅 파기 (넓은 협곡과 같은 규칙): 굴 바닥이 내려가는 만큼 땅도 그 아래로 판다.
     /// 지역 높이 공식의 마지막에 부른다.
     /// </summary>
