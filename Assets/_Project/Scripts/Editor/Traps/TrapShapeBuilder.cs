@@ -266,6 +266,17 @@ public static class TrapShapeBuilder
     }
 
     /// <summary>
+    /// 마른 풀줄기를 땅에 눕혀 겹겹이 덮는다 (턱덫 숨기기). 맵의 풀과 같은 머티리얼·색이라 흙 덩어리처럼 튀지 않는다.
+    /// 낙엽판(AddLeafLitter)은 두껍고 어두운 둥근 판이라 "흙을 쌓아 숨긴 티"가 났다 (테스트 지적).
+    /// 메시 하나라 오브젝트가 1개뿐이다 (성능).
+    /// </summary>
+    public static void AddLyingStalks(Transform parent, TestMapMaterials materials, int stalkCount, float radius, float clearX, int seed)
+    {
+        Mesh patch = NatureMeshLibrary.GetLyingStalkPatch("Stalks_Patch" + seed, stalkCount, radius, clearX, seed);
+        CreatePart("LyingStalks", parent, patch, materials.grassTuft, Vector3.zero, Quaternion.identity, Vector3.one);
+    }
+
+    /// <summary>
     /// 마른 낙엽 몇 장을 흩어 놓는다. 덮개를 숲 바닥처럼 보이게 한다.
     /// </summary>
     public static void AddLeafLitter(Transform parent, TestMapMaterials materials, int count, float radius, float height, int seed)

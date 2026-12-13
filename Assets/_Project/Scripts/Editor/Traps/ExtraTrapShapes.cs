@@ -103,7 +103,10 @@ public static class ExtraTrapShapes
     private static void BuildJawTrap(GameObject root, Transform visual, TestMapMaterials materials, bool indoor)
     {
         Material iron = materials.trapHole; // 어두운 녹슨 쇠 (채도 낮은 거의 검정)
-        Transform frame = TrapShapeBuilder.CreateGroup("Frame", visual, Vector3.zero);
+        // 야외에서는 쇠 틀 전체를 땅속으로 3cm 묻는다: 풀줄기 밑에서 쇠가 비쳐 보이지 않게 (시안 검증).
+        // 말뚝 머리만은 묻힌 만큼 도로 올려서 "자세히 보면 보이는" 단서로 남긴다.
+        float sink = indoor ? 0f : 0.03f;
+        Transform frame = TrapShapeBuilder.CreateGroup("Frame", visual, new Vector3(0f, -sink, 0f));
 
         // 바닥 틀: 경첩 막대(앞뒤)와 양쪽 스프링 막대(좌우). 땅에 거의 붙어 있다.
         TrapShapeBuilder.CreateStick("HingeRod", frame, iron, new Vector3(0f, 0.025f, -0.24f), new Vector3(0f, 0.025f, 0.24f), 0.022f, false);
@@ -141,7 +144,7 @@ public static class ExtraTrapShapes
         }
         // 말뚝: 나무 말뚝이 땅에 깊이 박히고 머리만 3cm 나온다. 머리에 사슬 고리를 감은 쇠고리.
         Mesh stake = NatureMeshLibrary.GetTaperedCylinder("Trap_JawStake", 0.035f, 0.03f, 0.35f, 7);
-        TrapShapeBuilder.CreatePart("Stake", frame, stake, materials.trapStick, stakePosition + Vector3.down * 0.32f, Quaternion.identity, Vector3.one);
+        TrapShapeBuilder.CreatePart("Stake", frame, stake, materials.trapStick, stakePosition + Vector3.down * (0.32f - sink * 1.5f), Quaternion.identity, Vector3.one);
         TrapShapeBuilder.CreatePart("StakeRing", frame, ProceduralMeshLibrary.GetTorus("Trap_JawStakeRing", 0.045f, 0.01f, 12, 5), iron,
             stakePosition + Vector3.up * 0.015f, Quaternion.identity, Vector3.one);
 
@@ -160,8 +163,11 @@ public static class ExtraTrapShapes
         }
         else
         {
-            TrapShapeBuilder.AddLeafLitter(visual, materials, 16, 0.46f, 0.045f, 513);
-            TrapShapeBuilder.AddGrassRing(visual, materials, 4, 0.62f, 0.65f, 514);
+            // 마른 풀줄기를 눕혀 덮는다. 낙엽판은 두껍고 어두워서 "흙 덩어리를 쌓은" 티가 났다 (테스트 지적).
+            // 단서: +X(말뚝·사슬 쪽)는 풀줄기를 덜 덮어 말뚝 머리와 쇠 윤곽이 풀 사이로 살짝 비친다.
+            TrapShapeBuilder.AddLyingStalks(visual, materials, 240, 0.55f, 0.42f, 513);
+            // 서 있는 풀 한 덩어리는 덫을 두르지 않고 한쪽 바깥에만 (고리 모양이면 "덫 표시"가 된다)
+            TrapShapeBuilder.AddGrassRing(TrapShapeBuilder.CreateGroup("SideGrass", visual, new Vector3(-0.85f, 0f, 0.55f)), materials, 3, 0.07f, 0.8f, 514);
         }
 
         TrapShapeBuilder.AddTrigger(root, new Vector3(0.62f, 0.5f, 0.62f), new Vector3(0f, 0.25f, 0f));
