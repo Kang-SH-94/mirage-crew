@@ -21,6 +21,80 @@ public abstract class Interactable : MonoBehaviour
 
     public float InteractRange => interactRange;
 
+    // 조준 범위: 기준점 위아래로 세운 기둥(아래 끝~위 끝)과 그 둘레 반지름.
+    // 화면 가운데 시선이 이 기둥에 가까울수록 이 물체를 고른다 (PlayerInteractor).
+    // 기본은 처음 고를 때 이 물체의 모양(렌더러 범위)으로 한 번 잰다. 모양이 없는 손잡이(울타리 Handle 등)는 아래 값을 쓴다.
+    [SerializeField, Tooltip("켜면 처음 한 번 이 물체 모양(렌더러 범위)으로 조준 범위를 잰다. 모양이 없으면 아래 값을 쓴다")]
+    private bool measureAimFromShape = true;
+
+    [SerializeField, Tooltip("조준 기둥 아래 끝 (기준점에서 위로 미터, 음수면 아래)")]
+    private float aimBottom = -0.2f;
+
+    [SerializeField, Tooltip("조준 기둥 위 끝 (기준점에서 위로 미터)")]
+    private float aimTop = 1.2f;
+
+    [SerializeField, Tooltip("조준 기둥 둘레 반지름 (미터). 시선이 이 안을 지나면 '보고 있다'로 친다")]
+    private float aimRadius = 0.6f;
+
+    private bool aimMeasured;
+
+    public float AimBottom => aimBottom;
+    public float AimTop => aimTop;
+    public float AimRadius => aimRadius;
+
+    /// <summary>
+    /// 조준 범위를 모양으로 한 번 잰다. PlayerInteractor가 이 물체를 처음 후보로 볼 때 부른다 (켜져 있을 때라 모양이 보인다).
+    /// 물체마다 한 번만 돌아서 GetComponentsInChildren을 써도 된다 (매 프레임 아님).
+    /// 기준점에서 잰 상대값이라 물체가 움직여도(던진 보물, 남의 대원) 그대로 맞는다.
+    /// </summary>
+    public void EnsureAimMeasured()
+    {
+        if (aimMeasured)
+        {
+            return;
+        }
+        aimMeasured = true;
+        if (!measureAimFromShape)
+        {
+            return;
+        }
+        Renderer[] renderers = GetComponentsInChildren<Renderer>(false);
+        bool found = false;
+        Bounds bounds = default;
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            // 보이는 몸만 잰다 (선·입자·이름표 글자는 빼서 범위가 터무니없이 커지지 않게)
+            if (!(renderers[i] is MeshRenderer) && !(renderers[i] is SkinnedMeshRenderer))
+            {
+                continue;
+            }
+            if (!found)
+            {
+                bounds = renderers[i].bounds;
+                found = true;
+            }
+            else
+            {
+                bounds.Encapsulate(renderers[i].bounds);
+            }
+        }
+        if (!found)
+        {
+            // 보이는 모양이 없는데 상호작용이 있다 = "허공에 안내가 뜨는" 자리일 수 있다 (2026-12-13 테스트 지적).
+            // 손잡이(울타리 Handle)처럼 일부러 모양이 없는 곳은 measureAimFromShape를 끄고 조준 범위를 직접 정한다.
+            // 물체마다 한 번만 찍히므로 Console(콘솔)에서 이 경고를 보고 자리를 고친다.
+            Debug.LogWarning("[상호작용] 보이는 모양이 없는 상호작용: " + name + " (위치 " + transform.position + ")", this);
+            return;
+        }
+        Vector3 pivot = transform.position;
+        aimBottom = bounds.min.y - pivot.y;
+        aimTop = bounds.max.y - pivot.y;
+        Vector2 centerOffset = new Vector2(bounds.center.x - pivot.x, bounds.center.z - pivot.z);
+        // 기둥은 기준점에 세우므로, 모양 가운데가 기준점에서 비켜 있으면 그만큼 반지름을 키운다.
+        // 너무 작으면 겨누기 어렵고, 너무 크면 옆 물체를 가로채서 0.3~1.5m로 묶는다.
+        aimRadius = Mathf.Clamp(centerOffset.magnitude + Mathf.Max(bounds.extents.x, bounds.extents.z), 0.3f, 1.5f);
+    }
+
     /// <summary>화면 안내 글자의 번역표 키 (예: "interact.pickup" → "[E] 줍기").</summary>
     public abstract string GetPromptKey(PlayerInteractor who);
 

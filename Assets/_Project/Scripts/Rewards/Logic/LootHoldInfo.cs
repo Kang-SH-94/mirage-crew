@@ -67,6 +67,15 @@ public static class LootHoldInfo
     /// 땅에 떨어져 옆으로 누웠을 때, 기준점(원래 선 자리 바닥)을 땅에서 얼마나 띄울지 (미터).
     /// 누운 몸통 반지름만큼 올려야 땅에 박히지 않는다 (맵 크기 기준).
     /// </summary>
+    /// <summary>
+    /// 던지거나 떨어뜨린 뒤 옆으로 눕는지. 원석 결정 다발은 밑이 넓은 덩어리에서 결정이 위로 솟은 모양이라
+    /// 옆으로 눕히면 결정 몇 개가 허공에 뜬 것처럼 보였다 (테스트 지적) → 밑동으로 바로 앉는다.
+    /// </summary>
+    public static bool LiesOnSideWhenDropped(LootKind kind)
+    {
+        return kind != LootKind.RoughGem;
+    }
+
     public static float GetRestLift(LootKind kind)
     {
         switch (kind)

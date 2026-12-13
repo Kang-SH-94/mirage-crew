@@ -38,6 +38,8 @@ public class ThrownLoot : Interactable
     private float spinSpeed;
     private float elapsed;
     private int bounces;
+    private Renderer[] renderers;
+    private const float GroundSink = 0.015f;      // 놓일 때 가장 낮은 점을 땅 속으로 묻는 깊이 (떠 보이지 않게)
 
     /// <summary>보물을 날린다. visual은 손에서 빼낸 보물 모양 (이 오브젝트가 넘겨받는다).</summary>
     public static ThrownLoot Launch(LootKind kind, Transform visual, Vector3 position, Vector3 velocity,
@@ -53,6 +55,7 @@ public class ThrownLoot : Interactable
         thrown.spinSpeed = 360f * spinStrength;
         thrown.inventory = inventory;
 
+        thrown.renderers = visual.GetComponentsInChildren<Renderer>(true); // 놓일 때 땅에 붙이려고 한 번만 모은다
         visual.SetParent(root.transform, true);
         visual.position = position; // 손에서 놓인 자리에서 시작한다
         visual.gameObject.SetActive(true);
@@ -76,7 +79,9 @@ public class ThrownLoot : Interactable
 
     public override bool CanInteract(PlayerInteractor who)
     {
-        return phase == Phase.Resting && who.CarriedRelic == null && who.HeldLoot == null;
+        // 모양이 없으면(지워진 경우) 줍기 안내가 허공에 뜨므로 고르지 않는다
+        return phase == Phase.Resting && visual != null && who.CarriedRelic == null
+            && (who.HeldLoot == null || !who.HeldLoot.IsHolding); // HeldLoot는 늘 붙어 있는 부품이라 "들고 있는지"로 본다 (예전엔 던진 보물을 다시 못 주웠다)
     }
 
     public override void BeginInteraction(PlayerInteractor who)
@@ -126,7 +131,18 @@ public class ThrownLoot : Interactable
             && Physics.SphereCast(transform.position, Radius, step / stepLength, out RaycastHit hit, stepLength, GroundMask, QueryTriggerInteraction.Ignore))
         {
             transform.position += step / stepLength * Mathf.Max(0f, hit.distance);
-            bool isGround = hit.normal.y > 0.6f;
+            // 나무 줄기(세운 캡슐 충돌체) 꼭대기는 잎 속이라, 거기 앉으면 보물이 나무 위 허공에 뜬 것처럼 보였다 (테스트 지적).
+            // 캡슐에 맞으면 땅으로 치지 않고 바깥으로 밀어내 떨어지게 한다.
+            bool isGround = hit.normal.y > 0.6f && !(hit.collider is CapsuleCollider);
+            if (hit.collider is CapsuleCollider)
+            {
+                Vector3 away = transform.position - hit.collider.bounds.center;
+                away.y = 0f;
+                velocity = (away.sqrMagnitude > 0.0001f ? away.normalized : Vector3.forward) * 2f + Vector3.down;
+                bounces++;
+                transform.position += velocity.normalized * 0.05f;
+                return;
+            }
             if (isGround && (bounces >= MaxBounces || velocity.magnitude < 3f))
             {
                 Settle(hit.point, hit.normal);
@@ -161,10 +177,39 @@ public class ThrownLoot : Interactable
         Vector3 heading = velocity;
         heading.y = 0f;
         Quaternion yaw = heading.sqrMagnitude > 0.01f ? Quaternion.LookRotation(heading.normalized, Vector3.up) : transform.rotation;
-        Quaternion lying = Quaternion.FromToRotation(Vector3.up, normal) * yaw * Quaternion.Euler(90f, 0f, 0f);
-        transform.rotation = lying;
-        // 누운 몸통 반지름만큼 올려서 땅에 박히지 않게 한다 (공중에 뜨지도 않게)
+        Quaternion tilt = LootHoldInfo.LiesOnSideWhenDropped(kind) ? Quaternion.Euler(90f, 0f, 0f) : Quaternion.identity;
+        transform.rotation = Quaternion.FromToRotation(Vector3.up, normal) * yaw * tilt;
         transform.position = point + normal * LootHoldInfo.GetRestLift(kind);
+        // 정해 둔 높이(GetRestLift)만으로는 모양마다 뜨거나 박혔다 (누운 결정이 허공에 뜸, 테스트 지적).
+        // 실제 모양의 가장 낮은 점이 땅에 닿게 높이를 맞춘다. 놓일 때 한 번만 도는 계산이다.
+        GroundToLowestPoint(point.y);
+    }
+
+    private void GroundToLowestPoint(float groundY)
+    {
+        if (renderers == null)
+        {
+            return;
+        }
+        bool found = false;
+        float lowest = 0f;
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            if (renderers[i] == null || !renderers[i].enabled)
+            {
+                continue;
+            }
+            float y = renderers[i].bounds.min.y;
+            if (!found || y < lowest)
+            {
+                lowest = y;
+                found = true;
+            }
+        }
+        if (found)
+        {
+            transform.position += Vector3.up * (groundY - GroundSink - lowest);
+        }
     }
 
     private void ReturnToBag()

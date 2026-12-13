@@ -34,7 +34,11 @@ public static class RewardSystemBuilder
     private static readonly Vector2[] RelicPositions =
     {
         new Vector2(-22f, -13f),        // 서쪽 들판 (바위 계단 너머)
-        new Vector2(-11.5f, 21.5f),     // 다리 건너 북서쪽. 밧줄 다리를 안고 건너와야 한다
+        // 다리 건너 북동쪽 숲 깊숙이 (흉내 상자·보물상자 너머). 예전 자리(-11.5, 21.5)는 다리를 건너 출구로 가는 길
+        // 바로 옆이라 건너자마자 보였다 (2026-12-13 테스트 지적: "유물이 너무 빨리 발견된다").
+        // 길 끝(-9, 31)에서 34m 떨어진 숲 덩어리(21, 18) 뒤라 길에서는 나무에 가려 안 보이고, 일부러 숲을 뒤져야 찾는다.
+        // 들고 오려면 숲을 빠져나와 밧줄 다리를 안고 건너야 한다.
+        new Vector2(25f, 22f),
     };
 
     // 캠프 안 유물 깔개 자리 (캠프 가운데 기준). 여기 안 놓아도 캠프 안이면 되지만, 어디에 두는지 알려 주는 표시.
@@ -613,6 +617,7 @@ public static class RewardSystemBuilder
         EditorAssetUtility.SetReference(promptView, "promptText", promptText);
         EditorAssetUtility.SetReference(promptView, "progressRoot", barRoot.gameObject);
         EditorAssetUtility.SetReference(promptView, "progressFill", barFill);
+        BuildKeyPromptRow(hud, promptView);
 
         BuildAimIcon(hud, interactor);
 
@@ -710,6 +715,95 @@ public static class RewardSystemBuilder
         Shadow shadow = textObject.AddComponent<Shadow>();
         shadow.effectDistance = new Vector2(2f, -2f);
         return text;
+    }
+
+    // 키 그림 안내 줄: 화면 아래 가운데, 예전 안내 글 자리(아래에서 186~234px). 진행 막대(150~164)와 상자 금액 글(250~)
+    // 사이다. 칸 세 개(키 그림 + 동작 글)를 가로로 늘어놓고, 쓰는 칸만 켠다 (InteractionPromptView).
+    // 위치 띠 (HUD는 높이 1080 기준): 왼쪽 아래 소지품 칸은 가로 30~520px, 높이 0~266px라 이 줄과 높이가 겹친다.
+    //   그래서 가로 폭을 묶는다: 칸 하나 = 키 48 + 사이 10 + 동작 글(28px 글자, 한국어 5자 약 140) ≈ 200px,
+    //   세 칸 + 사이 28 x 2 ≈ 656px. 16:10(가로 1728)에서 가운데 864 기준 536~1192px → 소지품 칸 끝(520)과 16px 띈다.
+    //   16:9(1920)에서는 632~1288px. 동작 글을 길게 늘리면 이 숫자를 다시 계산한다.
+    private static void BuildKeyPromptRow(Transform hud, InteractionPromptView promptView)
+    {
+        RectTransform row = CreatePanel("KeyPromptRow", hud, new Vector2(0.5f, 0f), new Vector2(0f, 186f), new Vector2(1100f, 48f), new Color(0f, 0f, 0f, 0f));
+        HorizontalLayoutGroup rowLayout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+        rowLayout.childAlignment = TextAnchor.MiddleCenter;
+        rowLayout.spacing = 28f;
+        rowLayout.childControlWidth = true;
+        rowLayout.childControlHeight = true;
+        rowLayout.childForceExpandWidth = false;
+        rowLayout.childForceExpandHeight = false;
+
+        Sprite panel = HudSprites.Get(HudSprites.Panel);
+        Sprite frame = HudSprites.Get(HudSprites.PanelFrame);
+        Sprite mouse = HudSprites.Get(HudSprites.MouseLeft);
+        Sprite ring = HudSprites.Get(HudSprites.Ring);
+        Color capColor = new Color(0.93f, 0.88f, 0.78f, 0.95f);   // 바랜 종이색 키 판
+        Color capText = new Color(0.20f, 0.15f, 0.11f);            // 키 이름은 진한 먹색
+        Color ringColor = new Color(0.91f, 0.78f, 0.48f, 0.9f);    // 진행 막대와 같은 금빛
+
+        KeyPromptChip[] chips = new KeyPromptChip[3];
+        for (int i = 0; i < chips.Length; i++)
+        {
+            RectTransform chip = CreatePanel("Chip" + i, row, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(200f, 48f), new Color(0f, 0f, 0f, 0f));
+            HorizontalLayoutGroup chipLayout = chip.gameObject.AddComponent<HorizontalLayoutGroup>();
+            chipLayout.childAlignment = TextAnchor.MiddleLeft;
+            chipLayout.spacing = 10f;
+            chipLayout.childControlWidth = true;
+            chipLayout.childControlHeight = true;
+            chipLayout.childForceExpandWidth = false;
+            chipLayout.childForceExpandHeight = false;
+
+            // 키 자리 48x48: 고리(바깥) + 키 판 또는 마우스 그림
+            RectTransform keyArea = CreatePanel("KeyArea", chip, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(48f, 48f), new Color(0f, 0f, 0f, 0f));
+            LayoutElement keyElement = keyArea.gameObject.AddComponent<LayoutElement>();
+            keyElement.preferredWidth = 48f;
+            keyElement.preferredHeight = 48f;
+
+            RectTransform ringRect = CreatePanel("HoldRing", keyArea, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(50f, 50f), ringColor);
+            ringRect.pivot = new Vector2(0.5f, 0.5f);
+            Image ringImage = ringRect.GetComponent<Image>();
+            ringImage.sprite = ring;
+            ringImage.type = Image.Type.Filled;
+            ringImage.fillMethod = Image.FillMethod.Radial360;
+            ringImage.fillOrigin = (int)Image.Origin360.Top;
+            ringImage.fillClockwise = true;
+
+            RectTransform cap = CreatePanel("KeyCap", keyArea, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(36f, 36f), capColor);
+            cap.pivot = new Vector2(0.5f, 0.5f);
+            Image capImage = cap.GetComponent<Image>();
+            capImage.sprite = panel;
+            capImage.type = Image.Type.Sliced;
+            RectTransform capFrame = CreatePanel("Frame", cap, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(36f, 36f), capText);
+            capFrame.pivot = new Vector2(0.5f, 0.5f);
+            Image frameImage = capFrame.GetComponent<Image>();
+            frameImage.sprite = frame;
+            frameImage.type = Image.Type.Sliced;
+            Text label = CreateText("Key", cap, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(36f, 36f), 24, TextAnchor.MiddleCenter);
+            label.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            label.color = capText;
+            label.resizeTextForBestFit = true; // "Space"처럼 긴 키 이름은 줄여서 판 안에
+            label.resizeTextMinSize = 12;
+            label.resizeTextMaxSize = 24;
+            Object.DestroyImmediate(label.GetComponent<Shadow>()); // 밝은 판 위 글자라 그림자가 번져 보인다
+
+            RectTransform mouseRect = CreatePanel("Mouse", keyArea, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(40f, 40f), Color.white);
+            mouseRect.pivot = new Vector2(0.5f, 0.5f);
+            mouseRect.GetComponent<Image>().sprite = mouse;
+
+            Text verb = CreateText("Verb", chip, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(150f, 44f), 28, TextAnchor.MiddleLeft);
+            verb.horizontalOverflow = HorizontalWrapMode.Overflow;
+
+            KeyPromptChip component = chip.gameObject.AddComponent<KeyPromptChip>();
+            EditorAssetUtility.SetReference(component, "keyCap", cap.gameObject);
+            EditorAssetUtility.SetReference(component, "keyLabel", label);
+            EditorAssetUtility.SetReference(component, "mouseIcon", mouseRect.gameObject);
+            EditorAssetUtility.SetReference(component, "holdRing", ringImage);
+            EditorAssetUtility.SetReference(component, "verbText", verb);
+            chip.gameObject.SetActive(false);
+            chips[i] = component;
+        }
+        EditorAssetUtility.SetReferenceArray(promptView, "chips", chips);
     }
 
     // 화면 한가운데 조준점: 평소 작은 점, 손이 닿는 물건을 보면 손 모양 (AimHandIcon).

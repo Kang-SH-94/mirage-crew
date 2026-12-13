@@ -138,6 +138,7 @@ public class MonsterDirector : MonoBehaviour, IMonsterWorld
     private void Awake()
     {
         launcher = FindAnyObjectByType<NetworkSessionLauncher>(); // 씬에서 한 번만 찾는다
+        CollectFoxDens(); // 여우 두뇌가 만들어질 때 가까운 굴을 고르므로 BuildRealBrains보다 먼저
         dropAmounts = new int[dropPool != null ? dropPool.Length : 0];
         dropActive = new bool[dropAmounts.Length];
         for (int i = 0; i < dropAmounts.Length; i++)
@@ -527,6 +528,32 @@ public class MonsterDirector : MonoBehaviour, IMonsterWorld
         {
             victim.remoteChannel.SendHit(attacker, damage, source, style, impulse);
         }
+    }
+
+    // 여우 굴 입구 자리 (시작할 때 한 번만 모은다). 꺼져 있는 지역의 굴도 넣는다 (자리만 쓴다).
+    private Vector3[] foxDenMouths = new Vector3[0];
+
+    private void CollectFoxDens()
+    {
+        FoxDen[] dens = FindObjectsByType<FoxDen>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        foxDenMouths = new Vector3[dens.Length];
+        for (int i = 0; i < dens.Length; i++)
+        {
+            foxDenMouths[i] = dens[i].MouthPosition;
+        }
+    }
+
+    public int FoxDenCount => foxDenMouths.Length;
+
+    public Vector3 GetFoxDen(int index)
+    {
+        return foxDenMouths[index];
+    }
+
+    public bool HasPocketMoney(MonsterCrewMember member)
+    {
+        // 돈 체계가 없는 맵이면 훔칠 것도 없다
+        return rewards != null && MonsterRuleMath.FoxMayTarget(rewards.ServerGetPocket(member.clientId));
     }
 
     public int StealFrom(MonsterCrewMember victim)

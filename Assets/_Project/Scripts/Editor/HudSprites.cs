@@ -26,6 +26,8 @@ public static class HudSprites
     public const string Stone = "hud_stone";
     public const string Wood = "hud_wood";
     public const string Gem = "hud_gem";
+    public const string MouseLeft = "hud_mouse_left"; // 마우스 (왼쪽 버튼이 밝다) = "클릭"
+    public const string Ring = "hud_ring";            // 길게 누르기 고리 (Image Filled 원형으로 채운다)
 
     // 가방 창(배낭을 연 모습)에 쓰는 그림 (BagWindowBuilder)
     public const string BagPanel = "bag_panel";       // 크게 둥근 판 (덮개·몸통·쪽지)
@@ -48,7 +50,7 @@ public static class HudSprites
     private const int StitchSize = 48;    // 바늘땀 그림: 모서리 16 + 반복되는 가운데 16 + 모서리 16
     private const int StitchBorder = 16;
     private const int StitchRadius = 14;
-    private const int WeaveSize = 16;        // 가장자리 매끄럽게 하려고 한 픽셀을 3x3으로 나눠 본다
+    private const int WeaveSize = 16;     // 천 올 무늬 한 칸 크기
 
     // 한 지점이 그림 안쪽인지 알려 주는 함수 (x, y는 0~1, 왼쪽 아래가 0,0)
     private delegate Color ShapeFunction(float x, float y);
@@ -131,6 +133,10 @@ public static class HudSprites
                 return Render(IconSize, IconSize, (x, y) => LanternShape(x, y));
             case BagFootShadow:
                 return Render(IconSize, IconSize / 2, (x, y) => FootShadowShape(x, y));
+            case MouseLeft:
+                return Render(IconSize, IconSize, (x, y) => MouseShape(x, y));
+            case Ring:
+                return Render(IconSize, IconSize, (x, y) => RingShape(x, y));
         }
         throw new ArgumentException("[HudSprites] 알 수 없는 그림 이름: " + name);
     }
@@ -195,6 +201,32 @@ public static class HudSprites
     private static readonly Color GemShade = new Color(0.40f, 0.58f, 0.62f);
     private static readonly Color FlagColor = new Color(0.86f, 0.58f, 0.44f);
     private static readonly Color PoleColor = new Color(0.82f, 0.76f, 0.66f);
+
+    private static readonly Color MouseBody = new Color(0.30f, 0.25f, 0.21f);
+    private static readonly Color MouseLine = new Color(0.93f, 0.88f, 0.78f);
+    private static readonly Color MouseButton = new Color(0.95f, 0.82f, 0.50f);
+
+    // 마우스: 세로로 긴 둥근 몸 + 위쪽 가운데 가르는 선 + 왼쪽 버튼만 밝은 색 ("왼쪽을 누른다")
+    private static Color MouseShape(float x, float y)
+    {
+        float u = (x - 0.5f) / 0.30f;
+        float v = (y - 0.48f) / 0.42f;
+        float d = u * u + v * v;
+        if (d > 1f) return Color.clear;
+        if (d > 0.78f) return MouseLine;                               // 테두리
+        bool upper = y > 0.55f;
+        if (upper && Mathf.Abs(x - 0.5f) < 0.025f) return MouseLine;     // 버튼 가르는 선
+        if (upper && y < 0.57f) return MouseLine;                       // 버튼 아래 가로선
+        if (upper && x < 0.5f) return MouseButton;                      // 왼쪽 버튼
+        return MouseBody;
+    }
+
+    // 고리: 가운데가 빈 원. Image Filled(원형)로 진행만큼만 보이게 한다
+    private static Color RingShape(float x, float y)
+    {
+        float d = Vector2.Distance(new Vector2(x, y), new Vector2(0.5f, 0.5f));
+        return d < 0.48f && d > 0.40f ? Color.white : Color.clear;
+    }
 
     private static Color HeartShape(float x, float y)
     {
