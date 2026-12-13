@@ -88,6 +88,8 @@ public static class WideMineRegionBuilder
         Transform nature = new GameObject("Nature").transform;
         nature.SetParent(root, false);
         BuildMineNature(nature, clear, mapSeed);
+        // 가장자리 능선 발치의 무너진 돌무더기 (BorderRidgeShape 시안: 곧은 벽 대신 자연 능선)
+        BorderRidgeShape.BuildFootScree(nature, WideMineLayout.Height, WideMineLayout.BorderStart, WideRegionKit.HalfSize - 2f, m.boulder, mapSeed.Stream("mine/borderScree"));
 
         // ---- 보물·함정·환각 자리 ----
         RegionBuildResult region = new RegionBuildResult

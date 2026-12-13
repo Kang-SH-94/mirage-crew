@@ -92,7 +92,8 @@ public class NatureDecorator
 
     // 미리 만들어 두고 돌려 쓰는 메시 (모양 몇 가지를 섞어 써서 똑같아 보이지 않게)
     private Mesh[] canopyMeshes;
-    private Mesh[] rockMeshes;
+    private const int RockVariantCount = 3;
+    private Mesh[] rockMeshes;   // [종류 * 변형 수 + 변형]
     private Mesh trunkMesh;
     private Mesh pineConeMesh;
 
@@ -172,12 +173,17 @@ public class NatureDecorator
             NatureMeshLibrary.GetLumpySphere("Lumpy_Canopy_B", 1, 0.12f, 12),
             NatureMeshLibrary.GetLumpySphere("Lumpy_Canopy_C", 1, 0.12f, 13),
         };
-        rockMeshes = new[]
+        // 바위 종류 4개 x 변형 3개 = 12개 메시를 만들어 재사용한다 (돌마다 새 메시를 만들면 용량과 메모리가 늘어난다).
+        rockMeshes = new Mesh[4 * RockVariantCount];
+        for (int kind = 0; kind < 4; kind++)
         {
-            NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_A", 1, 0.16f, 21),
-            NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22),
-            NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_C", 1, 0.16f, 23),
-        };
+            for (int v = 0; v < RockVariantCount; v++)
+            {
+                NatureMeshLibrary.RockKind rockKind = (NatureMeshLibrary.RockKind)kind;
+                rockMeshes[kind * RockVariantCount + v] =
+                    NatureMeshLibrary.GetNaturalRock("Rock_" + rockKind + "_" + v, rockKind, 200 + kind * 17 + v * 5);
+            }
+        }
         trunkMesh = NatureMeshLibrary.GetTaperedCylinder("Trunk_Tree", 0.26f, 0.15f, 1f, 7);
         pineConeMesh = ProceduralMeshLibrary.GetCone("Cone_PineLayer", 1f, 1f, 8);
     }
@@ -523,22 +529,57 @@ public class NatureDecorator
     {
         for (int c = 0; c < clusterCenters.Length; c++)
         {
-            // 큰 바위 1개 + 작은 바위 2~4개
+            // 한 무더기: 큰 바위 1개 + (가끔) 중간 바위 + 작은 돌 2~3개 + 잔 자갈 5~9개.
+            // 크기 편차를 크게 두고 위치는 가우시안(중심에 몰리고 바깥은 드문드문)으로 흩어 덩어리 느낌을 준다.
             Vector2 center = clusterCenters[c];
             if (CanPlaceRock(center, 1.6f))
             {
-                CreateRock(parent, center, NextRange(1.2f, 1.8f), true);
+                // 큰 바위는 판/덩어리/뾰족 중 하나. 무더기마다 다르게 골라 반복감을 줄인다.
+                NatureMeshLibrary.RockKind bigKind = PickKind(c % 2 == 0 ? 0 : 1);
+                CreateRock(parent, center, bigKind, NextRange(1.2f, 2.1f), true);
             }
-            int smallCount = random.Next(2, 5);
+            if (random.NextDouble() < 0.6)
+            {
+                Vector2 position = center + RandomInsideCircle(2.4f);
+                if (CanPlaceRock(position, 0.9f))
+                {
+                    CreateRock(parent, position, PickKind(2), NextRange(0.6f, 1.1f), false);
+                }
+            }
+            int smallCount = random.Next(2, 4);
             for (int i = 0; i < smallCount; i++)
             {
-                Vector2 position = center + RandomInsideCircle(2.6f);
+                Vector2 position = center + RandomInsideCircle(3.2f);
                 if (CanPlaceRock(position, 0.6f))
                 {
-                    CreateRock(parent, position, NextRange(0.35f, 0.7f), false);
+                    CreateRock(parent, position, PickKind(2), NextRange(0.25f, 0.5f), false);
+                }
+            }
+            int pebbleCount = random.Next(5, 10);
+            for (int i = 0; i < pebbleCount; i++)
+            {
+                Vector2 position = center + RandomInsideCircle(4f);
+                if (CanPlaceRock(position, 0.25f))
+                {
+                    CreateRock(parent, position, NatureMeshLibrary.RockKind.Round, NextRange(0.06f, 0.16f), false);
                 }
             }
         }
+    }
+
+    // group 0: 판/덩어리/뾰족(큰 바위), 1: 덩어리/판, 2: 아무 종류
+    private NatureMeshLibrary.RockKind PickKind(int group)
+    {
+        if (group == 0)
+        {
+            NatureMeshLibrary.RockKind[] big = { NatureMeshLibrary.RockKind.Slab, NatureMeshLibrary.RockKind.Block, NatureMeshLibrary.RockKind.Spire };
+            return big[random.Next(big.Length)];
+        }
+        if (group == 1)
+        {
+            return random.NextDouble() < 0.5 ? NatureMeshLibrary.RockKind.Block : NatureMeshLibrary.RockKind.Slab;
+        }
+        return (NatureMeshLibrary.RockKind)random.Next(4);
     }
 
     private bool CanPlaceRock(Vector2 position, float radius)
@@ -550,17 +591,21 @@ public class NatureDecorator
         return true;
     }
 
-    private void CreateRock(Transform parent, Vector2 position, float size, bool withMoss)
+    private void CreateRock(Transform parent, Vector2 position, NatureMeshLibrary.RockKind kind, float size, bool withMoss)
     {
         float ground = site.height(position.x, position.y);
-        Vector3 scale = new Vector3(size * NextRange(0.9f, 1.3f), size * NextRange(0.55f, 0.8f), size * NextRange(0.9f, 1.2f));
-        Mesh mesh = rockMeshes[random.Next(rockMeshes.Length)];
+        // 0.7: 메시 크기(반지름 1~1.5)를 기존 바위와 비슷한 폭으로 맞추는 값
+        float s = size * 0.7f;
+        Vector3 scale = new Vector3(s * NextRange(0.85f, 1.2f), s * NextRange(0.8f, 1.15f), s * NextRange(0.85f, 1.2f));
+        Mesh mesh = rockMeshes[(int)kind * RockVariantCount + random.Next(RockVariantCount)];
 
-        // 바위 높이(지름 = 반지름 x 2)의 30%를 땅에 묻는다: 땅 위에 "얹힌" 것이 아니라 "박힌" 것처럼 보이게.
-        // 가운데 높이 = 땅 - 0.6 x 반지름 + 반지름 = 땅 + 0.4 x 반지름
-        Vector3 center = new Vector3(position.x, ground + scale.y * 0.4f, position.y);
+        // 높이의 30~50%를 땅에 묻는다: 얹힌 것이 아니라 "박힌" 것처럼 보이게 (CLAUDE.md 11번 접지).
+        // 가운데 높이 = 땅 + 절반 높이 x (1 - 2 x 묻는 비율)
+        float halfHeight = NatureMeshLibrary.GetRockHalfHeight(kind) * scale.y;
+        float buried = NextRange(0.3f, 0.5f);
+        Vector3 center = new Vector3(position.x, ground + halfHeight * (1f - 2f * buried), position.y);
         GameObject rock = CreateMeshObject("Rock", parent, mesh, materials.boulder,
-            center, Quaternion.Euler(NextRange(-8f, 8f), NextRange(0f, 360f), NextRange(-8f, 8f)), scale);
+            center, Quaternion.Euler(NextRange(-14f, 14f), NextRange(0f, 360f), NextRange(-14f, 14f)), scale);
 
         if (withMoss)
         {
@@ -569,8 +614,21 @@ public class NatureDecorator
                 new Vector3(0f, 0.62f, 0f), Quaternion.identity, new Vector3(0.82f, 0.45f, 0.82f), local: true);
         }
 
+        // 밑동에 눕혀 쌓인 마른 풀 (턱덫 덮개와 같은 방식): 바위와 땅의 경계를 풀어 준다.
+        // 메시는 크기 단계(작음/보통/큼) 3종만 만들어 재사용한다.
+        if (size > 0.3f)
+        {
+            int bucket = size < 0.7f ? 0 : (size < 1.4f ? 1 : 2);
+            float[] radii = { 0.5f, 0.9f, 1.5f };
+            int[] counts = { 40, 90, 160 };
+            Mesh stalks = NatureMeshLibrary.GetLyingStalkPatch("Stalks_RockBase" + bucket, counts[bucket], radii[bucket], 999f, 300 + bucket);
+            GameObject skirt = CreateMeshObject("BaseStalks", parent, stalks, materials.grassTuft,
+                new Vector3(position.x, ground, position.y), Quaternion.Euler(0f, NextRange(0f, 360f), 0f), Vector3.one);
+            MarkStatic(skirt);
+        }
+
         // 작은 자갈은 발에 걸리지 않게 충돌체를 빼고, 큰 바위만 부딪히게 한다.
-        if (scale.y > 0.4f)
+        if (size > 0.4f)
         {
             AddConvexCollider(rock, mesh);
         }

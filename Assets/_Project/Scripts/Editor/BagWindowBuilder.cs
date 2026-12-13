@@ -114,7 +114,17 @@ public static class BagWindowBuilder
         Place(rotateHint.gameObject, 42f, 424f, 290f, 28f);
 
         // ---- 손 칸 (랜턴) ----
-        GameObject hand = MakePocket("HandSlot", b, false, out Image handIcon);
+        // 손 칸도 눌러서 랜턴 설명을 볼 수 있다 (2026-12-13 테스트 지적: "인벤토리에서 랜턴의 정보는 볼 수가 없네")
+        GameObject hand = MakePocket("HandSlot", b, true, out Image handIcon);
+        Button handButton = hand.AddComponent<Button>();
+        handButton.transition = Selectable.Transition.None; // 눌렀을 때 색 대신 금빛 테두리로 "골랐음"을 보인다
+        GameObject handSelected = MakeSliced("Selected", hand.transform, HudSprites.PanelFrame, SelectedColor, false);
+        RectTransform handSelectedRect = handSelected.GetComponent<RectTransform>();
+        Stretch(handSelectedRect);
+        handSelectedRect.offsetMin = new Vector2(-4f, -4f);
+        handSelectedRect.offsetMax = new Vector2(4f, 4f);
+        handSelected.GetComponent<Image>().pixelsPerUnitMultiplier = 0.4f;
+        handSelected.GetComponent<Image>().enabled = false;
         Place(hand, 348f, 58f, SlotSize, SlotSize);
         handIcon.sprite = HudSprites.Get(HudSprites.BagLantern);
         Text handLabel = MakeText("HandLabel", b, 17, SubTextColor, TextAnchor.MiddleCenter, 12);
@@ -201,6 +211,8 @@ public static class BagWindowBuilder
         EditorAssetUtility.SetReferenceArray(window, "lootSlots", lootSlots);
         EditorAssetUtility.SetReference(window, "lootSummaryText", lootSummary);
         EditorAssetUtility.SetReference(window, "handIcon", handIcon);
+        EditorAssetUtility.SetReference(window, "handButton", handButton);
+        EditorAssetUtility.SetReference(window, "handSelectedFrame", handSelected.GetComponent<Image>());
         EditorAssetUtility.SetReference(window, "handLabel", handLabel);
         EditorAssetUtility.SetReference(window, "lanternToggleButton", lanternButton);
         EditorAssetUtility.SetReference(window, "lanternToggleText", lanternText);

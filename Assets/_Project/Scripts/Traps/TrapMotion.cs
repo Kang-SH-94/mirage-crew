@@ -109,6 +109,13 @@ public abstract class TrapMotion : MonoBehaviour
     public virtual bool UsesStrikeZone => false;
 
     /// <summary>
+    /// 맞는 순간 뒤에도 구역이 위험한 시간 (초). 0이면 맞는 순간 한 번만 검사한다.
+    /// 왜: 벽 창은 밟은 뒤 0.45초 딱 한 순간만 검사하면, 발판을 밟고 달려 나간 사람은 창이 나오기 전에 구역을 지나치거나
+    ///     아직 닿기 전이라 "분명 밟았는데 안 맞는다"가 된다 (테스트 지적). 창이 나와 있는 동안은 창에 닿으면 누구든 맞는 게 자연스럽다.
+    /// </summary>
+    public virtual float StrikeWindow => 0f;
+
+    /// <summary>
     /// 맞는 구역(상자)의 가운데·반 크기·회전 (월드 좌표). UsesStrikeZone이 true인 함정만 채운다.
     /// </summary>
     public virtual void GetStrikeZone(out Vector3 center, out Vector3 halfExtents, out Quaternion rotation)

@@ -47,6 +47,9 @@ public class SpearWallMotion : TrapMotion
 
     public override bool UsesStrikeZone => true;
 
+    // 창이 나와 있는 동안(나오는 중이 끝난 뒤 머무는 시간 + 들어가기 시작하는 조금)은 창에 닿으면 맞는다
+    public override float StrikeWindow => holdTime + retractTime * 0.3f;
+
     private Vector3 spearsRestPosition;
     private Vector3 plateRestPosition;
     private bool isRigged; // 벽·창이 연결되어 있는지. 받침 없는 모양(환각 가짜)은 false라 아무것도 안 한다

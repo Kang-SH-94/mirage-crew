@@ -286,6 +286,12 @@ public static class MonsterSystemBuilder
 
     // 대략의 점 위 4m에서 아래로 쏘아 맞은 땅 위에 놓는다 (동굴·유적은 높이 공식이 없어서).
     // 못 맞히면(땅이 없으면) 준 높이 그대로 두고 경고를 남긴다.
+    // 다른 빌더(공통 플레이어 키트)가 돌무더기 자리를 땅에 맞출 때도 쓴다
+    public static Vector3 GroundByRay(Vector3 roughPoint)
+    {
+        return GroundedByRay(roughPoint);
+    }
+
     private static Vector3 GroundedByRay(Vector3 roughPoint)
     {
         if (Physics.Raycast(roughPoint + Vector3.up * 4f, Vector3.down, out RaycastHit hit, 12f, ~(1 << IgnoreRaycastLayer), QueryTriggerInteraction.Ignore))

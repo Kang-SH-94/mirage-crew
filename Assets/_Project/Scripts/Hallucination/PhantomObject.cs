@@ -33,11 +33,27 @@ public class PhantomObject : MonoBehaviour
     [SerializeField, Tooltip("천장이 있는지 위로 찾아보는 거리 (미터). 동굴·던전 천장보다 높게")]
     private float ceilingCheckDistance = 15f;
 
+    [Header("신기루가 걷힐 때 (흐려지고 일렁이며 연기처럼 사라진다)")]
     [SerializeField, Tooltip("사라지는 데 걸리는 시간 (초). 번쩍임 없이 천천히")]
-    private float dispelDuration = 1.2f;
+    private float dispelDuration = 1.6f;
 
     [SerializeField, Tooltip("사라지면서 위로 떠오르는 높이 (미터). 아지랑이가 흩어지는 느낌")]
-    private float dispelRise = 0.3f;
+    private float dispelRise = 0.4f;
+
+    [SerializeField, Tooltip("흐려질 때 물체 색이 섞여 들어가는 안개 색. 옅고 채도 낮게 (저녁 노을 안개)")]
+    private Color hazeColor = new Color(0.85f, 0.76f, 0.74f, 1f);
+
+    [SerializeField, Range(0f, 1f), Tooltip("가장 흐릿할 때 안개 색이 섞이는 정도. 1이면 완전히 안개 색")]
+    private float hazeBlendMax = 0.9f;
+
+    [SerializeField, Range(0f, 0.15f), Tooltip("일렁임 크기. 0.05 = 폭이 5%쯤 출렁인다. 눈이 편하게 작게, 느리게")]
+    private float shimmerAmount = 0.05f;
+
+    [SerializeField, Tooltip("일렁임 빠르기 (1초에 몇 번). 번쩍이지 않게 느리게")]
+    private float shimmerFrequency = 3f;
+
+    [SerializeField, Range(0, 8), Tooltip("사라지는 동안 피어오르는 연기 덩이 수 (세 번에 나눠)")]
+    private int hazePuffsPerBurst = 2;
 
     [SerializeField, Tooltip("신기루 함정(가짜 보물)이 위에서부터 모래로 무너져 내리는 시간 (초). 무너지는 모양이 보일 만큼, 너무 길지 않게")]
     private float crumbleDuration = 0.9f;
@@ -61,6 +77,15 @@ public class PhantomObject : MonoBehaviour
     private Vector3 visualBasePosition;
     // 걸어서 닿는 것만으로는 반응하지 않고 E로 만져야 하는지 (보물). 몸이 스치기만 해도 골드가 들어오던 문제 (테스트 지적).
     private bool interactOnly;
+    // 흐려지는 연출용: 겉모습 메시의 원래 색 (Init에서 한 번 읽어 둔다). 재질은 건드리지 않고 MaterialPropertyBlock으로만 색을 덮어쓴다.
+    private Renderer[] hazeRenderers;
+    private Color[] hazeBaseColors;
+    private int[] hazeColorIds;
+    private MaterialPropertyBlock hazeBlock;
+    private bool hazeVanish;           // 이번 사라짐이 흐려지는 방식인지
+    private int hazePuffsDone;
+    private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+    private static readonly int LegacyColorId = Shader.PropertyToID("_Color");
     private float dispelElapsed;
     private bool isDispelling;
     // 이번 사라짐의 시간과 위아래 이동. 신기루면 천천히 떠오르고, 신기루 함정이면 빠르게 내려앉는다.
@@ -96,7 +121,63 @@ public class PhantomObject : MonoBehaviour
         // 보물(TreasurePickup이 붙은 물체)은 E로 잡을 때만 동작한다. 걸어 지나가기만 해서는 가짜도 진짜도 반응하지 않는다.
         // 진짜 보물도 E로만 줍기 때문에, 몸이 닿아 반응하면 그것만으로 환각임이 드러난다.
         interactOnly = GetComponent<TreasurePickup>() != null;
+        CollectHazeRenderers();
         enabled = false;
+    }
+
+    // 흐려지는 연출에 쓸 메시와 원래 색을 한 번만 모은다 (게임 중에는 새로 만들지 않는다).
+    // 재질이 둘 이상인 메시는 한 색으로 덮으면 무늬가 뭉개지므로 뺀다 (그런 메시는 크기·일렁임만 따른다).
+    private void CollectHazeRenderers()
+    {
+        MeshRenderer[] all = visual.GetComponentsInChildren<MeshRenderer>(true);
+        int count = 0;
+        Renderer[] renderers = new Renderer[all.Length];
+        Color[] colors = new Color[all.Length];
+        int[] ids = new int[all.Length];
+        for (int i = 0; i < all.Length; i++)
+        {
+            Material material = all[i].sharedMaterial;
+            if (material == null || all[i].sharedMaterials.Length != 1)
+            {
+                continue;
+            }
+            int id = material.HasProperty(BaseColorId) ? BaseColorId : (material.HasProperty(LegacyColorId) ? LegacyColorId : -1);
+            if (id < 0)
+            {
+                continue;
+            }
+            renderers[count] = all[i];
+            colors[count] = material.GetColor(id);
+            ids[count] = id;
+            count++;
+        }
+        hazeRenderers = new Renderer[count];
+        hazeBaseColors = new Color[count];
+        hazeColorIds = new int[count];
+        System.Array.Copy(renderers, hazeRenderers, count);
+        System.Array.Copy(colors, hazeBaseColors, count);
+        System.Array.Copy(ids, hazeColorIds, count);
+        hazeBlock = new MaterialPropertyBlock();
+    }
+
+    // t(0~1)만큼 겉모습 색을 안개 색 쪽으로 섞는다. 0이면 원래 색으로 되돌린다.
+    private void ApplyHazeBlend(float t)
+    {
+        if (hazeRenderers == null)
+        {
+            return; // 아직 Init 전
+        }
+        for (int i = 0; i < hazeRenderers.Length; i++)
+        {
+            if (t <= 0f)
+            {
+                hazeRenderers[i].SetPropertyBlock(null); // 원래 재질 색으로
+                continue;
+            }
+            hazeBlock.Clear();
+            hazeBlock.SetColor(hazeColorIds[i], Color.Lerp(hazeBaseColors[i], hazeColor, t * hazeBlendMax));
+            hazeRenderers[i].SetPropertyBlock(hazeBlock);
+        }
     }
 
     /// <summary>
@@ -173,6 +254,7 @@ public class PhantomObject : MonoBehaviour
         visual.localScale = visualBaseScale;
         visual.localPosition = visualBasePosition;
         visual.gameObject.SetActive(true); // 지난번에 가라앉아 꺼졌을 수 있다
+        ApplyHazeBlend(0f); // 지난번 안개 색이 남아 있으면 지운다
         isDispelling = false;
         sinkLikeTreasure = false;
         touchCollider.enabled = true;
@@ -209,16 +291,23 @@ public class PhantomObject : MonoBehaviour
 
     public void Hide()
     {
+        ApplyHazeBlend(0f);
         isDispelling = false;
         enabled = false;
         gameObject.SetActive(false);
     }
 
-    /// <summary>천천히 줄어들며 떠올라 사라진다 (가짜 함정을 밟았을 때).</summary>
+    /// <summary>
+    /// 신기루가 걷힌다: 색이 안개 속으로 흐려지고, 물체가 아지랑이처럼 일렁이며 위로 피어오르다가, 연기가 흩어지듯 사라진다.
+    /// 처음엔 크기를 거의 그대로 둔 채 흐려지고 끝에서야 가늘어진다 (줄어들어 사라지면 환각이 아니라 장난감처럼 보인다는 지적).
+    /// 번쩍임 없이 천천히. 모든 가짜(함정·보물·울타리)가 같은 모습으로 사라져서 사라지는 모양만으로 종류를 알 수 없다.
+    /// </summary>
     public void BeginDispel()
     {
         AudioDirector.PlaySfx(SfxNames.PhantomVanish, transform.position, 0.8f);
         StartVanish(dispelDuration, dispelRise);
+        hazeVanish = true;
+        hazePuffsDone = 0;
     }
 
     /// <summary>
@@ -275,6 +364,7 @@ public class PhantomObject : MonoBehaviour
     private void StartVanish(float duration, float rise)
     {
         sinkLikeTreasure = false;
+        hazeVanish = false;
         currentDuration = Mathf.Max(0.05f, duration);
         currentRise = rise;
         flattenWhileVanishing = false;
@@ -323,6 +413,11 @@ public class PhantomObject : MonoBehaviour
             return;
         }
         float eased = Mathf.SmoothStep(0f, 1f, t);
+        if (hazeVanish)
+        {
+            UpdateHaze(t, eased);
+            return;
+        }
         if (flattenWhileVanishing)
         {
             // 높이는 끝까지 0으로, 폭은 30%만 줄인다 (땅에 녹아드는 모양)
@@ -334,6 +429,46 @@ public class PhantomObject : MonoBehaviour
             visual.localScale = visualBaseScale * (1f - eased);
         }
         visual.localPosition = visualBasePosition + Vector3.up * (currentRise * eased);
+
+        if (t >= 1f)
+        {
+            Hide();
+        }
+    }
+
+    // 연기 덩이를 피우는 시점 (진행 0~1). 시작·중간·끝에 나눠 "계속 피어오르며 흩어진다"가 보이게 한다.
+    private static readonly float[] HazePuffTimes = { 0.05f, 0.4f, 0.7f };
+
+    /// <summary>
+    /// 흐려지며 일렁이다 사라지는 모양. t: 0~1 진행.
+    ///  - 색: 안개 색 쪽으로 서서히 섞인다 (모양은 그대로, 색만 흐려진다).
+    ///  - 일렁임: 폭이 느리게 출렁이고 위아래로 살짝 늘어난다 (아지랑이). 진행 중간에 가장 크고 처음·끝은 0이라 번쩍이지 않는다.
+    ///  - 끝: 마지막 30%에서만 가늘어지며 사라진다.
+    /// </summary>
+    private void UpdateHaze(float t, float eased)
+    {
+        ApplyHazeBlend(eased);
+
+        float envelope = Mathf.Sin(Mathf.PI * t); // 중간에 가장 센 일렁임, 시작·끝은 0
+        float wave = Mathf.Sin(dispelElapsed * shimmerFrequency * Mathf.PI * 2f);
+        float width = 1f + wave * shimmerAmount * envelope;
+        float height = 1f + 0.1f * eased - wave * shimmerAmount * 0.5f * envelope; // 위로 늘어나며 피어오르는 느낌
+        float vanish = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.7f, 1f, t)); // 끝에서만 가늘어짐
+        visual.localScale = new Vector3(visualBaseScale.x * width * vanish, visualBaseScale.y * height * vanish, visualBaseScale.z * width * vanish);
+        // 옆으로도 살짝 일렁이며 위로 떠오른다
+        Vector3 sway = new Vector3(wave * 0.03f * envelope, 0f, 0f);
+        visual.localPosition = visualBasePosition + sway + Vector3.up * (currentRise * eased);
+
+        while (hazePuffsDone < HazePuffTimes.Length && t >= HazePuffTimes[hazePuffsDone])
+        {
+            hazePuffsDone++;
+            TrapImpactEffects effects = TrapImpactEffects.Instance;
+            if (effects != null && hazePuffsPerBurst > 0)
+            {
+                Vector3 center = VisualBasePoint + Vector3.up * (VisualHeight * 0.5f);
+                effects.PlayHaze(center, Mathf.Max(0.5f, FootprintRadius * 1.4f), hazePuffsPerBurst, hazeColor);
+            }
+        }
 
         if (t >= 1f)
         {

@@ -14,6 +14,7 @@
 // =============================================================================
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 public class OptionsMenu : MonoBehaviour
@@ -36,6 +37,9 @@ public class OptionsMenu : MonoBehaviour
 
     [SerializeField, Tooltip("닫기 버튼")]
     private Button closeButton;
+
+    [SerializeField, Tooltip("메인화면으로 돌아가는 버튼. 메인화면 씬에서는 숨긴다. 비워 두면 없는 것으로 친다")]
+    private Button mainMenuButton;
 
     [SerializeField, Tooltip("메뉴가 열려 있는 동안 숨길 HUD Canvas (체력, 골드, 목표 등). 비워 두면 숨기지 않는다")]
     private Canvas hudCanvas;
@@ -66,6 +70,13 @@ public class OptionsMenu : MonoBehaviour
         applyButton.onClick.AddListener(ApplyDraft);
         defaultsButton.onClick.AddListener(ResetCurrentTab);
         closeButton.onClick.AddListener(Close);
+        if (mainMenuButton != null)
+        {
+            // 메인화면에서 연 옵션 창에는 "메인화면으로"가 필요 없다
+            bool inMainMenu = SceneManager.GetActiveScene().name == GameSceneRequest.MenuSceneName;
+            mainMenuButton.gameObject.SetActive(!inMainMenu);
+            mainMenuButton.onClick.AddListener(GameSceneRequest.ReturnToMainMenu);
+        }
 
         panel.SetActive(false);
     }

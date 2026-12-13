@@ -15,9 +15,9 @@ using UnityEngine;
 public static class HudSprites
 {
     // 그림 이름 (오타를 한곳에서만 고치도록 상수로 둔다)
-    public const string Panel = "hud_panel";        // 둥근 모서리 판 (흰색, Image.color로 물들인다)
-    public const string PanelFrame = "hud_frame";   // 둥근 모서리 테두리 선
-    public const string Bar = "hud_bar";            // 양 끝이 둥근 막대
+    public const string Panel = HudSpriteBorders.Panel;        // 둥근 모서리 판 (흰색, Image.color로 물들인다)
+    public const string PanelFrame = HudSpriteBorders.PanelFrame;   // 둥근 모서리 테두리 선
+    public const string Bar = HudSpriteBorders.Bar;            // 양 끝이 둥근 막대
     public const string Heart = "hud_heart";
     public const string Coin = "hud_coin";
     public const string Flag = "hud_flag";
@@ -30,9 +30,9 @@ public static class HudSprites
     public const string Ring = "hud_ring";            // 길게 누르기 고리 (Image Filled 원형으로 채운다)
 
     // 가방 창(배낭을 연 모습)에 쓰는 그림 (BagWindowBuilder)
-    public const string BagPanel = "bag_panel";       // 크게 둥근 판 (덮개·몸통·쪽지)
-    public const string BagStitch = "bag_stitch";     // 바늘땀 점선 테두리 (Tiled로 늘려도 점선 간격이 그대로)
-    public const string BagSlotShade = "bag_slot_shade"; // 주머니 칸 안쪽 위가 어두운 그늘 (오목해 보이게)
+    public const string BagPanel = HudSpriteBorders.BagPanel;       // 크게 둥근 판 (덮개·몸통·쪽지)
+    public const string BagStitch = HudSpriteBorders.BagStitch;     // 바늘땀 점선 테두리 (Tiled로 늘려도 점선 간격이 그대로)
+    public const string BagSlotShade = HudSpriteBorders.BagSlotShade; // 주머니 칸 안쪽 위가 어두운 그늘 (오목해 보이게)
     public const string BagWeave = "bag_weave";       // 천 올 무늬 (아주 옅게 깔아 천 질감을 낸다)
     public const string BagBuckle = "bag_buckle";     // 끈 버클
     public const string BagLantern = "bag_lantern";   // 손 칸의 랜턴 그림
@@ -43,12 +43,12 @@ public static class HudSprites
     private const string Folder = "Assets/_Project/Art/Textures/Generated/Hud";
     private const int IconSize = 64;
     private const int PanelSize = 32;
-    private const int PanelRadius = 11;   // 판 모서리 둥글기 (픽셀)
+    private const int PanelRadius = HudSpriteBorders.PanelRadius;   // 판 모서리 둥글기 (픽셀)
     private const int Samples = 3;
     private const int BagPanelSize = 64;
-    private const int BagPanelRadius = 24;
+    private const int BagPanelRadius = HudSpriteBorders.BagPanelRadius;
     private const int StitchSize = 48;    // 바늘땀 그림: 모서리 16 + 반복되는 가운데 16 + 모서리 16
-    private const int StitchBorder = 16;
+    private const int StitchBorder = HudSpriteBorders.StitchBorder;
     private const int StitchRadius = 14;
     private const int WeaveSize = 16;     // 천 올 무늬 한 칸 크기
 
@@ -106,6 +106,14 @@ public static class HudSprites
         }
 
         Texture2D texture = AssetDatabase.LoadAssetAtPath<Texture2D>(texturePath);
+        // 예전(경계 0 버그) 때 아이콘처럼 가져온 그림이면 반복(Repeat) 설정이라 가장자리에 반대쪽 픽셀이 번진다.
+        // 그런 파일은 지우고 아래에서 판 그림 설정으로 다시 만든다.
+        TextureImporter oldImporter = texture != null ? AssetImporter.GetAtPath(texturePath) as TextureImporter : null;
+        if (oldImporter != null && oldImporter.wrapMode != TextureWrapMode.Clamp)
+        {
+            AssetDatabase.DeleteAsset(texturePath);
+            texture = null;
+        }
         if (texture == null)
         {
             WriteTexture(name, texturePath);
@@ -157,17 +165,10 @@ public static class HudSprites
 
     private static Texture2D Draw(string name, out Vector4 border, bool measureOnly = false)
     {
-        border = Vector4.zero;
-        switch (name)
-        {
-            case Panel:
-            case PanelFrame:
-                border = new Vector4(PanelRadius, PanelRadius, PanelRadius, PanelRadius);
-                break;
-            case Bar:
-                border = new Vector4(8, 8, 8, 8);
-                break;
-        }
+        // 경계는 HudSpriteBorders 표 한 곳에서만 정한다 (예전에 가방 그림 경계를 아래 그리기 줄에 적어 두어
+        // "경계만 묻기"가 0을 받았다 → 가방·거래 창 테두리가 흐린 타원이 됐다. 자동 테스트 HudSpriteBordersTests)
+        int pixels = HudSpriteBorders.BorderPixels(name);
+        border = new Vector4(pixels, pixels, pixels, pixels);
         if (measureOnly)
         {
             return null; // 경계만 알고 싶을 때는 그리지 않는다 (불러올 때마다 부르므로 가볍게)
@@ -197,13 +198,10 @@ public static class HudSprites
             case Gem:
                 return Render(IconSize, IconSize, (x, y) => GemShape(x, y));
             case BagPanel:
-                border = new Vector4(BagPanelRadius, BagPanelRadius, BagPanelRadius, BagPanelRadius);
                 return Render(BagPanelSize, BagPanelSize, (x, y) => RoundedRect(x, y, BagPanelSize, BagPanelRadius, 0f, Color.white));
             case BagStitch:
-                border = new Vector4(StitchBorder, StitchBorder, StitchBorder, StitchBorder);
                 return Render(StitchSize, StitchSize, (x, y) => StitchShape(x, y));
             case BagSlotShade:
-                border = new Vector4(PanelRadius, PanelRadius, PanelRadius, PanelRadius);
                 return Render(PanelSize, PanelSize, (x, y) => SlotShadeShape(x, y));
             case BagWeave:
                 return Render(WeaveSize, WeaveSize, (x, y) => WeaveShape(x, y));
