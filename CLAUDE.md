@@ -79,6 +79,7 @@
 - 파일 이름은 뜻이 보이는 영어로 짓는다 (예: `PlayerMovement.cs`, `TestMap.unity`).
 - 코드로 만드는 결과물(Build Test Map 같은 메뉴가 만드는 씬, 머티리얼, 메시, 텍스처, 효과)은 git에 올리지 않는다. 원본은 만드는 코드다.
   - 새 결과물 폴더를 만들면 그 폴더를 `.gitignore`에 넣고, 폴더의 `.meta`만 올린다.
+  - 에디터 코드의 결과물 경로는 `const string ...Folder/Path = "Assets/..."` 상수로 쓴다. 자동 검사(`Tools/check_generated_ignored.py`)가 이 상수가 모두 `.gitignore` 안인지 PR마다 확인한다. 결과물은 되도록 이미 무시되는 폴더(`Art/Textures/Generated`, `Art/Meshes/Generated`, `Art/Materials/...`) 아래에 둔다.
   - 결과물 GUID를 다른 파일(Build Settings 등)이 기억하면 만드는 코드가 GUID를 고정 값으로 쓴다 (예: `TestMapBuilder.SceneGuid`).
   - 만드는 메뉴는 "저장할까요?", "덮어쓸까요?" 같은 창을 띄우지 않는다. 결과물은 묻지 않고 새로 만든다.
   - 목표: 받아오기 → 메뉴 실행 → Play를 해도 GitHub Desktop의 변경 목록이 비어 있어야 한다.
