@@ -594,6 +594,10 @@ public static class TestMapBuilder
         EditorAssetUtility.SetReferenceArray(view, "worldTraps", traps);
         EditorAssetUtility.SetReferenceArray(view, "trapPool", trapPool);
         EditorAssetUtility.SetReferenceArray(view, "treasurePool", treasurePool);
+        // 가짜 보물이 무너진 자리에 남는 모래 더미 (모래 결 무늬 + 바랜 모래색, 거의 무광)
+        Material sandMound = EditorAssetUtility.CreateOrLoadLitMaterial("Assets/_Project/Art/Materials/Effects", "M_FX_PhantomSandMound",
+            new Color(0.78f, 0.69f, 0.53f), 0.05f, ProceduralTextureLibrary.GetGrain());
+        EditorAssetUtility.SetReference(view, "sandMoundMaterial", sandMound);
 
         EditorAssetUtility.SetReference(debugTools, "authority", authority);
         EditorAssetUtility.SetReference(debugTools, "view", view);

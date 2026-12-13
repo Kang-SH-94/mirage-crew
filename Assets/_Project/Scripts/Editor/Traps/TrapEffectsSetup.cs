@@ -23,10 +23,12 @@ public static class TrapEffectsSetup
 
         ParticleSystem dust = CreateDust(root.transform, material);
         ParticleSystem debris = CreateDebris(root.transform, material);
+        ParticleSystem sandDrift = CreateSandDrift(root.transform, material);
 
         TrapImpactEffects effects = root.AddComponent<TrapImpactEffects>();
         EditorAssetUtility.SetReference(effects, "dust", dust);
         EditorAssetUtility.SetReference(effects, "debris", debris);
+        EditorAssetUtility.SetReference(effects, "sandDrift", sandDrift);
         return effects;
     }
 
@@ -88,6 +90,37 @@ public static class TrapEffectsSetup
         rotation.z = new ParticleSystem.MinMaxCurve(-4f, 4f); // 빙글빙글 돌며 떨어진다 (라디안/초)
 
         SetFadeInOut(particles, 0.02f);
+        return particles;
+    }
+
+    // 바람에 날리는 모래: 가짜(신기루)가 무너질 때 알갱이가 땅 가까이 낮게 흘러가다 사라진다.
+    // 속도는 내보낼 때 코드(PlaySandDrift)가 바람 방향으로 정한다. 중력은 아주 약하게(천천히 내려앉는다).
+    private static ParticleSystem CreateSandDrift(Transform parent, Material material)
+    {
+        ParticleSystem particles = CreateParticleObject("SandDrift", parent, material);
+
+        ParticleSystem.MainModule main = particles.main;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(1.2f, 2.2f);
+        main.startSpeed = 0f;
+        main.startSize = new ParticleSystem.MinMaxCurve(0.025f, 0.06f);
+        main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+        main.gravityModifier = 0.04f;
+        main.maxParticles = 200;
+
+        ParticleSystem.ShapeModule shape = particles.shape;
+        shape.enabled = false; // 위치는 코드가 정한다
+
+        // 바람이 잦아들듯 천천히 느려진다
+        ParticleSystem.LimitVelocityOverLifetimeModule limit = particles.limitVelocityOverLifetime;
+        limit.enabled = true;
+        limit.limit = 0.35f;
+        limit.dampen = 0.04f;
+
+        ParticleSystem.RotationOverLifetimeModule rotation = particles.rotationOverLifetime;
+        rotation.enabled = true;
+        rotation.z = new ParticleSystem.MinMaxCurve(-2f, 2f);
+
+        SetFadeInOut(particles, 0.1f);
         return particles;
     }
 

@@ -39,11 +39,11 @@ public class PhantomObject : MonoBehaviour
     [SerializeField, Tooltip("사라지면서 위로 떠오르는 높이 (미터). 아지랑이가 흩어지는 느낌")]
     private float dispelRise = 0.3f;
 
-    [SerializeField, Tooltip("신기루 함정(가짜 보물)이 모래로 부서지는 시간 (초). 사라짐보다 빠르게")]
-    private float crumbleDuration = 0.35f;
+    [SerializeField, Tooltip("신기루 함정(가짜 보물)이 위에서부터 모래로 무너져 내리는 시간 (초). 무너지는 모양이 보일 만큼, 너무 길지 않게")]
+    private float crumbleDuration = 0.9f;
 
-    [SerializeField, Tooltip("부서지면서 아래로 내려앉는 높이 (미터). 모래가 흘러내리는 느낌")]
-    private float crumbleSink = 0.25f;
+    [SerializeField, Tooltip("무너지며 마지막에 땅 쪽으로 더 내려앉는 깊이 (미터). 모래 더미 속으로 묻히는 느낌")]
+    private float crumbleSink = 0.06f;
 
     [SerializeField, Tooltip("가짜 함정이 땅으로 녹아드는 시간 (초). 밟는 순간 '어? 없네'가 느껴질 만큼 짧고, 번쩍임 없이")]
     private float meltDuration = 0.7f;
@@ -68,6 +68,21 @@ public class PhantomObject : MonoBehaviour
     private bool flattenWhileVanishing;
     // 진짜 보물과 똑같이 땅속으로 가라앉는지 (오래 머문 지역). TreasureFadeLook 모양을 그대로 쓴다.
     private bool sinkLikeTreasure;
+    // 위에서부터 무너져 내리는지 (신기루 함정 = 가짜 보물). 밑동은 땅에 붙인 채 높이만 꺼진다.
+    private bool crumbleFromTop;
+    // 무너지는 동안 모래 알갱이를 몇 번 날렸는지 (0~3). 한 번에 다 날리지 않고 무너지는 동안 나눠 날린다.
+    private int driftBurstsDone;
+    private Vector3 crumbleWind;
+    private Color crumbleSandColor;
+    private int crumbleGrainsPerBurst;
+
+    // 겉모습의 크기 정보 (Init에서 한 번 잰다). 무너질 때 밑동을 땅에 붙여 두고, 모래 더미 크기를 정하는 데 쓴다.
+    // visualBottomOffset: 겉모습 기준점에서 맨 아래까지의 높이 차 (음수면 기준점보다 아래)
+    private float visualBottomOffset;
+    /// <summary>겉모습을 위에서 봤을 때 반지름 (미터). 모래 더미 크기에 쓴다.</summary>
+    public float FootprintRadius { get; private set; }
+    /// <summary>겉모습 높이 (미터).</summary>
+    public float VisualHeight { get; private set; }
 
     public void Init(HallucinationView view)
     {
@@ -75,7 +90,55 @@ public class PhantomObject : MonoBehaviour
         touchCollider = GetComponent<Collider>();
         visualBaseScale = visual.localScale;
         visualBasePosition = visual.localPosition;
+        MeasureVisual();
         enabled = false;
+    }
+
+    /// <summary>
+    /// 겉모습 메시들의 크기를 잰다. 꺼진 물체에서도 맞게 나오도록 Renderer.bounds 대신 메시 크기를 직접 옮겨 잰다.
+    /// 시작할 때 한 번만 부르므로 GetComponentsInChildren을 써도 괜찮다.
+    /// </summary>
+    private void MeasureVisual()
+    {
+        MeshFilter[] filters = visual.GetComponentsInChildren<MeshFilter>(true);
+        bool any = false;
+        Bounds world = new Bounds(visual.position, Vector3.zero);
+        for (int i = 0; i < filters.Length; i++)
+        {
+            Mesh mesh = filters[i].sharedMesh;
+            if (mesh == null)
+            {
+                continue;
+            }
+            Bounds local = mesh.bounds;
+            Matrix4x4 toWorld = filters[i].transform.localToWorldMatrix;
+            // 상자의 꼭짓점 8개를 월드로 옮겨 감싼다
+            for (int corner = 0; corner < 8; corner++)
+            {
+                Vector3 c = local.center + Vector3.Scale(local.extents, new Vector3(
+                    (corner & 1) == 0 ? -1f : 1f, (corner & 2) == 0 ? -1f : 1f, (corner & 4) == 0 ? -1f : 1f));
+                Vector3 w = toWorld.MultiplyPoint3x4(c);
+                if (!any)
+                {
+                    world = new Bounds(w, Vector3.zero);
+                    any = true;
+                }
+                else
+                {
+                    world.Encapsulate(w);
+                }
+            }
+        }
+        if (!any)
+        {
+            visualBottomOffset = 0f;
+            FootprintRadius = 0.3f;
+            VisualHeight = 0.3f;
+            return;
+        }
+        visualBottomOffset = world.min.y - visual.position.y;
+        FootprintRadius = Mathf.Max(world.extents.x, world.extents.z);
+        VisualHeight = world.size.y;
     }
 
     public void Show(int sightingId, Vector3 position, float yawDegrees)
@@ -148,11 +211,34 @@ public class PhantomObject : MonoBehaviour
         flattenWhileVanishing = true;
     }
 
-    /// <summary>빠르게 부서져 내려앉으며 사라진다 (가짜 보물 = 신기루 함정).</summary>
-    public void BeginCrumble()
+    /// <summary>
+    /// 위에서부터 모래로 무너져 내리며 사라진다 (가짜 보물 = 신기루 함정).
+    /// 꼭대기가 먼저 꺼지고, 옆으로 조금 퍼졌다가 낮은 모래 더미 속으로 묻힌다 (더미는 HallucinationView가 만든다).
+    /// wind: 모래 알갱이가 날아갈 땅과 나란한 방향 (만진 사람 반대쪽). 만진 사람 쪽으로 빨려 오지 않게 한다.
+    /// </summary>
+    public void BeginCrumble(Vector3 wind, Color sandColor, int grainsPerBurst)
     {
         AudioDirector.PlaySfx(SfxNames.PhantomCrumble, transform.position, 0.9f);
         StartVanish(crumbleDuration, -crumbleSink);
+        crumbleFromTop = true;
+        driftBurstsDone = 0;
+        crumbleWind = wind;
+        crumbleSandColor = sandColor;
+        crumbleGrainsPerBurst = grainsPerBurst;
+    }
+
+    /// <summary>무너지는 데 걸리는 시간 (초). 모래 더미가 이 시간에 맞춰 자란다.</summary>
+    public float CrumbleDuration => crumbleDuration;
+
+    /// <summary>모래 더미를 놓을 밑동 위치 (겉모습 맨 아래 높이).</summary>
+    public Vector3 VisualBasePoint
+    {
+        get
+        {
+            Vector3 p = visual.position;
+            p.y += visualBottomOffset;
+            return p;
+        }
     }
 
     /// <summary>
@@ -172,6 +258,7 @@ public class PhantomObject : MonoBehaviour
         currentDuration = Mathf.Max(0.05f, duration);
         currentRise = rise;
         flattenWhileVanishing = false;
+        crumbleFromTop = false;
         isDispelling = true;
         dispelElapsed = 0f;
         touchCollider.enabled = false; // 사라지는 중에 다시 닿아도 신호를 보내지 않게
@@ -210,6 +297,11 @@ public class PhantomObject : MonoBehaviour
             }
             return;
         }
+        if (crumbleFromTop)
+        {
+            UpdateCrumble(t);
+            return;
+        }
         float eased = Mathf.SmoothStep(0f, 1f, t);
         if (flattenWhileVanishing)
         {
@@ -222,6 +314,41 @@ public class PhantomObject : MonoBehaviour
             visual.localScale = visualBaseScale * (1f - eased);
         }
         visual.localPosition = visualBasePosition + Vector3.up * (currentRise * eased);
+
+        if (t >= 1f)
+        {
+            Hide();
+        }
+    }
+
+    // 알갱이를 날리는 시점 (무너지는 진행 0~1). 처음·중간·끝에 나눠 날려서 "흘러내리며 날린다"가 보인다.
+    private static readonly float[] DriftBurstTimes = { 0.15f, 0.45f, 0.75f };
+
+    /// <summary>
+    /// 위에서부터 무너지는 모양. t: 0~1 진행.
+    /// 높이는 끝까지 7%로 꺼지고, 폭은 무너지며 잠깐 15% 퍼졌다가(모래가 옆으로 흘러내림) 끝에 줄어 더미 속에 묻힌다.
+    /// 밑동 높이는 그대로 둬서 위에서부터 꺼지는 것처럼 보인다 (가운데로 줄어들면 공중에 떠 보인다).
+    /// </summary>
+    private void UpdateCrumble(float t)
+    {
+        float heightFactor = 1f - 0.93f * Mathf.SmoothStep(0f, 1f, t);
+        float spread = 0.15f * Mathf.Sin(Mathf.PI * Mathf.Min(1f, t * 1.2f));
+        float shrink = 0.35f * Mathf.SmoothStep(0.6f, 1f, t);
+        float width = 1f + spread - shrink;
+        visual.localScale = new Vector3(visualBaseScale.x * width, visualBaseScale.y * heightFactor, visualBaseScale.z * width);
+        // 밑동을 땅에 붙여 두는 보정 + 끝에 조금 더 내려앉기 (currentRise는 음수)
+        float keepBottom = visualBottomOffset * (1f - heightFactor);
+        visual.localPosition = visualBasePosition + Vector3.up * (keepBottom + currentRise * Mathf.SmoothStep(0.5f, 1f, t));
+
+        while (driftBurstsDone < DriftBurstTimes.Length && t >= DriftBurstTimes[driftBurstsDone])
+        {
+            driftBurstsDone++;
+            TrapImpactEffects effects = TrapImpactEffects.Instance;
+            if (effects != null)
+            {
+                effects.PlaySandDrift(VisualBasePoint, FootprintRadius * 0.8f, crumbleWind, crumbleSandColor, crumbleGrainsPerBurst);
+            }
+        }
 
         if (t >= 1f)
         {
