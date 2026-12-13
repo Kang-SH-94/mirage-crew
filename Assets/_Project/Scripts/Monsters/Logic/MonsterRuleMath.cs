@@ -329,12 +329,18 @@ public static class MonsterRuleMath
     }
 
     /// <summary>
-    /// 깨지지 않은 돌이 땅에 놓여 주울 수 있는 돌로 남을 수 있나.
-    /// 어디에 닿았어야 하고(struck), 닿은 면이 땅처럼 평평해야 한다(위쪽 성분 surfaceNormalY가 minNormalY 이상).
-    /// 벽이나 천장에 맞은 돌이 허공에 붙어 남지 않게 한다.
+    /// 돌이 면에 부딪힌 뒤의 속도. 면에 수직인 성분은 뒤집고 restitution만큼만 남기고(튀어 오름),
+    /// 면을 따라 미끄러지는 성분은 tangentKeep만큼 남긴다(마찰). normal은 부딪힌 면의 바깥 방향(길이 1).
     /// </summary>
-    public static bool StoneCanRest(bool struck, float surfaceNormalY, float minNormalY)
+    public static Vector3 StoneBounceVelocity(Vector3 incoming, Vector3 normal, float restitution, float tangentKeep)
     {
-        return struck && surfaceNormalY >= minNormalY;
+        float intoSurface = Vector3.Dot(incoming, normal);
+        if (intoSurface >= 0f)
+        {
+            return incoming; // 면에서 멀어지는 중이면 그대로
+        }
+        Vector3 normalPart = normal * intoSurface;
+        Vector3 tangentPart = incoming - normalPart;
+        return tangentPart * tangentKeep - normalPart * restitution;
     }
 }

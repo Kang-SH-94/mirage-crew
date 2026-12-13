@@ -276,11 +276,24 @@ public class MonsterRuleTests
     }
 
     [Test]
-    public void StoneRestsOnlyOnGroundLikeSurface()
+    public void StoneBounce_FloorKeepsSomeSpeedAndReversesVertical()
     {
-        Assert.IsTrue(MonsterRuleMath.StoneCanRest(true, 1f, 0.4f), "땅에 떨어진 돌은 남는다");
-        Assert.IsFalse(MonsterRuleMath.StoneCanRest(true, 0f, 0.4f), "수직 벽에 맞은 돌은 사라진다");
-        Assert.IsFalse(MonsterRuleMath.StoneCanRest(true, -1f, 0.4f), "천장에 맞은 돌은 사라진다");
-        Assert.IsFalse(MonsterRuleMath.StoneCanRest(false, 1f, 0.4f), "어디에도 안 닿고 시간이 다 된 돌은 사라진다");
+        Vector3 result = MonsterRuleMath.StoneBounceVelocity(new Vector3(8f, -10f, 0f), Vector3.up, 0.4f, 0.75f);
+        Assert.AreEqual(6f, result.x, 0.001f, "옆 속도는 마찰로 75%만 남는다");
+        Assert.AreEqual(4f, result.y, 0.001f, "수직 속도는 뒤집히고 40%만 남는다 (튀어 오름)");
+    }
+
+    [Test]
+    public void StoneBounce_WallSendsStoneBack()
+    {
+        Vector3 result = MonsterRuleMath.StoneBounceVelocity(new Vector3(10f, 0f, 0f), Vector3.left, 0.4f, 0.75f);
+        Assert.AreEqual(-4f, result.x, 0.001f, "벽에 맞으면 반대쪽으로 40%");
+    }
+
+    [Test]
+    public void StoneBounce_MovingAwayIsUnchanged()
+    {
+        Vector3 v = new Vector3(1f, 5f, 0f);
+        Assert.AreEqual(v, MonsterRuleMath.StoneBounceVelocity(v, Vector3.up, 0.4f, 0.75f));
     }
 }
