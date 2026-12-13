@@ -801,6 +801,13 @@ public static class RewardSystemBuilder
             mouseRect.pivot = new Vector2(0.5f, 0.5f);
             mouseRect.GetComponent<Image>().sprite = mouse;
 
+            // 길게 누르기 표시: 마우스 그림 아래 금빛 짧은 띠 (KeyPromptChip.Show가 마우스+길게일 때만 켠다)
+            RectTransform holdMark = CreatePanel("HoldMark", mouseRect, new Vector2(0.5f, 0f), new Vector2(0f, -3f), new Vector2(30f, 5f), ringColor);
+            holdMark.pivot = new Vector2(0.5f, 1f);
+            Image holdMarkImage = holdMark.GetComponent<Image>();
+            holdMarkImage.sprite = HudSprites.Get(HudSprites.Bar);
+            holdMarkImage.type = Image.Type.Sliced;
+
             Text verb = CreateText("Verb", chip, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(150f, 44f), 28, TextAnchor.MiddleLeft);
             verb.horizontalOverflow = HorizontalWrapMode.Overflow;
 
@@ -808,6 +815,7 @@ public static class RewardSystemBuilder
             EditorAssetUtility.SetReference(component, "keyCap", cap.gameObject);
             EditorAssetUtility.SetReference(component, "keyLabel", label);
             EditorAssetUtility.SetReference(component, "mouseIcon", mouseRect.gameObject);
+            EditorAssetUtility.SetReference(component, "mouseHoldMark", holdMark.gameObject);
             EditorAssetUtility.SetReference(component, "holdRing", ringImage);
             EditorAssetUtility.SetReference(component, "verbText", verb);
             chip.gameObject.SetActive(false);

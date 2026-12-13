@@ -435,3 +435,5 @@ item.14.desc,"작아서 가방에 들어가요. 야영지에서 [사용]으로 �
 item.15.name,"별자리 원반","Star Disc","星座の円盤","星图圆盘"
 item.15.desc,"작아서 가방에 들어가요. 야영지에서 [사용]으로 꺼내 바치면 길잡이 +2, 가짜가 몇 개 남았는지 속삭여요. 팔 수는 없어요.","Small enough for the bag. Use it at camp to deliver: route +2 and a whisper of how many fakes remain. Cannot be sold.","小さいので鞄に入る。野営地で［使う］と届けられ、道しるべ+2、偽物の残り数をささやく。売れない。","小巧可放入背包。在营地点［使用］送达：路标+2，并低语剩余假象数量。不能出售。"
 relic.needCamp,"야영지 안에서 바칠 수 있어요","You can deliver it inside camp","野営地の中で届けられる","在营地内才能送达"
+stone.equipHint,"[{0}] 키로 돌을 손에 들 수 있다","Press [{0}] to hold a stone","[{0}] で石を手に持てる","按 [{0}] 手持石头"
+stone.noneToEquip,"들 돌이 없다","No stone to hold","持てる石がない","没有可拿的石头"

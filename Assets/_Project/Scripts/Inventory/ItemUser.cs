@@ -64,6 +64,7 @@ public class ItemUser : MonoBehaviour
     private float nextSignalTime;
 
     private InputAction lanternAction; // 랜턴 키 (Update에서 처음 한 번 찾는다)
+    private InputAction hotbarLanternAction; // 단축키 칸 1번 (Update에서 처음 한 번 찾는다)
 
     // 어두운 지역에 들어왔는데 맨손이면 "랜턴 키로 랜턴을 드세요"를 알린다.
     // Awake/OnDestroy에서 등록·해제한다 (지역 분위기가 바뀔 때만 불리므로 매 프레임 비용이 없다).
@@ -121,6 +122,15 @@ public class ItemUser : MonoBehaviour
             lanternAction = LanternKey.FindAction(); // 한 번만 찾는다
         }
         if (lanternAction != null && lanternAction.WasPressedThisFrame())
+        {
+            ToggleLantern();
+        }
+        // 단축키 칸 1번(기본 키 1)도 같은 랜턴 들기·넣기다 (아래 단축키 칸 표시와 맞춘다)
+        if (hotbarLanternAction == null)
+        {
+            hotbarLanternAction = HotbarKeys.Find(HotbarKeys.LanternActionPath); // 한 번만 찾는다
+        }
+        if (hotbarLanternAction != null && hotbarLanternAction.WasPressedThisFrame())
         {
             ToggleLantern();
         }
