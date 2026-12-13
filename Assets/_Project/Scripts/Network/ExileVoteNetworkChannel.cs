@@ -23,6 +23,7 @@ public class ExileVoteNetworkChannel : NetworkBehaviour
     private ExileVoteAuthority authority;
     private ExileVoteTarget target;     // 같은 대원에 붙은 "이 대원에게 한 표" (남의 대원에서만 쓴다)
     private ExileMarkView mark;         // 같은 대원에 붙은 추방 표시 천
+    private ExileVoteCountTag countTag; // 같은 대원 머리 위의 받은 표 수 (남의 대원에서만 켜진다)
     private NetworkCrewAvatar avatar;
 
     public bool IsLocalOwner => IsSpawned && IsOwner;
@@ -40,6 +41,7 @@ public class ExileVoteNetworkChannel : NetworkBehaviour
         avatar = GetComponent<NetworkCrewAvatar>();
         target = GetComponent<ExileVoteTarget>();
         mark = GetComponentInChildren<ExileMarkView>(true);
+        countTag = GetComponentInChildren<ExileVoteCountTag>(true);
         authority = FindAnyObjectByType<ExileVoteAuthority>(); // 원정 맵이 아닌 씬에는 없다
         exiled.OnValueChanged += HandleExiledChanged;
         ApplyExiled(exiled.Value);
@@ -51,6 +53,10 @@ public class ExileVoteNetworkChannel : NetworkBehaviour
         if (target != null)
         {
             target.Setup(this, authority, !IsOwner);
+        }
+        if (countTag != null)
+        {
+            countTag.Setup(authority, OwnerClientId, !IsOwner);
         }
         if (IsOwner && !IsServer)
         {
@@ -165,6 +171,21 @@ public class ExileVoteNetworkChannel : NetworkBehaviour
         if (authority != null)
         {
             authority.ClientReceiveState(open, remaining, cast, voters, usedAtWaypoint);
+        }
+    }
+
+    /// <summary>방장 PC: 사람마다 받은 표 수(접속 번호, 표 수)와 건너뛰기 수를 참가자 모두에게 알린다. 누가 냈는지는 없다.</summary>
+    public void BroadcastVoteCounts(ulong[] targetClientIds, byte[] counts, byte skipCount)
+    {
+        VoteCountsRpc(targetClientIds, counts, skipCount);
+    }
+
+    [Rpc(SendTo.NotServer)]
+    private void VoteCountsRpc(ulong[] targetClientIds, byte[] counts, byte skipCount)
+    {
+        if (authority != null)
+        {
+            authority.ClientReceiveCounts(targetClientIds, counts, skipCount);
         }
     }
 

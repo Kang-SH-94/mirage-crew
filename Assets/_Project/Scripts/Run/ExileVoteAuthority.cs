@@ -7,8 +7,9 @@
 // 흐름:
 //   1) 누군가 돌판에서 E를 길게 누른다 (ExileVoteStone) → 방장 PC가 열 수 있는지 본다 (ExileVoteRules).
 //   2) 30초 동안 투표. 동료를 바라보고 E를 길게 눌러 한 표 (ExileVoteTarget), 돌판에서 E = 건너뛰기.
-//      투표 중에는 출발 초 세기가 멈춘다 (RunDirector가 IsVoteOpen을 본다).
-//   3) 모두 냈거나 시간이 다 되면 결과. 산 대원의 과반이 한 사람을 찍었으면 그 사람이 추방된다.
+//      닫히기 전까지는 표를 다른 사람·건너뛰기로 옮길 수 있다 (Feign처럼). 사람마다 받은 표 수는 머리 위에
+//      실시간으로 보인다 (마피아처럼 숫자만, ExileVoteCountTag). 투표 중에는 출발 초 세기가 멈춘다.
+//   3) 시간이 다 되면 결과. 모두 냈으면 마지막으로 바꿀 5초만 남긴다. 산 대원의 과반이 한 사람을 찍었으면 추방.
 //
 // 추방된 대원 "길 잃은 자" (Project Winter의 "기지에서 내쫓기"를 참고: 없애지 않고 시설에서 내쫓는다):
 //   - 야영지 시설(모닥불 쉬기, 보급 상자, 지도 탁자)을 쓸 수 없고, 유물(태양의 가면 조각)을 들 수 없다.
@@ -18,7 +19,8 @@
 //   - 정체는 공개하지 않는다. 결과 화면에서 처음 밝혀진다 → "우리가 맞게 쫓아냈나?" 의심이 판 끝까지 남는다.
 //
 // 누가 무엇을 모르게 되나 (CLAUDE.md 0번, 7번):
-//   - 누가 누구를 찍었는지는 방장 PC의 이 코드만 안다. 화면에는 "몇 명이 냈는지"만 나온다.
+//   - 누가 누구를 찍었는지는 방장 PC의 이 코드만 안다. 화면에는 "몇 명이 냈는지"와 "사람마다 받은 표 수"만 나온다.
+//     표 수가 바뀌는 순간을 보면 "방금 누가 옮겼지?"를 추리할 수 있다 (숨긴 정보를 주지 않고 눈치 싸움만 만든다).
 //     (다만 손을 뻗어 가리키는 모습은 남의 화면에도 보인다. 눈치 싸움거리)
 //   - 쫓겨난 사람이 신기루였는지는 아무도 모른다 (판 끝 공개).
 // 성능: 투표 중에만 0.25초마다 시간을 본다. 새 메모리를 만들지 않는다 (판 끝 글자 몇 개는 한 번뿐이라 괜찮다).
@@ -61,6 +63,26 @@ public class ExileVoteAuthority : MonoBehaviour
     public int UsedAtWaypoint { get; private set; } = -1;
     public bool LocalHasVoted { get; private set; }
     public bool IsLocalExiled { get; private set; }
+
+    /// <summary>내가 지금 표를 준 대원(접속 번호). 건너뛰기나 아직 안 냈으면 의미 없다 (LocalVotedSkip, LocalHasVoted를 같이 본다)</summary>
+    public ulong LocalVoteTargetClientId { get; private set; }
+
+    /// <summary>내 표가 지금 건너뛰기인지</summary>
+    public bool LocalVotedSkip { get; private set; }
+
+    /// <summary>건너뛰기에 들어간 표 수 (모두가 본다, 마피아 게임처럼 숫자만)</summary>
+    public int SkipVotes { get; private set; }
+
+    /// <summary>
+    /// 받은 표 수가 바뀔 때 (머리 위 표 수 ExileVoteCountTag, 투표 띠가 듣는다).
+    /// 누가 누구를 찍었는지는 오지 않는다. 사람마다 "몇 표"만 온다.
+    /// </summary>
+    public event System.Action CountsChanged;
+
+    // 받은 표 수: 접속 번호 → 표 수 (모든 PC). 투표가 닫히면 비운다.
+    private readonly Dictionary<ulong, int> votesAgainst = new Dictionary<ulong, int>(RewardAuthority.MaxPlayers);
+    private ulong pendingTargetClientId;
+    private bool pendingSkip;
 
     /// <summary>투표 상태나 내 상태가 바뀔 때 (돌판 안내·화면이 듣는다). 바뀔 때만 불린다.</summary>
     public event System.Action StateChanged;
@@ -153,8 +175,20 @@ public class ExileVoteAuthority : MonoBehaviour
         }
     }
 
-    /// <summary>이 PC의 내가 지금 표를 낼 수 있는지 (투표 중 + 아직 안 냄 + 추방 안 됨)</summary>
-    public bool CanLocalVote => IsVoteOpen && !LocalHasVoted && !IsLocalExiled;
+    /// <summary>이 PC의 내가 지금 표를 내거나 바꿀 수 있는지 (투표 중 + 추방 안 됨). 닫히기 전까지 몇 번이든 바꿀 수 있다</summary>
+    public bool CanLocalVote => IsVoteOpen && !IsLocalExiled;
+
+    /// <summary>그 대원(접속 번호)이 지금 받은 표 수</summary>
+    public int GetVotesAgainst(ulong clientId)
+    {
+        return votesAgainst.TryGetValue(clientId, out int count) ? count : 0;
+    }
+
+    /// <summary>이 PC의 내가 받은 표 수 (내 머리 위는 내가 못 보니 투표 띠에 적는다)</summary>
+    public int LocalVotesAgainst => localChannel != null ? GetVotesAgainst(localChannel.OwnerId) : 0;
+
+    /// <summary>내 표가 지금 그 대원에게 가 있는지</summary>
+    public bool IsLocalVoteOn(ulong clientId) => IsVoteOpen && LocalHasVoted && !LocalVotedSkip && LocalVoteTargetClientId == clientId;
 
     /// <summary>그 사람(접속 번호)이 추방됐는지. 진행 관리자가 캠프 인원을 셀 때 쓴다.</summary>
     public bool IsClientExiled(ulong clientId)
@@ -191,6 +225,8 @@ public class ExileVoteAuthority : MonoBehaviour
         {
             return;
         }
+        pendingTargetClientId = targetClientId; // 받아들여지면 "내 표가 지금 어디 있나"로 쓴다
+        pendingSkip = skip;
         if (IsClientMode)
         {
             if (localChannel != null)
@@ -326,16 +362,52 @@ public class ExileVoteAuthority : MonoBehaviour
             return false;
         }
         CastCount = ballot.CastCount;
+        ServerAfterVotesChanged();
+        return true;
+    }
+
+    // 표가 들어오거나 바뀌거나 사람이 나간 뒤: 모두 냈으면 마지막 5초만 남기고(바꿀 틈), 상태와 받은 표 수를 모두에게 보낸다
+    private void ServerAfterVotesChanged()
+    {
         if (ballot.AllVoted)
         {
-            ServerClose(); // 모두 냈으면 시간이 남아도 바로 결과
+            serverEndTime = ExileVoteRules.EndTimeWhenAllVoted(Time.time, serverEndTime);
+            VoteEndTime = serverEndTime; // 방장 화면도 같은 시계
         }
-        else
+        BroadcastState();
+        ServerBroadcastCounts();
+        StateChanged?.Invoke();
+    }
+
+    // 사람마다 받은 표 수를 보낸다 (누가 냈는지는 빼고). 표가 바뀔 때만 불려서 배열을 새로 만들어도 괜찮다 (투표당 몇 번).
+    private void ServerBroadcastCounts()
+    {
+        int targets = 0;
+        for (int slot = 0; slot < RewardAuthority.MaxPlayers; slot++)
         {
-            BroadcastState();
-            StateChanged?.Invoke();
+            if (ballot.GetVotesFor(slot) > 0)
+            {
+                targets++;
+            }
         }
-        return true;
+        ulong[] ids = new ulong[targets];
+        byte[] counts = new byte[targets];
+        int index = 0;
+        for (int slot = 0; slot < RewardAuthority.MaxPlayers; slot++)
+        {
+            int votes = ballot.GetVotesFor(slot);
+            if (votes > 0)
+            {
+                ids[index] = rewards.ServerClientIdOfSlot(slot);
+                counts[index] = (byte)votes;
+                index++;
+            }
+        }
+        ApplyCounts(ids, counts, ballot.SkipCount);
+        if (localChannel != null && IsHost)
+        {
+            localChannel.BroadcastVoteCounts(ids, counts, (byte)ballot.SkipCount);
+        }
     }
 
     // ---------------------------------------------------------------- 서버: 시간과 결과
@@ -391,15 +463,7 @@ public class ExileVoteAuthority : MonoBehaviour
             ballot.Remove(slot);
             CastCount = ballot.CastCount;
             VoterCount = ballot.VoterCount;
-            if (ballot.AllVoted)
-            {
-                ServerClose();
-            }
-            else
-            {
-                BroadcastState();
-                StateChanged?.Invoke();
-            }
+            ServerAfterVotesChanged();
         }
         exiledBySlot[slot] = false;
     }
@@ -520,6 +584,10 @@ public class ExileVoteAuthority : MonoBehaviour
         {
             channel.SendVoteStateToOwner(IsVoteOpen, Mathf.Max(0f, serverEndTime - Time.time),
                 (byte)CastCount, (byte)VoterCount, (sbyte)UsedAtWaypoint);
+            if (IsVoteOpen)
+            {
+                ServerBroadcastCounts(); // 늦게 들어온 사람도 받은 표 수를 본다 (모두에게 다시 보내도 같은 값)
+            }
         }
     }
 
@@ -535,6 +603,11 @@ public class ExileVoteAuthority : MonoBehaviour
         if (newVote || justOpened)
         {
             LocalHasVoted = false;
+            LocalVotedSkip = false;
+        }
+        if (!open || justOpened)
+        {
+            ClearCounts(); // 닫히면 머리 위 표 수를 지운다. 새로 열리면 0부터
         }
         IsVoteOpen = open;
         VoteEndTime = Time.time + remaining;
@@ -553,6 +626,8 @@ public class ExileVoteAuthority : MonoBehaviour
         if (accepted)
         {
             LocalHasVoted = true;
+            LocalVotedSkip = pendingSkip;
+            LocalVoteTargetClientId = pendingTargetClientId;
             AudioDirector.PlaySfx2D(SfxNames.PlateClick);
         }
         if (view != null)
@@ -560,6 +635,34 @@ public class ExileVoteAuthority : MonoBehaviour
             view.ShowCastResult(accepted, skip);
         }
         StateChanged?.Invoke();
+    }
+
+    public void ClientReceiveCounts(ulong[] ids, byte[] counts, byte skip)
+    {
+        ApplyCounts(ids, counts, skip);
+    }
+
+    private void ApplyCounts(ulong[] ids, byte[] counts, int skip)
+    {
+        votesAgainst.Clear();
+        int length = ids != null && counts != null ? Mathf.Min(ids.Length, counts.Length) : 0;
+        for (int i = 0; i < length; i++)
+        {
+            votesAgainst[ids[i]] = counts[i];
+        }
+        SkipVotes = skip;
+        CountsChanged?.Invoke();
+    }
+
+    private void ClearCounts()
+    {
+        if (votesAgainst.Count == 0 && SkipVotes == 0)
+        {
+            return;
+        }
+        votesAgainst.Clear();
+        SkipVotes = 0;
+        CountsChanged?.Invoke();
     }
 
     public void ClientReceiveResult(sbyte exiledSlot, byte topVotes, byte votesNeeded)

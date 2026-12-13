@@ -44,7 +44,8 @@ public class ExplorerJournal : Interactable
     {
         // 짐을 안고 있으면 손이 없다. 글을 펼쳐 둔 동안(또는 막 닫은 순간)에는 다시 집지 않는다
         // (닫는 E와 여는 E가 같은 키라, 닫자마자 다시 열리지 않게).
-        return who.CarriedRelic == null && (noteView == null || !noteView.BlocksReopen);
+        // 추방 투표 중에는 펼치지 않는다: 기록 종이가 화면 위쪽 투표 띠를 가린다 (투표에 집중할 시간이기도 하다).
+        return who.CarriedRelic == null && (noteView == null || !noteView.BlocksReopen) && !ExileVoteAuthority.IsAnyVoteOpen;
     }
 
     public override void BeginInteraction(PlayerInteractor who)

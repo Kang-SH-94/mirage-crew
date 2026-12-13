@@ -7,9 +7,9 @@
 // 붙이는 곳: HUD 캔버스의 ExileVoteBanner 오브젝트 (추방 투표 만들기 도구가 만든다).
 //
 // 화면 자리 (CLAUDE.md 9번 "글자가 겹치지 않게"):
-//   띠: 가운데 기준 위 340~440px (= 화면 위에서 100~200px), 폭 560. 위쪽 띠(목표·네트워크, 위에서 8~76px)보다 아래,
+//   띠: 가운데 기준 위 326~454px (= 화면 위에서 86~214px), 폭 560, 세 줄 (제목 / 안내 / 받은 표 수). 위쪽 띠(목표·네트워크, 위에서 8~76px)보다 아래,
 //       신기루 열기 안내(가운데 위 290, 위에서 222~278px)보다 위. 오른쪽 위 골드·의뢰·신기루 줄과 가로로 떨어져 있다
-//       (16:9에서 x 680~1240 vs 1370~, 16:10에서 584~1144 vs 1178~). 탐험가 기록 종이(위에서 200~)보다 위.
+//       (16:9에서 x 680~1240 vs 1370~, 16:10에서 584~1144 vs 1178~). 탐험가 기록 종이(위에서 200~)는 투표 중에 열리지 않는다(ExplorerJournal).
 //   길 잃은 자 줄: 오른쪽 위에서 196~228px, 폭 520. 신기루 두 줄(128~192px) 바로 아래, 길잡이 화살표(가운데 높이)보다 위.
 // 표시만 한다. 판정은 ExileVoteAuthority가 하고 받은 값만 보여 준다 (CLAUDE.md 7번).
 // 성능: 초가 바뀔 때만(1초에 한 번) 글자를 새로 만든다.
@@ -31,6 +31,9 @@ public class ExileVoteView : MonoBehaviour
     [SerializeField, Tooltip("띠 둘째 줄: 어떻게 내는지 / 결과 설명")]
     private Text detailText;
 
+    [SerializeField, Tooltip("띠 셋째 줄: 나에게 들어온 표 수와 건너뛰기 수 (투표 중에만)")]
+    private Text countsText;
+
     [SerializeField, Tooltip("내가 추방됐을 때 오른쪽 위에 남는 한 줄")]
     private Text lostStatusText;
 
@@ -45,6 +48,8 @@ public class ExileVoteView : MonoBehaviour
     private int shownSeconds = -1;
     private int shownCast = -1;
     private bool shownVoted;
+    private int shownMine = -1;
+    private int shownSkips = -1;
 
     private void Awake()
     {
@@ -60,6 +65,7 @@ public class ExileVoteView : MonoBehaviour
         if (authority != null)
         {
             authority.StateChanged += HandleStateChanged;
+            authority.CountsChanged += HandleStateChanged;
         }
     }
 
@@ -68,6 +74,7 @@ public class ExileVoteView : MonoBehaviour
         if (authority != null)
         {
             authority.StateChanged -= HandleStateChanged;
+            authority.CountsChanged -= HandleStateChanged;
         }
     }
 
@@ -121,6 +128,7 @@ public class ExileVoteView : MonoBehaviour
     public void ShowResult(int exiledSlot, int topVotes, int votesNeeded)
     {
         showingVote = false;
+        SetCounts(string.Empty); // 결과에는 받은 표 수 줄을 쓰지 않는다
         if (exiledSlot >= 0)
         {
             // 대원 번호 = 결과 화면과 같은 번호 (1부터). 정체는 말하지 않는다.
@@ -178,17 +186,33 @@ public class ExileVoteView : MonoBehaviour
     {
         int seconds = Mathf.Max(0, Mathf.CeilToInt(authority.VoteEndTime - Time.time));
         bool voted = authority.LocalHasVoted || authority.IsLocalExiled;
-        if (!force && seconds == shownSeconds && authority.CastCount == shownCast && voted == shownVoted)
+        int mine = authority.LocalVotesAgainst;
+        int skips = authority.SkipVotes;
+        if (!force && seconds == shownSeconds && authority.CastCount == shownCast && voted == shownVoted
+            && mine == shownMine && skips == shownSkips)
         {
             return;
         }
         shownSeconds = seconds;
         shownCast = authority.CastCount;
         shownVoted = voted;
+        shownMine = mine;
+        shownSkips = skips;
+        bool allVoted = authority.VoterCount > 0 && authority.CastCount >= authority.VoterCount;
         string detailKey = authority.IsLocalExiled ? "exile.vote.howExiled"
+            : allVoted ? "exile.vote.final"
             : authority.LocalHasVoted ? "exile.vote.howDone" : "exile.vote.how";
         SetTexts(string.Format(Localization.Get("exile.vote.title"), seconds, authority.CastCount, authority.VoterCount),
             Localization.Get(detailKey));
+        SetCounts(string.Format(Localization.Get("exile.vote.counts"), mine, skips));
+    }
+
+    private void SetCounts(string text)
+    {
+        if (countsText != null)
+        {
+            countsText.text = text;
+        }
     }
 
     private void SetTexts(string title, string detail)
