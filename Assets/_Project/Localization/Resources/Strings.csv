@@ -276,6 +276,7 @@ item.canUsed,"큰 기름통을 썼어요 (연료 {0}%)","Used the oil can (fuel 
 item.noBandage,"붕대가 없어요","No bandages","包帯がない","没有绷带"
 item.healthFull,"체력이 이미 가득해요","Health is already full","体力はもう満タン","体力已满"
 item.bandageUsed,"붕대를 감았어요 (체력 +{0})","Bound a bandage (health +{0})","包帯を巻いた（体力 +{0}）","包扎了绷带（体力 +{0}）"
+lantern.relit,"랜턴을 다시 켰어요","You relit the lantern","ランタンをつけ直した","重新点亮了提灯"
 lantern.on,"랜턴을 손에 들었어요","Lantern in hand","ランタンを手に持った","手持灯笼"
 lantern.off,"랜턴을 배낭에 넣었어요 (맨손, 기름 절약)","Lantern stowed (bare hands, saves oil)","ランタンをしまった（素手・油の節約）","收起了灯笼（空手，节省灯油）"
 lantern.toggle.turnOn,"랜턴 들기 ({0})","Hold lantern ({0})","ランタンを持つ ({0})","手持灯笼 ({0})"
