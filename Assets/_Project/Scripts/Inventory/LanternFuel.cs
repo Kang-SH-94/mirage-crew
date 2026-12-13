@@ -25,8 +25,8 @@ public class LanternFuel : MonoBehaviour
     [SerializeField, Min(1f), Tooltip("랜턴 기름 한 병이 채워 주는 시간 (초)")]
     private float oilRefillSeconds = 150f;
 
-    [SerializeField, Range(0.05f, 1f), Tooltip("연료가 다 떨어졌을 때 남는 밝기 배율. 1이면 연료가 없어도 그대로 밝다")]
-    private float emptyBrightness = 0.3f;
+    [SerializeField, Range(0.05f, 1f), Tooltip("연료가 다 떨어졌을 때 남는 밝기 배율 (불씨만 남은 정도). 1이면 연료가 없어도 그대로 밝다")]
+    private float emptyBrightness = 0.12f; // 0.3은 "연료 0인데 여전히 밝다"는 테스트 지적을 받았다. 벽 윤곽은 지역 주변광이 지킨다
 
     [SerializeField, Range(0.05f, 0.9f), Tooltip("연료가 이 비율 아래로 내려가면 서서히 어두워지기 시작한다 (0.2 = 20%)")]
     private float dimStartFraction = 0.2f;
@@ -110,8 +110,7 @@ public class LanternFuel : MonoBehaviour
         }
 
         // 연료가 dimStartFraction 이상이면 1, 그 아래에서 0이 될 때까지 emptyBrightness로 부드럽게 내려간다
-        float t = Mathf.Clamp01(state.Fraction01 / dimStartFraction);
-        float factor = Mathf.Lerp(emptyBrightness, 1f, t);
+        float factor = LanternFuelState.BrightnessFactor(state.Fraction01, dimStartFraction, emptyBrightness);
         if (Mathf.Abs(factor - shownFactor) > 0.01f || (factor >= 0.999f && shownFactor < 0.999f))
         {
             shownFactor = factor;

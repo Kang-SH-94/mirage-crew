@@ -129,7 +129,12 @@ public class LanternRaise : MonoBehaviour
     private bool lastEquipped;
 
     // 불꽃이 보여야 하는지: 빛먹이에게 꺼지지 않았고, 랜턴을 손에 들었다
-    private bool ShowsFlame => IsLit && IsEquipped;
+    private bool ShowsFlame => IsLit && IsEquipped && !IsOutOfFuel;
+
+    // 연료가 거의 없으면(불씨만) 불꽃 모양을 끄고 유리를 어둡게 한다. 불빛은 아주 약하게 남는다 (FuelFactor).
+    private const float EmberFuelFactor = 0.2f;
+    private bool IsOutOfFuel => regionLantern != null && regionLantern.FuelFactor < EmberFuelFactor;
+    private float FuelFactor => regionLantern != null ? regionLantern.FuelFactor : 1f;
 
     private void Awake()
     {
@@ -279,7 +284,9 @@ public class LanternRaise : MonoBehaviour
         }
         if (lanternLight != null)
         {
-            float targetIntensity = shownLit && !hiddenByDeath ? Mathf.Lerp(baseIntensity, raisedIntensity, raise01) : 0f;
+            // 연료 배율을 곱한다 (예전에는 빠져 있어서 연료 0에도 손 랜턴이 그대로 밝았다). 불씨만 남아도 약한 빛은 남는다.
+            bool glowing = IsLit && IsEquipped && !hiddenByDeath;
+            float targetIntensity = LanternFuelState.HeldLightIntensity(baseIntensity, raisedIntensity, raise01, glowing, FuelFactor);
             // 세기는 천천히 바뀐다 (번쩍 켜지거나 꺼지지 않게)
             lanternLight.intensity = Mathf.MoveTowards(lanternLight.intensity, targetIntensity, 6f * Time.deltaTime);
             lanternLight.range = Mathf.Lerp(baseRange, raisedRange, raise01);

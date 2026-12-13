@@ -148,11 +148,9 @@ public static class WideCanyonLayout
         float edge = Mathf.Max(Mathf.Abs(x), Mathf.Abs(z)) + 5f * (Mathf.PerlinNoise(x * 0.03f + 5f, z * 0.03f + 1f) - 0.5f);
         float border = BorderHeight * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(BorderStart, HalfSize - 3f, edge));
 
-        // 출구 굴 뒤 언덕: 굴이 빈 땅에 따로 선 바위가 아니라 언덕 속으로 뚫려 들어가게 (CLAUDE.md 11번: 구조물은 지형과 이어진다).
-        // 굴 입구(z = ExitMouth.y)부터 북쪽으로 솟는다. 입구 앞 길 높이는 그대로다.
-        float behindMouth = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(ExitMouth.y - 0.5f, ExitMouth.y + 9f, z));
-        float acrossMouth = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(9f, 22f, Mathf.Abs(x - ExitMouth.x)));
-        float exitHill = 9f * behindMouth * acrossMouth;
+        // 출구 굴을 감싸는 산: 입구 양옆은 가파른 절벽, 굴 바위 위는 바위 꼭대기보다 낮게 (PassageMouthBuilder.HillAroundMouth).
+        // 예전 "9m 뒤까지 천천히 솟는 언덕"은 굴 바위 옆·위가 상자처럼 튀어나와 보였다 (원정 맵 테스트 지적 두 번).
+        float exitHill = PassageMouthBuilder.HillAroundMouth(Mathf.Abs(x - ExitMouth.x), z - ExitMouth.y, 5.6f, 6.8f, ExitTunnelDepth, true);
 
         return hills + mesa + wash + border + exitHill;
     }
@@ -171,6 +169,11 @@ public static class WideCanyonLayout
     private static float CarveExitTunnel(float x, float z, float height)
     {
         float along = z - ExitMouth.y; // 굴은 정북(+z)으로 뚫린다
+        // 굴 바위 몸통 위: 땅(가장자리 능선 등)이 바위 꼭대기를 넘어 바위를 덮지 않게 누른다 (PassageMouthBuilder.HillAroundMouth와 짝)
+        if (PassageMouthBuilder.TryGetOuterTop(Mathf.Abs(x - ExitMouth.x), along, 5.6f, 6.8f, ExitTunnelDepth, true, out float rockTop))
+        {
+            height = Mathf.Min(height, ExitFloorHeight() + rockTop - 0.5f);
+        }
         if (along < -1f || along > ExitTunnelDepth + 1.5f || Mathf.Abs(x - ExitMouth.x) > PassageMouthBuilder.CutHalfWidth + 1f)
         {
             return height;

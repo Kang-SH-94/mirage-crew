@@ -214,6 +214,9 @@ public static class ExpeditionMapBuilder
         RegionMaterialCheck.Run(undergroundRoot);
         // 메시 자체에 뚫린 구멍(닫히지 않은 끝, 빠진 면)이 있는지 센다 (MeshHoleCheck). Console에 "구멍 있는 메시 0종"이 나와야 한다
         MeshHoleCheck.Run(world);
+        FloatingObjectCheck.Run(world); // 공중에 뜬 물체 0곳 확인 + 떠 있는 소품 내려 앉히기 (CLAUDE.md 11번)
+        // 기믹을 알려 주는 모양(매듭 울타리의 큰 매듭)이 땅·암벽 속에 묻혔는지 검사한다. "묻힌 매듭 0곳"이 나와야 한다
+        GimmickVisibilityCheck.Run(world);
 
         // 줍는 보물과 환각 보물 자리가 바위·상자·구조물 속에 묻혀 있으면 가까운 빈 땅으로 옮긴다 (PlacementCheck).
         List<Transform> lootSpots = new List<Transform>();
@@ -445,7 +448,8 @@ public static class ExpeditionMapBuilder
         }
         Vector3 mouthPosition = new Vector3(CanyonExitPosition.x, floorY + 0.02f, CanyonExitPosition.y);
         PassageMouthBuilder.Result mouth = PassageMouthBuilder.Build(parent, "CanyonExit", MouthRole.Departure,
-            mouthPosition, yaw, materials, materials.cliffRock, 5.6f, 6.8f, TestMapLayout.CanyonExitTunnelDepth, 21);
+            mouthPosition, yaw, materials, materials.cliffRock, TestMapLayout.CanyonExitHalfWidth, TestMapLayout.CanyonExitHeight,
+            TestMapLayout.CanyonExitTunnelDepth, 21);
         Transform exit = mouth.root;
 
         Mesh stone = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);

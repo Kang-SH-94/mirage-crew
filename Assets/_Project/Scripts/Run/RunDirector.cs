@@ -111,6 +111,9 @@ public class RunDirector : MonoBehaviour
     // 시험 맵처럼 없으면 null이라 예전과 똑같이 돈다.
     private ExileVoteAuthority exileVote;
 
+    // 맵의 울타리 관리자. 판을 다시 시작할 때 울타리·매듭을 처음 모양으로 되돌린다. 없으면(시험 맵) null.
+    private FenceDirector fences;
+
     // ---------------------------------------------------------------- 시작
 
     private void Awake()
@@ -118,6 +121,7 @@ public class RunDirector : MonoBehaviour
         // 씬에서 한 번만 찾는다.
         launcher = FindAnyObjectByType<NetworkSessionLauncher>();
         exileVote = FindAnyObjectByType<ExileVoteAuthority>();
+        fences = FindAnyObjectByType<FenceDirector>();
         ResetToStart(false);
     }
 
@@ -385,6 +389,11 @@ public class RunDirector : MonoBehaviour
         for (int i = 0; i < collapses.Length; i++)
         {
             collapses[i].ResetToStart();
+        }
+        // 연 울타리·푼 매듭도 닫힌 처음 모양으로 (모든 PC가 같은 순간에 부르므로 따로 맞춰 보낼 필요가 없다)
+        if (fences != null)
+        {
+            fences.ResetForNewRun();
         }
         // 혼자 하기면 보상(돈·상자·유물)도 처음으로. 방 안에서는 아직 맞춰 보낼 방법이 없어 그대로 둔다 (LATER.md)
         if (rewards != null)

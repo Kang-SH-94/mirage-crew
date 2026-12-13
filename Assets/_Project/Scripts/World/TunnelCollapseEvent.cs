@@ -17,6 +17,9 @@ public class TunnelCollapseEvent : MonoBehaviour
     [SerializeField, Tooltip("무너진 뒤 자리에 놓인 돌들. 처음엔 숨겼다가 천장에서 떨어뜨린다")]
     private Transform[] rocks;
 
+    [SerializeField, Tooltip("무너진 돌 뒤를 천장까지 꽉 막는 흙·돌 더미. 처음엔 숨겼다가 첫 흙먼지와 함께 나타난다 (돌 사이 검은 틈이 길처럼 보이지 않게)")]
+    private GameObject[] fillers;
+
     [SerializeField, Tooltip("흙먼지가 피어오르는 자리 (무너지는 곳 가운데)")]
     private Transform dustPoint;
 
@@ -100,6 +103,7 @@ public class TunnelCollapseEvent : MonoBehaviour
             waiting = false;
             played = true;
             PlayImpact(0.9f, 14);
+            SetFillersVisible(true); // 첫 흙먼지 속에서 뒤가 막힌다
             if (rumbleClip == null)
             {
                 rumbleClip = CreateRumbleClip();
@@ -153,8 +157,24 @@ public class TunnelCollapseEvent : MonoBehaviour
         CameraShake.Shake(dustPoint.position, shakeStrength);
     }
 
+    private void SetFillersVisible(bool visible)
+    {
+        if (fillers == null)
+        {
+            return;
+        }
+        for (int i = 0; i < fillers.Length; i++)
+        {
+            if (fillers[i] != null)
+            {
+                fillers[i].SetActive(visible);
+            }
+        }
+    }
+
     private void HideRocks()
     {
+        SetFillersVisible(false);
         if (restPositions == null)
         {
             return; // 꺼진 지역이라 아직 Awake 전: 켜질 때 Awake가 숨긴다

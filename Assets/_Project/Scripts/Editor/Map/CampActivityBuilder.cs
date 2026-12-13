@@ -63,7 +63,7 @@ public static class CampActivityBuilder
 
             Vector3 fire = camps[i].GatherCenter;
             BuildFireRest(activities, site, fire);
-            BuildMapTable(activities, camps[i], materials[i], fire, view);
+            BuildMapTable(activities, camps[i], materials[i], fire, view, ui.campMap, i + 1); // 중간 캠프 i = 모이는 곳 i + 1
             BuildSupplyBox(activities, camps[i], materials[i], fire, ui.supplyMenu);
             BuildRecordStone(activities, camps[i], materials[i], fire, StoneIdBase + i);
         }
@@ -101,7 +101,8 @@ public static class CampActivityBuilder
 
     // ---------------------------------------------------------------- 2) 지도 탁자
 
-    private static void BuildMapTable(Transform parent, ExpeditionCampSiteBuilder camp, TestMapMaterials m, Vector3 fire, HallucinationView view)
+    private static void BuildMapTable(Transform parent, ExpeditionCampSiteBuilder camp, TestMapMaterials m, Vector3 fire, HallucinationView view,
+        CampMapWindow mapWindow, int waypointIndex)
     {
         GameObject table = PlaceRoot("MapTable", parent, camp, fire, TableAngle, out Vector3 ground);
         System.Random random = new System.Random(31);
@@ -138,25 +139,13 @@ public static class CampActivityBuilder
         Part("Bar", table.transform, bar, m.bark, new Vector3(0f, 0.28f, 0.37f), Quaternion.identity, Vector3.one, false);
         Part("Bar", table.transform, bar, m.bark, new Vector3(0f, 0.28f, -0.37f), Quaternion.identity, Vector3.one, false);
 
-        // 지도 종이: 가운데가 살짝 처지고 네 귀퉁이가 말려 올라간다
+        // 지도 종이: 가운데가 살짝 처지고 네 귀퉁이가 말려 올라간다. 종이에 원정 지도 그림(세 지역, 길, 캠프 천막, 탈출구 가위표)을
+        // 입힌다 (CampRouteMapTexture). 예전에는 빈 종이에 선 세 개라 "지도 내용이 아무것도 없어 보였다" (테스트 지적).
+        Material routeMap = EditorAssetUtility.CreateOrLoadLitMaterial(MaterialFolder, "M_Camp_RouteMap", Color.white, 0.05f, CampRouteMapTexture.Get());
         Mesh sheet = BuildSagSheet("CampMapSheet", 1.1f, 0.72f, 12, 8);
-        Part("MapSheet", table.transform, sheet, paper, new Vector3(0f, topY + 0.004f, 0f), Quaternion.Euler(0f, 4f, 0f), Vector3.one, false);
-
-        // 지도 위 선: 길(가는 선 세 토막), 목적지 가위표, 나침반 고리
-        Mesh line = ProceduralMeshLibrary.GetRoundedBox("CampMapLine", new Vector3(0.3f, 0.004f, 0.016f), 0.0018f, 1);
-        float[] lineYaw = { 18f, -22f, 35f };
-        Vector3[] linePos = { new Vector3(-0.28f, 0f, -0.1f), new Vector3(-0.02f, 0f, 0.02f), new Vector3(0.24f, 0f, 0.14f) };
-        for (int i = 0; i < 3; i++)
-        {
-            Part("Route", table.transform, line, carving, linePos[i] + new Vector3(0f, topY + 0.018f, 0f),
-                Quaternion.Euler(0f, lineYaw[i] + 4f, 0f), Vector3.one, false);
-        }
-        Mesh mark = ProceduralMeshLibrary.GetRoundedBox("CampMapX", new Vector3(0.09f, 0.004f, 0.016f), 0.0018f, 1);
-        Vector3 xPos = new Vector3(0.38f, topY + 0.02f, 0.2f);
-        Part("TargetX", table.transform, mark, m.flagCloth, xPos, Quaternion.Euler(0f, 49f, 0f), Vector3.one, false);
-        Part("TargetX", table.transform, mark, m.flagCloth, xPos, Quaternion.Euler(0f, -41f, 0f), Vector3.one, false);
+        Part("MapSheet", table.transform, sheet, routeMap, new Vector3(0f, topY + 0.004f, 0f), Quaternion.Euler(0f, 4f, 0f), Vector3.one, false);
         Mesh ring = ProceduralMeshLibrary.GetTorus("CampMapCompass", 0.05f, 0.005f, 16, 6);
-        Part("Compass", table.transform, ring, carving, new Vector3(-0.38f, topY + 0.02f, 0.18f), Quaternion.identity, Vector3.one, false);
+        Part("Compass", table.transform, ring, carving, new Vector3(-0.62f, topY + 0.02f, -0.3f), Quaternion.identity, Vector3.one, false); // 종이 밖 상판 위 나침반
 
         // 종이 귀퉁이를 누르는 돌 네 개 (바람에 날리지 않게)
         Mesh stone = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);
@@ -181,6 +170,10 @@ public static class CampActivityBuilder
         SetFloat(component, "interactRange", 2.2f);
         EditorAssetUtility.SetReference(component, "view", view);
         EditorAssetUtility.SetReference(component, "mapSpot", spot.transform);
+        EditorAssetUtility.SetReference(component, "mapWindow", mapWindow);
+        SerializedObject serialized = new SerializedObject(component);
+        serialized.FindProperty("waypointIndex").intValue = waypointIndex;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
     }
 
     // ---------------------------------------------------------------- 3) 보급 상자

@@ -55,4 +55,29 @@ public class LanternFuelState
         }
         return currentSeconds - before;
     }
+
+    /// <summary>
+    /// 남은 연료 비율로 정하는 밝기 배율. dimStartFraction 이상이면 1, 그 아래에서 0이 될 때까지 emptyBrightness로 내려간다.
+    /// </summary>
+    public static float BrightnessFactor(float fraction01, float dimStartFraction, float emptyBrightness)
+    {
+        float t = dimStartFraction > 0f ? fraction01 / dimStartFraction : 1f;
+        t = t < 0f ? 0f : (t > 1f ? 1f : t);
+        return emptyBrightness + (1f - emptyBrightness) * t;
+    }
+
+    /// <summary>
+    /// 손에 든 랜턴(1인칭 LanternRaise) 불빛 세기. 들어 올린 정도로 기본~올린 세기 사이를 고르고 연료 배율을 곱한다.
+    /// 테스트 지적 (2026-12-13): "연료가 0이 되었는데 여전히 밝아" — 손 랜턴 불빛이 연료를 보지 않고 늘 같은 세기였다.
+    /// </summary>
+    public static float HeldLightIntensity(float baseIntensity, float raisedIntensity, float raise01, bool lit, float fuelFactor)
+    {
+        if (!lit)
+        {
+            return 0f;
+        }
+        float r = raise01 < 0f ? 0f : (raise01 > 1f ? 1f : raise01);
+        float f = fuelFactor < 0f ? 0f : (fuelFactor > 1f ? 1f : fuelFactor);
+        return (baseIntensity + (raisedIntensity - baseIntensity) * r) * f;
+    }
 }

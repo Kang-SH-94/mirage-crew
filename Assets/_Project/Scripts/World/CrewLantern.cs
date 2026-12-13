@@ -48,6 +48,9 @@ public class CrewLantern : MonoBehaviour
     /// <summary>랜턴을 손에 들었는지(장비 = 켜짐). 연료는 든 동안에만 준다 (LanternFuel이 읽는다).</summary>
     public bool IsPlayerOn => isPlayerOn;
 
+    /// <summary>연료에 따른 밝기 배율 (0~1). 손에 든 랜턴 모양(LanternRaise)도 같은 배율로 어두워진다.</summary>
+    public float FuelFactor => fuelFactor;
+
     /// <summary>빛먹이 떼가 불을 꺼뜨린 상태인지 (꺼진 동안은 연료도 줄지 않는다).</summary>
     public bool IsSnuffed => isSnuffed;
 

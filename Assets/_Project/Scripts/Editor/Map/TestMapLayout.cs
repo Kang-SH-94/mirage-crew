@@ -178,6 +178,12 @@ public static class TestMapLayout
         // (고르지 않으면 땅이 옆으로 0.4m쯤 기울어 굴 바닥 판이 0.35m 턱이 되어 못 들어간다 → 지역 전환 점검)
         float notch = PathEndNotch(x, z);
         height = Mathf.Lerp(height, PathEndFloorHeight, notch);
+        if (CarveCanyonExitTunnel && notch > 0f)
+        {
+            // 굴 앞 골짜기 바닥: 길 밖은 살짝 울퉁불퉁하게 (판판한 판처럼 보이지 않게: 테스트 지적). 길 위는 그대로 평평하다.
+            float offPath = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(PathHalfWidth + 0.4f, PathHalfWidth + 1.8f, DistanceFromPath(x, z)));
+            height += notch * offPath * (0.22f * Mathf.Sin(x * 0.9f) * Mathf.Cos(z * 0.7f) + 0.12f * Mathf.Sin(x * 2.1f + z * 1.3f) + 0.1f);
+        }
         height += GetBorderRise(x, z) * (1f - notch);
 
         // 원정 맵: 길 끝 굴(다음 지역 입구)은 안쪽에서 땅속으로 내려간다. 굴 밑 땅을 같이 파서 땅이 굴 바닥을 뚫고 올라오지 않게 한다.
@@ -189,13 +195,25 @@ public static class TestMapLayout
             Vector2 offset = new Vector2(x, z) - end;
             float along = Vector2.Dot(offset, direction);
             float across = Mathf.Abs(offset.x * direction.y - offset.y * direction.x);
-            // 굴 끝 뒤 0.5m(지형 칸 하나)까지만 판다. 그 뒤는 굴 뒤 바위 어깨가 덮는다.
-            // 굴 뒤 언덕: 굴이 빈 골짜기에 따로 선 바위가 아니라 언덕 속으로 뚫려 들어가게 한다.
-            // 예전엔 골짜기 바닥이 굴 뒤로 12m 더 평평하게 이어져, 굴이 튀어나와 보이고 "굴 뒤가 안 이어진다"고 느껴졌다 (테스트 지적).
-            // 입구(along 0)부터 뒤로 솟아 8m 뒤에 약 8m 높이, 옆으로는 굴 바위(반폭 5.6m)를 감싸며 14m 밖에서 사라진다.
-            float behindMouth = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.5f, 8f, along));
-            float acrossMouth = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(6f, 14f, across));
-            height += 8f * behindMouth * acrossMouth;
+            // 굴을 감싸는 산: 입구 양옆은 가파른 절벽, 굴 바위 위는 바위 꼭대기보다 낮게 (PassageMouthBuilder.HillAroundMouth).
+            // 예전엔 8m 뒤까지 천천히 솟는 언덕이라 굴 바위 옆·위가 상자처럼 튀어나와 보였다 (테스트 지적 두 번: 2026-12-12, 12-13).
+            // 원정 맵 협곡은 좁아서(맵 끝까지 9m) 산을 굴 바위 옆 1.5m까지만 다 높게, 그 바깥 4.5m에 걸쳐 낮춘다.
+            // 굴 왼쪽(길에서 보면 왼쪽)은 숲 속 꺼지는 땅(구덩이)이 굴 바위 바로 옆이라 산을 더 좁게(0.4m + 2m) 둔다.
+            // 구덩이 둘레 1.5m 안은 산을 쌓지 않는다: 구덩이 바닥이 산 높이로 들리지 않게 (구덩이는 산자락의 움푹한 곳이 된다)
+            bool leftSide = offset.x * direction.y - offset.y * direction.x < 0f;
+            float hill = PassageMouthBuilder.HillAroundMouth(across, along, CanyonExitHalfWidth, CanyonExitHeight, CanyonExitTunnelDepth, true,
+                leftSide ? 0.4f : 1.5f, leftSide ? 2f : 4.5f);
+            for (int p = 0; p < PitfallCenters.Length; p++)
+            {
+                float pitDistance = (new Vector2(x, z) - PitfallCenters[p]).magnitude;
+                hill *= Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(PitRimRadius + 0.3f, PitRimRadius + 1.5f, pitDistance));
+            }
+            height += hill;
+            // 굴 바위 몸통 위는 가장자리 언덕(경계)이 더해져도 바위 꼭대기를 넘지 않게 한 번 더 누른다
+            if (PassageMouthBuilder.TryGetOuterTop(across, along, CanyonExitHalfWidth, CanyonExitHeight, CanyonExitTunnelDepth, true, out float rockTop))
+            {
+                height = Mathf.Min(height, PathEndFloorHeight + rockTop - 0.5f);
+            }
 
             // 굴 속 땅은 굴 바닥 아래로 판다. 내려가기 전 구간(drop 0)도 판다: 그러지 않으면 뒤 언덕이 굴 입구 안쪽 바닥을 뚫고 올라온다.
             if (along > -0.5f && along < CanyonExitTunnelDepth + 0.5f && across < PassageMouthBuilder.CutHalfWidth)
@@ -234,6 +252,8 @@ public static class TestMapLayout
     // 원정 맵 빌더가 켠다: 길 끝 굴 밑 땅을 판다 (테스트 맵은 끈 채로 둔다)
     public static bool CarveCanyonExitTunnel = false;
     public const float CanyonExitTunnelDepth = 7f; // 길 끝 굴 길이 (ExpeditionMapBuilder.BuildCanyonExit와 같게)
+    public const float CanyonExitHalfWidth = 5.6f;  // 길 끝 굴 바위 폭의 절반 (산이 이 바위를 감싼다)
+    public const float CanyonExitHeight = 6.8f;     // 길 끝 굴 바위 높이
 
     // 길 끝 골짜기 바닥 높이 = 길 마지막 점의 기본 땅 높이 (처음 한 번 계산해 둔다)
     private static readonly float PathEndFloorHeight =
