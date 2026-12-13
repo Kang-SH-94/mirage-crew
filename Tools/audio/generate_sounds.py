@@ -371,8 +371,8 @@ def make_music(name, bpm, chords, pad_gain, pluck_pattern, pluck_scale, pluck_de
         d = ((t - center + total / 2) % total) - total / 2
         w = np.where(np.abs(d) < chord_sec, np.cos(0.5 * np.pi * d / chord_sec) ** 2, 0.0)
         for ni, note in enumerate(chord):
-            f0 = round(midi(note) * total) / total  # 루프 길이에 정확히 맞는 주파수
-            for ch, detune in ((0, -0.0012), (1, 0.0012)):
+            f0 = round(midi(note - 12) * total) / total  # 패드는 한 옥타브 낮게: 귀에 거슬리는 중음역 지속음을 없앤다  # 루프 길이에 정확히 맞는 주파수
+            for ch, detune in ((0, 0.0), (1, 0.0)):  # 두 귀 주파수를 같게: 서로 어긋나 울렁이는(비팅) 소리가 귀를 괴롭히지 않게
                 f = round(f0 * (1 + detune) * total) / total
                 tone = np.sin(2 * np.pi * f * t) + 0.1 * np.sin(2 * np.pi * 2 * f * t + 1.0)  # 윗배음은 아주 작게 (날카로움 방지)
                 out[ch] += tone * w * pad_gain / len(chord)
@@ -387,8 +387,8 @@ def make_music(name, bpm, chords, pad_gain, pluck_pattern, pluck_scale, pluck_de
         out[1][idx] += clip * pluck_gain * pan
     out = reverb_circular(out, 3.0, 0.4)
     # 아주 낮은 소리를 조금 다듬어 스피커가 울리지 않게
-    out = np.stack([band(out[0], 40, 2800), band(out[1], 40, 2800)])  # 2.8kHz 위는 잘라서 귀가 편하게
-    return norm(out, 0.4)
+    out = np.stack([band(out[0], 40, 1100), band(out[1], 40, 1100)])  # 1.1kHz 위는 잘라서 귀가 편하게
+    return norm(out, 0.25)
 
 
 def make_all_music():
