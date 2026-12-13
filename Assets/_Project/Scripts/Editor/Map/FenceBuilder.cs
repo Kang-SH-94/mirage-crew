@@ -12,6 +12,7 @@
 // 좌표: 위치 기준점 = 울타리 가운데 바닥. 울타리는 로컬 X축을 따라 선다 (yaw로 돌린다). 앞(+Z) = 다가오는 쪽.
 // =============================================================================
 using UnityEditor;
+using System.Collections.Generic;
 using UnityEngine;
 
 public static class FenceBuilder
@@ -397,34 +398,83 @@ public static class FenceBuilder
         Place(parent, ring, m.rope, position + along * 0.025f, around * Quaternion.Euler(8f, 0f, 0f));
     }
 
-    // 매듭: 감긴 밧줄 뭉치 + 늘어진 두 끝
-    // 큰 매듭 묶음. 푸는 동안 KnotFence가 이 묶음을 느슨하게 벌리고 비튼다 (그래서 한 그룹으로 만든다).
+    // 큰 매듭 묶음 (사용자가 OK한 시안 art-mock/fix-renders/knot-fence-mock.jpg 그대로, 2026-12-13).
+    // 세 가닥 꼰 밧줄로: 기둥과 문 끝 세로 살을 함께 두른 감김 다섯 바퀴 → 감김에서 나온 줄 → 앞쪽의 세잎 매듭 → 해진 두 끝.
+    // 예전엔 고리 몇 개 + 울퉁불퉁한 공이라 "뭉친 덩어리"로 보였다 (테스트 지적: "매듭이라는 게 아직 명확해 보이진 않아").
+    // 푸는 동안 KnotFence가 이 묶음을 느슨하게 벌리고 비튼다 (그래서 한 그룹·한 메시로 만든다: 그리기 호출 1번).
+    // center = 감김 가운데 (울타리 기준 x = 기둥 - KnotInset, y = 1.05). 좌표는 이 묶음 기준, +z = 길 앞쪽(매듭이 보이는 쪽).
     private static Transform BigKnot(Transform parent, Vector3 center, TestMapMaterials m)
     {
         Transform knot = new GameObject("Knot").transform;
         knot.SetParent(parent, false);
         knot.localPosition = center;
-        Mesh ring = ProceduralMeshLibrary.GetTorus("Torus_RopeCoil", 1f, 0.2f, 14, 6);
-        // 감김 다섯 바퀴: 세로 살과 기둥을 같이 두르는 납작한 고리. 조금씩 기울여 손으로 감은 느낌.
-        for (int i = 0; i < 5; i++)
+
+        RopeMeshKit rope = new RopeMeshKit();
+
+        // 1) 감김: 타원 나선 다섯 바퀴. 가로 반지름 0.27·앞뒤 0.19 = 밧줄 안쪽 면이 기둥(반지름 0.11)·세로 살 겉면보다 바깥.
+        //    높이 0.74~1.02m: 위 가로대(1.10m부터)와 겹치지 않게 그 아래만 감는다.
+        const int turns = 5, stepsPerTurn = 24;
+        const float wrapHalfWidth = 0.27f, wrapHalfDepth = 0.19f, wrapBottom = -0.31f, wrapRise = 0.28f;
+        List<Vector3> wrap = new List<Vector3>();
+        for (int i = 0; i <= turns * stepsPerTurn; i++)
         {
-            float y = (i - 2) * 0.05f;
-            NatureDecorator.CreateMeshObject("Wrap", knot, ring, m.rope, new Vector3(0f, y, 0f),
-                Quaternion.Euler(90f + (i % 2 == 0 ? 7f : -7f), 0f, 0f), new Vector3(0.27f, 0.17f, 0.22f), local: true); // 가로 0.27·앞뒤 0.17 고리: 안쪽 면이 기둥·살 겉면보다 바깥
+            float t = (float)i / stepsPerTurn * Mathf.PI * 2f;
+            float progress = (float)i / (turns * stepsPerTurn);
+            wrap.Add(new Vector3(Mathf.Cos(t) * wrapHalfWidth, wrapBottom + progress * wrapRise, -Mathf.Sin(t) * wrapHalfDepth));
         }
-        // 앞쪽 매듭 덩어리 + 매듭을 감은 고리 (사람 머리만 하게 보이지 않을 정도, 주먹 두 개 크기)
-        Mesh lump = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);
-        NatureDecorator.CreateMeshObject("KnotLump", knot, lump, m.rope, new Vector3(0f, 0f, 0.21f), Quaternion.Euler(0f, 20f, 0f),
-            new Vector3(0.17f, 0.15f, 0.12f), local: true);
-        NatureDecorator.CreateMeshObject("KnotLoop", knot, ring, m.rope, new Vector3(0.05f, 0.06f, 0.25f), Quaternion.Euler(0f, 30f, 20f),
-            new Vector3(0.08f, 0.08f, 0.08f), local: true);
-        // 늘어진 끈 두 가닥과 풀린 끝 (끝이 뭉툭하게 해진 덩어리)
-        Hanging(knot, new Vector3(-0.04f, -0.04f, 0.25f), 0.5f, m);
-        Hanging(knot, new Vector3(0.05f, -0.05f, 0.24f), 0.38f, m);
-        NatureDecorator.CreateMeshObject("RopeEnd", knot, lump, m.rope, new Vector3(-0.09f, -0.53f, 0.3f), Quaternion.identity,
-            new Vector3(0.035f, 0.05f, 0.035f), local: true);
-        NatureDecorator.CreateMeshObject("RopeEnd", knot, lump, m.rope, new Vector3(0.01f, -0.42f, 0.27f), Quaternion.identity,
-            new Vector3(0.035f, 0.05f, 0.035f), local: true);
+        rope.AddTwistedRope(wrap, 0.03f);
+
+        // 2) 세잎 매듭(trefoil knot): 밧줄이 세 번 서로 꿰여 지나가는 매듭 모양. 폭 약 0.34m, 감김 앞(길 쪽)에 둔다.
+        //    공식: x = sin t + 2 sin 2t, y = cos t - 2 cos 2t, 깊이 = -sin 3t (앞뒤로 엇갈려 꿰인 곳이 보인다).
+        Vector3 knotMiddle = new Vector3(-0.02f, -0.02f, wrapHalfDepth + 0.13f);
+        const float knotScale = 0.058f;
+        List<Vector3> trefoil = new List<Vector3>();
+        for (int i = 0; i <= 240; i++)
+        {
+            float t = i / 240f * Mathf.PI * 2f;
+            float x = Mathf.Sin(t) + 2f * Mathf.Sin(2f * t);
+            float y = Mathf.Cos(t) - 2f * Mathf.Cos(2f * t);
+            float depth = Mathf.Sin(3f * t);
+            trefoil.Add(knotMiddle + new Vector3(x * knotScale, y * knotScale, depth * knotScale * 1.25f));
+        }
+        rope.AddTwistedRope(trefoil, 0.036f); // 감김보다 조금 굵게: 매듭이 먼저 눈에 들어오게
+
+        // 3) 감김 끝에서 매듭으로 들어가는 줄
+        rope.AddTwistedRope(RopeMeshKit.Smooth(new List<Vector3>
+        {
+            wrap[wrap.Count - 1],
+            new Vector3(-0.06f, 0f, wrapHalfDepth + 0.06f),
+            trefoil[30],
+        }, 6), 0.03f);
+
+        // 4) 매듭에서 늘어진 두 끝 + 해진 끝 가닥 (끝이 풀려 흩어진 가는 가닥 다섯 개)
+        for (int k = 0; k < 2; k++)
+        {
+            float side = k == 0 ? -0.07f : 0.06f;
+            float length = k == 0 ? 0.55f : 0.42f;
+            Vector3 start = trefoil[k == 0 ? 120 : 200];
+            List<Vector3> tail = RopeMeshKit.Smooth(new List<Vector3>
+            {
+                start,
+                start + new Vector3(side * 0.6f, -0.12f, 0.05f),
+                start + new Vector3(side, -length * 0.6f, 0.07f),
+                start + new Vector3(side * 1.2f, -length, 0.05f),
+            }, 8);
+            rope.AddTwistedRope(tail, 0.03f);
+            Vector3 end = tail[tail.Count - 1];
+            for (int f = 0; f < 5; f++)
+            {
+                float a = f / 5f * Mathf.PI * 2f;
+                rope.AddTube(new List<Vector3>
+                {
+                    end,
+                    end + new Vector3(Mathf.Cos(a) * 0.025f, -0.07f - (f % 2) * 0.02f, Mathf.Sin(a) * 0.02f),
+                }, 0.007f, 5);
+            }
+        }
+
+        Mesh mesh = RegionMeshKit.SaveMesh(rope.Build("Rope_BigKnot"));
+        NatureDecorator.CreateMeshObject("KnotRope", knot, mesh, m.rope, Vector3.zero, Quaternion.identity, Vector3.one, local: true);
         return knot;
     }
 
