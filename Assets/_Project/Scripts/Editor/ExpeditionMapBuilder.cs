@@ -469,7 +469,7 @@ public static class ExpeditionMapBuilder
         Vector3 mouthPosition = new Vector3(CanyonExitPosition.x, floorY + 0.02f, CanyonExitPosition.y);
         PassageMouthBuilder.Result mouth = PassageMouthBuilder.Build(parent, "CanyonExit", MouthRole.Departure,
             mouthPosition, yaw, materials, materials.cliffRock, TestMapLayout.CanyonExitHalfWidth, TestMapLayout.CanyonExitHeight,
-            TestMapLayout.CanyonExitTunnelDepth, 21);
+            TestMapLayout.CanyonExitTunnelDepth, 21, TestMapLayout.CanyonExitBendTurn);
         Transform exit = mouth.root;
 
         Mesh stone = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);
