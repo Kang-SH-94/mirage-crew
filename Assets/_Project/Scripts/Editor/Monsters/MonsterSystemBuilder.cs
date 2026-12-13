@@ -394,6 +394,12 @@ public static class MonsterSystemBuilder
             GameObject pouch = MonsterShapeBuilder.CreateMoneyPouch("MoneyPouch_" + (i + 1), dropRoot, materials);
             drops[i] = pouch.AddComponent<MonsterLootDrop>();
             EditorAssetUtility.SetReference(drops[i], "director", director);
+            // 중력: 여우가 뛰거나 비탈 위에서 떨어뜨려도 땅까지 떨어져 앉는다 (공중에 남지 않게). 떨어뜨릴 때 MonsterLootDrop이 내보낸다.
+            GravityDrop pouchDrop = pouch.AddComponent<GravityDrop>();
+            SerializedObject pouchDropSettings = new SerializedObject(pouchDrop);
+            pouchDropSettings.FindProperty("settleOnStart").boolValue = false;
+            pouchDropSettings.ApplyModifiedPropertiesWithoutUndo();
+            EditorAssetUtility.SetReference(drops[i], "gravityDrop", pouchDrop);
             pouch.SetActive(false);
         }
 
