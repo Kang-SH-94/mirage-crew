@@ -70,8 +70,9 @@ public static class RuinsRegionBuilder
         {
             // 단지 전용 평평한 땅 (지역 땅 격자 밖이라 따로 깐다). 윗면 y = 지역 기준 0.
             RegionMeshKit.Block("CompoundGround", root, W(-60f, -6f, CompoundOffsetZ - 10f), W(60f, 0f, CompoundOffsetZ + 135f), m.grass);
-            RuinsCompoundBuilder.Build(root, W(0f, 0f, CompoundOffsetZ), materials, 20261213);
+            Transform compound = RuinsCompoundBuilder.Build(root, W(0f, 0f, CompoundOffsetZ), materials, 20261213);
             RuinsPuzzleBuilder.BuildInCompound(root, W(0f, 0f, CompoundOffsetZ), materials); // 압력판 문, 지하 다이얼, 서고 힌트 비석
+            RuinsCompoundAging.Build(compound, W(0f, 0f, CompoundOffsetZ), materials, 20261214); // 금, 이끼, 덩굴 (뼈대에 광선으로 붙인다)
         }
 
         Transform nature = new GameObject("Nature").transform;
