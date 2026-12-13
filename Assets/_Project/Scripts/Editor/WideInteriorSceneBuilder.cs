@@ -260,10 +260,11 @@ public static class WideInteriorSceneBuilder
     ///    옵션의 "보는 거리"는 GraphicsSettingsApplier가 이 값에 배율을 곱해 그대로 쓴다.
     /// 2) 장식 묶음을 정적 배칭으로 표시: 같은 재질의 작은 돌·종유석·버섯을 묶어 한 번에 그린다 (드로우콜 감소).
     /// </summary>
-    private static void ApplyIndoorPerformance(RegionBuildResult region)
+    internal static void ApplyIndoorPerformance(RegionBuildResult region, bool setCameraFarClip = true)
     {
+        // setCameraFarClip = false: 여러 지역을 한 씬에 잇는 넓은 원정 맵은 카메라가 하나라 지역마다 따로 줄일 수 없다 (LATER.md)
         Camera camera = Camera.main;
-        if (camera != null && region.look != null)
+        if (setCameraFarClip && camera != null && region.look != null)
         {
             camera.farClipPlane = region.style == RegionStyle.Cave ? 120f : region.look.fogEnd + 40f;
         }

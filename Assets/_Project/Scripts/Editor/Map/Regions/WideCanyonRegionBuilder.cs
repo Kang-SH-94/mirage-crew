@@ -25,6 +25,12 @@ public static class WideCanyonRegionBuilder
     private static TestMapMaterials m;
 
     /// <summary>
+    /// 방금 만든 협곡 출구 굴의 통로 상자 (RegionPassage를 붙일 곳). 넓은 원정 맵 빌더가 다음 캠프로 잇는 데 쓴다.
+    /// Build가 시작될 때 지우고, BuildExit가 채운다.
+    /// </summary>
+    public static Transform LastExitPassageTrigger { get; private set; }
+
+    /// <summary>
     /// 지역 결과 + 상자·유물 자리 (씬 빌더가 보상 시스템을 만들 때 쓴다).
     /// </summary>
     public class Result
@@ -41,6 +47,7 @@ public static class WideCanyonRegionBuilder
     {
         RegionMeshKit.ResetCache();
         m = materials;
+        LastExitPassageTrigger = null;
         MapSeed mapSeed = new MapSeed(seed);
         Transform root = new GameObject("Region_WideCanyon").transform;
         root.SetParent(parent, false);
@@ -692,8 +699,9 @@ public static class WideCanyonRegionBuilder
     {
         Vector2 mouth = WideCanyonLayout.ExitMouth;
         Vector3 floor = new Vector3(mouth.x, WideCanyonLayout.ExitFloorHeight() + 0.02f, mouth.y);
-        PassageMouthBuilder.Build(places, "ExitMouth", MouthRole.Departure, floor, 0f, m, m.cliffRock, 5.6f, 6.8f,
+        PassageMouthBuilder.Result exitMouth = PassageMouthBuilder.Build(places, "ExitMouth", MouthRole.Departure, floor, 0f, m, m.cliffRock, 5.6f, 6.8f,
             WideCanyonLayout.ExitTunnelDepth, 41);
+        LastExitPassageTrigger = exitMouth.passageTrigger;
         Transform marker = CreatePlace(places, "ExitMarker", mouth + new Vector2(0f, -6f));
         FireBuilder.BuildBrazier(marker, LocalGround(marker, new Vector2(-4.2f, 0f)), m, 1.4f, 7f);
         FireBuilder.BuildBrazier(marker, LocalGround(marker, new Vector2(4.2f, 0f)), m, 1.4f, 7f);
