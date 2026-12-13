@@ -2,7 +2,9 @@
 // PickpocketAuthority.cs
 // 역할: 누구나 쓰는 방해 행동 "몰래 배낭 뒤지기(소매치기)"의 서버 역할.
 //       동료의 등 뒤에서 E를 길게 누르면(PickpocketTarget) 방장 PC가 정말 뒤에 있는지·손이 닿는지·횟수가 남았는지 보고,
-//       그 동료의 숨은 주머니에서 조금(20%, 5~25 골드)을 도둑 주머니로 옮긴다. 지역마다 한 사람에 1번.
+//       그 동료의 숨은 주머니에서 조금(25%, 10~40 골드)을 도둑 주머니로 옮긴다.
+//       뒤지려면 야영지 보급 상자에서 산 "소매치기 장갑"이 있어야 하고, 한 번 뒤질 때마다 하나 닳는다.
+//       장갑 개수는 방장이 센다 (가방 숫자는 보여 주기용으로 이 값에 맞춘다). 고친 클라이언트가 장갑 없이 훔치지 못하게.
 // 붙이는 곳: 씬의 RewardSystem 오브젝트 (보상 시스템 만들기 도구가 RewardAuthority 옆에 붙인다).
 //
 // 누가 무엇을 모르게 되나 (CLAUDE.md 0번, 7번):
@@ -10,6 +12,7 @@
 //   - 다른 대원: 아무 소식도 없다. 배낭에 두 손을 대는 모습(ActionPoseNetworkChannel)을 봤다면 알 수 있다 → 목격자가 생긴다.
 //   - 신기루만이 아니라 누구나 한다 (기획서). "돈이 왜 비었지?"가 신기루 짓인지 욕심쟁이 짓인지 가리기 어렵다.
 //   - 잔액은 원래 서로 모른다. 훔친 금액은 도둑 화면에만 뜬다.
+//   - 누가 장갑을 샀는지도 모른다. 보급 상자 앞에 선 모습만 보인다.
 // 혼자 하기에서는 남의 대원이 없어서 저절로 생기지 않는다.
 // 성능: 요청이 올 때만 일한다. Update가 없다.
 // =============================================================================
@@ -41,12 +44,11 @@ public class PickpocketAuthority : MonoBehaviour
     /// <summary>화면 쪽(PickpocketTarget)이 같은 규칙으로 미리 안내를 정한다</summary>
     public PickpocketRules Rules => rules;
 
-    /// <summary>이 PC의 내가 이번 지역에 남은 횟수 (방장이 알려 준 값)</summary>
+    /// <summary>이 PC의 내가 가진 소매치기 장갑 수 (방장이 알려 준 값)</summary>
     public int LocalUsesLeft { get; private set; }
 
     private int[] usesLeftBySlot;
     private RunDirector director;
-    private HallucinationAuthority hallucination;
     private ExileVoteAuthority exileVote;
     private Transform localPlayer;
     private readonly Dictionary<ulong, PickpocketNetworkChannel> channels = new Dictionary<ulong, PickpocketNetworkChannel>(RewardAuthority.MaxPlayers);
@@ -58,11 +60,10 @@ public class PickpocketAuthority : MonoBehaviour
     {
         usesLeftBySlot = new int[RewardAuthority.MaxPlayers];
         director = FindAnyObjectByType<RunDirector>();
-        hallucination = FindAnyObjectByType<HallucinationAuthority>();
         exileVote = FindAnyObjectByType<ExileVoteAuthority>(); // 없으면 추방 없음
         PlayerMovement movement = FindAnyObjectByType<PlayerMovement>(); // 씬의 내 캐릭터 (하나)
         localPlayer = movement != null ? movement.transform : null;
-        RefillAll();
+        ResetAll();
     }
 
     private void OnEnable()
@@ -70,11 +71,9 @@ public class PickpocketAuthority : MonoBehaviour
         if (rewards != null)
         {
             rewards.ServerSlotJoined += HandleSlotJoined;
-            rewards.ServerLedgerReset += RefillAll;
-        }
-        if (hallucination != null)
-        {
-            hallucination.RegionStarted += RefillAll; // 새 지역마다 횟수를 다시 채운다
+            rewards.ServerLedgerReset += ResetAll;          // 처음부터 다시 하면 장갑도 없어진다
+            rewards.ServerSupplyBought += HandleSupplyBought; // 보급 상자에서 장갑을 샀다
+            rewards.ServerCanBuySupply = CanBuySupply;      // 한도(2개)를 넘는 구매는 돈을 받기 전에 막는다
         }
     }
 
@@ -83,17 +82,18 @@ public class PickpocketAuthority : MonoBehaviour
         if (rewards != null)
         {
             rewards.ServerSlotJoined -= HandleSlotJoined;
-            rewards.ServerLedgerReset -= RefillAll;
-        }
-        if (hallucination != null)
-        {
-            hallucination.RegionStarted -= RefillAll;
+            rewards.ServerLedgerReset -= ResetAll;
+            rewards.ServerSupplyBought -= HandleSupplyBought;
+            if (rewards.ServerCanBuySupply == (System.Func<int, ItemKind, int, bool>)CanBuySupply)
+            {
+                rewards.ServerCanBuySupply = null;
+            }
         }
     }
 
-    // ---------------------------------------------------------------- 서버: 횟수
+    // ---------------------------------------------------------------- 서버: 장갑 개수
 
-    private void RefillAll()
+    private void ResetAll()
     {
         if (usesLeftBySlot == null || IsClientMode)
         {
@@ -101,14 +101,33 @@ public class PickpocketAuthority : MonoBehaviour
         }
         for (int slot = 0; slot < usesLeftBySlot.Length; slot++)
         {
-            usesLeftBySlot[slot] = rules.UsesPerRegion;
+            usesLeftBySlot[slot] = 0;
             SendUses(slot);
         }
     }
 
     private void HandleSlotJoined(int slot)
     {
-        usesLeftBySlot[slot] = rules.UsesPerRegion;
+        usesLeftBySlot[slot] = 0; // 새로 들어온 사람은 장갑이 없다
+        SendUses(slot);
+    }
+
+    private bool CanBuySupply(int slot, ItemKind kind, int quantity)
+    {
+        if (kind != ItemKind.PickpocketGloves)
+        {
+            return true; // 다른 물건은 이 역할이 정하지 않는다
+        }
+        return slot >= 0 && slot < usesLeftBySlot.Length && rules.CanHoldMore(usesLeftBySlot[slot], quantity);
+    }
+
+    private void HandleSupplyBought(int slot, ItemKind kind, int quantity)
+    {
+        if (kind != ItemKind.PickpocketGloves || slot < 0 || slot >= usesLeftBySlot.Length)
+        {
+            return;
+        }
+        usesLeftBySlot[slot] = System.Math.Min(rules.MaxGlovesHeld, usesLeftBySlot[slot] + quantity);
         SendUses(slot);
     }
 
@@ -120,7 +139,7 @@ public class PickpocketAuthority : MonoBehaviour
         }
         if (slot == RewardPlayerSlots.LocalSlot)
         {
-            LocalUsesLeft = usesLeftBySlot[slot];
+            SetLocalUses(usesLeftBySlot[slot]);
             return;
         }
         if (rewards.ServerActiveSlots[slot] && channels.TryGetValue(rewards.ServerClientIdOfSlot(slot), out PickpocketNetworkChannel channel) && channel != null)
@@ -254,7 +273,7 @@ public class PickpocketAuthority : MonoBehaviour
 
     public void ClientReceiveResult(byte result, int taken, int usesLeft)
     {
-        LocalUsesLeft = usesLeft;
+        SetLocalUses(usesLeft);
         PlayerInventory inventory = PlayerInventory.Local;
         if (inventory == null)
         {
@@ -287,7 +306,17 @@ public class PickpocketAuthority : MonoBehaviour
 
     public void ClientReceiveUses(int usesLeft)
     {
+        SetLocalUses(usesLeft);
+    }
+
+    // 방장이 센 장갑 수를 받아 두고, 가방에 보이는 장갑 수도 같게 맞춘다
+    private void SetLocalUses(int usesLeft)
+    {
         LocalUsesLeft = usesLeft;
+        if (PlayerInventory.Local != null)
+        {
+            PlayerInventory.Local.SyncCount(ItemKind.PickpocketGloves, usesLeft);
+        }
     }
 
     public void ClientReceiveRobbed(int lost)

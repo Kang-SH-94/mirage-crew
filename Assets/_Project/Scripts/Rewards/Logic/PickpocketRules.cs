@@ -1,6 +1,6 @@
 // =============================================================================
 // PickpocketRules.cs
-// 역할: 방해 행동 "몰래 주머니 뒤지기(소매치기)"의 규칙. 뒤에서만 되는지, 얼마를 훔치는지, 지역마다 몇 번인지.
+// 역할: 방해 행동 "몰래 주머니 뒤지기(소매치기)"의 규칙. 뒤에서만 되는지, 얼마를 훔치는지, 장갑을 몇 개까지 드는지.
 // 붙이는 곳: 어디에도 붙이지 않는다. 방장·혼자 PC의 PickpocketAuthority와 화면 쪽 안내(PickpocketTarget)가 부른다.
 //            Unity 없이 도는 순수 C#라 자동 검사(EditMode 테스트)가 지킨다.
 //
@@ -8,8 +8,10 @@
 //   (그래야 돈이 비었을 때 "신기루 짓인가, 욕심쟁이 짓인가"를 가리기 어렵다).
 // 추천 값 (테스트 뒤 정한다):
 //   - 상대 등 뒤(상대가 바라보는 쪽에서 110도 넘게 벗어난 곳)에서, 2.2m 안에서만 된다. 마주 보면 못 한다.
-//   - 상대 주머니의 20%, 적어도 5, 많아야 25 골드. 주머니가 5보다 적으면 있는 만큼.
-//   - 지역마다 한 사람에 1번. 남발하면 팀 협동이 무너진다.
+//   - 상대 주머니의 25%, 적어도 10, 많아야 40 골드. 주머니가 10보다 적으면 있는 만큼.
+//   - 야영지 보급 상자에서 "소매치기 장갑"(20 골드)을 사야 한다 (2026-12-13 사용자: 공짜 대신 사는 것으로).
+//     한 번 뒤지면 하나 닳고, 한 번에 2개까지 든다. 값을 치르니 훔치는 양은 값보다 크게 둔다.
+//     장갑을 사는 모습은 남에게 보여도 무엇을 샀는지는 모른다 → "저 사람 상자에서 뭘 샀지?"가 생긴다.
 // =============================================================================
 using System;
 using UnityEngine;
@@ -25,19 +27,26 @@ public class PickpocketRules
     private float maxDistance = 2.2f;
 
     [SerializeField, Range(0f, 1f), Tooltip("상대 주머니에서 훔치는 비율")]
-    private float stealFraction = 0.2f;
+    private float stealFraction = 0.25f;
 
     [SerializeField, Min(0), Tooltip("한 번에 훔치는 가장 적은 금액 (주머니에 그만큼 있을 때)")]
-    private int minSteal = 5;
+    private int minSteal = 10;
 
     [SerializeField, Min(1), Tooltip("한 번에 훔치는 가장 많은 금액. 크면 팀이 서로 등을 안 보이려고만 한다")]
-    private int maxSteal = 25;
+    private int maxSteal = 40;
 
-    [SerializeField, Min(0), Tooltip("지역마다 한 사람이 쓸 수 있는 횟수")]
-    private int usesPerRegion = 1;
+    [SerializeField, Min(1), Tooltip("소매치기 장갑을 한 번에 들 수 있는 개수 (가방 PlayerInventory의 한도와 같게 둔다)")]
+    private int maxGlovesHeld = 2;
 
     public float MaxDistance => maxDistance;
-    public int UsesPerRegion => usesPerRegion;
+    public int MaxSteal => maxSteal;
+    public int MaxGlovesHeld => maxGlovesHeld;
+
+    /// <summary>지금 장갑이 held개일 때 bought개를 더 살 수 있는지 (한도를 넘으면 안 된다).</summary>
+    public bool CanHoldMore(int held, int bought)
+    {
+        return bought > 0 && held + bought <= maxGlovesHeld;
+    }
 
     /// <summary>
     /// 도둑이 상대의 등 뒤에 있는지. 위에서 내려다본 평면(x, z)으로만 잰다.

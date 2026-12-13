@@ -65,6 +65,7 @@ public static partial class ItemIconLibrary
             case ItemKind.Flare: DrawFlare(pixels); break;
             case ItemKind.ForgedMarker: DrawMarker(pixels); break;
             case ItemKind.TruthPowder: DrawPowder(pixels); break;
+            case ItemKind.PickpocketGloves: DrawGloves(pixels); break;
             default: Box(pixels, 32f, 32f, 20f, 20f, 4f, StoneDark); break;
         }
         Texture2D texture = new Texture2D(Size, Size, TextureFormat.RGBA32, false);
@@ -209,6 +210,28 @@ public static partial class ItemIconLibrary
         Box(p, 32f, 52f, 6.5f, 4f, 2f, Cork);                // 마개
         Ellipse(p, 32f, 24f, 5f, 5f, new Color(0.34f, 0.62f, 0.60f, 1f)); // 가운데 눈 문양 (진실)
         Ellipse(p, 32f, 24f, 2f, 2f, Outline);
+    }
+
+    // 소매치기 장갑: 손가락 끝을 자른 낡은 가죽 장갑 (손바닥이 보이게 세운 모양)
+    private static void DrawGloves(Color[] p)
+    {
+        Color fingerTip = new Color(0.82f, 0.68f, 0.56f, 1f); // 잘린 손가락 끝으로 보이는 맨살
+        Box(p, 31f, 26f, 15f, 14f, 6f, Outline);              // 손바닥 테두리
+        Box(p, 31f, 26f, 13.5f, 12.5f, 5f, Leather);          // 손바닥
+        for (int i = 0; i < 4; i++)                           // 손가락 넷
+        {
+            float x = 21f + i * 6.6f;
+            float top = i == 1 || i == 2 ? 47f : 44f;         // 가운데 두 손가락이 조금 더 길다
+            Box(p, x, top - 6f, 3.4f, 8f, 3f, Outline);
+            Box(p, x, top - 6f, 2.2f, 7f, 2f, Leather);
+            Box(p, x, top + 0.5f, 2.2f, 1.6f, 1f, fingerTip);
+        }
+        Box(p, 46f, 28f, 7f, 3.6f, 3f, Outline);              // 엄지
+        Box(p, 46f, 28f, 6f, 2.4f, 2f, Leather);
+        Box(p, 31f, 11f, 15f, 4f, 1.5f, Outline);             // 손목 띠
+        Box(p, 31f, 11f, 14f, 3f, 1f, StoneDark);
+        Box(p, 25f, 24f, 1f, 6f, 0f, new Color(0.36f, 0.24f, 0.17f, 1f)); // 덧댄 솔기
+        Box(p, 36f, 22f, 4f, 3f, 1f, new Color(0.40f, 0.28f, 0.20f, 1f)); // 덧댄 가죽 조각
     }
 
     // ---------------------------------------------------------------- 그리기 도구 (아주 단순한 도형 채우기)

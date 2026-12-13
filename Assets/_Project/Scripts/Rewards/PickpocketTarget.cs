@@ -1,12 +1,12 @@
 // =============================================================================
 // PickpocketTarget.cs
-// 역할: 동료의 등 뒤에서 "[E 길게] 몰래 배낭 뒤지기". 1.6초 동안 두 손을 동료 배낭에 대고 있어야 하고,
+// 역할: 동료의 등 뒤에서 "[E 길게] 몰래 배낭 뒤지기". 3초 동안 두 손을 동료 배낭에 대고 있어야 하고,
 //       그 사이 동료가 돌아서거나 멀어지면 멈춘다. 다 누르면 방장 PC에 요청한다 (PickpocketAuthority).
 // 붙이는 곳: 네트워크 대원 프리팹 NetworkCrewAvatar (NetworkSetupBuilder가 붙인다). 남의 대원에서만 쓰인다.
 //
 // 왜 등 뒤에서만: 마주 보는 사람의 주머니는 뒤질 수 없다(현실). 그래서 "등을 보인 사람"이 생기고,
 //   누가 내 뒤에 서 있는지 신경 쓰게 된다. 두 손을 배낭에 대는 큰 자세는 남의 화면에도 보여서 목격될 수 있다 (CLAUDE.md 11번).
-// 투표 중, 길 잃은 자일 때, 짐을 든 동안, 이번 지역 횟수를 다 쓴 뒤에는 안내가 뜨지 않는다. 성능: 누르는 동안만 Update가 돈다.
+// 소매치기 장갑(야영지 보급 상자에서 산다)이 없을 때, 투표 중, 길 잃은 자일 때, 짐을 든 동안에는 안내가 뜨지 않는다. 성능: 누르는 동안만 Update가 돈다.
 // =============================================================================
 using UnityEngine;
 
@@ -15,8 +15,9 @@ public class PickpocketTarget : Interactable
     [SerializeField, Tooltip("두 손을 대는 곳 (등에 멘 배낭)")]
     private Transform pocketPoint;
 
+    // 3초: 1.6초는 너무 짧아 상대가 눈치챌 틈이 없었다 (2026-12-13 사용자). 걸으며 한 번 돌아볼 만한 시간.
     [SerializeField, Min(0.3f), Tooltip("배낭을 뒤지는 시간 (초). 길수록 들킬 틈이 커진다")]
-    private float holdSeconds = 1.6f;
+    private float holdSeconds = 3f;
 
     private PickpocketNetworkChannel channel;
     private PickpocketAuthority authority;

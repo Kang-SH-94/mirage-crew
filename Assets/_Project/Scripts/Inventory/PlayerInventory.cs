@@ -39,6 +39,9 @@ public class PlayerInventory : MonoBehaviour
     [SerializeField, Min(0), Tooltip("진실의 가루를 한 번에 들 수 있는 개수")]
     private int maxPowders = 1;
 
+    [SerializeField, Min(0), Tooltip("소매치기 장갑을 한 번에 들 수 있는 개수 (방장 규칙 PickpocketRules의 최대와 같게 둔다)")]
+    private int maxGloves = 2;
+
     [Header("연결 (야영지 활동 만들기 도구가 채움)")]
     [SerializeField, Tooltip("보급 상자 구매 결과를 받는 보상 서버 역할")]
     private RewardAuthority rewards;
@@ -61,7 +64,7 @@ public class PlayerInventory : MonoBehaviour
     {
         // 보물 가방 칸 수는 서버 규칙(RewardRules)이 정한다. 여기서 따로 정하면 서버와 어긋날 수 있어서 그대로 가져온다.
         int lootCapacity = rewards != null ? rewards.LootBagCapacity : 6;
-        Data = new InventoryData(new ItemRules(maxLanternOil, maxStones, maxWoodPieces, lootCapacity, maxBandages, maxOilCans, maxFlares, maxMarkers, maxPowders));
+        Data = new InventoryData(new ItemRules(maxLanternOil, maxStones, maxWoodPieces, lootCapacity, maxBandages, maxOilCans, maxFlares, maxMarkers, maxPowders, maxGloves));
     }
 
     private void OnEnable()
@@ -138,6 +141,23 @@ public class PlayerInventory : MonoBehaviour
     public static string GetItemName(ItemKind kind)
     {
         return Localization.Get("item." + (int)kind + ".name");
+    }
+
+    /// <summary>
+    /// 이 종류의 개수를 방장이 알려 준 값에 맞춘다 (소매치기 장갑처럼 방장이 개수를 쥐는 물건).
+    /// 가방 숫자는 보여 주기용이고, 실제로 쓸 수 있는지는 방장이 센 값으로 정한다.
+    /// </summary>
+    public void SyncCount(ItemKind kind, int serverCount)
+    {
+        int difference = serverCount - Data.GetCount(kind);
+        if (difference > 0)
+        {
+            Data.TryAdd(kind, difference, out int _);
+        }
+        else if (difference < 0)
+        {
+            Data.TryRemove(kind, -difference);
+        }
     }
 
     private void OnSupplyPurchased(ItemKind kind, int quantity)

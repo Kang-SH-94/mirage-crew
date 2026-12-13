@@ -29,12 +29,35 @@ public class PickpocketRulesTests
     [Test]
     public void StealAmount_ClampsToRange()
     {
+        // 2026-12-13: 공짜(지역마다 1번)에서 사는 장갑으로 바뀌며 25%, 10~40으로 올렸다 (장갑 값 20보다 크게)
         PickpocketRules rules = new PickpocketRules();
         Assert.AreEqual(0, rules.StealAmount(0), "빈 주머니");
-        Assert.AreEqual(3, rules.StealAmount(3), "최소보다 적으면 있는 만큼");
-        Assert.AreEqual(5, rules.StealAmount(10), "20% = 2 → 최소 5");
-        Assert.AreEqual(12, rules.StealAmount(60), "20%");
-        Assert.AreEqual(25, rules.StealAmount(400), "최대 25");
+        Assert.AreEqual(6, rules.StealAmount(6), "최소보다 적으면 있는 만큼");
+        Assert.AreEqual(10, rules.StealAmount(20), "25% = 5 → 최소 10");
+        Assert.AreEqual(25, rules.StealAmount(100), "25%");
+        Assert.AreEqual(40, rules.StealAmount(400), "최대 40");
+    }
+
+    [Test]
+    public void Gloves_CannotExceedHeldLimit()
+    {
+        PickpocketRules rules = new PickpocketRules();
+        Assert.IsTrue(rules.CanHoldMore(0, 1));
+        Assert.IsTrue(rules.CanHoldMore(1, 1));
+        Assert.IsFalse(rules.CanHoldMore(2, 1), "한도 2개");
+        Assert.IsFalse(rules.CanHoldMore(0, 3));
+        Assert.IsFalse(rules.CanHoldMore(0, 0));
+    }
+
+    [Test]
+    public void Gloves_PriceBelowBestSteal()
+    {
+        // 장갑 값이 한 번에 훔칠 수 있는 최대보다 비싸면 아무도 사지 않는다
+        RewardRules prices = new RewardRules();
+        PickpocketRules rules = new PickpocketRules();
+        int price = prices.GetSupplyPrice(ItemKind.PickpocketGloves);
+        Assert.Greater(price, 0, "보급 상자에서 판다");
+        Assert.Less(price, rules.MaxSteal);
     }
 
     [Test]
