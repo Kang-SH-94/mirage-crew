@@ -51,6 +51,13 @@ public class MonsterView : MonoBehaviour
     public MonsterKind Kind => kind;
     public MonsterState State => state;
 
+    /// <summary>
+    /// 내 화면의 몬스터가 행동(몰려가기·덤비기, MonsterState.Act)을 시작했다. (종류, 위치)
+    /// 처음 만난 몬스터의 대처법 안내(FirstTimeHints)가 듣는다. 화면에 보이는 것만 알리므로 숨은 정보가 새지 않는다.
+    /// 상태가 바뀔 때만 불려 매 프레임 비용은 없다.
+    /// </summary>
+    public static event System.Action<MonsterKind, Vector3> LocalActStarted;
+
     /// <summary>가짜 풀에서 빌려 쓰는 중이면 그 번호. 진짜 몬스터나 빈 몸이면 -1.</summary>
     public int FakeId { get; set; } = -1;
 
@@ -93,6 +100,10 @@ public class MonsterView : MonoBehaviour
         if (!hidden)
         {
             PlayStateSound(previous, newState, position);
+            if (newState == MonsterState.Act)
+            {
+                LocalActStarted?.Invoke(kind, position); // ?. = 듣는 곳이 없으면 부르지 않는다
+            }
         }
 
         if (newState == MonsterState.Gone)
