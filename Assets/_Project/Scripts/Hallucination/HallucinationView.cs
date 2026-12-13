@@ -437,7 +437,9 @@ public class HallucinationView : MonoBehaviour
         wobble.Remove(phantom.Visual);
         if (result == SightingTouchResult.MirageTrap)
         {
-            PlayCrumbleEffects(phantom);
+            // 가짜 보물: 피해는 서버 역할이 이미 줬다. 사라지는 모습은 모든 환각이 같다 (흐려지고 일렁이며 연기처럼).
+            // 예전의 모래 무너짐(PlayCrumbleEffects)은 "환각 같지 않다"는 테스트 지적으로 쓰지 않는다 (코드는 남겨 둠).
+            phantom.BeginDispel();
         }
         else if (result == SightingTouchResult.SecretTreasure)
         {
@@ -451,10 +453,10 @@ public class HallucinationView : MonoBehaviour
         }
         else if (IsInPool(trapPool, phantom))
         {
-            // 가짜 함정: 밟은 사람이 "가짜였구나"를 확실히 알 수 있게 모래 아지랑이로 흩어지며 땅에 녹아든다.
+            // 가짜 함정: 밟은 사람이 "가짜였구나"를 알 수 있게 안개 속으로 흐려지며 일렁이다 사라진다.
             // 번쩍임·화면 흔들림 없이 은은하게. 이 PC에서만 일어난다 (다른 사람에게는 이 함정이 없다)
-            PlayMeltEffects(phantom.transform.position);
-            phantom.BeginMelt();
+            // 예전의 모래 녹음(PlayMeltEffects/BeginMelt)은 쓰지 않는다 (코드는 남겨 둠).
+            phantom.BeginDispel();
         }
         else
         {

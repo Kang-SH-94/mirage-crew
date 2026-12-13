@@ -76,6 +76,7 @@ public static class WideTrapMix
             // 종류별 배치 규칙: 열린 땅이면 바위로 길목·둥지를 만든다 (CLAUDE.md 11번 "함정 배치")
             Vector2? bait = plan.hasBait ? plan.bait : (Vector2?)null;
             TrapGate.Apply(plan.kind, name, plan.position, plan.yaw, bait, pathDistance, indoor, shape.transform, supports, materials);
+            TrapShapeBuilder.TrimStalksAgainstSolids(shape); // 둘레 바위 속으로 들어간 풀줄기 덮개 정리
         }
         NatureDecorator.MarkStatic(supports.gameObject);
         return result;

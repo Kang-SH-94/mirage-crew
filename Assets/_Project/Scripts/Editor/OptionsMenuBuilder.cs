@@ -123,6 +123,11 @@ public static class OptionsMenuBuilder
         Button closeButton = CreateButton("CloseButton", window.transform, "options.close", ButtonColor);
         PlaceBottom(closeButton.GetComponent<RectTransform>(), new Vector2(1f, 0f), new Vector2(-40f, 32f), new Vector2(220f, 60f));
 
+        // 가운데 아래: 메인화면으로 돌아가기 (게임 맵에서만 보인다)
+        Button mainMenuButton = CreateButton("MainMenuButton", window.transform, "options.mainMenu", ButtonColor);
+        PlaceBottom(mainMenuButton.GetComponent<RectTransform>(), new Vector2(0f, 0f), new Vector2(300f, 32f), new Vector2(300f, 60f));
+        EditorAssetUtility.SetReference(menu, "mainMenuButton", mainMenuButton);
+
         EditorAssetUtility.SetReference(menu, "panel", panel);
         EditorAssetUtility.SetReferenceArray(menu, "tabButtons", tabButtons.ToArray());
         EditorAssetUtility.SetReferenceArray(menu, "pages", pages.ToArray());
@@ -150,7 +155,10 @@ public static class OptionsMenuBuilder
         EditorAssetUtility.SetReference(view, "brightnessRow", CreateSliderRow(page, "options.brightness"));
         EditorAssetUtility.SetReference(view, "fieldOfViewRow", CreateSliderRow(page, "options.fov"));
         EditorAssetUtility.SetReference(view, "cameraShakeRow", CreateSelectorRow(page, "options.cameraShake"));
-        EditorAssetUtility.SetReference(view, "wobbleRow", CreateSelectorRow(page, "options.wobble"));
+        if (HallucinationWobble.FeatureEnabled) // 흔들림은 게임에서 뺐다 (코드만 보존)
+        {
+            EditorAssetUtility.SetReference(view, "wobbleRow", CreateSelectorRow(page, "options.wobble"));
+        }
         return view;
     }
 

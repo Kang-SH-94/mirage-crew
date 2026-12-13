@@ -254,6 +254,16 @@ public class MonsterRuleTests
         Assert.IsTrue(MonsterRuleMath.LightEatersReadyToHunt(25f, 25f), "빛이 다 꺼지면 다시 노린다");
     }
     [Test]
+    public void LightEaters_PreferFireUnlessLanternClearlyCloser()
+    {
+        // 사용자 결정: 거리 차이가 크지 않으면 화로 우선, 랜턴이 여유 거리(6m)보다 더 가까울 때만 랜턴
+        Assert.IsTrue(MonsterRuleMath.LightEatersPrefersFire(10f, 8f, 6f), "랜턴이 조금 더 가까워도 화로");
+        Assert.IsTrue(MonsterRuleMath.LightEatersPrefersFire(10f, 4f, 6f), "딱 여유 거리만큼 가까우면 아직 화로");
+        Assert.IsFalse(MonsterRuleMath.LightEatersPrefersFire(10f, 3f, 6f), "랜턴이 훨씬 가까우면 랜턴");
+        Assert.IsTrue(MonsterRuleMath.LightEatersPrefersFire(20f, -1f, 6f), "랜턴이 없으면 화로");
+        Assert.IsFalse(MonsterRuleMath.LightEatersPrefersFire(-1f, 5f, 6f), "화로가 없으면 랜턴");
+    }
+    [Test]
     public void Fox_CrouchKeepsFeetOnGround()
     {
         // 다리를 벌린 뒤 발 높이 = 엉덩이 높이 - 낮춘 높이 - 다리 길이 × cos(각도) = 땅(0) 그대로
@@ -263,5 +273,27 @@ public class MonsterRuleTests
         Assert.AreEqual(hip - legLength, foot, 0.001f);
         Assert.AreEqual(0f, MonsterRuleMath.CrouchLegSplayDegrees(0f, legLength));
         Assert.AreEqual(90f, MonsterRuleMath.CrouchLegSplayDegrees(1f, legLength), 0.001f); // 다리보다 더 낮추면 바닥에 눕는 각도까지만
+    }
+
+    [Test]
+    public void StoneBounce_FloorKeepsSomeSpeedAndReversesVertical()
+    {
+        Vector3 result = MonsterRuleMath.StoneBounceVelocity(new Vector3(8f, -10f, 0f), Vector3.up, 0.4f, 0.75f);
+        Assert.AreEqual(6f, result.x, 0.001f, "옆 속도는 마찰로 75%만 남는다");
+        Assert.AreEqual(4f, result.y, 0.001f, "수직 속도는 뒤집히고 40%만 남는다 (튀어 오름)");
+    }
+
+    [Test]
+    public void StoneBounce_WallSendsStoneBack()
+    {
+        Vector3 result = MonsterRuleMath.StoneBounceVelocity(new Vector3(10f, 0f, 0f), Vector3.left, 0.4f, 0.75f);
+        Assert.AreEqual(-4f, result.x, 0.001f, "벽에 맞으면 반대쪽으로 40%");
+    }
+
+    [Test]
+    public void StoneBounce_MovingAwayIsUnchanged()
+    {
+        Vector3 v = new Vector3(1f, 5f, 0f);
+        Assert.AreEqual(v, MonsterRuleMath.StoneBounceVelocity(v, Vector3.up, 0.4f, 0.75f));
     }
 }

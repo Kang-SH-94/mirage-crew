@@ -100,6 +100,9 @@ public class LanternRaise : MonoBehaviour
     private float raisedSpeedMultiplier = 0.65f;
 
     [Header("빛먹이 무리가 덮을 때")]
+    [SerializeField, Tooltip("켜면: 빛먹이가 불을 먹으면 사람이 다시 켜기 전까지 꺼진 채로 있는다 (랜턴 키). 끄면 서버가 정한 시간만큼 꺼졌다가 저절로 켜진다")]
+    private bool needsRelight = true;
+
     [SerializeField, Tooltip("나방이 유리에 달라붙는 동안 불이 버티는 시간 (초). 이 뒤에 꺼진다. 꺼진 이유(덮음)가 눈에 보이게")]
     private float smotherSeconds = 0.9f;
 
@@ -353,6 +356,10 @@ public class LanternRaise : MonoBehaviour
     /// </summary>
     public void Snuff(float seconds)
     {
+        if (needsRelight)
+        {
+            seconds = DarkUntilRelitSeconds; // 직접 다시 켜야 한다 (Relight)
+        }
         if (IsLit)
         {
             snuffFrom = Time.time + smotherSeconds;
@@ -363,5 +370,25 @@ public class LanternRaise : MonoBehaviour
         {
             snuffedUntil = Mathf.Max(snuffedUntil, Time.time + seconds); // 이미 꺼져 있으면 꺼진 시간만 늘린다
         }
+    }
+
+    // 사람이 켜 줄 때까지 꺼져 있는 것으로 보는 아주 긴 시간 (초)
+    private const float DarkUntilRelitSeconds = 3600f;
+
+    /// <summary>빛먹이에게 불을 먹혀 꺼져 있는지 (덮이는 중이 아니라 이미 꺼진 상태). 연료·장착과는 상관없다.</summary>
+    public bool IsDarkFromSwarm => !IsLit;
+
+    /// <summary>
+    /// 빛먹이가 먹어 꺼진 불을 다시 켠다 (랜턴 키). 켰으면 true.
+    /// 불은 클라이언트 화면 쪽 상태라 방장에게 따로 알릴 일이 없다 (방장은 랜턴을 든 것으로 보고, 먹은 무리는 빛나며 쉬는 중이다).
+    /// </summary>
+    public bool Relight()
+    {
+        if (IsLit)
+        {
+            return false;
+        }
+        snuffedUntil = Time.time;
+        return true;
     }
 }

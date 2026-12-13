@@ -33,8 +33,6 @@ public static class ExtraTrapShapes
     private const float WallThickness = 1.0f;
     private const float WallLength = 3.6f;
     private const float WallHeight = 2.3f;
-    private const float SpearReach = 1.8f;      // 창이 벽 밖으로 나오는 길이 → 길 가운데를 조금 넘는다
-    private const float SpearShaftLength = 1.9f;
 
     private const string MaterialFolder = "Assets/_Project/Art/Materials/Map/Traps"; // 결과물 (.gitignore의 Materials/Map 아래)
 
@@ -396,27 +394,6 @@ public static class ExtraTrapShapes
         return puffball;
     }
 
-    /// <summary>
-    /// 함정이 아닌 말불버섯 무리를 world 땅 위에 놓는다 (밟아도 안 터진다). 맵 만들기 도구가 포자 버섯 함정 근처에
-    /// 같이 두어 "버섯 = 함정"으로 외울 수 없게 한다 (CLAUDE.md 11번: 함정을 가리는 소품은 함정 없는 곳에도 둔다).
-    /// 심리전: 어느 버섯이 터지는지 모르니, 동료가 버섯 사이로 지나가자고 하면 믿을지 말지가 갈린다.
-    /// </summary>
-    public static GameObject BuildDecoyPuffballs(Transform parent, TestMapMaterials materials, Vector3 world, float yaw)
-    {
-        return BuildDecoyPuffballs(parent, materials, world, yaw, false);
-    }
-
-    /// <summary>위와 같고, indoor = true면 동굴 바닥용(풀 고리 없음) 모양을 쓴다.</summary>
-    public static GameObject BuildDecoyPuffballs(Transform parent, TestMapMaterials materials, Vector3 world, float yaw, bool indoor)
-    {
-        GameObject decoy = new GameObject("PuffballPatch");
-        decoy.transform.SetParent(parent, false);
-        decoy.transform.SetPositionAndRotation(new Vector3(world.x, GroundHeightAt(world, world.y), world.z), Quaternion.Euler(0f, yaw, 0f));
-        BuildPuffballCluster(decoy.transform, materials, indoor);
-        GroundAlign.Align(decoy.transform, 0.5f, 0.012f);
-        return decoy;
-    }
-
     // 천천히 피어올라 몇 초 머물다 사라지는 연보라 잿빛 구름. 반투명 덩어리가 겹쳐 시야를 가린다.
     // 눈 피로 규칙: 채도 낮게, 밝기 낮게, 생길 때·사라질 때 모두 천천히 (번쩍임 없음).
     private static ParticleSystem CreateSporeCloud(Transform parent)
@@ -500,7 +477,7 @@ public static class ExtraTrapShapes
 
         SpearWallMotion motion = root.AddComponent<SpearWallMotion>();
         EditorAssetUtility.SetReference(motion, "plate", plate.transform);
-        SetFloat(motion, "reach", SpearReach);
+        // reach(창 길이)는 길 폭을 잰 뒤 받침을 만들 때 정한다 (BuildSpearWallSupport)
         // 벽·창은 받침을 만들 때 연결한다 (받침이 없으면 움직임 스크립트가 아무것도 하지 않는다).
     }
 
@@ -511,6 +488,13 @@ public static class ExtraTrapShapes
         support.SetParent(parent, false);
         // 발판은 비탈에 맞춰 기울 수 있지만(GroundAlign) 벽은 똑바로 서야 한다 → 받침은 좌우 방향(yaw)만 따른다.
         support.SetPositionAndRotation(root.position, Quaternion.Euler(0f, root.eulerAngles.y, 0f));
+
+        // 길 폭 재기: 벽 반대쪽(왼쪽)으로 걸어갈 수 있는 거리. 발판 자리와 창 띠 자리 중 좁은 쪽을 쓴다.
+        // 왜: 예전엔 창이 길 한가운데까지만 나와서 왼쪽으로 붙어 걸으면 안 맞았고, 발판(0.5m)도 작아 비켜 밟기 쉬웠다 (테스트 지적).
+        //     이제 창은 길 반대쪽 가장자리까지 닿고, 밟는 띠도 그 폭만큼 넓어진다. 좁은 길은 짧게, 넓은 길은 길게.
+        float pathLeft = MeasureSpearPathLeft(root);
+        float reach = WallFaceX + pathLeft - 0.1f;
+        AdaptSpearTrigger(root, pathLeft);
 
         float wallCenterX = WallFaceX + WallThickness * 0.5f;
         float ground = LowestGroundUnder(support, new Vector3(wallCenterX, 0f, SpearZ), WallThickness * 0.5f, WallLength * 0.5f, root.position.y);
@@ -552,18 +536,74 @@ public static class ExtraTrapShapes
         for (int i = 0; i < slotZ.Length; i++)
         {
             Vector3 tipBase = new Vector3(0.08f, slotY[i], slotZ[i]);
-            TrapShapeBuilder.CreateStick("Shaft", spears, materials.trapStick, tipBase, tipBase + Vector3.right * SpearShaftLength, 0.035f, false);
+            TrapShapeBuilder.CreateStick("Shaft", spears, materials.trapStick, tipBase, tipBase + Vector3.right * (reach + 0.1f), 0.035f, false);
             // 원뿔은 위(+Y)로 뾰족하다 → Z축으로 +90도 돌리면 -X(길 쪽)를 향한다
             TrapShapeBuilder.CreatePart("Tip", spears, tip, materials.trapHole, tipBase + Vector3.left * 0.1f, Quaternion.Euler(0f, 0f, 90f), Vector3.one);
         }
         spears.gameObject.SetActive(false);
 
         SpearWallMotion motion = trapShape.GetComponent<SpearWallMotion>();
+        SetFloat(motion, "reach", reach); // 창이 길 반대쪽 가장자리까지 닿는다 (맞는 구역도 같은 길이)
         EditorAssetUtility.SetReference(motion, "spears", spears);
         EditorAssetUtility.SetReference(motion, "wallFace", wallFace);
         motion.enabled = true;
 
         return support;
+    }
+
+    // 길 폭 범위 (벽 앞면 기준 왼쪽 열린 거리). 너무 좁아도 창이 한 사람 폭은 덮고, 너무 넓어도 창이 지나치게 길지 않게.
+    private const float MinPathLeft = 1.1f;
+    private const float MaxPathLeft = 2.4f;
+    private const float TriggerDepth = 1.1f;     // 밟는 띠의 앞뒤 길이 (걸음 한 번보다 길어서 건너뛸 수 없다)
+
+    // 발판 자리와 창 띠 자리에서 왼쪽으로 열린 거리를 재서 더 좁은 쪽을 쓴다 (맵 만들 때만 돈다).
+    private static float MeasureSpearPathLeft(Transform shapeRoot)
+    {
+        float yaw = shapeRoot.eulerAngles.y;
+        TrapSiteProbe.MeasureGap(shapeRoot.position, yaw, shapeRoot, out float plateLeft, out _);
+        Vector3 wallLine = shapeRoot.position + TrapSiteProbe.ForwardOf(yaw) * SpearZ;
+        TrapSiteProbe.MeasureGap(wallLine, yaw, shapeRoot, out float wallLeft, out _);
+        return Mathf.Clamp(Mathf.Min(plateLeft, wallLeft), MinPathLeft, MaxPathLeft);
+    }
+
+    // 밟는 띠를 길 폭에 맞춘다: 왼쪽 끝(-pathLeft)부터 벽 앞(WallFaceX) 바로 앞까지. 발판 돌은 그 위에 흩어 깐다.
+    private static void AdaptSpearTrigger(Transform shapeRoot, float pathLeft)
+    {
+        BoxCollider trigger = shapeRoot.GetComponent<BoxCollider>();
+        float left = -pathLeft + 0.1f;
+        float right = WallFaceX - 0.1f;
+        trigger.size = new Vector3(right - left, 1f, TriggerDepth);
+        trigger.center = new Vector3((left + right) * 0.5f, 0.5f, 0f);
+
+        // 띠 위에 납작한 돌 몇 개를 더 깐다 (같은 재질, 서로 다른 크기). 한 장짜리 발판만 있으면 "저기만 조심하면 된다"가 되고,
+        // 길 전체가 같은 포장돌이면 어디를 밟아도 자연스럽다. 숨기기 위해 Visual 아래에 둔다 (환각이 같이 숨긴다).
+        Transform visual = shapeRoot.Find("Visual");
+        Transform plate = visual != null ? visual.Find("Plate") : null;
+        if (plate == null)
+        {
+            return;
+        }
+        MeshRenderer source = plate.GetComponent<MeshRenderer>();
+        MeshFilter sourceFilter = plate.GetComponent<MeshFilter>();
+        System.Random random = new System.Random(577);
+        float x = left + 0.3f;
+        int index = 0;
+        while (x < right - 0.25f)
+        {
+            if (Mathf.Abs(x) > 0.4f) // 가운데 발판 자리는 이미 있다
+            {
+                float z = ((float)random.NextDouble() - 0.5f) * 0.4f;
+                float sizeX = 0.34f + (float)random.NextDouble() * 0.2f;
+                float sizeZ = 0.3f + (float)random.NextDouble() * 0.2f;
+                GameObject stone = TrapShapeBuilder.CreatePart("PlateStone" + index, visual, sourceFilter.sharedMesh, source.sharedMaterial,
+                    new Vector3(x, 0.012f, z), Quaternion.Euler(0f, (float)random.NextDouble() * 60f, 0f), new Vector3(sizeX, 0.06f, sizeZ));
+                // 옆으로 비탈이면 가운데 판 높이를 그대로 쓰면 뜨거나 묻힌다 → 그 자리 땅 높이에 맞춘다
+                Vector3 world = stone.transform.position;
+                stone.transform.position = new Vector3(world.x, GroundHeightAt(world, world.y - 0.012f) + 0.012f, world.z);
+            }
+            x += 0.55f + (float)random.NextDouble() * 0.25f;
+            index++;
+        }
     }
 
     // ------------------------------------------------------------------ 도움 함수

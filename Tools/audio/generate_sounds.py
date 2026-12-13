@@ -106,20 +106,68 @@ def reverb_circular(x, sec=2.5, mix=0.35):
 
 
 # ------------------------------------------------------------------ 효과음
+def soft_env(sec, attack, decay):
+    """부드러운 시작(attack)과 빠른 감쇠. 시작이 너무 빠르면 '탁!' 하고 때리는 소리로 들린다."""
+    t = t_axis(sec)
+    return np.sin(np.minimum(t / attack, 1) * np.pi / 2) ** 2 * np.exp(-t / decay)
+
+
+def grains(sec, count, lo, hi, spread, decay=0.004, jitter=0.5):
+    """작은 알갱이 소리(자갈·흙이 으스러지는 소리)를 여러 개 흩뿌린다.
+    매끈한 잡음 덩어리는 '슈~' 하는 바람 소리처럼 들려서, 짧은 알갱이 여러 개로 바꿨다.
+    알갱이마다 시각·크기가 무작위라 걸음마다 소리가 조금씩 다르다."""
+    out = np.zeros(int(SR * sec))
+    for _ in range(count):
+        at = abs(rng.normal(0, spread))
+        at = min(at, sec * 0.8)
+        g = band(noise(0.03), lo * rng.uniform(1 - jitter / 2, 1 + jitter / 2), hi) * env_exp(0.03, decay * rng.uniform(0.6, 1.4), 0.0008)
+        place(out, g, at, rng.uniform(0.3, 1.0))
+    return out
+
+
+def body(sec, freq, decay, attack=0.012):
+    """발이 땅을 누르는 낮고 둔한 울림. 소리 높이가 급히 변하지 않아 '쿵' 하고 때리는 느낌이 없다."""
+    return sine(freq, sec) * soft_env(sec, attack, decay)
+
+
+def mix2(a, b):
+    """길이가 다른 두 소리를 더한다 (짧은 쪽 뒤를 0으로 채운다)."""
+    n = max(len(a), len(b))
+    out = np.zeros(n)
+    out[:len(a)] += a
+    out[:len(b)] += b
+    return out
+
+
 def step(kind, i):
-    sec = 0.16
-    if kind == "dirt":
-        body = band(noise(sec), 120, 1500) * env_exp(sec, 0.035)
-        grit = band(noise(sec), 1800, 5000) * env_exp(sec, 0.02) * 0.12
-        x = body + grit + thud(85 + 8 * i, sec) * 0.5
-    elif kind == "stone":
-        body = band(noise(sec), 250, 3500) * env_exp(sec, 0.025)
-        tick = band(noise(sec), 2500, 6500) * env_exp(sec, 0.012) * 0.2
-        x = body + tick + thud(110 + 10 * i, sec, 0.05) * 0.4
-    else:  # wet: 젖은 바닥 (동굴)
-        x = band(noise(sec), 150, 1200) * env_exp(sec, 0.045) + thud(90, sec) * 0.35
-        x += band(noise(sec), 1500, 3500) * env_exp(sec, 0.03) * 0.08
-    return fade(norm(x, 0.35))
+    """발걸음: 뒤꿈치(무게 실림) → 앞꿈치(굴러감)의 두 번 작은 소리.
+    '슈슈' 하는 바람 같은 소리를 피하려고 매끈한 잡음 대신 짧은 알갱이 + 둔한 낮은 울림을 쓴다."""
+    sec = 0.22
+    x = np.zeros(int(SR * sec))
+    gap = 0.06 + 0.01 * i
+    if kind == "dirt":     # 마른 흙: 낮고 둔함, 알갱이는 적고 부드럽다
+        heel = mix2(body(0.12, 78 + 6 * i, 0.03) * 0.9, band(noise(0.1), 80, 700) * soft_env(0.1, 0.012, 0.025) * 0.5)
+        toe = mix2(body(0.1, 95 + 5 * i, 0.02) * 0.4, band(noise(0.08), 100, 900) * soft_env(0.08, 0.010, 0.02) * 0.3)
+        g1 = grains(0.1, 7, 500, 2200, 0.02)
+        g2 = grains(0.1, 4, 600, 2400, 0.02)
+        gg = 0.28
+    elif kind == "stone":  # 돌바닥/자갈: 알갱이가 많고 조금 밝다 (그래도 낮은 쪽)
+        heel = mix2(body(0.1, 105 + 6 * i, 0.022) * 0.6, band(noise(0.08), 150, 1400) * soft_env(0.08, 0.006, 0.018) * 0.5)
+        toe = body(0.08, 130, 0.015) * 0.25
+        g1 = grains(0.12, 14, 900, 3800, 0.025)
+        g2 = grains(0.1, 8, 1000, 4000, 0.02)
+        gg = 0.45
+    else:                  # 젖은 바닥: 둔하고 질척
+        heel = mix2(body(0.14, 70 + 5 * i, 0.04, 0.016) * 0.8, band(noise(0.12), 80, 600) * soft_env(0.12, 0.016, 0.04) * 0.55)
+        toe = band(noise(0.1), 100, 800) * soft_env(0.1, 0.014, 0.03) * 0.3
+        g1 = grains(0.1, 4, 500, 1800, 0.02)
+        g2 = grains(0.08, 3, 500, 1800, 0.02)
+        gg = 0.15
+    place(x, heel, 0.0)
+    place(x, g1, 0.004, gg)
+    place(x, toe, gap)
+    place(x, g2, gap + 0.003, gg * 0.7)
+    return fade(norm(x, 0.30), 10)
 
 
 def water_step(i):
@@ -151,21 +199,21 @@ def water_exit():
 def land(kind):
     x = step(kind, 0)
     x = np.concatenate([x, np.zeros(int(SR * 0.08))])
-    x += thud(65, len(x) / SR, 0.1) * 0.5
+    x += thud(65, len(x) / SR, 0.1) * 0.3  # 착지는 몸무게가 실리니 낮은 울림을 약하게 유지
     return fade(norm(x, 0.5))
 
 
 def make_sfx():
     s = {}
     for kind in ("dirt", "stone", "wet"):
-        for i in range(1, 4):
+        for i in range(1, 6):
             s["step_%s_%d" % (kind, i)] = step(kind, i)
         s["land_" + kind] = land(kind)
     for i in range(1, 4):
         s["step_water_%d" % i] = water_step(i)
     s["water_enter"] = water_enter()
     s["water_exit"] = water_exit()
-    s["jump"] = fade(norm(band(noise(0.18), 300, 2200) * env_swell(0.18, 0.4), 0.18))
+    s["jump"] = fade(norm(mix2(body(0.12, 90, 0.035) * 0.7, grains(0.12, 5, 400, 1800, 0.02) * 0.4), 0.18), 8)  # 점프: 바람 소리 대신 발로 땅을 미는 낮은 소리
 
     # 함정
     spike = band(noise(0.45), 1500, 7000) * env_exp(0.45, 0.025) * 0.4
@@ -481,8 +529,7 @@ def main():
         total += save("Sfx", name, data, 3)
     for name, data in make_ambience().items():
         total += save("Ambience", name, data, 1)
-    for name, data in make_all_music().items():
-        total += save("Music", name, data, 2)
+    # 배경음악은 generate_music.py가 따로 만든다 (곡 길이가 길고 테마가 많아서 나눴다)
     print("OGG 합계: %.2f MB" % (total / 1e6))
 
 

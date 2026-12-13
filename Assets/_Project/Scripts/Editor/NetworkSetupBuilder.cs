@@ -127,6 +127,20 @@ public static class NetworkSetupBuilder
         pickpocketSettings.FindProperty("interactRange").floatValue = 2.2f; // 규칙의 손 닿는 거리와 같게
         pickpocketSettings.ApplyModifiedPropertiesWithoutUndo();
 
+        // 쓰러진 대원의 배낭 뒤지기: 통로 + 몸(Visual) 아래의 "뒤지기 자리". 몸이 유령에게서 떨어져 땅에 남을 때 같이 남는다.
+        // 유령 모양을 복사한 뒤에 만들어서 유령에는 붙지 않는다. 모양(렌더러)이 없는 자리라 조준 기둥은 직접 정한다.
+        root.AddComponent<CorpseLootNetworkChannel>();
+        GameObject corpseBag = new GameObject("CorpseBag");
+        corpseBag.transform.SetParent(visual.transform, false);
+        CorpseLootTarget corpseTarget = corpseBag.AddComponent<CorpseLootTarget>();
+        SerializedObject corpseSettings = new SerializedObject(corpseTarget);
+        corpseSettings.FindProperty("interactRange").floatValue = 2.2f;      // 규칙의 손 닿는 거리와 같게
+        corpseSettings.FindProperty("measureAimFromShape").boolValue = false; // 몸이 누우면 모양으로 재기 어렵다
+        corpseSettings.FindProperty("aimBottom").floatValue = -0.2f;
+        corpseSettings.FindProperty("aimTop").floatValue = 1.0f;
+        corpseSettings.FindProperty("aimRadius").floatValue = 1.0f;
+        corpseSettings.ApplyModifiedPropertiesWithoutUndo();
+
         EditorAssetUtility.EnsureFolder(PrefabFolder);
         GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, AvatarPrefabPath);
         Object.DestroyImmediate(root);

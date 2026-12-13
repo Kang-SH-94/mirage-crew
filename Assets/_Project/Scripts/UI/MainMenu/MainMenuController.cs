@@ -136,10 +136,18 @@ public class MainMenuController : MonoBehaviour
             return;
         }
 
-        // 빌드 설정에 씬이 없으면 불러올 수 없다. 멈춘 것처럼 보이지 않게 이유를 보여 준다.
-        if (!Application.CanStreamedLevelBeLoaded(gameSceneName))
+        // 어떤 맵을 열까: 맵에서 메인화면으로 왔거나 맵 씬을 직접 열고 Play를 눌렀다면 그 맵(PendingScene), 아니면 기본 맵.
+        string sceneToLoad = gameSceneName;
+        string pending = GameSceneRequest.PendingScene;
+        if (!string.IsNullOrEmpty(pending) && pending != GameSceneRequest.MenuSceneName && Application.CanStreamedLevelBeLoaded(pending))
         {
-            Debug.LogError("[MainMenuController] 씬 '" + gameSceneName + "'이(가) 빌드 설정(Build Settings)에 없습니다. 메뉴 Mirage Crew → Build Expedition Map을 먼저 실행하세요.");
+            sceneToLoad = pending;
+        }
+
+        // 빌드 설정에 씬이 없으면 불러올 수 없다. 멈춘 것처럼 보이지 않게 이유를 보여 준다.
+        if (!Application.CanStreamedLevelBeLoaded(sceneToLoad))
+        {
+            Debug.LogError("[MainMenuController] 씬 '" + sceneToLoad + "'이(가) 빌드 설정(Build Settings)에 없습니다. 메뉴 Mirage Crew → Build Expedition Map을 먼저 실행하세요.");
             ShowMessage(SceneMissingKey);
             return;
         }
@@ -153,7 +161,7 @@ public class MainMenuController : MonoBehaviour
 
         // 씬이 바뀐 뒤에도 남아서 친구 방 열기/참가를 이어서 하는 임시 오브젝트
         GameObject launcherObject = new GameObject("MenuSceneLauncher");
-        launcherObject.AddComponent<MenuSceneLauncher>().Begin(gameSceneName, mode, lobbyId);
+        launcherObject.AddComponent<MenuSceneLauncher>().Begin(sceneToLoad, mode, lobbyId);
     }
 
     // ---------------------------------------------------------------- 글자

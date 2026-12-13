@@ -106,7 +106,7 @@ public static class SignpostBuilder
     /// 볼록한 다각형(outline, 반시계 방향)을 두께만큼 Z로 늘린 기둥 메시. 면마다 점을 따로 둬서
     /// 법선이 0이 되지 않고 모서리가 각져 보인다 (CLAUDE.md 11번: 직접 만든 메시는 법선이 0이 되지 않게).
     /// </summary>
-    private static Mesh ExtrudeConvex(string name, Vector2[] outline, float thickness)
+    internal static Mesh ExtrudeConvex(string name, Vector2[] outline, float thickness)
     {
         List<Vector3> vertices = new List<Vector3>();
         List<Vector2> uvs = new List<Vector2>();
