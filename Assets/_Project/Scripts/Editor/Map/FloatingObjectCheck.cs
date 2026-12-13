@@ -32,7 +32,10 @@ public static class FloatingObjectCheck
     // 원래 공중에 있는 것 (먼 배경, 하늘, 빛줄기, 물 등): 자기나 부모 이름에 이 글자가 있으면 건너뛴다
     private static readonly string[] SkipWords = { "DistantLand", "Sky", "Cloud", "Water", "LightShaft", "Fog", "Haze" };
     // 자기 이름에 이 글자가 있으면 건너뛴다 (지형 자체, 불꽃·빛 효과)
-    private static readonly string[] SkipOwnWords = { "Terrain", "Flame", "Glow", "Spark" };
+    private static readonly string[] SkipOwnWords = { "Terrain", "Flame", "Glow", "Spark", "Leaves", "Needles" };
+    // 나무 잎 덩어리(Leaves, Needles)는 일부러 땅에서 높이 달려 있다. 예전에는 이것을 "떠 있는 소품"으로 보고 땅까지 내려서
+    // 줄기 옆 낮은 곳에 곰팡이처럼 붙어 떠 있었다 (테스트 지적: "풀이 곰팡이처럼 나무에 붙어서 떠있어").
+    // 대신 FoliageSupportCheck가 "잎이 가지·줄기에 이어져 있는지"를 따로 검사한다.
 
     private static readonly HashSet<Collider> temporaryColliders = new HashSet<Collider>(); // 찾기가 빠른 묶음
 

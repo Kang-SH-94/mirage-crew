@@ -558,7 +558,16 @@ public class NatureDecorator
 
         // 바위 높이(지름 = 반지름 x 2)의 30%를 땅에 묻는다: 땅 위에 "얹힌" 것이 아니라 "박힌" 것처럼 보이게.
         // 가운데 높이 = 땅 - 0.6 x 반지름 + 반지름 = 땅 + 0.4 x 반지름
-        Vector3 center = new Vector3(position.x, ground + scale.y * 0.4f, position.y);
+        // 넓은 바위가 비탈에 놓이면 아래쪽 끝이 땅에서 떠 허공에 걸쳐 보인다 (테스트 지적: "옆의 돌도 떠있어").
+        // 그래서 가운데 한 점이 아니라 바위 발자국 둘레 여덟 점 중 가장 낮은 땅에 맞춘다 (비탈 물체 규칙).
+        float footprint = Mathf.Max(scale.x, scale.z) * 0.7f;
+        float lowestGround = ground;
+        for (int k = 0; k < 8; k++)
+        {
+            float angle = k * Mathf.PI * 0.25f;
+            lowestGround = Mathf.Min(lowestGround, site.height(position.x + Mathf.Cos(angle) * footprint, position.y + Mathf.Sin(angle) * footprint));
+        }
+        Vector3 center = new Vector3(position.x, lowestGround + scale.y * 0.4f, position.y);
         GameObject rock = CreateMeshObject("Rock", parent, mesh, materials.boulder,
             center, Quaternion.Euler(NextRange(-8f, 8f), NextRange(0f, 360f), NextRange(-8f, 8f)), scale);
 

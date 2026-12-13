@@ -208,6 +208,7 @@ public static class WideInteriorSceneBuilder
         MeshHoleCheck.Run(world);
         FaceDirectionCheck.Run(world); // 앞면이 안쪽을 보는(투명해 보이는) 메시 찾기 (CLAUDE.md 11번)
         FloatingObjectCheck.Run(world); // 공중에 뜬 물체 0곳 확인 + 떠 있는 소품 내려 앉히기 (CLAUDE.md 11번)
+        FoliageSupportCheck.Run(world); // 잎이 줄기·가지에 이어졌는지 확인
         HeadroomCheck.Run(world); // 걷는 바닥 위 덮개(천·지붕)가 대원 키(CrewBody)보다 낮은 곳 0곳 확인
         List<Transform> lootSpots = new List<Transform>();
         foreach (TreasurePickup treasure in region.treasures)
