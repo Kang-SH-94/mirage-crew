@@ -18,6 +18,17 @@ public static class MonsterRuleMath
     /// <summary>
     /// 여우가 이 사람을 노려도 되는지: 주머니에 골드가 있어야 한다 (테스트 지적: 골드 0인데 훔치는 동작·소리가 났다).
     /// </summary>
+    /// <summary>
+    /// 빛먹이 떼가 대원에게 닿았을 때: 손에 랜턴을 들었으면 유리에 달라붙어 불을 덮고(피해 없음),
+    /// 맨손이면 노릴 불빛이 없어 몸을 문다(작은 피해, 랜턴은 그대로).
+    /// 테스트 지적 (2026-12-13): "문다고 꺼진다니 좀 이상한데". 예전에는 닿으면 물기와 불 끄기가 한꺼번에 일어나
+    /// "물어서 꺼졌다"로 읽혔다. 두 결과를 나눠서 왜 꺼졌는지(덮어서) 눈으로 알게 한다.
+    /// </summary>
+    public static bool LightEatersSmotherLantern(bool lanternHeld)
+    {
+        return lanternHeld;
+    }
+
     public static bool FoxMayTarget(int pocket)
     {
         return pocket > 0;

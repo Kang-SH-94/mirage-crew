@@ -74,6 +74,11 @@ public class MonsterCrewMember
         ? localLantern != null && localLantern.IsRaised
         : remoteChannel != null && remoteChannel.IsLanternRaised;
 
+    /// <summary>랜턴을 손에 들었는지 (장비). 맨손이면 false. 숨길 정보가 아니라 통로가 모두에게 알린다.</summary>
+    public bool IsLanternHeld => isLocal
+        ? localLantern != null && localLantern.IsEquipped
+        : remoteChannel != null && remoteChannel.IsLanternHeld;
+
     /// <summary>대원 Transform이 사라졌는지 (나간 직후 한 프레임 등). 사라졌으면 몬스터가 건너뛴다.</summary>
     public bool IsValid => body != null;
 }
