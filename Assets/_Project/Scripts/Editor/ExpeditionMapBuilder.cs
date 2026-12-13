@@ -310,6 +310,25 @@ public static class ExpeditionMapBuilder
         EditorAssetUtility.SetReference(coopDirector, "rewards", Object.FindFirstObjectByType<RewardAuthority>());
         EditorAssetUtility.SetReference(coopDirector, "deliveryCenter", coopDelivery);
 
+        BuildRunStatusHud(hud, director);
+
+        // ------------------------------------------------ 11) 멀티플레이 틀, Esc 옵션 메뉴, 글꼴
+        NetworkSetupBuilder.Build(hud);
+        OptionsMenuBuilder.Build(hud);
+        WideSceneSetup.AddMainMenuGate(); // 맵을 직접 열어 Play해도 메인화면부터 시작
+        HudStyle.ApplyFontToAll(hud);
+
+        AssetDatabase.SaveAssets();
+        TestMapBuilder.EnsureSceneMetaWithFixedGuid(ScenePath, SceneGuid);
+        EditorSceneManager.SaveScene(scene, ScenePath);
+        WideSceneSetup.RegisterInBuildSettings(ScenePath); // 메인화면에서 불러오려면 빌드 설정에 있어야 한다
+        TestMapBuilder.AppendSceneToBuildSettings(ScenePath);
+        Debug.Log("[ExpeditionMapBuilder] 15분 원정 맵을 만들었습니다: " + ScenePath + "  Play 버튼을 눌러 보세요.");
+    }
+
+    // 판 진행 글자(HUD 위 가운데) 한 벌. 넓은 원정 맵도 같이 쓴다.
+    internal static void BuildRunStatusHud(Transform hud, RunDirector director)
+    {
         // 화면 위 가운데 첫 줄 (y 12~44): "목표: 중간 캠프 1", "모두 모이면 출발 (2/3)", "출발까지 7" ...
         // 둘째 줄(y 48~76)은 네트워크 상태 글자, 그 아래(y 80부터)는 개발용 상자라서 서로 겹치지 않는다.
         // 왼쪽 체력 막대(x 30~450)와 오른쪽 골드를 피해 가운데 860 폭 안에만 쓰고, 길면 칸에 맞춰 줄인다.
@@ -339,19 +358,6 @@ public static class ExpeditionMapBuilder
         RunStatusView statusView = hud.gameObject.AddComponent<RunStatusView>();
         EditorAssetUtility.SetReference(statusView, "director", director);
         EditorAssetUtility.SetReference(statusView, "statusText", statusText);
-
-        // ------------------------------------------------ 11) 멀티플레이 틀, Esc 옵션 메뉴, 글꼴
-        NetworkSetupBuilder.Build(hud);
-        OptionsMenuBuilder.Build(hud);
-        WideSceneSetup.AddMainMenuGate(); // 맵을 직접 열어 Play해도 메인화면부터 시작
-        HudStyle.ApplyFontToAll(hud);
-
-        AssetDatabase.SaveAssets();
-        TestMapBuilder.EnsureSceneMetaWithFixedGuid(ScenePath, SceneGuid);
-        EditorSceneManager.SaveScene(scene, ScenePath);
-        WideSceneSetup.RegisterInBuildSettings(ScenePath); // 메인화면에서 불러오려면 빌드 설정에 있어야 한다
-        TestMapBuilder.AppendSceneToBuildSettings(ScenePath);
-        Debug.Log("[ExpeditionMapBuilder] 15분 원정 맵을 만들었습니다: " + ScenePath + "  Play 버튼을 눌러 보세요.");
     }
 
     // ---------------------------------------------------------------- 이야기 자리
@@ -559,7 +565,7 @@ public static class ExpeditionMapBuilder
     // 탈출구: 연기 신호용 높은 장대와 깃발 (멀리서도 "저기가 끝"으로 보이게). 장대는 땅에 박고 돌로 괸다.
     // 유물 길잡이 (화면 오른쪽 가운데): 야영지에 유물을 바치면 이 지역의 목표를 가리키는 화살표와 거리가 보인다.
     // 오른쪽 가운데는 체력(왼쪽 위), 골드(오른쪽 위), E 안내(아래 가운데), 가방 요약(왼쪽 아래)과 겹치지 않는 빈 자리다.
-    private static void BuildRouteGuide(Transform hud, RunDirector director, RewardAuthority rewards)
+    internal static void BuildRouteGuide(Transform hud, RunDirector director, RewardAuthority rewards)
     {
         GameObject root = new GameObject("RouteGuide", typeof(RectTransform));
         root.transform.SetParent(hud, false);
@@ -602,7 +608,7 @@ public static class ExpeditionMapBuilder
         EditorAssetUtility.SetReference(view, "distanceText", distance);
     }
 
-    private static void BuildExitBeacon(Transform parent, TestMapMaterials materials, Vector3 exitPoint)
+    internal static void BuildExitBeacon(Transform parent, TestMapMaterials materials, Vector3 exitPoint)
     {
         Transform beacon = new GameObject("ExitBeacon").transform;
         beacon.SetParent(parent, false);
@@ -630,7 +636,7 @@ public static class ExpeditionMapBuilder
 
     // ---------------------------------------------------------------- 연결 도움 함수
 
-    private static Transform CreateGroup(Transform parent, string name)
+    internal static Transform CreateGroup(Transform parent, string name)
     {
         Transform group = new GameObject(name).transform;
         group.SetParent(parent, false);
@@ -645,7 +651,7 @@ public static class ExpeditionMapBuilder
     }
 
     // 지역 입구에 도착하는 자리: 바닥에서 1.1m 위 (CharacterController 중심), 출구 쪽을 본다.
-    private static Transform CreateArrival(Transform parent, string name, Vector3 entrance, Vector3 exit)
+    internal static Transform CreateArrival(Transform parent, string name, Vector3 entrance, Vector3 exit)
     {
         Transform point = new GameObject(name).transform;
         point.SetParent(parent, false);
@@ -657,7 +663,7 @@ public static class ExpeditionMapBuilder
     }
 
     // 지역 출구(동굴 사다리 밑, 던전 위 계단)에 세우는 통로 상자. 지역 아래에 두어 지역과 같이 꺼진다.
-    private static Transform CreateExitTrigger(Transform regionRoot, string name, Vector3 exitPoint, float depth = 2.4f, float height = 2.4f)
+    internal static Transform CreateExitTrigger(Transform regionRoot, string name, Vector3 exitPoint, float depth = 2.4f, float height = 2.4f)
     {
         GameObject trigger = new GameObject(name);
         trigger.transform.SetParent(regionRoot, false);
@@ -668,7 +674,7 @@ public static class ExpeditionMapBuilder
         return trigger.transform;
     }
 
-    private static void ConnectPassage(Transform trigger, Transform destination, int lookIndex, RegionLookSwitcher lookSwitcher, ScreenFader fader)
+    internal static void ConnectPassage(Transform trigger, Transform destination, int lookIndex, RegionLookSwitcher lookSwitcher, ScreenFader fader)
     {
         RegionPassage passage = trigger.gameObject.AddComponent<RegionPassage>();
         EditorAssetUtility.SetReference(passage, "destination", destination);
@@ -682,7 +688,7 @@ public static class ExpeditionMapBuilder
     // 캠프마다 원정대 깃발(CampBuilder가 만든 "CrewFlag")을 찾아 출발 준비 자리를 붙인다.
     // 깃발은 모닥불(모이는 곳 중심)에서 4m 안쪽이라 모이는 범위(6m) 안에서 누를 수 있다.
     // 빌드할 때 한 번만 도는 코드라 Find·GetComponentsInChildren을 써도 된다.
-    private static void AddDepartReadySpots(Transform world, RunWaypoint[] waypoints, RunDirector director, GameObject player)
+    internal static void AddDepartReadySpots(Transform world, RunWaypoint[] waypoints, RunDirector director, GameObject player)
     {
         Transform[] all = world.GetComponentsInChildren<Transform>(true);
         for (int w = 0; w < waypoints.Length - 1; w++) // 마지막(탈출구)은 뺀다
@@ -728,7 +734,7 @@ public static class ExpeditionMapBuilder
         }
     }
 
-    private static RunWaypoint CreateWaypoint(Transform parent, string name, Vector3 center, GameObject forwardGate, Transform respawn, string nameKey)
+    internal static RunWaypoint CreateWaypoint(Transform parent, string name, Vector3 center, GameObject forwardGate, Transform respawn, string nameKey)
     {
         GameObject waypointObject = new GameObject(name);
         waypointObject.transform.SetParent(parent, false);
@@ -743,7 +749,7 @@ public static class ExpeditionMapBuilder
     }
 
     // 화면 전체를 덮는 검은 판 (처음엔 투명). HUD 맨 위(마지막 자식)에 둬서 다른 글자까지 덮는다.
-    private static ScreenFader CreateScreenFader(Transform hud)
+    internal static ScreenFader CreateScreenFader(Transform hud)
     {
         GameObject faderObject = new GameObject("ScreenFader", typeof(RectTransform));
         faderObject.transform.SetParent(hud, false);
@@ -758,7 +764,7 @@ public static class ExpeditionMapBuilder
         return faderObject.AddComponent<ScreenFader>();
     }
 
-    private static void AddTraps(List<Trap> traps, List<int> regions, Trap[] add, int regionIndex)
+    internal static void AddTraps(List<Trap> traps, List<int> regions, Trap[] add, int regionIndex)
     {
         for (int i = 0; i < add.Length; i++)
         {
@@ -767,7 +773,7 @@ public static class ExpeditionMapBuilder
         }
     }
 
-    private static void AddTreasures(List<TreasurePickup> treasures, List<LootKind> kinds, TreasurePickup[] add, LootKind[] addKinds)
+    internal static void AddTreasures(List<TreasurePickup> treasures, List<LootKind> kinds, TreasurePickup[] add, LootKind[] addKinds)
     {
         for (int i = 0; i < add.Length; i++)
         {
@@ -776,7 +782,7 @@ public static class ExpeditionMapBuilder
         }
     }
 
-    private static Transform[] Concat(Transform[] a, Transform[] b)
+    internal static Transform[] Concat(Transform[] a, Transform[] b)
     {
         Transform[] result = new Transform[a.Length + b.Length];
         a.CopyTo(result, 0);
@@ -785,7 +791,7 @@ public static class ExpeditionMapBuilder
     }
 
     // 환각 서버 역할에 "함정마다 어느 지역인지"와 "지역마다의 가짜 후보 자리"를 넣는다.
-    private static void SetRegionHallucinationData(HallucinationAuthority authority, List<int> trapRegions,
+    internal static void SetRegionHallucinationData(HallucinationAuthority authority, List<int> trapRegions,
         Transform[][] fakeTrapSpots, Transform[][] fakeTreasureSpots, Transform[][] fakeFenceSpots)
     {
         SetIntArray(authority, "trapRegionIndices", trapRegions.ToArray());
@@ -811,7 +817,7 @@ public static class ExpeditionMapBuilder
         }
     }
 
-    private static void SetIntArray(Object component, string fieldName, int[] values)
+    internal static void SetIntArray(Object component, string fieldName, int[] values)
     {
         SerializedObject serialized = new SerializedObject(component);
         SerializedProperty property = serialized.FindProperty(fieldName);
@@ -824,7 +830,7 @@ public static class ExpeditionMapBuilder
     }
 
     // 유적의 가면 퍼즐은 환각에 걸린 사람에게 다른 힌트를 보여 준다. 그래서 환각 서버 역할을 알아야 한다.
-    private static void ConnectRuinsPuzzles(HallucinationAuthority authority)
+    internal static void ConnectRuinsPuzzles(HallucinationAuthority authority)
     {
         MaskDialPuzzle[] puzzles = Object.FindObjectsByType<MaskDialPuzzle>(FindObjectsInactive.Include, FindObjectsSortMode.None);
         for (int i = 0; i < puzzles.Length; i++)

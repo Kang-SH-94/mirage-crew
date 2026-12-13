@@ -53,6 +53,27 @@ public class InstancedGrassRenderer : MonoBehaviour
         RefreshRenderParams();
     }
 
+    /// <summary>
+    /// 풀 전체를 offset만큼 옮긴다 (맵 만들기 도구 전용). 풀 위치는 부모 오브젝트가 아니라 "세계 좌표 행렬"에 들어 있어서,
+    /// 지역을 통째로 옮기는 넓은 원정 맵 빌더가 지역을 옮긴 뒤 이것도 같이 불러 줘야 풀이 땅과 같이 따라온다.
+    /// </summary>
+    public void TranslateAll(Vector3 offset)
+    {
+        for (int i = 0; i < chunks.Count; i++)
+        {
+            GrassChunk chunk = chunks[i];
+            chunk.bounds.center += offset;
+            for (int k = 0; k < chunk.matrices.Length; k++)
+            {
+                Matrix4x4 matrix = chunk.matrices[k];
+                matrix.m03 += offset.x; // 행렬의 네 번째 열 = 위치
+                matrix.m13 += offset.y;
+                matrix.m23 += offset.z;
+                chunk.matrices[k] = matrix;
+            }
+        }
+    }
+
     /// <summary>지금 그리는 풀 머티리얼 (지역 분위기 바꾸기가 읽는다).</summary>
     public Material GrassMaterial => grassMaterial;
 
