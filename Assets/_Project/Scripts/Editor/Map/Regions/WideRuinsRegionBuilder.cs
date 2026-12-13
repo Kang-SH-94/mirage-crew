@@ -124,7 +124,7 @@ public static class WideRuinsRegionBuilder
             outerKinds[i] = kindCycle[i % kindCycle.Length];
         }
         TreasurePickup[] outerTreasures = RegionContentBuilder.BuildTreasures(root, materials, treasurePositions.ToArray(), outerKinds);
-        Trap[] outerTraps = WideTrapMix.Build(root, m, trapPlans, false);
+        Trap[] outerTraps = WideTrapMix.Build(root, m, trapPlans, false, WideRuinsLayout.DistanceFromPaths);
 
         Transform[] outerFakeTraps = RegionContentBuilder.CreateSpots(root, "FakeTrapSpot", new[]
         {
