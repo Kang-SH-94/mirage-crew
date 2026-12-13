@@ -268,6 +268,14 @@ public static class FloatingObjectCheck
         {
             return true;
         }
+        // 몬스터는 살아 움직이는 몸이라 이 검사 대상이 아니다: 몸통·머리·꼬리는 원래 다리 위에 떠 있고,
+        // 자리 맞추기는 몬스터 코드(땅 규칙, MonsterView)가 맡는다. 날아다니는 빛먹이 무리도 원래 떠 있다.
+        // 예전에는 스크립트 없는 조각 묶음(머리·꼬리)을 "떠 있는 소품"으로 보고 땅까지 내려서 몸이 찢어졌다
+        // (테스트 지적: "여우 디자인이 이상해", "산양도 여우처럼 생긴 게 이상해졌어").
+        if (renderer.GetComponentInParent<MonsterView>(true) != null)
+        {
+            return true;
+        }
         for (int i = 0; i < SkipOwnWords.Length; i++)
         {
             if (renderer.name.Contains(SkipOwnWords[i]))

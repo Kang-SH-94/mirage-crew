@@ -112,9 +112,10 @@ public class MonsterNoticeView : MonoBehaviour
     {
         if (grabbed)
         {
-            return; // 물려 있는 동안은 "동료가 E를 누르면 풀린다" 안내가 더 중요하다
+            return; // 물려 있는 동안은 "상자에 물렸다" 안내가 더 중요하다
         }
-        Show(string.Format(Localization.Get(HitKeyOf(attacker)), damage));
+        // 체력이 얼마나 줄었는지는 적지 않는다 (체력 막대로 보인다). 대처법도 적지 않는다: 직접 겪으며 알아낸다 (2026-12 사용자)
+        Show(Localization.Get(HitKeyOf(attacker)));
     }
 
     private static string HitKeyOf(MonsterKind attacker)
