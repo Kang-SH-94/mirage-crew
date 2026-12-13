@@ -183,6 +183,8 @@ public class NetworkSessionLauncher : MonoBehaviour
         LastFailReason = string.Empty;
         isLeavingOnPurpose = false;
         networkManager.NetworkConfig.NetworkTransport = sessionTransport;
+        // 다시 들어왔을 때 방장이 알아보도록 이 PC의 고유 열쇠를 같이 보낸다 (옛 방장은 그냥 무시한다)
+        networkManager.NetworkConfig.ConnectionData = PlayerKeyPayload.Encode(GetOrCreateLocalPlayerKey());
         if (!networkManager.StartClient())
         {
             return false;
@@ -229,11 +231,39 @@ public class NetworkSessionLauncher : MonoBehaviour
 
     // ---------------------------------------------------------------- 네트워크 알림
 
+    // 방장 PC만 쓰는 표: 접속 번호 → 그 사람의 고유 열쇠. 다시 들어온 사람의 마지막 지역을 찾는 데 쓴다.
+    private readonly System.Collections.Generic.Dictionary<ulong, string> playerKeysByClient =
+        new System.Collections.Generic.Dictionary<ulong, string>(8);
+
+    /// <summary>방장 PC: 이 접속 번호 사람의 고유 열쇠. 열쇠를 안 보낸 사람이면 false.</summary>
+    public bool TryGetPlayerKey(ulong clientId, out string playerKey)
+    {
+        return playerKeysByClient.TryGetValue(clientId, out playerKey);
+    }
+
+    // 이 PC의 고유 열쇠. 처음 한 번만 임의로 만들어 저장한다. 이름·계정과 무관한 임의의 글자다.
+    // (같은 PC에서 창을 여러 개 띄우면 열쇠가 같아서, 방장은 이미 접속 중인 열쇠는 복귀 대상으로 보지 않는다)
+    private static string GetOrCreateLocalPlayerKey()
+    {
+        const string PrefsName = "mirage.playerKey";
+        string key = PlayerPrefs.GetString(PrefsName, string.Empty);
+        if (string.IsNullOrEmpty(key))
+        {
+            key = Guid.NewGuid().ToString("N");
+            PlayerPrefs.SetString(PrefsName, key);
+        }
+        return key;
+    }
+
     // 방장에서만 불린다: 새 사람이 들어오려 할 때 받을지 정한다.
     private void ApproveConnection(NetworkManager.ConnectionApprovalRequest request, NetworkManager.ConnectionApprovalResponse response)
     {
         // ConnectedClientsIds에는 방장 자신도 들어 있다.
         bool hasRoom = networkManager.ConnectedClientsIds.Count < maxPlayers;
+        if (hasRoom && PlayerKeyPayload.TryDecode(request.Payload, out string playerKey))
+        {
+            playerKeysByClient[request.ClientNetworkId] = playerKey; // 열쇠를 안 보낸 옛 참가자는 기록하지 않는다
+        }
         response.Approved = hasRoom;
         response.CreatePlayerObject = hasRoom; // 받으면 그 사람 캐릭터(NetworkCrewAvatar)를 만든다
         if (!hasRoom)
