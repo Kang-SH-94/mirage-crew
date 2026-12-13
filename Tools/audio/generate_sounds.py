@@ -499,8 +499,7 @@ def main():
         total += save("Sfx", name, data, 3)
     for name, data in make_ambience().items():
         total += save("Ambience", name, data, 1)
-    for name, data in make_all_music().items():
-        total += save("Music", name, data, 2)
+    # 배경음악은 generate_music.py가 따로 만든다 (곡 길이가 길고 테마가 많아서 나눴다)
     print("OGG 합계: %.2f MB" % (total / 1e6))
 
 
