@@ -16,10 +16,18 @@ public class CampSupplyBox : Interactable
     [SerializeField, Tooltip("뚜껑 (열었을 때 살짝 들리는 모습). 비워 두면 움직임 없음")]
     private Transform lid;
 
-    [SerializeField, Range(0f, 60f), Tooltip("창이 열릴 때 뚜껑이 들리는 각도 (도)")]
-    private float lidOpenAngle = 28f;
+    [SerializeField, Range(0f, 110f), Tooltip("창이 열릴 때 뚜껑이 젖혀지는 각도 (도). 속이 보이게 크게 연다")]
+    private float lidOpenAngle = 75f;
 
+    [SerializeField, Tooltip("뚜껑이 열리고 닫히는 빠르기 (초당 도)")]
+    private float lidSpeed = 260f;
+
+    // 테스트 지적 (2026-12-13): "상자가 열리는 모션이 없어", "상자가 열릴 때 소리 넣는 것도 잊지 마".
+    // 예전에는 뚜껑을 한 프레임에 28도로 툭 바꿔서 움직임이 안 보였고 소리도 없었다.
+    // 이제 뚜껑이 경첩을 따라 천천히 젖혀지고, 열 때 삐걱+덜컥, 닫을 때 덜컥 소리가 난다.
     private Quaternion lidClosedRotation;
+    private float lidAngle;       // 지금 뚜껑 각도
+    private float lidTarget;      // 가야 할 각도 (열림 = lidOpenAngle, 닫힘 = 0)
 
     public override string GetPromptKey(PlayerInteractor who)
     {
@@ -40,6 +48,23 @@ public class CampSupplyBox : Interactable
         if (lid != null)
         {
             lidClosedRotation = lid.localRotation;
+        }
+    }
+
+    // 뚜껑이 움직이는 동안만 Update를 돈다. 처음엔 꺼 둔다 (Start 맨 앞에서 끈다: Awake에서 끄면 Start가 미뤄진다).
+    private void Start()
+    {
+        enabled = false;
+    }
+
+    private void Update()
+    {
+        lidAngle = Mathf.MoveTowards(lidAngle, lidTarget, lidSpeed * Time.deltaTime);
+        // 뚜껑 경첩은 뒤쪽 위. X축으로 돌려 앞쪽이 들리게 한다 (-각도)
+        lid.localRotation = lidClosedRotation * Quaternion.Euler(-lidAngle, 0f, 0f);
+        if (Mathf.Approximately(lidAngle, lidTarget))
+        {
+            enabled = false; // 다 움직였으면 쉰다
         }
     }
 
@@ -72,10 +97,20 @@ public class CampSupplyBox : Interactable
 
     private void SetLid(bool open)
     {
+        // 상자 소리는 진짜 보상 상자(RewardChest)와 같은 것을 쓴다: 열 때 삐걱 + 덜컥, 닫을 때 덜컥(작게)
+        if (open)
+        {
+            AudioDirector.PlaySfx(SfxNames.ChestCreak, transform.position, 0.7f);
+            AudioDirector.PlaySfx(SfxNames.ChestOpen, transform.position, 0.8f);
+        }
+        else
+        {
+            AudioDirector.PlaySfx(SfxNames.ChestOpen, transform.position, 0.45f);
+        }
         if (lid != null)
         {
-            // 뚜껑 경첩은 뒤쪽 위. X축으로 돌려 앞쪽이 들리게 한다 (-각도)
-            lid.localRotation = open ? lidClosedRotation * Quaternion.Euler(-lidOpenAngle, 0f, 0f) : lidClosedRotation;
+            lidTarget = open ? lidOpenAngle : 0f;
+            enabled = true; // Update가 뚜껑을 천천히 움직인다
         }
     }
 }
