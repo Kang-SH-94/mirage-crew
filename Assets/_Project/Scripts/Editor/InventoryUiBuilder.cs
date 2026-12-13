@@ -7,7 +7,7 @@
 // 화면 배치(1920x1080 기준, 겹치지 않게 정한 자리):
 //   - 왼쪽 아래: 가방 카드 (x 30, y 30, 크기 400x246)
 //   - 아래 가운데: 안내 한 줄 (y 320). E 안내(y 190), 상자 금액(y 250)보다 위
-//   - 가운데: 창 (가방 창 1000x600, 구매 창 900x470). 열려 있는 동안 뒤 화면을 어둡게 덮는다
+//   - 가운데: 창 (가방 창은 BagWindowBuilder, 구매 창 900x1000). 열려 있는 동안 뒤 화면을 어둡게 덮는다
 // 창은 따로 Canvas를 두고 GraphicRaycaster(클릭 감지)를 붙인다. HUD 자체에는 클릭 감지가 없어서 가볍다.
 // =============================================================================
 using UnityEditor;
@@ -27,12 +27,7 @@ public static class InventoryUiBuilder
     private static readonly Color TextColor = new Color(0.94f, 0.90f, 0.84f, 1f);
     private static readonly Color SubTextColor = new Color(0.80f, 0.74f, 0.66f, 1f);
 
-    // 파는 물건 (가방 창은 도구 전부, 구매 창은 값이 있는 것만)
-    private static readonly ItemKind[] BagKinds =
-    {
-        ItemKind.LanternOil, ItemKind.OilCan, ItemKind.Bandage, ItemKind.Stone, ItemKind.WoodPiece,
-        ItemKind.Flare, ItemKind.ForgedMarker, ItemKind.TruthPowder, ItemKind.PickpocketGloves,
-    };
+    // 구매 창에서 파는 물건 (값이 있는 것만). 가방 창의 칸 순서는 BagWindowBuilder에 있다.
     private static readonly ItemKind[] SoldKinds =
     {
         ItemKind.LanternOil, ItemKind.OilCan, ItemKind.Bandage, ItemKind.Stone,
@@ -75,7 +70,8 @@ public static class InventoryUiBuilder
         BuildPickupCard(hud, inventory);
 
         // ---- 창 ----
-        BuildInventoryWindow(hud, inventory, itemUser, fuel);
+        // 가방 창(Tab)은 배낭을 연 모습으로 따로 만든다 (칸 격자 + 내 대원 모습 + 설명 쪽지)
+        BagWindowBuilder.Build(hud, inventory, itemUser, fuel);
         SupplyBoxMenu supplyMenu = BuildSupplyMenu(hud, inventory, rewards, player.GetComponent<PlayerWallet>());
 
         CampMapWindow campMap = BuildCampMapWindow(hud);
@@ -213,111 +209,6 @@ public static class InventoryUiBuilder
         EditorAssetUtility.SetReference(view, "iconImage", icon.GetComponent<Image>());
         EditorAssetUtility.SetReference(view, "titleText", title);
         EditorAssetUtility.SetReference(view, "descriptionText", description);
-    }
-
-    // ---------------------------------------------------------------- 가방 창
-
-    private static void BuildInventoryWindow(Transform hud, PlayerInventory inventory, ItemUser itemUser, LanternFuel fuel)
-    {
-        GameObject root = CreateWindowCanvas("InventoryWindow", hud, 40, out GameObject panel, out GameObject window, new Vector2(1000f, 1000f));
-        InventoryWindow component = root.AddComponent<InventoryWindow>();
-
-        Text title = MakeLabel("Title", window.transform, "inventory.title", new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(900f, 56f), 42,
-            TextAnchor.MiddleCenter, TextColor);
-
-        SerializedObject serialized = new SerializedObject(component);
-        SerializedProperty rowsProperty = serialized.FindProperty("rows");
-        rowsProperty.arraySize = BagKinds.Length;
-
-        for (int i = 0; i < BagKinds.Length; i++)
-        {
-            ItemKind kind = BagKinds[i];
-            GameObject row = MakeImage("Row_" + kind, window.transform, RowColor, false);
-            RectTransform rowRect = row.GetComponent<RectTransform>();
-            rowRect.anchorMin = new Vector2(0.5f, 1f);
-            rowRect.anchorMax = new Vector2(0.5f, 1f);
-            rowRect.pivot = new Vector2(0.5f, 1f);
-            // 아홉 줄(소매치기 장갑 추가)이 창 높이 1000 안에 들어가게 줄 간격 84, 높이 78.
-            // 맨 아래 줄 끝 -834, 보물 줄 -844~-904, 아래 연료 글자·랜턴 버튼(-916부터)과 겹치지 않는다.
-            rowRect.anchoredPosition = new Vector2(0f, -84f - i * 84f);
-            rowRect.sizeDelta = new Vector2(920f, 78f);
-
-            // 왼쪽 아이템 그림 (그림은 ItemIconLibrary가 열 때 채운다)
-            GameObject iconBack = MakeImage("IconBack", row.transform, new Color(0f, 0f, 0f, 0.30f), false);
-            RectTransform iconBackRect = iconBack.GetComponent<RectTransform>();
-            iconBackRect.anchorMin = new Vector2(0f, 0.5f);
-            iconBackRect.anchorMax = new Vector2(0f, 0.5f);
-            iconBackRect.pivot = new Vector2(0f, 0.5f);
-            iconBackRect.anchoredPosition = new Vector2(12f, 0f);
-            iconBackRect.sizeDelta = new Vector2(70f, 70f);
-            GameObject iconObject = MakeImage("Icon", iconBack.transform, Color.white, false);
-            Stretch(iconObject.GetComponent<RectTransform>());
-            iconObject.GetComponent<RectTransform>().offsetMin = new Vector2(6f, 6f);
-            iconObject.GetComponent<RectTransform>().offsetMax = new Vector2(-6f, -6f);
-
-            Text nameText = MakeText("Name", row.transform, new Vector2(0f, 1f), new Vector2(100f, -4f), new Vector2(340f, 36f), 30,
-                TextAnchor.MiddleLeft, TextColor, new Vector2(0f, 1f), false);
-            nameText.resizeTextForBestFit = true; // 긴 번역 이름도 칸에 맞춘다
-            nameText.resizeTextMinSize = 18;
-            nameText.resizeTextMaxSize = 30;
-            Text countText = MakeText("Count", row.transform, new Vector2(0f, 1f), new Vector2(450f, -4f), new Vector2(150f, 36f), 28,
-                TextAnchor.MiddleLeft, SubTextColor, new Vector2(0f, 1f), false);
-            Text descText = MakeText("Description", row.transform, new Vector2(0f, 1f), new Vector2(100f, -40f), new Vector2(620f, 36f), 22,
-                TextAnchor.UpperLeft, SubTextColor, new Vector2(0f, 1f), false);
-            descText.resizeTextForBestFit = true; // 긴 번역은 줄여서 두 줄 안에 맞춘다
-            descText.resizeTextMinSize = 16;
-            descText.resizeTextMaxSize = 22;
-
-            Button useButton = null;
-            if (kind == ItemKind.LanternOil || kind == ItemKind.OilCan || kind == ItemKind.Bandage
-                || kind == ItemKind.Flare || kind == ItemKind.ForgedMarker || kind == ItemKind.TruthPowder)
-            {
-                useButton = MakeButton("Use", row.transform, "inventory.use", AccentButtonColor, new Vector2(1f, 0.5f), new Vector2(-24f, 0f), new Vector2(170f, 60f));
-            }
-
-            SerializedProperty element = rowsProperty.GetArrayElementAtIndex(i);
-            element.FindPropertyRelative("kind").enumValueIndex = (int)kind;
-            element.FindPropertyRelative("iconImage").objectReferenceValue = iconObject.GetComponent<Image>();
-            element.FindPropertyRelative("nameText").objectReferenceValue = nameText;
-            element.FindPropertyRelative("countText").objectReferenceValue = countText;
-            element.FindPropertyRelative("descriptionText").objectReferenceValue = descText;
-            element.FindPropertyRelative("useButton").objectReferenceValue = useButton;
-        }
-        serialized.ApplyModifiedPropertiesWithoutUndo();
-
-        // 보물 줄: 도구 아홉 줄 아래 (-844~-904). 목록이 길면 두 줄까지 글자 크기를 줄여 맞춘다.
-        Text lootText = MakeText("LootText", window.transform, new Vector2(0.5f, 1f), new Vector2(0f, -844f), new Vector2(920f, 60f), 28,
-            TextAnchor.MiddleLeft, TextColor, new Vector2(0.5f, 1f), false);
-        lootText.resizeTextForBestFit = true;
-        lootText.resizeTextMinSize = 18;
-        lootText.resizeTextMaxSize = 28;
-        EditorAssetUtility.SetReference(component, "lootText", lootText);
-
-        Text fuelText = MakeText("FuelText", window.transform, new Vector2(0f, 0f), new Vector2(40f, 28f), new Vector2(430f, 44f), 28,
-            TextAnchor.MiddleLeft, TextColor, new Vector2(0f, 0f), false);
-        fuelText.resizeTextForBestFit = true;
-        fuelText.resizeTextMinSize = 16;
-        fuelText.resizeTextMaxSize = 28;
-        // 랜턴 켜기·끄기 버튼 (랜턴 키와 같다). 글자는 켜짐/꺼짐 상태에 따라 코드가 바꾸므로 고정 번역 키(LocalizedText)는 떼어 낸다.
-        Button lanternToggle = MakeButton("LanternToggle", window.transform, "lantern.toggle.turnOff", AccentButtonColor,
-            new Vector2(1f, 0f), new Vector2(-260f, 28f), new Vector2(260f, 56f));
-        Text lanternToggleText = lanternToggle.GetComponentInChildren<Text>();
-        UnityEngine.Object.DestroyImmediate(lanternToggleText.GetComponent<LocalizedText>());
-        lanternToggleText.resizeTextForBestFit = true;
-        lanternToggleText.resizeTextMinSize = 16;
-        lanternToggleText.resizeTextMaxSize = 28;
-        Button close = MakeButton("Close", window.transform, "inventory.close", ButtonColor, new Vector2(1f, 0f), new Vector2(-40f, 28f), new Vector2(200f, 56f));
-
-        EditorAssetUtility.SetReference(component, "panelRoot", panel);
-        EditorAssetUtility.SetReference(component, "inventory", inventory);
-        EditorAssetUtility.SetReference(component, "itemUser", itemUser);
-        EditorAssetUtility.SetReference(component, "lanternFuel", fuel);
-        EditorAssetUtility.SetReference(component, "fuelText", fuelText);
-        EditorAssetUtility.SetReference(component, "health", itemUser.GetComponent<PlayerHealth>());
-        EditorAssetUtility.SetReference(component, "lanternToggleButton", lanternToggle);
-        EditorAssetUtility.SetReference(component, "lanternToggleText", lanternToggleText);
-        EditorAssetUtility.SetReference(component, "closeButton", close);
-        panel.SetActive(false);
     }
 
     // ---------------------------------------------------------------- 보급 상자 구매 창
