@@ -278,11 +278,11 @@ public class SandFoxBrain : MonsterBrain
     private bool ScaredOffByRusher()
     {
         MonsterCrewRoster crew = world.Crew;
-        float shooSqr = Rules.shooRadius * Rules.shooRadius;
         for (int i = 0; i < crew.Count; i++)
         {
             MonsterCrewMember member = crew[i];
-            if (CanTarget(member) && member.Speed > Rules.targetSlowSpeed && FlatSqrDistance(position, member.FeetPosition) <= shooSqr)
+            if (CanTarget(member)
+                && MonsterRuleMath.FoxScaredByRusher(member.Speed, Rules.targetSlowSpeed, Mathf.Sqrt(FlatSqrDistance(position, member.FeetPosition)), Rules.shooRadius))
             {
                 target = null;
                 cooldownUntil = world.Now + Rules.cooldownSeconds;

@@ -109,4 +109,23 @@ public class MonsterRuleTests
         Assert.AreEqual(0, MonsterRuleMath.PickFakeCount(1, 2, 0, 0.5), "자리가 없으면 0");
         Assert.AreEqual(3, MonsterRuleMath.PickFakeCount(3, 1, 6, 0.5), "최대가 최소보다 작게 잘못 들어가도 깨지지 않는다");
     }
+
+    // ---------------------------------------------------------------- 여우: 빈 주머니, 맨손으로 쫓기
+
+    [Test]
+    public void Fox_DoesNotTargetEmptyPocket()
+    {
+        // 버그 재현: 골드 0인 사람도 노려서 훔치는 동작·소리가 났다
+        Assert.IsFalse(MonsterRuleMath.FoxMayTarget(0), "빈 주머니는 노리지 않는다");
+        Assert.IsFalse(MonsterRuleMath.FoxMayTarget(-3), "잘못된 음수도 노리지 않는다");
+        Assert.IsTrue(MonsterRuleMath.FoxMayTarget(1));
+    }
+
+    [Test]
+    public void Fox_ScaredByRusherOnlyWhenFastAndClose()
+    {
+        Assert.IsTrue(MonsterRuleMath.FoxScaredByRusher(7f, 2.6f, 2f, 2.4f), "달려서 가까이 오면 물러난다");
+        Assert.IsFalse(MonsterRuleMath.FoxScaredByRusher(1f, 2.6f, 2f, 2.4f), "천천히 다가오면 겁먹지 않는다 (노리는 대상)");
+        Assert.IsFalse(MonsterRuleMath.FoxScaredByRusher(7f, 2.6f, 5f, 2.4f), "멀리서 뛰는 것은 상관없다");
+    }
 }
