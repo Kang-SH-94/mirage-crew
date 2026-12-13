@@ -52,7 +52,7 @@ public static class CampActivityBuilder
         carving = EditorAssetUtility.CreateOrLoadLitMaterial(MaterialFolder, "M_Camp_Carving", TestMapMaterials.HexColor("#2C2724"), 0.05f, null);
         oilGlass = EditorAssetUtility.CreateOrLoadLitMaterial(MaterialFolder, "M_Camp_OilGlass", TestMapMaterials.HexColor("#8A5A2B"), 0.55f, null);
 
-        InventoryUiBuilder.Result ui = InventoryUiBuilder.Build(player, hud, rewards);
+        InventoryUiBuilder.Result ui = SharedPlayerKitBuilder.EnsureBag(player, hud); // 가방은 모든 맵 공통 (SharedPlayerKitBuilder)
         HallucinationView view = Object.FindFirstObjectByType<HallucinationView>();
 
         for (int i = 0; i < camps.Length; i++)

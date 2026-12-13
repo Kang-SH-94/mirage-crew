@@ -213,6 +213,9 @@ public static class TestMapBuilder
         // 7) 보상: 상자, 무거운 유물, E키 상호작용, 판 끝 결과 화면 (환각 시스템과 플레이어가 다 만들어진 뒤에)
         RewardSystemBuilder.Build(materials, world, player, hud, realTreasures, TreasureKinds);
 
+        // 7-0-1) 가방 (모든 맵 공통 시스템: 돌·랜턴보다 먼저 있어야 돌이 가방 칸을 쓴다)
+        SharedPlayerKitBuilder.EnsureBag(player, hud);
+
         // 7-0) 몬스터 다섯 종 + 랜턴·던지는 돌 (보상·환각 시스템과 연결하므로 그 뒤에)
         MonsterSystemBuilder.BuildForTestMap(materials, world, player, hud);
 

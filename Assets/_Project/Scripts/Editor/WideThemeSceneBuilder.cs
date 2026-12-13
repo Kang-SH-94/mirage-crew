@@ -96,6 +96,9 @@ public static class WideThemeSceneBuilder
         };
         RewardSystemBuilder.Build(materials, world, player, hud, region.treasures, region.treasureKinds, sites);
 
+        // 6-1) 가방(Tab 창)·랜턴 들기·던지는 돌: 모든 맵 공통 시스템 (SharedPlayerKitBuilder)
+        SharedPlayerKitBuilder.BuildForMapWithoutMonsters(materials, world, player, hud, region.entrance);
+
         // 7) 멀티플레이 기본 틀, Esc 옵션 메뉴, 긴박감(신기루 열기), 글꼴
         NetworkSetupBuilder.Build(hud);
         OptionsMenuBuilder.Build(hud);
