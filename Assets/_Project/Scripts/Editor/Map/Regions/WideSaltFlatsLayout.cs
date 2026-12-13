@@ -181,10 +181,9 @@ public static class WideSaltFlatsLayout
         float ridgeRise = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(BorderStart, WideRegionKit.HalfSize - 2f, edge));
         float border = ridgeHeight * Mathf.Clamp01(ridgeRise + 0.05f * Mathf.Sin(ridgeRise * 18.85f));
 
-        // 출구 굴 뒤 언덕: 굴이 언덕 속으로 뚫려 들어가게
-        float behindMouth = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(ExitMouth.y - 0.5f, ExitMouth.y + 9f, z));
-        float acrossMouth = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(9f, 22f, Mathf.Abs(x - ExitMouth.x)));
-        float exitHill = 9f * behindMouth * acrossMouth;
+        // 출구 굴을 감싸는 산: 입구 양옆은 가파른 절벽, 굴 바위 위는 바위 꼭대기보다 낮게 (PassageMouthBuilder.HillAroundMouth).
+        // 예전 "9m 뒤까지 천천히 솟는 언덕"은 굴 바위 옆·위가 상자처럼 튀어나와 보였다 (원정 맵 테스트 지적 두 번).
+        float exitHill = PassageMouthBuilder.HillAroundMouth(Mathf.Abs(x - ExitMouth.x), z - ExitMouth.y, 5.6f, 6.8f, ExitTunnelDepth, true);
 
         return height + island + border + exitHill;
     }

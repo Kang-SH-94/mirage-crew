@@ -17,6 +17,11 @@
 //   - 도착 굴: 넘어오고 잠시 뒤 굴 천장이 무너져 돌이 쏟아진다 (TunnelCollapseEvent: 흙먼지·소리·화면 흔들림).
 //     그래서 "왜 지나온 길이 막혔나"가 눈앞에서 보인다.
 //
+//   - 굴 바위 몸통은 지형 산 속에 묻는다: 지형 쪽이 HillAroundMouth로 입구 바로 뒤에서 가파르게 솟는 산을 만들고,
+//     굴 바위 위에서는 바위 꼭대기보다 낮게 깎는다. 그래서 앞면만 절벽에 뚫린 구멍처럼 보이고 옆·뒤가 상자처럼 튀어나오지 않는다.
+//     (2026-12-13 테스트 지적 "동굴 전체가 튀어나와 있다"가 두 번 나왔다: 완만한 언덕을 뒤에 붙이는 것으로는 부족했다)
+//   - 굴 안은 입구에서 안쪽으로 점점 어두워진다 (밝은 벽 → 어두운 벽 → 검은 어둠). 한 번에 검은 판으로 바뀌면 "검은 판"으로 보인다.
+//
 // 성능: 점 수백 개짜리 메시 하나 + 충돌체 하나. 한 지역에 한두 개뿐이다. 정적(static) 물체로 표시한다.
 // =============================================================================
 using System.Collections.Generic;
@@ -37,7 +42,9 @@ public static class PassageMouthBuilder
     private const float InnerArchHeight = 1.3f;
     private const int ArchSegments = 9;          // 둥근 천장을 몇 조각으로 나눌지
     private const int DepthSlices = 6;           // 굴 길이 방향 조각 수
-    private const float DarkFromDepth = 0.45f;   // 굴 길이의 이 비율부터 벽이 어두운 재질이 된다
+    // 굴 안 어둠 단계: 굴 길이 비율이 이 값보다 작으면 그 단계 재질 (0 = 바위, 1 = 어두운 바위, 2 = 더 어두운 바위, 3 = 검은 어둠)
+    private static readonly float[] ShadeSteps = { 0.3f, 0.45f, 0.62f };
+    private static readonly float[] ShadeBrightness = { 0.5f, 0.24f }; // 1·2단계 바위 밝기 (바위 색에 곱한다)
     private const float DescentStart = 0.4f;     // 떠나는 굴: 굴 길이의 이 비율부터 바닥이 내려간다
     public const float DescentDepth = 1.4f;      // 떠나는 굴: 굴 끝에서 바닥이 내려간 깊이 (미터). 경사 약 20도라 걸어서 내려간다
     public const float CutHalfWidth = 2.1f;      // 지형이 굴 바닥 아래로 파여야 하는 폭의 절반 (안쪽 폭 1.7 + 여유)
@@ -50,6 +57,66 @@ public static class PassageMouthBuilder
     public static float FloorDrop(float alongRatio)
     {
         return DescentDepth * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(DescentStart, 1f, alongRatio));
+    }
+
+    /// <summary>
+    /// 굴 바위 몸통 꼭대기 높이 (굴 바닥 기준, 미터). 넉넉히 낮게 잡는다 (바위 면 흔들림 ±9%, 둥근 천장을 꺾은선으로 만든 차이).
+    /// across = 굴 가운데에서 옆으로 떨어진 거리, along = 입구에서 안쪽으로 들어간 거리.
+    /// 바위 몸통 밖(앞·뒤·옆)이면 false.
+    /// </summary>
+    public static bool TryGetOuterTop(float across, float along, float outerHalfWidth, float outerHeight, float depth, bool descend, out float top)
+    {
+        top = 0f;
+        if (along < -0.15f || along > depth)
+        {
+            return false;
+        }
+        float ratio = Mathf.Clamp01(along / depth);
+        float taper = 1f - 0.22f * ratio;
+        float halfWidth = outerHalfWidth * taper * 0.88f;
+        if (across >= halfWidth)
+        {
+            return false;
+        }
+        float u = across / halfWidth;
+        float innerY = InnerWallHeight + InnerArchHeight * Mathf.Sqrt(1f - u * u);
+        top = innerY * (outerHeight / (InnerWallHeight + InnerArchHeight)) * taper * 0.88f - 0.1f;
+        if (descend)
+        {
+            top -= FloorDrop(ratio);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// 굴 입구를 감싸는 산 높이 (굴 바닥 기준, 미터). 지역 땅 공식이 굴 입구 둘레에 더한다.
+    /// 왜: 굴 바위를 평평한 땅에 세우고 뒤에 완만한 언덕만 붙이면, 바위 옆·위가 상자처럼 튀어나와 보였다 (테스트 지적 두 번).
+    ///   - 앞: 입구 앞 0.8m에서 시작해 안쪽 1.4m에서 다 솟는다 = 입구 양옆이 가파른 절벽 (50도 넘어 못 오른다)
+    ///   - 옆: 굴 바위 폭 + sideFull까지 다 높고, 그 바깥 sideFade에 걸쳐 내려간다
+    ///   - 굴 바위 몸통 밑과 바위 앞면 앞(길)은 0: 바위가 덮고, 입구 앞은 턱 없이 평평하다.
+    ///     바위 바로 옆부터 산이 솟아 바위 옆면을 묻는다 (굴 바위 꼭대기는 산등성이에 드러난 바위 능선처럼 보인다).
+    ///   - 지역 땅 공식은 이 값을 더한 뒤, 굴 바위 위에서 땅이 바위 꼭대기를 넘지 않게 TryGetOuterTop으로 한 번 더 누른다.
+    /// </summary>
+    /// <param name="sideFull">굴 바위 옆으로 산이 다 높은 폭 (미터)</param>
+    /// <param name="sideFade">그 바깥으로 산이 낮아지며 사라지는 폭 (미터). 둘 다 좁은 맵(원정 맵 협곡)은 작게 준다</param>
+    public static float HillAroundMouth(float across, float along, float outerHalfWidth, float outerHeight, float depth, bool descend,
+        float sideFull = 3.5f, float sideFade = 8.5f)
+    {
+        // 굴 바위 몸통 밑: 바위가 덮으므로 산을 쌓지 않는다 (굴 입구 바닥 높이·굴 속이 그대로 남는다)
+        if (TryGetOuterTop(across, along, outerHalfWidth, outerHeight, depth, descend, out _))
+        {
+            return 0f;
+        }
+        // 바위 앞면 앞: 길과 발치는 평평하게 둔다 (입구 앞에 턱이 생기지 않게)
+        if (along < -0.15f && across < outerHalfWidth)
+        {
+            return 0f;
+        }
+        float front = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.8f, 1.4f, along));
+        float side = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(outerHalfWidth + sideFull, outerHalfWidth + sideFull + sideFade, across));
+        // 능선이 자로 잰 듯 고르지 않게 높이를 흔든다 (±30%)
+        float ragged = 1f + 0.18f * Mathf.Sin(across * 0.55f + along * 0.3f) + 0.12f * Mathf.Sin(along * 0.8f - across * 0.35f + 1.7f);
+        return (outerHeight + 1f) * ragged * front * side;
     }
 
     /// <summary>만든 굴 입구에서 원정 맵이 연결할 것들.</summary>
@@ -79,8 +146,11 @@ public static class PassageMouthBuilder
         GameObject body = new GameObject("RockBody");
         body.transform.SetParent(root.transform, false);
         body.AddComponent<MeshFilter>().sharedMesh = mesh;
-        // 칸 0 = 바위, 칸 1 = 굴 안쪽 어둠
-        body.AddComponent<MeshRenderer>().sharedMaterials = new[] { rock, darkness };
+        // 칸 0 = 바위, 1·2 = 점점 어두운 바위, 3 = 굴 안쪽 어둠
+        body.AddComponent<MeshRenderer>().sharedMaterials = new[]
+        {
+            rock, GetShadedRock(rock, ShadeBrightness[0]), GetShadedRock(rock, ShadeBrightness[1]), darkness,
+        };
         body.AddComponent<MeshCollider>().sharedMesh = mesh;
 
         Result result = new Result { root = root.transform };
@@ -109,6 +179,8 @@ public static class PassageMouthBuilder
 
         BuildFaceRocks(root.transform, rock, stone, outerHalfWidth, outerHeight, seed);
         BuildShoulders(root.transform, rock, stone, outerHalfWidth, outerHeight, depth, seed);
+        BuildCliffFoot(root.transform, rock, stone, outerHalfWidth, seed);
+        BuildRoofCover(root.transform, rock, stone, outerHalfWidth, outerHeight, depth, descend, seed);
         NatureDecorator.MarkStatic(root);
         if (role == MouthRole.Arrival)
         {
@@ -163,6 +235,9 @@ public static class PassageMouthBuilder
             new Vector4(-0.8f, 0.35f, 0.55f, 0.9f), new Vector4(0.75f, 0.4f, 0.6f, 1.0f), new Vector4(0f, 0.3f, 0.5f, 0.7f),
             new Vector4(-0.3f, 1.05f, 0.62f, 0.75f), new Vector4(0.45f, 1.2f, 0.68f, 0.7f), new Vector4(0f, 1.85f, 0.72f, 0.65f),
             new Vector4(0.9f, 0.15f, 0.42f, 0.35f), new Vector4(-1.0f, 0.12f, 0.4f, 0.3f),
+            // 천장 귀퉁이까지 끼인 돌 (돌무더기 위·옆에 검은 틈이 남으면 "지나갈 수 있는 길"로 보였다: 2026-12-13 테스트 지적)
+            new Vector4(-1.05f, 2.05f, 0.7f, 0.6f), new Vector4(1.05f, 2.1f, 0.72f, 0.6f), new Vector4(-0.45f, 2.65f, 0.76f, 0.55f),
+            new Vector4(0.5f, 2.7f, 0.78f, 0.5f),
         };
         Transform[] fallen = new Transform[rocks.Length];
         for (int i = 0; i < rocks.Length; i++)
@@ -174,6 +249,13 @@ public static class PassageMouthBuilder
             NatureDecorator.AddSolidCollider(piece); // 무너진 돌은 단단하다 (손이나 몸이 뚫고 들어가지 않게)
             fallen[i] = piece.transform;
         }
+        // 뒤를 꽉 막는 흙·돌 더미: 굴 단면(폭 3.4m, 높이 3.1m)보다 크게 만들어 벽·천장 속까지 파묻는다.
+        // 그래서 앞의 돌 사이 어디로 봐도 뒤가 비어 보이지 않는다. 무너질 때 흙먼지 속에서 나타난다 (TunnelCollapseEvent.fillers).
+        Mesh fillMesh = NatureMeshLibrary.GetLumpySphere("Lumpy_CollapseFill", 2, 0.12f, 77);
+        GameObject fill = NatureDecorator.CreateMeshObject("CollapsedFill", group, fillMesh, materials.boulder,
+            new Vector3(0f, 1.45f, depth * 0.82f), Quaternion.Euler(0f, 15f, 0f), new Vector3(InnerHalfWidth + 0.7f, 2.1f, 1.1f), local: true);
+        NatureDecorator.AddSolidCollider(fill);
+
         // 무너진 돌 사이로 지나가지 못하게 보이지 않는 벽 하나 (처음부터 켜져 있다: 도착 자리는 이 벽보다 바깥쪽)
         GameObject wall = new GameObject("CollapseBlock");
         wall.transform.SetParent(root, false);
@@ -189,6 +271,7 @@ public static class PassageMouthBuilder
         sensorBox.size = new Vector3(InnerHalfWidth * 2f, 2.4f, 1.6f);
         TunnelCollapseEvent collapseEvent = sensor.AddComponent<TunnelCollapseEvent>();
         EditorAssetUtility.SetReferenceArray(collapseEvent, "rocks", fallen);
+        EditorAssetUtility.SetReferenceArray(collapseEvent, "fillers", new[] { fill });
         EditorAssetUtility.SetReference(collapseEvent, "dustPoint", CreatePoint(root, "CollapseDust", new Vector3(0f, 1.0f, depth * 0.5f)));
     }
 
@@ -254,6 +337,146 @@ public static class PassageMouthBuilder
         return material;
     }
 
+    // 굴 입구 쪽 바위 재질을 어둡게 한 것 (빛을 받는 재질이라 해가 비치면 조금 보이고, 안쪽으로 갈수록 어두워진다).
+    // 바위 재질마다(지역마다) 따로 만든다. 결과물 폴더라 git에 올라가지 않는다.
+    private static Material GetShadedRock(Material rock, float brightness)
+    {
+        string path = DarkMaterialFolder + "/" + rock.name + "_Tunnel" + Mathf.RoundToInt(brightness * 100f) + ".mat";
+        Material material = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (material == null)
+        {
+            EditorAssetUtility.EnsureFolder(DarkMaterialFolder);
+            material = new Material(rock);
+            UnityEditor.AssetDatabase.CreateAsset(material, path);
+        }
+        else
+        {
+            material.CopyPropertiesFromMaterial(rock); // 바위 재질이 바뀌었으면 따라간다
+        }
+        Color baseColor = rock.HasProperty("_BaseColor") ? rock.GetColor("_BaseColor") : Color.white;
+        material.SetColor("_BaseColor", new Color(baseColor.r * brightness, baseColor.g * brightness, baseColor.b * brightness, baseColor.a));
+        UnityEditor.EditorUtility.SetDirty(material);
+        return material;
+    }
+
+    // 굴 길이 비율 → 재질 칸 (0 바위 ~ 3 어둠)
+    private static int ShadeIndex(float alongRatio)
+    {
+        for (int i = 0; i < ShadeSteps.Length; i++)
+        {
+            if (alongRatio < ShadeSteps[i])
+            {
+                return i;
+            }
+        }
+        return ShadeSteps.Length;
+    }
+
+    // 입구 양옆 절벽 발치: 굴러떨어진 돌 무더기(밟을 수 있는 크기는 충돌체)와 절벽 면에 박힌 큰 바위 조각.
+    // 입구 둘레 땅이 평평한 판처럼 보이지 않게 하고, 절벽 면(지형)이 회반죽처럼 매끈해 보이지 않게 한다 (테스트 지적).
+    // 땅 높이는 광선으로 잰다 (지형을 먼저 만든 뒤 부른다). 땅을 못 찾으면 그 돌은 건너뛴다.
+    // 굴 구멍 폭 바깥(outerHalfWidth - 0.5m 밖)에만 놓아 길·입구를 막지 않는다 (보호 구역).
+    private static void BuildCliffFoot(Transform root, Material rock, Mesh stone, float outerHalfWidth, int seed)
+    {
+        Physics.SyncTransforms();
+        System.Random random = new System.Random(seed * 13 + 5);
+        Transform group = new GameObject("CliffFoot").transform;
+        group.SetParent(root, false);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            // 돌 무더기: 절벽 발치를 따라 6개 (작은 것 위주, 안쪽일수록 크다)
+            for (int i = 0; i < 6; i++)
+            {
+                float across = outerHalfWidth - 0.4f + (float)random.NextDouble() * 4f;
+                float along = -2.6f + (float)random.NextDouble() * 2.4f;
+                float size = Mathf.Lerp(0.75f, 0.3f, (across - outerHalfWidth + 0.4f) / 4f) * (0.8f + 0.4f * (float)random.NextDouble());
+                // 굴 바닥 높이 근처(발치)에만 둔다. 암벽 위·비탈 한가운데에는 놓지 않는다 (CLAUDE.md 11번: 바위는 평평한 곳이나 벽 밑)
+                if (!GroundUnder(root, new Vector3(side * across, 0f, along), out Vector3 ground)
+                    || Mathf.Abs(ground.y - root.position.y) > 0.8f)
+                {
+                    continue;
+                }
+                GameObject talus = NatureDecorator.CreateMeshObject("TalusStone", group, stone, rock,
+                    ground + Vector3.up * size * 0.35f, Quaternion.Euler((float)random.NextDouble() * 30f, (float)random.NextDouble() * 360f, 0f),
+                    new Vector3(size, size * 0.7f, size * 0.9f));
+                if (size > 0.25f)
+                {
+                    NatureDecorator.AddSolidCollider(talus); // 무릎보다 큰 돌은 안 뚫린다 (CLAUDE.md 11번)
+                }
+            }
+            // 절벽 면 바위 조각: 반 넘게 묻어 층진 바위 면을 만든다. 손이 닿지 않는 높이라 충돌체는 없다 (디딤돌이 되지 않게).
+            for (int i = 0; i < 4; i++)
+            {
+                float across = outerHalfWidth + 1.2f + i * 1.9f + (float)random.NextDouble();
+                float along = 0.5f + (float)random.NextDouble() * 1.2f;
+                // 절벽 면(굴 바닥보다 1.2m 넘게 높은 땅)에만 박는다. 평평한 땅이면 그냥 큰 바위가 되어 길을 좁힌다
+                if (!GroundUnder(root, new Vector3(side * across, 0f, along), out Vector3 ground)
+                    || ground.y - root.position.y < 1.2f)
+                {
+                    continue;
+                }
+                float size = 1.3f + (float)random.NextDouble() * 1.1f;
+                NatureDecorator.CreateMeshObject("CliffChunk", group, stone, rock,
+                    ground - Vector3.up * size * 0.3f, Quaternion.Euler((float)random.NextDouble() * 25f, (float)random.NextDouble() * 360f, (float)random.NextDouble() * 25f),
+                    new Vector3(size * 1.3f, size * 0.75f, size));
+            }
+        }
+    }
+
+    // 굴 지붕 덮개: 굴 언덕(바위 메시) 지붕 위에 납작한 큰 바위 세 개를 길이 방향으로 얹는다.
+    // 지형은 굴 속을 비우려고 굴 위를 파 두어야 해서(높이 지도라 위아래를 동시에 못 채운다) 바위 지붕이 옆 언덕보다 낮게
+    // 드러났다. 위에서 보면 "산에 박힌 굴"이 아니라 "산 홈에 끼운 상자"로 보였다 (테스트 지적: 굴 전체가 튀어나와 있다).
+    // 덮개 바위가 지붕을 옆 언덕 높이까지 채워 산비탈이 굴 위로 이어져 보이게 한다. 앞쪽은 입구 앞면보다 나오지 않게 둔다.
+    // 손이 닿지 않는 높이라 충돌체는 없다 (디딤돌이 되지 않게).
+    private static void BuildRoofCover(Transform root, Material rock, Mesh stone, float outerHalfWidth, float outerHeight, float depth, bool descend, int seed)
+    {
+        System.Random random = new System.Random(seed * 7 + 11);
+        Transform group = new GameObject("RoofCover").transform;
+        group.SetParent(root, false);
+        float[] alongRatios = { 0.32f, 0.58f, 0.84f };
+        for (int i = 0; i < alongRatios.Length; i++)
+        {
+            float along = depth * alongRatios[i];
+            if (!TryGetOuterTop(0f, along, outerHalfWidth, outerHeight, depth, descend, out float top))
+            {
+                continue;
+            }
+            float taper = 1f - 0.22f * alongRatios[i];
+            float halfLength = Mathf.Min(depth * 0.2f, along - 0.6f) * 1.25f; // 앞면 쪽으로는 거의 나오지 않는다
+            // 높이: 지붕 꼭대기에서 옆 언덕 높이(outerHeight + 1, HillAroundMouth와 같은 값)까지 채운다
+            float halfHeight = Mathf.Max(outerHeight * 0.16f, (outerHeight + 1f - top) * 0.75f) * (0.9f + 0.25f * (float)random.NextDouble());
+            Vector3 scale = new Vector3(outerHalfWidth * taper, halfHeight, halfLength);
+            // 바위 밑이 굴 안 천장(안쪽 아치 꼭대기)보다 50cm 넘게 위에 있게: 굴 안에서 덮개 바위가 천장을 뚫고 보이면 안 된다
+            float innerRoof = InnerWallHeight + InnerArchHeight - (descend ? FloorDrop(alongRatios[i]) : 0f);
+            float centerY = Mathf.Max(top + halfHeight * 0.2f - 0.3f, innerRoof + 0.5f + halfHeight);
+            Vector3 position = new Vector3(((float)random.NextDouble() - 0.5f) * 0.6f, centerY, along);
+            NatureDecorator.CreateMeshObject("RoofCover", group, stone, rock, position,
+                Quaternion.Euler((float)random.NextDouble() * 6f, ((float)random.NextDouble() - 0.5f) * 20f, (float)random.NextDouble() * 6f),
+                scale, local: true);
+        }
+    }
+
+    // root 기준 자리 바로 아래 지형 높이 (지형("Terrain"/"Ground" 이름이 든 것)에 맞은 것만 쓴다: 굴 바위·어깨 위에 얹히지 않게)
+    private static bool GroundUnder(Transform root, Vector3 local, out Vector3 ground)
+    {
+        Vector3 world = root.TransformPoint(local);
+        RaycastHit[] hits = Physics.RaycastAll(world + Vector3.up * 40f, Vector3.down, 80f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        float best = float.MinValue;
+        ground = world;
+        for (int i = 0; i < hits.Length; i++)
+        {
+            string n = hits[i].collider.name;
+            Transform parent = hits[i].collider.transform.parent;
+            bool isGround = n.Contains("Terrain") || n.Contains("Ground") || (parent != null && (parent.name.Contains("Terrain") || parent.name.Contains("Ground")));
+            if (isGround && hits[i].point.y > best)
+            {
+                best = hits[i].point.y;
+                ground = hits[i].point;
+            }
+        }
+        return best > float.MinValue;
+    }
+
     // ---------------------------------------------------------------- 메시
 
     // 단면의 점 목록 (오른쪽 바닥 → 오른쪽 벽 → 천장 → 왼쪽 벽 → 왼쪽 바닥). 바깥 단면도 같은 개수.
@@ -300,8 +523,10 @@ public static class PassageMouthBuilder
 
         List<Vector3> vertices = new List<Vector3>();
         List<Vector2> uvs = new List<Vector2>();
-        List<int> rockTriangles = new List<int>();
-        List<int> darkTriangles = new List<int>();
+        // 재질 칸마다 삼각형 목록 (0 바위, 1·2 어두운 바위, 3 어둠)
+        List<int>[] shadeTriangles = { new List<int>(), new List<int>(), new List<int>(), new List<int>() };
+        List<int> rockTriangles = shadeTriangles[0];
+        List<int> darkTriangles = shadeTriangles[3];
 
         // 1) 앞면: 안쪽 단면과 바깥 단면(첫 조각) 사이를 띠로 채운다. 앞(-Z)을 본다.
         for (int i = 0; i < count - 1; i++)
@@ -318,7 +543,7 @@ public static class PassageMouthBuilder
         {
             float z0 = depth * k / DepthSlices;
             float z1 = depth * (k + 1) / DepthSlices;
-            bool dark = (float)k / DepthSlices >= DarkFromDepth;
+            List<int> innerTriangles = shadeTriangles[ShadeIndex((float)k / DepthSlices)];
             for (int i = 0; i < count - 1; i++)
             {
                 // 바깥: 바깥쪽(가운데에서 멀어지는 쪽)을 본다
@@ -336,14 +561,14 @@ public static class PassageMouthBuilder
                 Vector3 id = new Vector3(inner[i + 1].x, inner[i + 1].y, z1);
                 Vector2 innerMid = (inner[i] + inner[i + 1]) * 0.5f;
                 Vector3 towardCenter = new Vector3(-innerMid.x, InnerWallHeight * 0.6f - innerMid.y, 0f);
-                AddQuadFacing(vertices, uvs, dark ? darkTriangles : rockTriangles, ia, ib, id, ic, towardCenter);
+                AddQuadFacing(vertices, uvs, innerTriangles, ia, ib, id, ic, towardCenter);
             }
             // 굴 바닥 (위를 본다)
             Vector3 fa = new Vector3(InnerHalfWidth, 0.01f, z0);
             Vector3 fb = new Vector3(-InnerHalfWidth, 0.01f, z0);
             Vector3 fc = new Vector3(InnerHalfWidth, 0.01f, z1);
             Vector3 fd = new Vector3(-InnerHalfWidth, 0.01f, z1);
-            AddQuadFacing(vertices, uvs, dark ? darkTriangles : rockTriangles, fa, fb, fd, fc, Vector3.up);
+            AddQuadFacing(vertices, uvs, innerTriangles, fa, fb, fd, fc, Vector3.up);
         }
 
         // 4) 뒷면: 바깥 단면 마지막 조각을 부채꼴로 막고(뒤를 본다), 굴 안쪽 끝은 어둠 판으로 막는다(앞을 본다)
@@ -359,6 +584,10 @@ public static class PassageMouthBuilder
             Vector3 ib = new Vector3(inner[i + 1].x, inner[i + 1].y, depth - 0.02f);
             AddTriangleFacing(vertices, uvs, darkTriangles, innerBackCenter, ia, ib, Vector3.back);
         }
+        // 어둠 판의 아래 조각: 안쪽 단면 목록은 오른쪽 바닥 → 아치 → 왼쪽 바닥 순이라 두 바닥 점 사이 조각이 빠져 있었다.
+        // 그 삼각형 구멍으로 굴 뒤 지형이 밝게 보였다 (테스트 지적: "입구 안쪽도 이상해").
+        AddTriangleFacing(vertices, uvs, darkTriangles, innerBackCenter,
+            new Vector3(inner[count - 1].x, inner[count - 1].y, depth - 0.02f), new Vector3(inner[0].x, inner[0].y, depth - 0.02f), Vector3.back);
         // 바깥 바닥 두 점 사이(굴 바닥 아래)도 막아 둔다: 땅이 낮은 쪽에서 틈이 보이지 않게
         Vector3 leftBottom = new Vector3(outer[DepthSlices, count - 1].x, -1.5f, depth);
         Vector3 rightBottom = new Vector3(outer[DepthSlices, 0].x, -1.5f, depth);
@@ -378,9 +607,11 @@ public static class PassageMouthBuilder
         Mesh mesh = new Mesh { name = "PassageMouth_" + name };
         mesh.SetVertices(vertices);
         mesh.SetUVs(0, uvs);
-        mesh.subMeshCount = 2;
-        mesh.SetTriangles(rockTriangles, 0);
-        mesh.SetTriangles(darkTriangles, 1);
+        mesh.subMeshCount = shadeTriangles.Length;
+        for (int i = 0; i < shadeTriangles.Length; i++)
+        {
+            mesh.SetTriangles(shadeTriangles[i], i);
+        }
         // 면마다 점을 따로 두었으므로 각진 바위 면으로 보인다 (깎아지른 바위 느낌, 협곡 절벽과 같은 방식)
         mesh.RecalculateNormals();
         mesh.RecalculateBounds();

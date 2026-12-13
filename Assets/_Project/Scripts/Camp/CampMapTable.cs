@@ -1,7 +1,7 @@
 // =============================================================================
 // CampMapTable.cs
-// 역할: 야영지 지도 탁자. E를 누르면 지도를 펼쳐 지금까지 지나온 길의 기록을 맞춰 보고,
-//       이 지역에서 내가 속았던(신기루였던) 것 하나를 알려 준다. 한 지역에 한 번만 된다.
+// 역할: 야영지 지도 탁자. E를 누르면 원정 지도 창(CampMapWindow)이 펼쳐져 지나온 길·지금 여기·다음 길을 보여 주고,
+//       지도를 맞춰 본 뒤 이 지역에서 내가 속았던(신기루였던) 것 하나를 알려 준다. 신기루 알림은 한 지역에 한 번만 된다.
 // 붙이는 곳: 지도 탁자 오브젝트 (야영지 활동 만들기 도구가 중간 야영지 두 곳에 놓는다).
 //
 // 무엇이 가짜였는지는 서버 역할(HallucinationAuthority)만 안다. 이 스크립트는 "알려 주세요"만 보내고,
@@ -18,6 +18,12 @@ public class CampMapTable : Interactable
 
     [SerializeField, Tooltip("지도 위 손이 닿는 곳 (손 자세의 목표)")]
     private Transform mapSpot;
+
+    [SerializeField, Tooltip("누르면 펼쳐지는 원정 지도 창 (HUD)")]
+    private CampMapWindow mapWindow;
+
+    [SerializeField, Tooltip("이 야영지가 몇 번째 모이는 곳인지 (0 = 시작 캠프, 1 = 중간 캠프 1 ...). 지도 창의 '지금 여기' 자리")]
+    private int waypointIndex = 1;
 
     [Header("동작")]
     [SerializeField, Min(0.2f), Tooltip("지도를 펼쳐 보는 시간 (초). 이 동안 제자리에 선다")]
@@ -89,6 +95,11 @@ public class CampMapTable : Interactable
         if (inventory != null)
         {
             inventory.ShowNotice("camp.reveal.reading");
+        }
+        // 지도를 화면에 펼친다. 창을 닫아도 맞춰 보기(신기루 알림)는 그대로 끝까지 간다.
+        if (mapWindow != null)
+        {
+            mapWindow.ShowFor(waypointIndex);
         }
         enabled = true;
     }
