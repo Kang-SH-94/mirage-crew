@@ -80,6 +80,10 @@ public abstract class Interactable : MonoBehaviour
         }
         if (!found)
         {
+            // 보이는 모양이 없는데 상호작용이 있다 = "허공에 안내가 뜨는" 자리일 수 있다 (2026-12-13 테스트 지적).
+            // 손잡이(울타리 Handle)처럼 일부러 모양이 없는 곳은 measureAimFromShape를 끄고 조준 범위를 직접 정한다.
+            // 물체마다 한 번만 찍히므로 Console(콘솔)에서 이 경고를 보고 자리를 고친다.
+            Debug.LogWarning("[상호작용] 보이는 모양이 없는 상호작용: " + name + " (위치 " + transform.position + ")", this);
             return;
         }
         Vector3 pivot = transform.position;
