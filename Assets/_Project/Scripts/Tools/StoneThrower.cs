@@ -58,6 +58,9 @@ public class StoneThrower : MonoBehaviour
     /// <summary>돌 개수가 바뀔 때. (지금 개수, 최대 개수). HUD가 듣는다.</summary>
     public event Action<int, int> StonesChanged;
 
+    /// <summary>돌을 손에 들었는지(장착)가 바뀔 때. 아래쪽 단축키 칸과 조작 안내가 듣는다.</summary>
+    public event Action<bool> EquippedChanged;
+
     // 가방이 있으면 가방의 돌 칸이 진짜 개수다 (가방 창·상점과 같은 숫자를 쓰려고). 없으면 아래 값으로 센다.
     private int ownStoneCount;
 
@@ -68,7 +71,14 @@ public class StoneThrower : MonoBehaviour
     public bool IsFull => StoneCount >= MaxStones;
 
     private InputAction throwAction;
+    private InputAction equipAction; // 단축키 칸 2번 (기본 키 2). 돌 들기·넣기
     private float nextThrowTime;
+
+    // 돌을 손에 든 상태. 마인크래프트처럼 "들고 있을 때만" 던진다 (2026-12-13 테스트 지적: 돌만 있으면 늘 던지기 안내가 떠서 거슬렸다).
+    private bool equipped;
+
+    /// <summary>돌을 손에 들었는지. 들었을 때만 던질 수 있다.</summary>
+    public bool IsEquipped => equipped;
 
     // 힘 모으기 상태. FirstPersonHands가 읽어서 손을 뒤로 당기고, 놓은 뒤 앞으로 뻗는다.
     private bool charging;
@@ -93,6 +103,7 @@ public class StoneThrower : MonoBehaviour
         if (actions != null)
         {
             throwAction = actions.FindAction("Player/Attack", true);
+            equipAction = actions.FindAction(HotbarKeys.StoneActionPath, false); // 없어도 오류 없이 (옛 입력 설정)
         }
     }
 
@@ -120,13 +131,62 @@ public class StoneThrower : MonoBehaviour
         }
     }
 
+    private bool shownEquipHint; // 돌을 처음 얻었을 때 "단축키로 들 수 있다"를 한 번만 알린다
+
     private void OnInventoryChanged()
     {
+        if (!shownEquipHint && !equipped && StoneCount > 0 && inventory != null)
+        {
+            shownEquipHint = true;
+            inventory.ShowNotice("stone.equipHint", HotbarKeys.DisplayName(HotbarKeys.StoneActionPath, "2"));
+        }
+        if (equipped && !StoneEquipRules.CanThrow(true, StoneCount))
+        {
+            SetEquipped(false); // 마지막 돌을 던지거나 팔았으면 빈손
+        }
         StonesChanged?.Invoke(StoneCount, MaxStones);
+    }
+
+    /// <summary>돌을 들거나 넣는다. 돌이 없으면 들 수 없다 (안내만 띄운다).</summary>
+    public void ToggleEquipped()
+    {
+        bool want = !equipped;
+        if (want && !StoneEquipRules.CanEquip(StoneCount))
+        {
+            if (inventory != null)
+            {
+                inventory.ShowNotice("stone.noneToEquip");
+            }
+            return;
+        }
+        SetEquipped(want);
+    }
+
+    private void SetEquipped(bool value)
+    {
+        if (equipped == value)
+        {
+            return;
+        }
+        equipped = value;
+        if (!equipped && charging)
+        {
+            charging = false; // 모으던 힘은 버린다
+            ClearMyPose();
+        }
+        EquippedChanged?.Invoke(equipped);
     }
 
     private void Update()
     {
+        if (equipAction != null && !GameplayInputGate.IsMenuOpen && equipAction.WasPressedThisFrame())
+        {
+            ToggleEquipped();
+        }
+        if (equipped && (health != null && health.IsDead))
+        {
+            SetEquipped(false); // 쓰러지면 손에서 놓친다
+        }
         if (throwAction == null)
         {
             return;
@@ -192,7 +252,7 @@ public class StoneThrower : MonoBehaviour
 
     private bool CanThrow()
     {
-        return StoneCount > 0
+        return StoneEquipRules.CanThrow(equipped, StoneCount)
                && (charging || Time.time >= nextThrowTime)
                && Cursor.lockState == CursorLockMode.Locked   // 첫 클릭(마우스 잠그기)으로 던지지 않게
                && (health == null || !health.IsDead)

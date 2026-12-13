@@ -159,7 +159,8 @@ public class InteractionPromptView : MonoBehaviour
         }
         // 돌을 가지고 있으면(또는 처음 주운 직후): 다른 안내가 없을 때만 "마우스 = 던지기" 칸.
         // 테스트 지적 (2026-12-13): "한 번 던진 이후에 창이 표시가 안 돼" — 예전에는 판 전체에서 처음 한 번만 떴다.
-        bool hasStones = thrower != null && (thrower.StoneCount > 0 || thrower.IsCharging);
+        // 돌을 손에 들었을 때(단축키 칸 2)만 던지기 안내를 띄운다 (테스트 지적 2026-12-13: 돌만 주워도 늘 떠서 거슬렸다)
+        bool hasStones = thrower != null && (thrower.IsEquipped || thrower.IsCharging);
         bool stoneHint = alwaysShowStoneThrow ? hasStones : Time.time < stoneHintUntil;
         if (key == null && active == null && stoneHint && UsesChips)
         {
