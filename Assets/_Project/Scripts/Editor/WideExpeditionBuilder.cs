@@ -15,8 +15,8 @@
 //   옮길 때 풀(InstancedGrassRenderer)은 세계 좌표 행렬이라 따로 옮겨 준다 (TranslateAll).
 //   지역 묶음은 RunDirector가 SetActive로 켜고 끈다: 지금 지역(과 건너가기 직전의 다음 지역)만 켠다.
 //
-// 멀티플레이: 지역을 사람마다 따로 넘나드는 규칙(한 지역 앞까지만 자유)은 다음 단계 PR에서 RunDirector에 넣는다.
-//   이 PR의 판 진행은 기존처럼 "캠프에 모두 모이면 출발"이다.
+// 멀티플레이: 지역을 사람마다 따로 넘나드는 규칙(한 지역 앞까지만 자유, 문 앞 3분 뒤 자동 풀림)은 RunDirector의 개인 이동 스위치로 켠다.
+//   스위치를 끄면 예전처럼 "캠프에 모두 모이면 같이 출발"하는 방식으로 돌아간다.
 //
 // 지켜야 할 것 (CLAUDE.md 4번): 결과물 씬은 git에 올리지 않는다 (Scenes/Regions/*.unity는 이미 .gitignore).
 //   씬 GUID는 고정 값. "저장할까요?" 창을 띄우지 않는다. Play 중에는 만들지 않는다.
@@ -280,10 +280,14 @@ public static class WideExpeditionBuilder
             ExpeditionMapBuilder.ConnectPassage(canyonExitTrigger, camp1.ArrivalPoint, LookCanyon, lookSwitcher, fader);
         }
         ExpeditionMapBuilder.ConnectPassage(camp1.PassageTrigger, caveArrival, LookCave, lookSwitcher, fader);
+        // 지역으로 들어가는 통로는 도착하면 "지역 N에 들어갔다"고 알린다 (사람마다 따로 넘나드는 규칙의 문 판정용)
+        SetRegionIndexOnArrival(camp1.PassageTrigger, 1);
         ExpeditionMapBuilder.ConnectPassage(caveExitTrigger, camp2.ArrivalPoint, LookCanyon, lookSwitcher, fader);
         ExpeditionMapBuilder.ConnectPassage(camp2.PassageTrigger, dungeonArrival, LookDungeon, lookSwitcher, fader);
+        SetRegionIndexOnArrival(camp2.PassageTrigger, 2);
         ExpeditionMapBuilder.ConnectPassage(dungeonExitTrigger, camp3.ArrivalPoint, LookRuins, lookSwitcher, fader);
         ExpeditionMapBuilder.ConnectPassage(camp3.PassageTrigger, ruinsArrival, LookRuins, lookSwitcher, fader);
+        SetRegionIndexOnArrival(camp3.PassageTrigger, 3);
 
         // ------------------------------------------------ 9) 모이는 곳 다섯 개와 판 진행
         Vector2 startCampCenter = WideCanyonLayout.StartCamp + new Vector2(-5f, 0f); // 깃발·모닥불 가운데쯤 (6m 안에 둘 다 들어온다)
@@ -309,6 +313,10 @@ public static class WideExpeditionBuilder
         EditorAssetUtility.SetReference(director, "hallucination", hallucination);
         EditorAssetUtility.SetReference(director, "rewards", rewards);
         EditorAssetUtility.SetReference(director, "lookSwitcher", lookSwitcher);
+        // 사람마다 따로 지역을 넘나든다 (한 지역 앞까지만 자유, 문 앞 3분 뒤 자동 풀림). 문제가 생기면 이 스위치만 끄면 예전 방식이다.
+        SerializedObject directorSerialized = new SerializedObject(director);
+        directorSerialized.FindProperty("individualRegionMovement").boolValue = true;
+        directorSerialized.ApplyModifiedPropertiesWithoutUndo();
         ExpeditionMapBuilder.BuildRouteGuide(hud, director, rewards);
 
         // 캠프 출구 매듭 울타리는 그 캠프에서 출발해야 풀 수 있다
@@ -341,6 +349,15 @@ public static class WideExpeditionBuilder
     private static Vector3 CampOrigin(int campNumber)
     {
         return new Vector3(Spacing * (campNumber + 1), 0f, CampZ);
+    }
+
+    // 통로 상자의 RegionPassage에 "도착하면 알릴 지역 번호"를 적는다 (사람마다 따로 넘나드는 규칙이 듣는다)
+    private static void SetRegionIndexOnArrival(Transform trigger, int regionIndex)
+    {
+        RegionPassage passage = trigger.GetComponent<RegionPassage>();
+        SerializedObject serialized = new SerializedObject(passage);
+        serialized.FindProperty("regionIndexOnArrival").intValue = regionIndex;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
     }
 
     // 지역 하나를 원점에서 만들고, 지역 점검을 한 뒤, 제자리로 옮긴다.
