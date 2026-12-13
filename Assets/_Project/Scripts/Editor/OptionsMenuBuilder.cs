@@ -150,7 +150,10 @@ public static class OptionsMenuBuilder
         EditorAssetUtility.SetReference(view, "brightnessRow", CreateSliderRow(page, "options.brightness"));
         EditorAssetUtility.SetReference(view, "fieldOfViewRow", CreateSliderRow(page, "options.fov"));
         EditorAssetUtility.SetReference(view, "cameraShakeRow", CreateSelectorRow(page, "options.cameraShake"));
-        EditorAssetUtility.SetReference(view, "wobbleRow", CreateSelectorRow(page, "options.wobble"));
+        if (HallucinationWobble.FeatureEnabled) // 흔들림은 게임에서 뺐다 (코드만 보존)
+        {
+            EditorAssetUtility.SetReference(view, "wobbleRow", CreateSelectorRow(page, "options.wobble"));
+        }
         return view;
     }
 
