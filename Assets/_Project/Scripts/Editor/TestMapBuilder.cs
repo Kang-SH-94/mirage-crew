@@ -462,18 +462,19 @@ public static class TestMapBuilder
     // 보물 종류: GetTreasurePositions 순서 7곳 + 바위 계단 위 2곳. 금액은 종류로 정해진다 (RewardRules).
     // 쉽게 갈 수 있는 곳은 싼 것, 위험하거나 먼 곳은 비싼 것.
     // 2026-12-13 테스트 지적 ("돈이 뜬금없이 떨어져 있어"): 떨어진 돈(동전, 주머니)은 9곳 중 5곳 → 2곳으로 줄이고,
-    // 남긴 2곳은 "죽은 모험가의 유품 자리"로 만든다 (돈은 상자에서도 얻는다). 나머지는 원석·우상 조각.
+    // 남긴 2곳은 "죽은 모험가의 유품 자리"로 만든다 (돈은 상자에서도 얻는다). 나머지는 원석.
+    // 우상 조각(똑바로 선 금빛 조각상)은 길 위에 뜬금없다는 지적(2026-12-13)으로 땅에서 뺐다: 유적·상자에서만 나온다.
     private static readonly LootKind[] TreasureKinds =
     {
         LootKind.RoughGem,        // 캠프 근처
-        LootKind.IdolFragment,    // 언덕 꼭대기
+        LootKind.RoughGem,        // 언덕 꼭대기
         LootKind.RoughGem,        // 가시 발판 바로 옆
-        LootKind.IdolFragment,    // 꺼지는 땅 너머
+        LootKind.RoughGem,        // 꺼지는 땅 너머
         LootKind.ExplorerPouch,   // 다리 건너편: 다리를 건너다 변을 당한 모험가의 흩어진 짐 (유품)
         LootKind.RoughGem,        // 남서쪽 구석
         LootKind.OldCoins,        // 북서쪽 숲 속: 길 잃고 쓰러진 모험가의 배낭 (유품)
         LootKind.RoughGem,        // 바위 계단 2번째 위
-        LootKind.IdolFragment,    // 바위 계단 3번째 위
+        LootKind.RoughGem,        // 바위 계단 3번째 위
     };
 
     // 바위 계단 위를 뺀 보물 자리 (바위 위 보물은 바위를 만든 뒤 더한다). 높이는 땅 표면.

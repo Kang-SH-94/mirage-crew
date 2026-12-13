@@ -337,8 +337,10 @@ public static class WideCanyonRegionBuilder
         {
             return remainsNumber % 2 == 0 ? LootKind.ExplorerPouch : LootKind.OldCoins;
         }
-        // 예전 돈 자리(없앤 자리)도 번호를 그대로 써서, 나머지 자리의 원석·우상 배치는 예전과 같다 (예전 순환: 5칸)
-        LootKind[] oldCycle = { LootKind.OldCoins, LootKind.ExplorerPouch, LootKind.RoughGem, LootKind.OldCoins, LootKind.IdolFragment };
+        // 예전 돈 자리(없앤 자리)도 번호를 그대로 써서, 나머지 자리 배치는 예전과 같다 (예전 순환: 5칸).
+        // 2026-12-13 테스트 지적: 길 한가운데 똑바로 선 금빛 우상 조각이 뜬금없다. 여행 중 떨어뜨렸을 법한 것만
+        // 땅에 둔다 (동전, 주머니, 원석). 우상 조각처럼 큰 조각상은 상자·유적에서만 나온다 → 우상 자리는 원석으로.
+        LootKind[] oldCycle = { LootKind.OldCoins, LootKind.ExplorerPouch, LootKind.RoughGem, LootKind.OldCoins, LootKind.RoughGem };
         return oldCycle[lootIndex % oldCycle.Length];
     }
 
