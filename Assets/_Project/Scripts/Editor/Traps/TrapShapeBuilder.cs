@@ -145,7 +145,7 @@ public static class TrapShapeBuilder
             float angle = (i + (float)random.NextDouble() * 0.6f) / slots * Mathf.PI * 2f;
             float push = 1.03f + (float)random.NextDouble() * 0.12f; // 가장자리 살짝 바깥
             Vector3 local = centerLocal + new Vector3(Mathf.Cos(angle) * radiusX * push, 0f, Mathf.Sin(angle) * radiusZ * push);
-            float size = 0.035f + (float)random.NextDouble() * 0.03f;
+            float size = 0.05f + (float)random.NextDouble() * 0.04f; // 사용자 요청: 랜턴을 쓰면 연료가 닳으니 단서를 조금 더 크게
             GameObject pebble = CreatePart("TellChip", group, chip, stone, local,
                 Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f), new Vector3(size * 1.4f, size * 0.7f, size * 1.1f));
             // 비탈이어도 땅에 붙게 그 자리 땅 높이에 맞춘다 (아래 약 3분의 1은 땅속)
