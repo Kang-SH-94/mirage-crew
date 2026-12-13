@@ -6,6 +6,10 @@
 //   눈 높이 1.8m = 몸 가운데 1.1m + PlayerCameraController.eyeHeight 0.7
 //   배 가장 나온 곳 = MaskCrewCharacterBuilder HipHeight 0.54 + Torso 캡슐 가운데 0.47 → 발에서 1.01m,
 //                     앞면 = 캡슐 지름 1 × z 배율 0.78 ÷ 2 → 몸 가운데에서 0.39m 앞
+//   배 앞면 세로 면: 위 = 캡슐 원통 윗끝 0.54 + 0.47 + 0.275 → 발에서 1.285m, 아래 = 허리띠 0.54 + 0.24 → 0.78m
+//   앞면 거리(허리띠 포함, 가장 튀어나온 곳) = 허리띠 고리 0.42 × 0.945 + 굵기 0.035 → 0.432m
+//   1인칭 얇은 몸통 = 앞뒤 두께 × FirstPersonBodyHider.slimDepth 0.5 → 0.216m
+//   세로 시야각 60도 = GameSettingsData.fieldOfView 기본값
 // =============================================================================
 using NUnit.Framework;
 
@@ -17,7 +21,12 @@ public class FirstPersonLookMathTests
     private const float BellyFront = 0.39f;
     private const float MaxPitch = 80f;          // PlayerCameraController.maxPitch 기본값
     private const float LeanStartPitch = 20f;    // PlayerCameraController.leanStartPitch 기본값
-    private const float MaxLean = 0.3f;          // PlayerCameraController.lookDownLean 기본값
+    private const float MaxLean = 0.35f;          // PlayerCameraController.lookDownLean 기본값
+    private const float BellyTopHeight = 1.285f;
+    private const float BellyBottomHeight = 0.78f;
+    private const float BellyFrontWithBelt = 0.432f;
+    private const float SlimDepth = 0.5f;        // FirstPersonBodyHider.slimDepth 기본값
+    private const float VerticalFov = 60f;
 
     [Test]
     public void OldEye_LookingStraightDown_HitsBelly()
@@ -64,5 +73,39 @@ public class FirstPersonLookMathTests
             previous = lean;
         }
         Assert.AreEqual(MaxLean, FirstPersonLookMath.LookDownLean(90f, LeanStartPitch, MaxPitch, MaxLean), 0.0001f);
+    }
+
+    // ---- 2026-12-13 두 번째 지적: "아직 1인칭에서 배가 너무 튀어나와 보여. 완전 아래를 바라봐야 조금 보일 정도로"
+
+    private static float BellyFraction(float pitch, float bellyFront)
+    {
+        float lean = FirstPersonLookMath.LookDownLean(pitch, LeanStartPitch, MaxPitch, MaxLean);
+        return FirstPersonLookMath.BellyScreenFraction(EyeHeight, EyeForward + lean, pitch, BellyTopHeight, BellyBottomHeight, bellyFront, VerticalFov);
+    }
+
+    [Test]
+    public void FullBelly_LookingStraightDown_FillsTooMuch()
+    {
+        // 예전 몸통(허리띠 앞면 0.43m)은 끝까지 내려다보면 화면 아래 1/3 넘게 배였다. 버그를 다시 보여 주는 기준.
+        Assert.Greater(BellyFraction(MaxPitch, BellyFrontWithBelt), 0.25f);
+    }
+
+    [Test]
+    public void SlimBelly_HiddenUntilLookingAlmostStraightDown()
+    {
+        // 앞·45도·60도·70도 아래에서는 배가 화면에 들어오지 않는다
+        Assert.AreEqual(0f, BellyFraction(0f, BellyFrontWithBelt * SlimDepth));
+        Assert.AreEqual(0f, BellyFraction(45f, BellyFrontWithBelt * SlimDepth));
+        Assert.AreEqual(0f, BellyFraction(60f, BellyFrontWithBelt * SlimDepth));
+        Assert.AreEqual(0f, BellyFraction(70f, BellyFrontWithBelt * SlimDepth));
+    }
+
+    [Test]
+    public void SlimBelly_LookingStraightDown_ShowsOnlyALittle()
+    {
+        // 끝까지 내려다보면 화면 아래쪽에 배가 "조금"(15% 아래) 보인다. 아예 0이면 몸이 없는 것처럼 보이니 조금은 남긴다.
+        float fraction = BellyFraction(MaxPitch, BellyFrontWithBelt * SlimDepth);
+        Assert.Greater(fraction, 0.02f);
+        Assert.Less(fraction, 0.15f);
     }
 }

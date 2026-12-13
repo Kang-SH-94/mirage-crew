@@ -166,7 +166,7 @@ PR을 올리거나 합치기 전에 확인한다.
 - 손은 기본 맨손이다. 평소 1인칭 손은 화면 밖에 있고 손을 뻗을 때만 올라오며, 손이 닿는 물건을 보면 조준점이 손 모양이 된다(`AimHandIcon`). 랜턴 같은 도구는 아이템 창·단축키로 꺼내 드는 장비다.
 - 상호작용 대상은 화면 가운데 조준점으로 보고 있는 것을 고른다(`PlayerInteractor` 조준 고르기, 범위는 `Interactable`이 모양으로 잰다). 몸 방향이나 거리만으로 고르지 않는다. 모양(렌더러)이 없는 손잡이 오브젝트에 상호작용을 붙이면 `aimBottom/aimTop/aimRadius`를 그 물체 크기에 맞게 직접 정한다 (안 그러면 정면으로 봐도 손 아이콘이 안 뜬다).
 - 1인칭에서는 머리·가면, 팔, 배낭, 목도리를 화면에서 숨기고 그림자만 남긴다. 몸통(배·허리띠·어깨끈)은 평소에 보여서 아래를 보면 몸과 다리가 이어져 보여야 한다(다리만 떠 보이면 안 된다). 사다리·매달림·쓰러짐 중에만 몸통을 숨긴다(`FirstPersonBodyHider`). 손은 카메라에 붙은 손(`FirstPersonHands`)으로 보여 준다. 새 동작을 넣으면 1인칭 화면으로 확인한다.
-- 1인칭으로 끝까지 내려다봐도 화면 가운데 시선이 내 배(몸통 앞면)를 넘어 발밑 땅에 닿아야 한다. 사람처럼 내려다볼수록 눈을 앞으로 내민다(`FirstPersonLookMath`, `PlayerCameraController.lookDownLean`). 몸통 두께·눈 높이를 바꾸면 `FirstPersonLookMathTests`의 치수도 같이 바꾼다.
+- 1인칭으로 끝까지 내려다봐도 화면 가운데 시선이 내 배(몸통 앞면)를 넘어 발밑 땅에 닿아야 한다. 사람처럼 내려다볼수록 눈을 앞으로 내민다(`FirstPersonLookMath`, `PlayerCameraController.lookDownLean`). 몸통 두께·눈 높이를 바꾸면 `FirstPersonLookMathTests`의 치수도 같이 바꾼다. 내 몸통은 1인칭에서만 앞뒤로 얇은 복사본(`FirstPersonBodyHider.slimDepth`)으로 보이고 그림자는 원래 몸 그대로다. 앞~70도 아래까지는 배가 화면에 안 들어오고, 끝까지 내려다볼 때만 화면 아래 15% 안쪽으로 조금 보여야 한다(`FirstPersonLookMath.BellyScreenFraction`, 테스트 지적: "완전 아래를 바라봐야 조금 보일 정도로").
 - 내 몸이 뒤집히거나 기울면(올가미에 거꾸로 매달림 등) 1인칭 화면도 같이 천천히 기운다(`PlayerCameraController`). 몸 자세와 화면 방향이 따로 놀면 안 된다.
 - 손에 드는 도구(랜턴 등)는 한 가지 모양으로 한 손에만 든다. 지역·상황에 따라 다른 모양이나 다른 손으로 바꿔 보이지 않는다. 매달린 물건은 화면을 따라 기울지 않고 늘 땅 쪽으로 늘어진다. 손이 다른 일을 하면 도구는 화면 아래로 내린다(손이 둘로 보이지 않게).
 - 손에 든 보물·물건은 저절로 돌거나 흔들리며 떠 있지 않는다. 얼굴이 보이는 각도로 고정하고, 두 손(`FirstPersonHands`)이 실제로 쥔다 (`HeldLoot` → `CharacterActionPose.SetPose(TwoHandCarry, ..., sideGrip: true)`). 테스트 지적: "손에 쥐고 있는 아이템이 계속 돌고 있어".

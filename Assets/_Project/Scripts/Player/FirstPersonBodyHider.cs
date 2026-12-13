@@ -9,6 +9,10 @@
 //            사다리, 올가미 매달림, 쓰러지는 중에만 숨긴다. 이때는 몸통이 카메라 앞으로 튀어나와 시야를 가리기 때문이다.
 //            상자 열기·줍기 같은 행동 중에는 1인칭에서 몸을 숙이지 않게 한다 (CharacterActionPose.KeepUpright).
 //            테스트 지적 (2026-12-12): 숙인 몸·배낭과 그 그림자가 상자 위로 드리워져 "1인칭인데 몸이 보인다".
+//       테스트 지적 (2026-12-13, 두 번째): "아직 1인칭에서 배가 너무 튀어나와 보여. 완전 아래를 바라봐야 조금 보일 정도로".
+//       그래서 1인칭에서는 몸통 진짜 조각을 그림자 전용으로 돌리고, 앞뒤 두께만 slimDepth배로 줄인 복사본을 보여 준다.
+//       그림자는 진짜 몸 모양 그대로라 남이 보는 모습·땅 그림자는 바뀌지 않는다. 각도별로 배가 화면에 얼마나 들어오는지는
+//       FirstPersonLookMath.BellyScreenFraction + FirstPersonLookMathTests가 지킨다 (앞~70도: 0, 끝까지 내려다볼 때: 15% 아래).
 //       테스트 지적 (2026-12-12): "다시 살아난 뒤 내 모습을 보면 다리밖에 없다". 예전에는 윗몸을 통째로 숨겨서
 //       아래를 보면 장화와 다리만 허공에 떠 보였다. 그래서 몸통은 평소에 보이게 바꿨다.
 // 붙이는 곳: 내가 조종하는 플레이어 아래 "Visual" 오브젝트. (TestMapBuilder가 붙인다)
@@ -29,6 +33,12 @@ public class FirstPersonBodyHider : MonoBehaviour
     [SerializeField, Tooltip("몸통 묶음 (UpperBody). 위 조각을 뺀 나머지(몸통·허리띠·주머니·끈)는 평소에 보이고, 몸을 숙일 때만 숨긴다")]
     private Transform torsoRoot;
 
+    [SerializeField, Tooltip("1인칭에서 몸통을 앞뒤로 얇게 보여 줄지 (기능 스위치). 끄면 진짜 몸통을 그대로 보여 준다")]
+    private bool useSlimFirstPersonTorso = true;
+
+    [SerializeField, Range(0.3f, 1f), Tooltip("1인칭에서 보이는 몸통의 앞뒤 두께 배율. 작을수록 내려다볼 때 배가 덜 보인다. 바꾸면 FirstPersonLookMathTests의 SlimDepth도 같이 바꾼다")]
+    private float slimDepth = 0.5f;
+
     // 늘 숨기는 조각과 원래 그림자 설정
     private Renderer[] alwaysRenderers;
     private ShadowCastingMode[] alwaysModes;
@@ -38,6 +48,9 @@ public class FirstPersonBodyHider : MonoBehaviour
 
     private bool isHidden;        // 1인칭 숨김이 켜져 있는지 (false = 3인칭 보기·땅에 남은 몸처럼 다 보임)
     private bool torsoHidden;     // 몸통을 지금 숨기고 있는지
+    // 1인칭 전용 얇은 몸통 복사본 (그림자 없음). 없으면 null
+    private Renderer[] slimRenderers;
+    private Renderer[] slimSources; // 복사본마다 원본 (같은 순서). 대원 색이 나중에 바뀌면 따라간다
 
     // 몸을 숙이는지 알아보려고 읽는 상태 (시작할 때 한 번 찾는다. 없으면 null)
     private PlayerMovement movement;
@@ -71,6 +84,10 @@ public class FirstPersonBodyHider : MonoBehaviour
         torsoRenderers = torso.ToArray();
         alwaysModes = ReadModes(alwaysRenderers);
         torsoModes = ReadModes(torsoRenderers);
+        if (useSlimFirstPersonTorso && torsoRoot != null)
+        {
+            slimRenderers = BuildSlimCopies(torsoRoot, torsoRenderers, slimDepth, out slimSources);
+        }
 
         movement = GetComponentInParent<PlayerMovement>();
         health = GetComponentInParent<PlayerHealth>();
@@ -92,8 +109,9 @@ public class FirstPersonBodyHider : MonoBehaviour
         if (bending != torsoHidden)
         {
             torsoHidden = bending;
-            Apply(torsoRenderers, torsoModes, bending);
+            ApplyTorso();
         }
+        SyncSlimMaterials();
     }
 
     /// <summary>
@@ -115,7 +133,81 @@ public class FirstPersonBodyHider : MonoBehaviour
         }
         // 1인칭으로 돌아올 때 몸통은 일단 보이게 두고, 숙이는 중이면 다음 LateUpdate가 다시 숨긴다.
         torsoHidden = false;
-        Apply(torsoRenderers, torsoModes, false);
+        ApplyTorso();
+    }
+
+    // 몸통 상태를 지금 값(isHidden, torsoHidden)에 맞춘다.
+    //   1인칭 + 얇은 복사본 있음: 진짜 몸통은 그림자만, 얇은 복사본이 보인다 (숙일 때는 복사본도 끈다)
+    //   1인칭 + 복사본 없음(스위치 끔): 예전처럼 진짜 몸통을 보이다가 숙일 때만 숨긴다
+    //   3인칭 보기·땅에 남은 몸: 진짜 몸통이 다 보이고 복사본은 끈다
+    private void ApplyTorso()
+    {
+        bool hasSlim = slimRenderers != null && slimRenderers.Length > 0;
+        bool hideReal = isHidden && (hasSlim || torsoHidden);
+        Apply(torsoRenderers, torsoModes, hideReal);
+        if (hasSlim)
+        {
+            bool showSlim = isHidden && !torsoHidden;
+            for (int r = 0; r < slimRenderers.Length; r++)
+            {
+                slimRenderers[r].enabled = showSlim;
+            }
+        }
+    }
+
+    // 대원 생김새(CrewAppearance.ApplyLook)는 시작 뒤에 옷 머티리얼을 갈아 끼울 수 있다. 복사본도 같은 옷을 입게 맞춘다.
+    // sharedMaterial 읽기·비교는 메모리를 새로 잡지 않아 매 프레임 해도 괜찮다 (조각 10개 안팎).
+    private void SyncSlimMaterials()
+    {
+        if (slimRenderers == null)
+        {
+            return;
+        }
+        for (int r = 0; r < slimRenderers.Length; r++)
+        {
+            if (slimRenderers[r].sharedMaterial != slimSources[r].sharedMaterial)
+            {
+                slimRenderers[r].sharedMaterials = slimSources[r].sharedMaterials;
+            }
+        }
+    }
+
+    // 몸통 조각마다 모양(메시·재질)만 복사해, 앞뒤(z)만 depth배로 줄인 묶음 아래에 같은 자리로 둔다.
+    // 묶음이 torsoRoot의 자식이라 숨쉬기·몸 기울임을 그대로 따라간다. 시작할 때 한 번만 만든다 (내 대원에만 있다).
+    private static Renderer[] BuildSlimCopies(Transform torsoRoot, Renderer[] sources, float depth, out Renderer[] usedSources)
+    {
+        List<Renderer> used = new List<Renderer>();
+        Transform slimRoot = new GameObject("FirstPersonSlimTorso").transform;
+        slimRoot.SetParent(torsoRoot, false);
+        slimRoot.localScale = new Vector3(1f, 1f, depth);
+        List<Renderer> copies = new List<Renderer>();
+        Vector3 rootScale = torsoRoot.lossyScale;
+        for (int i = 0; i < sources.Length; i++)
+        {
+            MeshRenderer source = sources[i] as MeshRenderer;
+            MeshFilter filter = source != null ? source.GetComponent<MeshFilter>() : null;
+            if (filter == null || filter.sharedMesh == null)
+            {
+                continue; // 메시 필터가 없는 렌더러는 복사하지 않는다 (진짜가 그대로 쓰인다)
+            }
+            Transform from = source.transform;
+            GameObject copy = new GameObject(from.name + "_FirstPerson");
+            copy.layer = source.gameObject.layer;
+            copy.transform.SetParent(slimRoot, false);
+            // torsoRoot 기준의 자리·방향·크기를 그대로 옮긴다 (묶음의 z 배율만 더해진다)
+            copy.transform.localPosition = torsoRoot.InverseTransformPoint(from.position);
+            copy.transform.localRotation = Quaternion.Inverse(torsoRoot.rotation) * from.rotation;
+            Vector3 lossy = from.lossyScale;
+            copy.transform.localScale = new Vector3(lossy.x / rootScale.x, lossy.y / rootScale.y, lossy.z / rootScale.z);
+            copy.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
+            MeshRenderer renderer = copy.AddComponent<MeshRenderer>();
+            renderer.sharedMaterials = source.sharedMaterials;
+            renderer.shadowCastingMode = ShadowCastingMode.Off; // 그림자는 진짜 몸통이 그린다
+            copies.Add(renderer);
+            used.Add(source);
+        }
+        usedSources = used.ToArray();
+        return copies.ToArray();
     }
 
     private static ShadowCastingMode[] ReadModes(Renderer[] renderers)
