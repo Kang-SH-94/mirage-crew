@@ -644,8 +644,8 @@ public static class MonsterSystemBuilder
         Light light = lightObject.AddComponent<Light>();
         light.type = LightType.Point;
         light.color = TestMapMaterials.HexColor("#FFC27A"); // 따뜻한 등유 불빛 (동굴 지역의 랜턴 색과 같게)
-        light.range = 7f;
-        light.intensity = 1.6f;
+        light.range = 11f;
+        light.intensity = 3.6f;
         light.shadows = LightShadows.None; // 점 조명 그림자는 방향 6개를 따로 그려서 비싸다 (CLAUDE.md 1번)
 
         LanternRaise lantern = player.AddComponent<LanternRaise>();

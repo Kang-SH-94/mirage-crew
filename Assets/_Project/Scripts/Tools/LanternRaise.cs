@@ -85,16 +85,16 @@ public class LanternRaise : MonoBehaviour
 
     [Header("불빛")]
     [SerializeField, Tooltip("평소 불빛 세기")]
-    private float baseIntensity = 1.6f;
+    private float baseIntensity = 3.6f; // 1.6은 동굴에서 3m 밖 바닥이 안 보였다 (2026-12-13 테스트: "랜턴불을 켜도 너무 어두워")
 
     [SerializeField, Tooltip("평소 불빛이 닿는 거리 (미터)")]
-    private float baseRange = 7f;
+    private float baseRange = 11f;
 
     [SerializeField, Tooltip("들어 올렸을 때 불빛 세기")]
-    private float raisedIntensity = 2.4f;
+    private float raisedIntensity = 5.5f;
 
     [SerializeField, Tooltip("들어 올렸을 때 불빛이 닿는 거리 (미터)")]
-    private float raisedRange = 11f;
+    private float raisedRange = 16f;
 
     [SerializeField, Range(0.3f, 1f), Tooltip("들어 올린 동안 걷는 속도 배율. 0.65 = 65%")]
     private float raisedSpeedMultiplier = 0.65f;

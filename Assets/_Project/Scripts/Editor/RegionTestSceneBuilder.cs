@@ -180,7 +180,7 @@ public static class RegionTestSceneBuilder
         Light light = lanternObject.AddComponent<Light>();
         light.type = LightType.Point;
         light.color = TestMapMaterials.HexColor(LanternColorHex);
-        light.range = 10f;
+        light.range = 14f;                  // 10m는 3~4m 밖에서 급히 사라져 어두웠다 (2026-12-13 테스트)
         light.intensity = 0f;               // CrewLantern이 시작할 때 지역에 맞춰 정한다
         light.shadows = LightShadows.None;  // 점 조명 그림자는 비싸다 (CLAUDE.md 1번)
         light.enabled = false;
