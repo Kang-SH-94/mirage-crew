@@ -24,6 +24,9 @@ public class CrewAudio : MonoBehaviour
     [SerializeField, Range(0f, 1f), Tooltip("발소리 크기. 발소리는 계속 나는 소리라 작게 둔다")]
     private float stepVolume = 0.45f;
 
+    [SerializeField, Tooltip("숨은 덮개 함정 가장자리에서 이 거리(미터) 안을 밟으면 빈 소리가 아주 작게 겹친다 (함정 찾기 단서). 0이면 끈다")]
+    private float hollowStepMargin = 0.9f;
+
     [SerializeField, Range(0f, 1f), Tooltip("달릴 때 발소리에 곱하는 배율 (달리면 조금 더 크게 들린다)")]
     private float sprintVolumeBoost = 1.3f;
 
@@ -36,7 +39,7 @@ public class CrewAudio : MonoBehaviour
     [SerializeField, Tooltip("공중에 이 시간(초) 이상 떠 있었을 때만 착지 소리를 낸다 (계단·작은 턱을 내려올 때 쿵쿵거림 방지)")]
     private float minAirTimeForLanding = 0.3f;
 
-    [SerializeField, Tooltip("땅을 떠난 뒤 이 시간(초)이 지나야 점프 소리를 낸다 (계단·경사에서 땅 판정이 깜빡일 때 "슈슉" 소리가 나는 것 방지. 계단 내려갈 때 공중 시간은 0.2초 안쪽이다)")]
+    [SerializeField, Tooltip("땅을 떠난 뒤 이 시간(초)이 지나야 점프 소리를 낸다 (계단·경사에서 땅 판정이 깜빡일 때 '슈슉' 소리가 나는 것 방지. 계단 내려갈 때 공중 시간은 0.2초 안쪽이다)")]
     private float jumpSoundDelay = 0.22f;
 
     [SerializeField, Range(0f, 1f), Tooltip("맞는 소리, 쓰러지는 소리, 일어나는 소리 크기")]
@@ -156,6 +159,11 @@ public class CrewAudio : MonoBehaviour
         float volumeJitter = 1f + Random.Range(-stepVolumeJitter, stepVolumeJitter);
         AudioDirector.PlaySfxVariant(StepName(), variant, position,
             stepVolume * volumeJitter * (sprinting ? sprintVolumeBoost : 1f));
+        // 함정 찾기 단서: 숨은 덮개 둘레를 밟으면 발소리 밑에 속이 빈 소리가 아주 작게 깔린다 (귀를 기울이면 알 수 있는 정도)
+        if (hollowStepMargin > 0f && Trap.IsNearArmedCover(position, hollowStepMargin))
+        {
+            AudioDirector.PlaySfx(SfxNames.StepHollow, position, stepVolume * 0.6f);
+        }
     }
 
     private static string StepName()

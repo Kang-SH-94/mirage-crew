@@ -63,7 +63,7 @@ public static class RegionContentBuilder
             GameObject shape = TrapShapeBuilder.CreateTrapShape(TrapKind.SpikePlate, "Trap_" + (i + 1) + "_SpikePlate", traps, materials, indoor);
             shape.transform.SetPositionAndRotation(positions[i], Quaternion.Euler(0f, yaws[i], 0f));
             TrapShapeBuilder.FitToGround(shape.transform); // 비탈이면 판을 땅에 맞춰 눕힌다
-            result[i] = TrapShapeBuilder.AddRealTrap(shape, TrapKind.SpikePlate);
+            result[i] = TrapShapeBuilder.AddRealTrap(shape, TrapKind.SpikePlate, materials);
         }
         return result;
     }
