@@ -36,6 +36,14 @@ public class PlayerCameraController : MonoBehaviour
     [SerializeField, Tooltip("눈을 몸 가운데보다 앞으로 얼마나 내밀지 (미터). 아래를 볼 때 내 가슴 속이 보이지 않게 한다")]
     private float eyeForward = 0.1f;
 
+    // 테스트 지적 (2026-12-13): "아래를 봤을 때 배가 너무 튀어나와서 시야를 가려".
+    // 사람처럼 내려다보는 만큼 고개를 앞으로 숙여 배 너머를 보게 한다. 계산은 FirstPersonLookMath (자동 테스트가 지킨다).
+    [SerializeField, Tooltip("끝까지 내려다볼 때 눈을 더 앞으로 내미는 거리 (미터). 크면 배 너머 발밑이 잘 보인다. 몸 반지름(0.5)에서 eyeForward를 뺀 값보다 작게")]
+    private float lookDownLean = 0.3f;
+
+    [SerializeField, Tooltip("이 각도보다 더 내려다볼 때부터 눈을 앞으로 내밀기 시작한다 (도). 앞을 볼 때는 눈 위치가 그대로다")]
+    private float leanStartPitch = 20f;
+
     [SerializeField, Tooltip("가까운 물체를 잘라내는 거리 (미터). 작아야 내 손·몸이 잘려 보이지 않는다. 너무 작으면 먼 곳이 깜빡일 수 있다")]
     private float nearClip = 0.05f;
 
@@ -262,9 +270,10 @@ public class PlayerCameraController : MonoBehaviour
     // 카메라(눈)가 있어야 할 위치.
     private Vector3 GetEyePosition(float deltaTime)
     {
-        // 평소: 몸 기준점 + 눈 높이 + 바라보는 쪽으로 조금 앞. 걷기 동작의 흔들림이 섞이지 않는다.
+        // 평소: 몸 기준점 + 눈 높이 + 바라보는 쪽으로 조금 앞 (내려다볼수록 더 앞). 걷기 동작의 흔들림이 섞이지 않는다.
         Quaternion yawRotation = Quaternion.Euler(0f, yaw, 0f);
-        Vector3 steadyEye = target.position + Vector3.up * eyeHeight + yawRotation * (Vector3.forward * eyeForward);
+        float lean = FirstPersonLookMath.LookDownLean(pitch, leanStartPitch, maxPitch, lookDownLean);
+        Vector3 steadyEye = target.position + Vector3.up * eyeHeight + yawRotation * (Vector3.forward * (eyeForward + lean));
 
         if (head == null)
         {
