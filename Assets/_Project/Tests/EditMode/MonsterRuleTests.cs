@@ -175,4 +175,25 @@ public class MonsterRuleTests
         Assert.AreEqual(150f, MonsterRuleMath.FoxRespawnSeconds(90f, 60f, 0.9999999), 0.01f);
         Assert.GreaterOrEqual(new FoxRules().respawnSeconds, 60f, "다시 나타나기까지 1분 이상 (테스트 지적: 너무 빠르다)");
     }
+
+    [Test]
+    public void Stone_LongerHoldThrowsFaster()
+    {
+        Assert.AreEqual(0f, MonsterRuleMath.ThrowCharge(0f, 0.9f), 0.001f, "바로 떼면 힘 0");
+        Assert.AreEqual(1f, MonsterRuleMath.ThrowCharge(2f, 0.9f), 0.001f, "오래 눌러도 1을 넘지 않는다");
+        float half = MonsterRuleMath.ThrowCharge(0.45f, 0.9f);
+        Assert.Greater(half, 0.5f, "처음에 빨리 찬다 (짧게 눌러도 손맛)");
+        StoneRules rules = new StoneRules();
+        float tap = MonsterRuleMath.ThrowSpeed(0f, rules.minThrowSpeed, rules.maxThrowSpeed);
+        float full = MonsterRuleMath.ThrowSpeed(1f, rules.minThrowSpeed, rules.maxThrowSpeed);
+        Assert.Greater(full, tap, "끝까지 모으면 더 빠르다 = 더 멀리");
+    }
+
+    [Test]
+    public void Stone_BreaksOnlyOnHardImpact()
+    {
+        StoneRules rules = new StoneRules();
+        Assert.IsFalse(MonsterRuleMath.StoneBreaks(rules.minThrowSpeed, rules.breakImpactSpeed), "살짝 던진 돌은 깨지지 않아 다시 줍는다");
+        Assert.IsTrue(MonsterRuleMath.StoneBreaks(rules.maxThrowSpeed, rules.breakImpactSpeed), "끝까지 모아 벽에 정면으로 던지면 깨진다");
+    }
 }

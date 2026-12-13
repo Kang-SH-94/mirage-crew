@@ -790,7 +790,7 @@ public class MonsterDirector : MonoBehaviour, IMonsterWorld
             return;
         }
         // 정해진 빠르기보다 세게 던졌다고 하면 줄인다
-        velocity = Vector3.ClampMagnitude(velocity, stone.throwSpeed * 1.05f);
+        velocity = Vector3.ClampMagnitude(velocity, stone.maxThrowSpeed * 1.05f); // 끝까지 모은 힘보다 빠른 돌은 깎는다 (속임 막기)
         if (projectiles != null)
         {
             projectiles.Launch(origin, velocity, stone.gravity, stone.maxFlightSeconds); // 방장 화면에도 그린다
@@ -1070,7 +1070,45 @@ public class MonsterDirector : MonoBehaviour, IMonsterWorld
         {
             return; // 내가 던진 돌은 이미 내 화면에서 날아가고 있다
         }
-        projectiles.Launch(origin, velocity, rules.stone.gravity, rules.stone.maxFlightSeconds);
+        projectiles.Launch(origin, velocity, rules.stone.gravity, rules.stone.maxFlightSeconds, rules.stone.breakImpactSpeed);
+    }
+
+    /// <summary>
+    /// 땅에 떨어진 던진 돌을 내가 주웠다 (ThrownStonePickup이 부른다. 내 화면의 돌은 이미 숨겼다).
+    /// 다른 사람 화면의 같은 돌도 숨겨야 둘이 같은 돌을 또 줍지 않는다. 돌 개수는 각자 PC가 센다(숨길 정보 아님).
+    /// </summary>
+    public void PickUpThrownStone(Vector3 position)
+    {
+        if (clientMode)
+        {
+            if (localChannel != null)
+            {
+                localChannel.RequestPickThrownStone(position);
+            }
+            return;
+        }
+        ServerHandleStonePicked(position);
+    }
+
+    /// <summary>방장: 누군가 던진 돌을 주웠다. 방장 화면의 돌을 숨기고 모두에게 알린다.</summary>
+    public void ServerHandleStonePicked(Vector3 position)
+    {
+        if (projectiles != null)
+        {
+            projectiles.HideRestingNear(position);
+        }
+        if (Broadcaster != null)
+        {
+            Broadcaster.BroadcastStonePicked(position);
+        }
+    }
+
+    public void ClientStonePicked(Vector3 position)
+    {
+        if (projectiles != null)
+        {
+            projectiles.HideRestingNear(position);
+        }
     }
 
     public void ClientDropSpawned(int dropId, Vector3 position)

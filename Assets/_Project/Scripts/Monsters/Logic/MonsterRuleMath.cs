@@ -208,4 +208,34 @@ public static class MonsterRuleMath
     {
         return minSeconds + Mathf.Max(0f, spreadSeconds) * (float)random01;
     }
+
+    // ---------------------------------------------------------------- 돌 던지기 힘 모으기·깨짐 (2026-12 테스트 요청)
+
+    /// <summary>
+    /// 왼쪽 클릭을 누르고 있던 시간으로 모은 힘 (0~1). 처음에 빨리 차고 끝에서 천천히 찬다 (짧게 눌러도 손맛이 있게).
+    /// </summary>
+    public static float ThrowCharge(float heldSeconds, float chargeSeconds)
+    {
+        if (chargeSeconds <= 0f)
+        {
+            return 1f;
+        }
+        float t = Mathf.Clamp01(heldSeconds / chargeSeconds);
+        return 1f - (1f - t) * (1f - t); // 처음 빠르고 끝 느린 곡선 (ease-out)
+    }
+
+    /// <summary>모은 힘(0~1)에 따른 던지기 빠르기. 힘 0 = minSpeed, 1 = maxSpeed.</summary>
+    public static float ThrowSpeed(float charge01, float minSpeed, float maxSpeed)
+    {
+        return Mathf.Lerp(minSpeed, maxSpeed, Mathf.Clamp01(charge01));
+    }
+
+    /// <summary>
+    /// 땅·벽에 부딪힌 빠르기로 돌이 깨지는지. 깨지지 않은 돌은 떨어진 자리에서 다시 주울 수 있다.
+    /// 모든 PC가 같은 던지기를 같은 식으로 계산하므로, 누구 화면에서나 같은 돌이 깨진다.
+    /// </summary>
+    public static bool StoneBreaks(float impactSpeed, float breakImpactSpeed)
+    {
+        return impactSpeed >= breakImpactSpeed;
+    }
 }

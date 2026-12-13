@@ -65,6 +65,21 @@ public class FirstPersonHands : MonoBehaviour
     [SerializeField, Tooltip("랜턴을 들어 올렸을 때 왼손 자리 (오른쪽 클릭, LanternRaise). 머리 위 앞")]
     private Vector3 lanternRaisedPosition = new Vector3(-0.12f, 0.12f, 0.55f);
 
+    [Header("돌 던지기")]
+    [SerializeField, Tooltip("클릭을 막 눌렀을 때 오른손 자리 (돌을 쥐고 어깨 앞으로 든다)")]
+    private Vector3 throwReadyPosition = new Vector3(0.27f, -0.22f, 0.36f);
+    [SerializeField, Tooltip("힘을 끝까지 모았을 때 오른손 자리 (화면 오른쪽 위 가장자리까지 뒤로 당긴다)")]
+    private Vector3 throwBackPosition = new Vector3(0.38f, -0.02f, 0.16f);
+    [SerializeField, Tooltip("손을 놓은 뒤 팔을 앞으로 뻗는 자리")]
+    private Vector3 throwFollowPosition = new Vector3(0.1f, -0.15f, 0.6f);
+    [SerializeField, Tooltip("오른손에 쥔 돌 모양 (힘을 모으는 동안만 보인다, 만들기 도구가 채움)")]
+    private GameObject heldStone;
+
+    /// <summary>오른손 (만들기 도구가 쥔 돌을 붙일 때 쓴다).</summary>
+    public Transform RightHand => rightHand;
+
+    private StoneThrower thrower;
+
     // 0 = 내린 랜턴, 1 = 들어 올린 랜턴. LanternRaise가 매 프레임 알려 준다 (빛먹이 쫓기).
     private float lanternRaise01;
 
@@ -115,6 +130,11 @@ public class FirstPersonHands : MonoBehaviour
         health = player.GetComponent<PlayerHealth>();
         // 행동 자세는 보상 시스템 만들기 도구가 나중에 붙이므로 여기서 찾는다 (시작할 때 한 번)
         actionPose = player.GetComponentInChildren<CharacterActionPose>();
+        thrower = player.GetComponent<StoneThrower>(); // 없을 수 있다 (몬스터 시스템이 없는 맵)
+        if (heldStone != null)
+        {
+            heldStone.SetActive(false);
+        }
         leftRenderers = leftHand.GetComponentsInChildren<Renderer>(true);
         rightRenderers = rightHand.GetComponentsInChildren<Renderer>(true);
 
@@ -160,6 +180,12 @@ public class FirstPersonHands : MonoBehaviour
         PlaceHand(leftHand, leftCurrent, Mirror(shoulderPosition), -1f, leftRoll);
         PlaceHand(rightHand, rightCurrent, shoulderPosition, 1f, rightRoll);
 
+        // 쥔 돌: 힘을 모으는 동안만 손에 보인다 (놓으면 날아가는 돌이 이어받는다)
+        bool showStone = thrower != null && thrower.IsCharging && !dead && !held;
+        if (heldStone != null && heldStone.activeSelf != showStone)
+        {
+            heldStone.SetActive(showStone);
+        }
         if (heldLantern != null && heldLantern.activeSelf != holdingLantern)
         {
             heldLantern.SetActive(holdingLantern);
@@ -214,6 +240,11 @@ public class FirstPersonHands : MonoBehaviour
                     rightGoal = Vector3.Lerp(rightGoal, reach, w);
                     break;
 
+                case ActionPoseKind.ThrowStone:
+                    // 돌 던지기: 누르는 동안 힘만큼 뒤로 당기고, 놓으면 앞으로 뻗는다. 왼손(랜턴)은 그대로.
+                    rightGoal = Vector3.Lerp(rightGoal, ThrowHandGoal(), w);
+                    break;
+
                 case ActionPoseKind.TurnDial:
                     rightGoal = Vector3.Lerp(rightGoal, ReachToward(actionPose.RightHandPoint, 1f), w);
                     break;
@@ -239,6 +270,20 @@ public class FirstPersonHands : MonoBehaviour
             leftGoal = Vector3.Lerp(lanternPosition, lanternRaisedPosition, lanternRaise01) + bob;
             holdingLantern = true;
         }
+    }
+
+    // 돌 던지기 오른손 자리: 모으는 중이면 모은 힘만큼 뒤로, 막 던졌으면 앞으로 뻗은 자리.
+    private Vector3 ThrowHandGoal()
+    {
+        if (thrower == null)
+        {
+            return throwReadyPosition;
+        }
+        if (thrower.IsCharging)
+        {
+            return Vector3.Lerp(throwReadyPosition, throwBackPosition, thrower.Charge01);
+        }
+        return thrower.IsFollowingThrough ? throwFollowPosition : throwReadyPosition;
     }
 
     // 물건을 쥔 손 자리 (카메라 기준). 위를 올려다봐서 물건이 카메라 뒤쪽으로 가면

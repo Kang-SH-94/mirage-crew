@@ -32,6 +32,7 @@ public enum ActionPoseKind
     LiftHeavy = 5,      // 무거운 것 들어 올리기: 두 손으로 받쳐 힘주어 밀어 올린다 (HeavyFence)
     KickBreak = 6,      // 발로 차서 부수기: 팔을 벌려 균형을 잡고 한 발로 걷어찬다 (BreakableFence)
     TurnDial = 7,       // 손잡이 돌리기: 한 손으로 잡고 손목을 비튼다 (MaskDial)
+    ThrowStone = 8,     // 돌 던질 준비: 오른팔을 머리 뒤로 젖히고 왼팔로 겨눈다 (StoneThrower, 클릭을 누르고 있는 동안)
 }
 
 // [DefaultExecutionOrder(50)]: 같은 프레임에서 실행 순서를 정한다. 숫자가 클수록 나중.
@@ -107,6 +108,14 @@ public class CharacterActionPose : MonoBehaviour
     [Header("줍고 넣기")]
     [SerializeField, Tooltip("주운 뒤 손을 가져가는 배낭 쪽 자리 (몸통 기준, 미터). 오른쪽 어깨 너머 뒤")]
     private Vector3 stowPoint = new Vector3(0.3f, 1.0f, -0.35f);
+
+    [Header("돌 던지기 (ThrowStone)")]
+    [SerializeField, Tooltip("던질 준비 때 오른손 자리 (몸통 기준, 미터). 오른쪽 어깨 위 뒤 = 머리 뒤로 젖힌 팔")]
+    private Vector3 throwBackPoint = new Vector3(0.36f, 1.25f, -0.28f);
+    [SerializeField, Tooltip("던질 준비 때 몸을 뒤로 젖히는 각도 (도)")]
+    private float throwLeanAngle = 8f;
+    [SerializeField, Tooltip("던질 준비 때 왼발을 앞으로 내딛는 각도 (도)")]
+    private float throwStepAngle = 18f;
 
     [Header("사다리")]
     [SerializeField, Tooltip("사다리를 1m 오를 때 손을 바꿔 잡는 횟수")]
@@ -280,6 +289,10 @@ public class CharacterActionPose : MonoBehaviour
             // 힘줄 때마다 허리를 살짝 뒤로 젖힌다 (밀어 올리는 반동)
             bend = Mathf.Min(bend, 15f) - heaveLeanAngle * Heave();
         }
+        else if (fadingKind == ActionPoseKind.ThrowStone)
+        {
+            bend = -throwLeanAngle; // 던지기 전 몸을 살짝 뒤로 젖혀 힘을 싣는다
+        }
         else if (fadingKind == ActionPoseKind.UntieKnot)
         {
             bend -= 4f * KnotPull(); // 당길 때 몸이 살짝 뒤로
@@ -297,6 +310,13 @@ public class CharacterActionPose : MonoBehaviour
         if (fadingKind == ActionPoseKind.KickBreak)
         {
             ApplyKickLegs(w);
+            return;
+        }
+        if (fadingKind == ActionPoseKind.ThrowStone)
+        {
+            // 왼발은 앞으로, 오른발은 뒤로 (던지는 사람의 발 벌리기). 뒤에서 봐도 "던지려 한다"로 읽힌다.
+            leftLeg.localRotation = Quaternion.Slerp(leftLeg.localRotation, Quaternion.Euler(-throwStepAngle, 0f, 0f), w);
+            rightLeg.localRotation = Quaternion.Slerp(rightLeg.localRotation, Quaternion.Euler(throwStepAngle * 0.6f, 0f, 0f), w);
             return;
         }
         if (fadingKind == ActionPoseKind.LiftHeavy)
@@ -372,6 +392,17 @@ public class CharacterActionPose : MonoBehaviour
                 rightHandPoint = lastTargetPoint + side * gripHalfWidth + up;
                 AimArm(leftArm, leftHandPoint, 0f, w);
                 AimArm(rightArm, rightHandPoint, 0f, w);
+                break;
+            }
+
+            case ActionPoseKind.ThrowStone:
+            {
+                // 오른손(돌을 쥔 손)은 머리 뒤로 젖히고, 왼팔은 던질 쪽을 가리킨다 (실제 던지기 자세)
+                rightHandPoint = upperBody.TransformPoint(throwBackPoint);
+                Vector3 toAim = lastTargetPoint - leftArm.position;
+                leftHandPoint = leftArm.position + (toAim.sqrMagnitude > 0.0001f ? toAim.normalized : transform.forward) * armLength;
+                AimArm(rightArm, rightHandPoint, 0f, w);
+                AimArm(leftArm, leftHandPoint, 0f, w);
                 break;
             }
 

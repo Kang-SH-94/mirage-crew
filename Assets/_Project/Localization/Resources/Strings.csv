@@ -108,6 +108,7 @@ options.key.micDown,"마이크 볼륨 낮추기","Mic Volume Down","マイク音
 options.key.micUp,"마이크 볼륨 높이기","Mic Volume Up","マイク音量を上げる","提高麦克风音量"
 options.key.waiting,"키를 누르세요 (Esc 취소)","Press a key (Esc to cancel)","キーを押してください（Escでキャンセル）","请按键（Esc取消）"
 interact.stones,"[{0}] 돌 줍기","[{0}] Pick up stones","[{0}] 石を拾う","[{0}] 捡石头"
+interact.pickStone,"[{0}] 돌 줍기","[{0}] Pick up stone","[{0}] 石を拾う","[{0}] 捡石头"
 interact.rescue,"[{0}] 누르고 있기: 상자를 비틀어 동료 구하기","[Hold {0}] Pry the chest open to free your friend","[{0}長押し] 箱をこじ開けて仲間を助ける","[长按{0}] 撬开箱子救出同伴"
 hud.stones,"돌 {0}/{1}","Stones {0}/{1}","石 {0}/{1}","石头 {0}/{1}"
 monster.stolen,"모래 도둑 여우가 {0} 골드를 물고 달아났다! (-{0} 골드)\n돌을 맞히거나 지쳐 헐떡일 때 붙잡아야 되찾는다. 곧 굴로 사라진다","A sand fox ran off with {0} gold! (-{0} gold)\nHit it with a stone or catch it while it pants. It will vanish into its burrow soon","砂ギツネが {0} ゴールドをくわえて逃げた！（-{0} ゴールド）\n石を当てるか、息切れしたところを捕まえれば取り返せる。すぐ巣穴に消える","沙狐叼着 {0} 金币跑了！（-{0} 金币）\n用石头砸中或趁它喘气时抓住才能夺回，它很快会钻进洞里"
