@@ -42,6 +42,11 @@ public static class TrapPlacer
             TrapShapeBuilder.FitToGround(shape.transform); // 비탈에 맞춰 눕힌다 (판 가장자리가 뜨지 않게)
         }
 
+        if (TrapGate.RoleOf(kind) == TrapSiteRole.Tripwire)
+        {
+            TripwireFit.Fit(shape.transform); // 줄 양 끝을 각자 땅 높이에 건다 (비탈에서 파묻히거나 뜨지 않게)
+        }
+
         Transform support = TrapShapeBuilder.CreateSupport(kind, shape, supports, materials);
         Trap trap = TrapShapeBuilder.AddRealTrap(shape, kind);
         TrapShapeBuilder.LinkSupport(trap, support);
