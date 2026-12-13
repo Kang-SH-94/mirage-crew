@@ -264,4 +264,26 @@ public class MonsterRuleTests
         Assert.AreEqual(0f, MonsterRuleMath.CrouchLegSplayDegrees(0f, legLength));
         Assert.AreEqual(90f, MonsterRuleMath.CrouchLegSplayDegrees(1f, legLength), 0.001f); // 다리보다 더 낮추면 바닥에 눕는 각도까지만
     }
+
+    [Test]
+    public void StoneBounce_FloorKeepsSomeSpeedAndReversesVertical()
+    {
+        Vector3 result = MonsterRuleMath.StoneBounceVelocity(new Vector3(8f, -10f, 0f), Vector3.up, 0.4f, 0.75f);
+        Assert.AreEqual(6f, result.x, 0.001f, "옆 속도는 마찰로 75%만 남는다");
+        Assert.AreEqual(4f, result.y, 0.001f, "수직 속도는 뒤집히고 40%만 남는다 (튀어 오름)");
+    }
+
+    [Test]
+    public void StoneBounce_WallSendsStoneBack()
+    {
+        Vector3 result = MonsterRuleMath.StoneBounceVelocity(new Vector3(10f, 0f, 0f), Vector3.left, 0.4f, 0.75f);
+        Assert.AreEqual(-4f, result.x, 0.001f, "벽에 맞으면 반대쪽으로 40%");
+    }
+
+    [Test]
+    public void StoneBounce_MovingAwayIsUnchanged()
+    {
+        Vector3 v = new Vector3(1f, 5f, 0f);
+        Assert.AreEqual(v, MonsterRuleMath.StoneBounceVelocity(v, Vector3.up, 0.4f, 0.75f));
+    }
 }

@@ -177,16 +177,40 @@ public class Trap : MonoBehaviour
             visualRestPosition = visualRoot.localPosition;
         }
         AllTraps.Add(this);
-        StoneProjectilePool.StoneTapped += OnStoneTapped; // 꺼진 컴포넌트에도 받아야 하므로 OnEnable이 아니라 Awake에서 건다
         SetEscapeRampActive(false);
         // 기다릴 일이 없으면 Update를 끈다.
         enabled = false;
     }
 
+    // 던진 돌 알림을 받을 돌 풀. 함정마다 걸지 않고 맵에 하나만 걸어 둔다 (함정이 수십 개라서).
+    private static StoneProjectilePool hookedPool;
+
+    // Awake가 아니라 Start에서 찾는다: 돌 풀이 함정보다 늦게 깨어날 수 있어서, 모든 Awake가 끝난 뒤에 찾아야 한다.
+    private void Start()
+    {
+        if (hookedPool == null)
+        {
+            hookedPool = FindFirstObjectByType<StoneProjectilePool>(); // 맵 시작 때 한 번 (풀이 없으면 다음 함정이 다시 시도)
+            if (hookedPool != null)
+            {
+                hookedPool.Impacted += OnAnyStoneImpact;
+            }
+        }
+    }
+
     private void OnDestroy()
     {
         AllTraps.Remove(this);
-        StoneProjectilePool.StoneTapped -= OnStoneTapped;
+    }
+
+    // 돌이 어디에든 부딪혔다: 모든 함정에게 알린다. 소리 크기는 부딪힌 빠르기로 (12m/s 이상이면 가장 크게).
+    private static void OnAnyStoneImpact(Vector3 position, float speed)
+    {
+        float loudness = Mathf.Clamp01(speed / 12f);
+        for (int i = 0; i < AllTraps.Count; i++)
+        {
+            AllTraps[i].OnStoneTapped(position, loudness);
+        }
     }
 
     // 던진 돌이 땅에 닿았다: 내 덮개 위이고 아직 숨어 있으면 "텅" 소리와 움찔. 터지지는 않는다 (돌은 가볍다).

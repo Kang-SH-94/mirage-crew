@@ -309,4 +309,20 @@ public static class MonsterRuleMath
         float ratio = System.Math.Max(0f, (legLength - drop) / legLength);
         return (float)(System.Math.Acos(System.Math.Min(1f, ratio)) * 180.0 / System.Math.PI);
     }
+
+    /// <summary>
+    /// 돌이 면에 부딪힌 뒤의 속도. 면에 수직인 성분은 뒤집고 restitution만큼만 남기고(튀어 오름),
+    /// 면을 따라 미끄러지는 성분은 tangentKeep만큼 남긴다(마찰). normal은 부딪힌 면의 바깥 방향(길이 1).
+    /// </summary>
+    public static Vector3 StoneBounceVelocity(Vector3 incoming, Vector3 normal, float restitution, float tangentKeep)
+    {
+        float intoSurface = Vector3.Dot(incoming, normal);
+        if (intoSurface >= 0f)
+        {
+            return incoming; // 면에서 멀어지는 중이면 그대로
+        }
+        Vector3 normalPart = normal * intoSurface;
+        Vector3 tangentPart = incoming - normalPart;
+        return tangentPart * tangentKeep - normalPart * restitution;
+    }
 }
