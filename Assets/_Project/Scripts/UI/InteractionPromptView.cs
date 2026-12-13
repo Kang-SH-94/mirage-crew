@@ -150,7 +150,8 @@ public class InteractionPromptView : MonoBehaviour
         }
         else if (active != null && progress >= 0f && UsesChips)
         {
-            key = shownKey; // 누르기 시작할 때 보이던 칸을 유지
+            // 행동 중인 물체의 안내 키를 먼저 쓴다 (달리다 누르면 보이던 칸이 없거나 달라 고리가 사라지던 버그)
+            key = HoldPromptKeyRule.Choose(active.GetPromptKey(interactor), shownKey);
         }
         // 보물을 손에 들고 있으면 조작 안내를 항상 보여 준다 (E 가방에 넣기 / 클릭 던지기 / Q 내려놓기)
         if (active == null && interactor.HeldLoot != null && interactor.HeldLoot.IsHolding)
