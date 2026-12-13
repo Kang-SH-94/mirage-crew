@@ -814,9 +814,21 @@ public static class RewardSystemBuilder
         Color light = new Color(0.95f, 0.90f, 0.80f, 0.85f); // 밝은 베이지 (눈부시지 않게 반투명)
         Vector2 center = new Vector2(0.5f, 0.5f);
 
-        RectTransform dot = CreatePanel("AimDot", hud, center, Vector2.zero, new Vector2(6f, 6f), light);
+        // 평소 조준점: 가는 십자(+). 예전 둥근 베이지 점은 화면 가운데 떠 있는 "돌"처럼 보였다
+        // (테스트 지적 2026-12-13: "돌을 던지지 않을 때도 화면 중앙에 돌이 표시되고 있어"). 둥근 덩어리 대신 선으로 만든다.
+        RectTransform dot = CreatePanel("AimDot", hud, center, Vector2.zero, new Vector2(12f, 12f), new Color(0f, 0f, 0f, 0f));
         dot.pivot = center;
-        MakeRound(dot, round);
+        Color crossColor = new Color(0.96f, 0.94f, 0.90f, 0.75f);
+        for (int i = 0; i < 2; i++)
+        {
+            RectTransform bar = CreatePanel(i == 0 ? "CrossH" : "CrossV", dot, center, Vector2.zero,
+                i == 0 ? new Vector2(12f, 1.5f) : new Vector2(1.5f, 12f), crossColor);
+            bar.pivot = center;
+            bar.anchoredPosition = Vector2.zero;
+            Outline edge = bar.gameObject.AddComponent<Outline>(); // 밝은 땅 위에서도 보이게 옅은 어두운 테두리
+            edge.effectColor = new Color(0.12f, 0.09f, 0.07f, 0.45f);
+            edge.effectDistance = new Vector2(1f, -1f);
+        }
 
         // 손 모양: 손바닥 + 손가락 넷 + 엄지. 크기 약 34px. 모든 조각은 hand 아래에 있어서 한 번에 켜고 끈다.
         RectTransform hand = CreatePanel("AimHand", hud, center, Vector2.zero, new Vector2(34f, 34f), new Color(0f, 0f, 0f, 0f));

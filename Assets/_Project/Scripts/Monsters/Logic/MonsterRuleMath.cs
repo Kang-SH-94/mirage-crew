@@ -286,4 +286,18 @@ public static class MonsterRuleMath
     {
         return impactSpeed >= breakImpactSpeed;
     }
+    /// <summary>
+    /// 몸을 낮출 때 다리를 벌리는 각도(도). 엉덩이가 drop만큼 내려가도 발이 땅에 남도록
+    /// 길이 legLength인 다리를 기울인다: cos(각도) = (다리 길이 - 낮춘 높이) / 다리 길이.
+    /// 몸만 내리고 다리를 그대로 두면 발이 땅 속으로 들어가 다리가 짧아 보인다 (테스트 지적: 여우 디자인이 이상해).
+    /// </summary>
+    public static float CrouchLegSplayDegrees(float drop, float legLength)
+    {
+        if (legLength <= 0f || drop <= 0f)
+        {
+            return 0f;
+        }
+        float ratio = System.Math.Max(0f, (legLength - drop) / legLength);
+        return (float)(System.Math.Acos(System.Math.Min(1f, ratio)) * 180.0 / System.Math.PI);
+    }
 }

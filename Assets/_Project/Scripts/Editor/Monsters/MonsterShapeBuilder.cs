@@ -138,13 +138,15 @@ public static class MonsterShapeBuilder
             skull.Capsule(new Vector3(0.07f * side, -0.06f, 0.0f), new Vector3(0.12f * side, -0.11f, -0.03f), 0.022f, 0.004f, 1);
             // 귀: 머리와 한 덩어리로 녹여 붙인 넓은 세모 귀 (예전 원뿔 조각은 정면에서 가는 선처럼 보였다).
             // 앞을 향해 벌어진 귀 안쪽(밝은 털)이 정면에서 보이고, 끝은 검정.
-            Vector3 earBase = new Vector3(0.058f * side, 0.06f, -0.01f);
-            Vector3 earUp = new Vector3(0.32f * side, 0.95f, -0.05f).normalized;
-            Vector3 earTurn = new Vector3(-8f, 0f, -18f * side);
-            skull.Ellipsoid(earBase + earUp * 0.055f, new Vector3(0.055f, 0.072f, 0.02f), earTurn, 0);
-            skull.Ellipsoid(earBase + earUp * 0.11f, new Vector3(0.033f, 0.05f, 0.016f), earTurn, 0);
-            skull.Ellipsoid(earBase + earUp * 0.068f + new Vector3(0f, 0f, 0.011f), new Vector3(0.038f, 0.058f, 0.012f), earTurn, 1); // 귀 안쪽 털
-            skull.Ellipsoid(earBase + earUp * 0.16f, new Vector3(0.018f, 0.03f, 0.012f), earTurn, 2);                           // 검은 귀 끝
+            // 크기: 머리 높이만큼(약 13cm). 예전 귀(약 19cm, 몸 높이만큼)는 토끼 귀처럼 길쭉해 보였다 (테스트 지적: 여우 디자인이 이상해).
+            //       밑동을 넓게, 바깥으로 더 벌려 "넓은 세모"로 읽히게 한다.
+            Vector3 earBase = new Vector3(0.06f * side, 0.055f, -0.01f);
+            Vector3 earUp = new Vector3(0.45f * side, 0.89f, -0.06f).normalized;
+            Vector3 earTurn = new Vector3(-8f, 0f, -26f * side);
+            skull.Ellipsoid(earBase + earUp * 0.045f, new Vector3(0.06f, 0.06f, 0.022f), earTurn, 0);
+            skull.Ellipsoid(earBase + earUp * 0.088f, new Vector3(0.034f, 0.04f, 0.017f), earTurn, 0);
+            skull.Ellipsoid(earBase + earUp * 0.055f + new Vector3(0f, 0f, 0.012f), new Vector3(0.04f, 0.046f, 0.012f), earTurn, 1); // 귀 안쪽 털
+            skull.Ellipsoid(earBase + earUp * 0.122f, new Vector3(0.019f, 0.025f, 0.013f), earTurn, 2);                           // 검은 귀 끝
         }
         skull.Capsule(new Vector3(0f, -0.002f, 0.05f), new Vector3(0f, -0.016f, 0.195f), 0.042f, 0.015f, 0);  // 주둥이 위 (주황)
         skull.Capsule(new Vector3(0f, -0.03f, 0.05f), new Vector3(0f, -0.03f, 0.19f), 0.04f, 0.014f, 1);      // 주둥이 아래·턱 (흰색)
@@ -170,10 +172,14 @@ public static class MonsterShapeBuilder
         // 꼬리: 몸 뒤(엉덩이 속)에서 시작해 굵어지는 북슬한 꼬리, 끝은 흰색
         Transform tail = Group("Tail", body, new Vector3(0f, 0.09f, -0.3f));
         tail.localRotation = Quaternion.Euler(-15f, 0f, 0f);
+        // 모양: 뿌리는 가늘고, 가운데가 가장 굵은 붓처럼 부풀었다가 흰 끝으로 모인다. 살짝 위로 휜다.
+        //       예전 꼬리는 원기둥처럼 굵기가 고르고 끝만 둥글어 "막대"로 보였다 (테스트 지적: 여우 디자인이 이상해).
         MonsterBlobMesh tailBlob = new MonsterBlobMesh(0.014f, 0.05f);
-        tailBlob.Capsule(new Vector3(0f, -0.01f, 0.08f), new Vector3(0f, 0f, -0.12f), 0.04f, 0.065f, 0);
-        tailBlob.Ellipsoid(new Vector3(0f, 0.02f, -0.27f), new Vector3(0.1f, 0.1f, 0.17f), Vector3.zero, 0);
-        tailBlob.Ellipsoid(new Vector3(0f, 0.04f, -0.45f), new Vector3(0.075f, 0.075f, 0.09f), Vector3.zero, 1);
+        tailBlob.Capsule(new Vector3(0f, -0.01f, 0.08f), new Vector3(0f, 0f, -0.08f), 0.035f, 0.05f, 0);
+        tailBlob.Ellipsoid(new Vector3(0f, 0.005f, -0.17f), new Vector3(0.075f, 0.072f, 0.12f), Vector3.zero, 0);
+        tailBlob.Ellipsoid(new Vector3(0f, 0.02f, -0.31f), new Vector3(0.11f, 0.1f, 0.15f), new Vector3(-6f, 0f, 0f), 0);
+        tailBlob.Ellipsoid(new Vector3(0f, 0.04f, -0.45f), new Vector3(0.08f, 0.075f, 0.1f), new Vector3(-10f, 0f, 0f), 0);
+        tailBlob.Ellipsoid(new Vector3(0f, 0.058f, -0.55f), new Vector3(0.05f, 0.048f, 0.065f), new Vector3(-12f, 0f, 0f), 1);
         BlobPart("TailBrush", tail, tailBlob.Build("Blob_FoxTail", 2, Vector3.forward, 8f), new[] { fur, furLight });
 
         // 다리: 어깨·엉덩이 살 → 허벅지 → 검은 양말 → 발. 뒷다리는 발목(뒤꿈치)이 뒤로 꺾인다.
@@ -181,8 +187,8 @@ public static class MonsterShapeBuilder
         Mesh backLeg = FoxLeg("Blob_FoxLegBack", true);
         Vector3[] hips =
         {
-            new Vector3(-0.075f, 0f, 0.19f), new Vector3(0.075f, 0f, 0.19f),
-            new Vector3(-0.075f, 0f, -0.19f), new Vector3(0.075f, 0f, -0.19f),
+            new Vector3(-0.062f, 0f, 0.19f), new Vector3(0.062f, 0f, 0.19f),
+            new Vector3(-0.062f, 0f, -0.19f), new Vector3(0.062f, 0f, -0.19f),
         };
         string[] names = { "LegFL", "LegFR", "LegBL", "LegBR" };
         Transform[] legs = new Transform[4];
@@ -205,11 +211,13 @@ public static class MonsterShapeBuilder
     {
         MonsterBlobMesh leg = new MonsterBlobMesh(0.011f, 0.03f);
         float hock = hindLeg ? -0.035f : 0.005f; // 뒷다리 발목은 뒤로
-        leg.Ellipsoid(new Vector3(0f, 0.01f, hindLeg ? -0.01f : 0.005f), hindLeg ? new Vector3(0.05f, 0.1f, 0.08f) : new Vector3(0.042f, 0.085f, 0.06f), Vector3.zero, 0);
-        // 굵기: 정면에서 막대처럼 가늘어 보이지 않게 허벅지·종아리를 조금 굵게 (테스트 지적: 정면 디자인)
-        leg.Capsule(new Vector3(0f, -0.03f, 0f), new Vector3(0f, -0.22f, hock), 0.046f, 0.031f, 0);
-        leg.Capsule(new Vector3(0f, -0.22f, hock), new Vector3(0f, -0.41f, 0.008f), 0.029f, 0.024f, 2);
-        leg.Ellipsoid(new Vector3(0f, -0.423f, 0.024f), new Vector3(0.03f, 0.018f, 0.043f), Vector3.zero, 2);
+        // 허벅지 살은 몸통 속으로 깊이 넣고(위로 높게, 옆으로 좁게) 다리 위쪽만 몸 밖으로 나오게 한다.
+        // 예전에는 허벅지 덩어리가 몸통 옆으로 둥글게 튀어나와 다리마다 혹처럼 보였다 (테스트 지적: 여우 디자인이 이상해).
+        leg.Ellipsoid(new Vector3(0f, 0.04f, hindLeg ? -0.01f : 0.005f), hindLeg ? new Vector3(0.033f, 0.11f, 0.07f) : new Vector3(0.03f, 0.1f, 0.052f), Vector3.zero, 0);
+        // 굵기: 정면에서 막대처럼 가늘어 보이지 않게 하되, 실제 여우처럼 발목으로 갈수록 가늘게 (테스트 지적: 정면 디자인)
+        leg.Capsule(new Vector3(0f, -0.03f, 0f), new Vector3(0f, -0.22f, hock), 0.038f, 0.026f, 0);
+        leg.Capsule(new Vector3(0f, -0.22f, hock), new Vector3(0f, -0.41f, 0.008f), 0.025f, 0.02f, 2);
+        leg.Ellipsoid(new Vector3(0f, -0.423f, 0.024f), new Vector3(0.027f, 0.017f, 0.04f), Vector3.zero, 2);
         return leg.Build(name, 3, Vector3.up, 10f);
     }
 
