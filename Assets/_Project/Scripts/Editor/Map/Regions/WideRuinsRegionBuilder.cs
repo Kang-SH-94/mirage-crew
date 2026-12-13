@@ -109,6 +109,8 @@ public static class WideRuinsRegionBuilder
         Transform nature = new GameObject("Nature").transform;
         nature.SetParent(root, false);
         BuildNature(nature, clear, mapSeed);
+        // 가장자리 능선 발치의 무너진 돌무더기 (BorderRidgeShape 시안: 곧은 벽 대신 자연 능선)
+        BorderRidgeShape.BuildFootScree(nature, WideRuinsLayout.Height, WideRuinsLayout.BorderStart, WideRuinsLayout.HalfSize - 3f, m.boulderMoss, mapSeed.Stream("ruins/borderScree"));
 
         // 5) 보물·함정·환각 자리 (바깥 것 + 신전 구역 것을 합친다)
         List<Vector3> treasurePositions = new List<Vector3>();
@@ -219,60 +221,22 @@ public static class WideRuinsRegionBuilder
         float step = WideRuinsLayout.GridStep;
         int chunks = Mathf.RoundToInt(half * 2f / size);
         int cells = Mathf.RoundToInt(size / step);
-        Material[] materials = { m.grass, trailMaterial, m.cliffRock };
+        // 가파른 바깥 땅(가장자리 능선)은 자연 이끼 바위. cliffRock은 이 지역에서 유적 돌벽 질감이라 능선이 쌓은 벽처럼 보였다 (테스트 지적)
+        Material[] materials = { m.grass, trailMaterial, m.boulderMoss };
 
         for (int cz = 0; cz < chunks; cz++)
         {
             for (int cx = 0; cx < chunks; cx++)
             {
                 float startX = -half + cx * size, startZ = -half + cz * size;
-                List<Vector3> vertices = new List<Vector3>();
-                List<Vector3> normals = new List<Vector3>();
-                List<Vector2> uvs = new List<Vector2>();
-                for (int iz = 0; iz <= cells; iz++)
-                {
-                    for (int ix = 0; ix <= cells; ix++)
-                    {
-                        float x = startX + ix * step, z = startZ + iz * step;
-                        vertices.Add(new Vector3(x - startX, WideRuinsLayout.Height(x, z), z - startZ));
-                        normals.Add(NormalAt(x, z));
-                        uvs.Add(new Vector2(x, z) * 0.25f); // 4m에 한 번 (월드 기준이라 신전 구역 땅 무늬와도 이어진다)
-                    }
-                }
-                List<int>[] triangles = { new List<int>(), new List<int>(), new List<int>() };
-                int used = 0;
-                for (int iz = 0; iz < cells; iz++)
-                {
-                    for (int ix = 0; ix < cells; ix++)
-                    {
-                        float x = startX + (ix + 0.5f) * step, z = startZ + (iz + 0.5f) * step;
-                        if (WideRuinsLayout.InsidePrecinct(x, z))
-                        {
-                            continue; // 신전 구역 땅이 덮는 칸
-                        }
-                        int i00 = iz * (cells + 1) + ix, i10 = i00 + 1, i01 = i00 + cells + 1, i11 = i01 + 1;
-                        List<int> target = triangles[SurfaceKind(x, z)];
-                        target.Add(i00); target.Add(i11); target.Add(i10);
-                        target.Add(i00); target.Add(i01); target.Add(i11);
-                        used++;
-                    }
-                }
-                if (used == 0)
+                // 재질 경계는 칸 모양이 아니라 구불구불한 선으로 자른다 (GroundSurfaceClip, 테스트 지적: "너무 직사각형 형태의 마감").
+                // 신전 구역 땅이 덮는 칸은 비운다. UV는 4m에 한 번 (월드 기준이라 신전 구역 땅 무늬와도 이어진다)
+                Mesh mesh = GroundSurfaceClip.BuildChunk("WideRuins_Ground_" + cx + "_" + cz, startX, startZ, cells, step, 3,
+                    WideRuinsLayout.Height, NormalAt, SurfaceLayers, 0.25f, WideRuinsLayout.InsidePrecinct);
+                if (mesh == null)
                 {
                     continue; // 통째로 신전 구역 안인 조각 (지금 배치에서는 없다)
                 }
-                Mesh mesh = new Mesh { name = "WideRuins_Ground_" + cx + "_" + cz };
-                mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-                mesh.SetVertices(vertices);
-                mesh.SetNormals(normals);
-                mesh.SetUVs(0, uvs);
-                mesh.subMeshCount = 3;
-                for (int s = 0; s < 3; s++)
-                {
-                    mesh.SetTriangles(triangles[s], s);
-                }
-                mesh.RecalculateTangents();
-                mesh.RecalculateBounds();
                 mesh = RegionMeshKit.SaveMesh(mesh);
 
                 GameObject chunk = RegionMeshKit.Place("Chunk_" + cx + "_" + cz, ground, mesh, m.grass,
@@ -283,14 +247,23 @@ public static class WideRuinsRegionBuilder
         }
     }
 
-    // 0 = 풀밭, 1 = 흙길, 2 = 가파른 바위 (능선, 가장자리)
-    private static int SurfaceKind(float x, float z)
+    // 0 = 풀밭, 1 = 흙길, 2 = 가파른 바위 (능선, 가장자리). 앞의 층이 먼저 이긴다.
+    // 값이 0보다 크면 그 재질이고, 잡음으로 경계선이 구불거린다 (칸 모양 계단 경계를 없앤다)
+    private static readonly GroundSurfaceClip.Layer[] SurfaceLayers =
     {
-        if (NormalAt(x, z).y < 0.72f) // 약 44도보다 가파르면 바위
-        {
-            return 2;
-        }
-        return WideRuinsLayout.DistanceFromPaths(x, z) < WideRuinsLayout.PathHalfWidth ? 1 : 0;
+        new GroundSurfaceClip.Layer(2, RockField),
+        new GroundSurfaceClip.Layer(1, TrailField),
+    };
+
+    // 약 44도(법선 y 0.72)보다 가파르면 바위
+    private static float RockField(float x, float z)
+    {
+        return (0.72f - NormalAt(x, z).y) * 8f + GroundSurfaceClip.EdgeNoise(x, z, 23.1f) * 0.35f;
+    }
+
+    private static float TrailField(float x, float z)
+    {
+        return WideRuinsLayout.PathHalfWidth - WideRuinsLayout.DistanceFromPaths(x, z) + GroundSurfaceClip.EdgeNoise(x, z, 5.3f) * 0.6f;
     }
 
     private static Vector3 NormalAt(float x, float z)
@@ -555,28 +528,48 @@ public static class WideRuinsRegionBuilder
 
     // ------------------------------------------------------------------ 유적 조각 (돌 기둥, 받침, 들보)
 
-    // 서 있는 기둥 하나: 땅에 묻힌 네모 받침 + 둥근 몸통(높이 height) + 온전하면 네모 머리.
-    // 부러진 기둥(broken)은 머리가 없고, 곁에 떨어진 토막 둘이 눕혀진다. 돌아오는 값 = 몸통 꼭대기 높이(월드 y).
+    // 서 있는 기둥 하나: 홈 파인 가는 기둥(밑동은 모래에 묻힘) + 온전하면 머리 방석과 네모 판.
+    // 부러진 기둥(broken)은 윗면이 비스듬히 깨져 있고, 곁에 홈 파인 토막 둘이 눕혀진다. 돌아오는 값 = 기둥 맨 위 높이(월드 y).
+    // 왜 바꿨나: 테스트 지적(2026-12-13) "기둥이 밋밋한 원통에 네모 받침·네모 머리라 너무 사각형". 승인받은 시안 2안(홈 기둥, 깨진 윗면, 모래 둔덕)을 따른다.
     // 이름을 "RuinPart"로 시작해서 겹침 검사가 일부러 맞닿게 쌓은 돌로 본다 (OverlapCheck.IsStackPart).
     private static float BuildColumn(Transform parent, Vector2 at, float height, bool broken, int seed)
     {
+        const float BottomRadius = 0.58f;
+        const float TopRadius = 0.46f;
+        const float CushionHeight = 0.28f;
+        const float AbacusThickness = 0.2f;
         Transform column = new GameObject("RuinColumn").transform;
         column.SetParent(parent, false);
         float groundY = LowestGround(at, 0.75f);
-        RegionMeshKit.Block("RuinPart_Base", column, new Vector3(at.x - 0.65f, groundY - 0.6f, at.y - 0.65f),
-            new Vector3(at.x + 0.65f, groundY + 0.38f, at.y + 0.65f), m.boulder);
-        Mesh shaft = RegionMeshKit.Cylinder(0.46f, 0.41f, height, 18);
-        RegionMeshKit.Place("RuinPart_Shaft", column, shaft, m.cliffRock, new Vector3(at.x, groundY + 0.36f, at.y),
-            Quaternion.Euler(0f, seed * 37f, 0f), RegionMeshKit.ColliderKind.Box);
-        float top = groundY + 0.36f + height;
+        // 밑동이 모래에 묻히는 깊이: 부러진 기둥은 더 깊이 가라앉아 오래된 느낌 (0.3~0.6m)
+        float buried = broken ? 0.3f + (seed % 3) * 0.15f : 0.3f;
+        float top = groundY + 0.36f + height;   // 예전과 같은 "기둥 맨 위" 기준 (아래 구조물 높이가 그대로 맞는다)
+        float bottomY = groundY - buried;
+        float yaw = seed * 37f;
+        string meshName = "Ruin_ColShaft_" + (broken ? "b" : "s") + seed + "_" + Mathf.RoundToInt(height * 100f);
+        Mesh shaft = broken
+            ? RuinPillarMeshes.FlutedColumn(meshName, BottomRadius, TopRadius, top - bottomY, 0.02f, seed, 0.55f + (seed % 3) * 0.2f, seed * 1.3f)
+            : RuinPillarMeshes.FlutedColumn(meshName, BottomRadius, TopRadius, top - bottomY, 0.02f, seed);
+        RegionMeshKit.Place("RuinPart_Shaft", column, shaft, m.cliffRock, new Vector3(at.x, bottomY, at.y),
+            Quaternion.Euler(0f, yaw, 0f), RegionMeshKit.ColliderKind.Box);
+        // 밑동 둘레 모래 둔덕 (접지 표시)
+        Mesh mound = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.12f, 40 + seed);
+        GameObject sand = RegionMeshKit.Place("RuinPart_ColumnSand", column, mound, m.boulderMoss, new Vector3(at.x, groundY - 0.05f, at.y),
+            Quaternion.Euler(0f, yaw, 0f), RegionMeshKit.ColliderKind.None, false);
+        sand.transform.localScale = new Vector3(1.25f, 0.26f, 1.25f);
         if (!broken)
         {
-            RegionMeshKit.Block("RuinPart_Cap", column, new Vector3(at.x - 0.62f, top - 0.02f, at.y - 0.62f),
-                new Vector3(at.x + 0.62f, top + 0.3f, at.y + 0.62f), m.boulder);
-            return top + 0.3f;
+            Mesh cushion = RuinPillarMeshes.Capital("Ruin_ColCushion", TopRadius, TopRadius * 1.55f, CushionHeight, 0.02f, 3);
+            Mesh abacus = RuinPillarMeshes.ChippedBlock("Ruin_ColAbacus", new Vector3(TopRadius * 3.2f, AbacusThickness, TopRadius * 3.2f), 0.012f, 0f, 0f, 4);
+            RegionMeshKit.Place("RuinPart_Cushion", column, cushion, m.boulder, new Vector3(at.x, top - 0.04f, at.y),
+                Quaternion.Euler(0f, yaw, 0f), RegionMeshKit.ColliderKind.Box);
+            float capTop = top - 0.04f + CushionHeight - 0.02f + AbacusThickness;
+            RegionMeshKit.Place("RuinPart_Cap", column, abacus, m.boulder, new Vector3(at.x, capTop - AbacusThickness * 0.5f, at.y),
+                Quaternion.Euler(0f, yaw + 20f, 0f), RegionMeshKit.ColliderKind.Box);
+            return capTop;
         }
-        // 떨어진 토막: 기둥 곁 땅에 눕는다 (반지름만큼 올려 바닥에 닿게, 원기둥 기준점이 밑면이라 가운데로 옮긴다)
-        Mesh drum = RegionMeshKit.Cylinder(0.44f, 0.44f, 0.75f, 16);
+        // 떨어진 토막: 기둥 곁 땅에 눕는다 (반지름만큼 올려 바닥에 닿게, 기준점이 밑면이라 가운데로 옮긴다)
+        Mesh drum = RuinPillarMeshes.FlutedColumn("Ruin_ColDrum", 0.46f, 0.45f, 0.75f, 0.02f, 9);
         System.Random random = new System.Random(seed * 131 + 7);
         for (int d = 0; d < 2; d++)
         {
@@ -588,7 +581,7 @@ public static class WideRuinsRegionBuilder
             }
             Quaternion lying = Quaternion.Euler(0f, (float)random.NextDouble() * 180f, 90f);
             Vector3 axis = lying * Vector3.up;
-            Vector3 center = Ground(p) + Vector3.up * 0.38f;
+            Vector3 center = Ground(p) + Vector3.up * 0.34f; // 반쯤 모래에 묻혀 앉는다
             RegionMeshKit.Place("RuinPart_FallenDrum", column, drum, m.cliffRock, center - axis * 0.375f, lying, RegionMeshKit.ColliderKind.Box);
         }
         return top;
@@ -623,7 +616,10 @@ public static class WideRuinsRegionBuilder
     {
         Vector3 span = to - from;
         Vector3 flat = new Vector3(span.x, 0f, span.z);
-        Mesh beam = RegionMeshKit.Box(new Vector3(width, thickness, flat.magnitude + 1.2f));
+        // 깨진 모서리·닳은 표면의 돌 들보 (네모 상자는 너무 각져 보인다는 지적). 이름에 크기를 넣어 같은 크기는 같은 파일을 쓴다.
+        float length = flat.magnitude + 1.2f;
+        Mesh beam = RuinPillarMeshes.ChippedBlock("Ruin_Beam_" + Mathf.RoundToInt(width * 100f) + "_" + Mathf.RoundToInt(thickness * 100f) + "_" + Mathf.RoundToInt(length * 100f),
+            new Vector3(width, thickness, length), 0.015f, 0f, 0f, 8);
         RegionMeshKit.Place("RuinPart_Beam", parent, beam, m.boulder, (from + to) * 0.5f + Vector3.up * thickness * 0.5f,
             Quaternion.LookRotation(flat.normalized, Vector3.up), RegionMeshKit.ColliderKind.Box);
     }
@@ -648,37 +644,80 @@ public static class WideRuinsRegionBuilder
 
     // ------------------------------------------------------------------ 장소
 
-    // 무너진 아치 문: 본길을 가로지르는 옛 성문. 양옆 기둥(돌덩이 셋 쌓음) + 위 들보. 문 폭 4.6m, 들보 밑 4.5m.
+    // 무너진 아치 문: 본길을 가로지르는 옛 성문. 홈 파인 가는 기둥 둘이 같은 높이로 서고, 들보가 두 기둥 머리 위에 걸쳐 놓였다.
+    // 왜 이렇게: 테스트 지적(2026-12-13) "네모 조약돌 기둥 + 납작한 들보가 너무 사각형이다", 그리고 시안 1안은
+    //   "들보가 한쪽 기둥에만 걸쳐 물리적으로 버틸 수 없다"는 지적을 받았다. 그래서 들보는 반드시 두 기둥 머리 위에 걸친다.
+    //   깨진 모습은 들보 한쪽 윗모서리가 떨어져 나간 것과, 바닥에 반쯤 묻힌 떨어진 들보 조각·돌덩이로 보인다.
+    // 치수: 기둥 몸통 5.3m(밑 0.78 → 위 0.58m 반지름, 밑동 0.35m는 모래에 묻힘). 기둥 사이 안쪽 폭 약 4.6m, 들보 밑은 땅에서 5.4m.
     private static void BuildArchGate(Transform places)
     {
+        const float PillarHeight = 5.3f;        // 몸통 높이 (m)
+        const float BottomRadius = 0.78f;
+        const float TopRadius = 0.58f;
+        const float BuriedDepth = 0.35f;        // 밑동이 모래에 묻히는 깊이
+        const float CushionHeight = 0.28f;      // 머리 방석 높이
+        const float AbacusThickness = 0.2f;     // 머리 위 네모 판 두께
+        const float LintelWidth = 1.3f;         // 들보 폭 (기둥 머리 판 안에 들어온다)
+        const float LintelThickness = 0.8f;
+        const float PillarOffset = 3.1f;        // 길 가운데에서 기둥까지 옆 거리
+
         Vector2 center = WideRuinsLayout.ArchCenter;
         Vector2 a = WideRuinsLayout.MainPath[5], b = WideRuinsLayout.MainPath[6];
         Vector2 direction = (b - a).normalized;
         Vector2 across = new Vector2(direction.y, -direction.x);
         Transform gate = new GameObject("ArchGate").transform;
         gate.SetParent(places, false);
-        float yaw = Mathf.Atan2(direction.x, direction.y) * Mathf.Rad2Deg;
-        Vector3[] tops = new Vector3[2];
+
+        // 두 기둥의 머리 높이를 같게 맞춘다: 비탈 때문에 땅이 더 높은 쪽 기둥 기준으로, 낮은 쪽 몸통을 그만큼 더 길게 만든다.
+        // (들보가 양쪽 머리 판에 평평하게 얹히려면 두 머리 높이가 같아야 한다)
+        Vector2[] feet = { center - across * PillarOffset, center + across * PillarOffset };
+        float[] groundY = { LowestGround(feet[0], 1f), LowestGround(feet[1], 1f) };
+        float columnTop = Mathf.Max(groundY[0], groundY[1]) + PillarHeight - BuriedDepth;
+        Mesh cushion = RuinPillarMeshes.Capital("Ruin_GateCushion", TopRadius * 1.0f, TopRadius * 1.55f, CushionHeight, 0.02f, 3);
+        Mesh abacus = RuinPillarMeshes.ChippedBlock("Ruin_GateAbacus", new Vector3(TopRadius * 3.2f, AbacusThickness, TopRadius * 3.2f), 0.012f, 0f, 0f, 4);
         for (int side = 0; side < 2; side++)
         {
-            Vector2 foot = center + across * (side == 0 ? -3.1f : 3.1f);
-            float y = LowestGround(foot, 1f) - 0.6f;
-            float[] tall = { 1.7f, 1.6f, 1.5f };
-            for (int k = 0; k < tall.Length; k++)
-            {
-                Mesh block = RegionMeshKit.Box(new Vector3(1.5f - k * 0.08f, tall[k], 1.5f - k * 0.08f));
-                RegionMeshKit.Place("RuinPart_GateBlock", gate, block, m.cliffRock, new Vector3(foot.x, y + tall[k] * 0.5f, foot.y),
-                    Quaternion.Euler(0f, yaw + (k - 1) * 3f, 0f), RegionMeshKit.ColliderKind.Box);
-                y += tall[k];
-            }
-            tops[side] = new Vector3(foot.x, y, foot.y);
+            float bottomY = groundY[side] - BuriedDepth;
+            float height = columnTop - bottomY;
+            Mesh shaft = RuinPillarMeshes.FlutedColumn("Ruin_GateShaft_" + side, BottomRadius, TopRadius, height, 0.025f, 10 + side);
+            Vector3 foot = new Vector3(feet[side].x, bottomY, feet[side].y);
+            float yaw = side * 40f; // 두 기둥 홈의 방향이 똑같아 보이지 않게
+            RegionMeshKit.Place("RuinPart_GateShaft", gate, shaft, m.cliffRock, foot, Quaternion.Euler(0f, yaw, 0f), RegionMeshKit.ColliderKind.Box);
+            RegionMeshKit.Place("RuinPart_GateCushion", gate, cushion, m.boulder, new Vector3(foot.x, columnTop - 0.04f, foot.z),
+                Quaternion.Euler(0f, yaw, 0f), RegionMeshKit.ColliderKind.Box);
+            // 머리 위 네모 판: 길 방향과 나란히 (들보가 가로로 얹힌다)
+            RegionMeshKit.Place("RuinPart_GateAbacus", gate, abacus, m.boulder,
+                new Vector3(foot.x, columnTop - 0.04f + CushionHeight - 0.02f + AbacusThickness * 0.5f, foot.z),
+                Quaternion.Euler(0f, Mathf.Atan2(across.x, across.y) * Mathf.Rad2Deg, 0f), RegionMeshKit.ColliderKind.Box);
+            // 밑동 둘레에 모래가 쌓인 둔덕 (땅에 박힌 느낌, 접지 표시)
+            Mesh mound = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.12f, 31 + side);
+            GameObject sand = RegionMeshKit.Place("RuinPart_GateSand", gate, mound, m.boulderMoss,
+                new Vector3(foot.x, groundY[side] - 0.05f, foot.z), Quaternion.Euler(0f, yaw, 0f), RegionMeshKit.ColliderKind.None, false);
+            sand.transform.localScale = new Vector3(1.5f, 0.28f, 1.5f);
         }
-        float beamY = Mathf.Max(tops[0].y, tops[1].y, WideRuinsLayout.Height(center.x, center.y) + 4.5f);
-        tops[0].y = beamY;
-        tops[1].y = beamY;
-        BuildBeam(gate, tops[0], tops[1], 1.3f, 0.9f);
-        // 한쪽 기둥 밑에 떨어진 장식 돌 (윗돌 일부가 무너졌다)
-        BuildMasonryPile(gate, center + across * 5.2f - direction * 1.5f, 4, 61);
+
+        // 들보: 두 머리 판에 걸쳐 놓인다. 길이 = 기둥 사이 + 양쪽 1.6m씩. 한쪽(+across) 끝 윗모서리가 깨져 나갔다.
+        float lintelLength = PillarOffset * 2f + 3.2f;
+        float lintelBottom = columnTop - 0.04f + CushionHeight - 0.02f + AbacusThickness;
+        Mesh lintel = RuinPillarMeshes.ChippedBlock("Ruin_GateLintel", new Vector3(LintelWidth, LintelThickness, lintelLength), 0.02f, 0.9f, 0.4f, 5);
+        Vector2 middle = center;
+        RegionMeshKit.Place("RuinPart_GateLintel", gate, lintel, m.cliffRock,
+            new Vector3(middle.x, lintelBottom + LintelThickness * 0.5f, middle.y),
+            Quaternion.LookRotation(new Vector3(across.x, 0f, across.y), Vector3.up), RegionMeshKit.ColliderKind.Box);
+
+        // 예전에 떨어진 들보 조각: 길 밖 땅에 납작하게 누웠고 아래 절반은 모래에 묻혔다 (공중에 얹히지 않는다)
+        Mesh fallen = RuinPillarMeshes.ChippedBlock("Ruin_GateFallenLintel", new Vector3(LintelWidth, LintelThickness, 2.6f), 0.02f, 0.5f, 0.3f, 6);
+        Vector2 fallenSpot = center + across * (PillarOffset + 3.2f) + direction * 1.6f;
+        Vector3 fallenAt = Ground(fallenSpot);
+        float lowest = LowestGround(fallenSpot, 1.2f);
+        RegionMeshKit.Place("RuinPart_GateFallenLintel", gate, fallen, m.cliffRock, new Vector3(fallenAt.x, lowest + LintelThickness * 0.5f - 0.3f, fallenAt.z),
+            Quaternion.Euler(0f, 30f, 0f), RegionMeshKit.ColliderKind.Box);
+        Mesh fallenSmall = RuinPillarMeshes.ChippedBlock("Ruin_GateFallenChunk", new Vector3(1.0f, 0.55f, 1.4f), 0.02f, 0f, 0f, 7);
+        Vector2 chunkSpot = center - across * (PillarOffset + 3.0f) - direction * 1.2f;
+        float chunkGround = LowestGround(chunkSpot, 0.9f);
+        RegionMeshKit.Place("RuinPart_GateFallenChunk", gate, fallenSmall, m.cliffRock, new Vector3(chunkSpot.x, chunkGround + 0.275f - 0.15f, chunkSpot.y),
+            Quaternion.Euler(0f, -50f, 0f), RegionMeshKit.ColliderKind.Box);
+        BuildMasonryPile(gate, center + across * (PillarOffset + 1.8f) - direction * 2.2f, 4, 61);
         NatureDecorator.MarkStatic(gate.gameObject);
     }
 
@@ -774,9 +813,9 @@ public static class WideRuinsRegionBuilder
         }
         // 가운데 제단: 두 동강 난 넓적한 돌판 (한쪽이 내려앉았다)
         float altarY = LowestGround(center, 1.4f);
-        RegionMeshKit.Place("RuinPart_Altar", ring, RegionMeshKit.Box(new Vector3(1.4f, 0.75f, 1.3f)), m.boulder,
+        RegionMeshKit.Place("RuinPart_Altar", ring, RuinPillarMeshes.ChippedBlock("Ruin_AltarA", new Vector3(1.4f, 0.75f, 1.3f), 0.02f, 0.5f, 0.25f, 61), m.boulder,
             new Vector3(center.x - 0.72f, altarY + 0.2f, center.y), Quaternion.Euler(0f, 12f, 0f), RegionMeshKit.ColliderKind.Box);
-        RegionMeshKit.Place("RuinPart_Altar", ring, RegionMeshKit.Box(new Vector3(1.3f, 0.75f, 1.3f)), m.boulder,
+        RegionMeshKit.Place("RuinPart_Altar", ring, RuinPillarMeshes.ChippedBlock("Ruin_AltarB", new Vector3(1.3f, 0.75f, 1.3f), 0.02f, 0.4f, 0.2f, 62), m.boulder,
             new Vector3(center.x + 0.78f, altarY + 0.05f, center.y + 0.1f), Quaternion.Euler(0f, 18f, -9f), RegionMeshKit.ColliderKind.Box);
         NatureDecorator.MarkStatic(ring.gameObject);
     }
@@ -822,8 +861,11 @@ public static class WideRuinsRegionBuilder
         obelisk.SetParent(places, false);
         // 언덕 비탈에 서 있어서, 받침 윗면은 가장 높은 땅보다 0.4m 위, 밑은 가장 낮은 땅보다 0.6m 아래 (위쪽이 묻히지 않고 아래쪽이 뜨지 않게)
         float groundY = HighestGround(spot, 2.1f) + 0.4f - 0.9f;
-        RegionMeshKit.Block("RuinPart_ObeliskPlinth", obelisk, new Vector3(spot.x - 1.5f, LowestGround(spot, 2.1f) - 0.6f, spot.y - 1.5f),
-            new Vector3(spot.x + 1.5f, groundY + 0.9f, spot.y + 1.5f), m.boulder);
+        // 받침: 깨진 모서리의 돌덩이 (네모 상자 대신)
+        float plinthBottom = LowestGround(spot, 2.1f) - 0.6f, plinthTop = groundY + 0.9f;
+        RegionMeshKit.Place("RuinPart_ObeliskPlinth", obelisk,
+            RuinPillarMeshes.ChippedBlock("Ruin_ObeliskPlinth", new Vector3(3f, plinthTop - plinthBottom, 3f), 0.025f, 0.6f, 0.3f, 63), m.boulder,
+            new Vector3(spot.x, (plinthBottom + plinthTop) * 0.5f, spot.y), Quaternion.identity, RegionMeshKit.ColliderKind.Box);
         // 네모 뿔 = 변이 4개인 원기둥. 45도 돌려 모서리가 아니라 면이 앞을 보게
         Mesh shaft = RegionMeshKit.Cylinder(1.25f, 0.75f, 9.5f, 4);
         RegionMeshKit.Place("RuinPart_ObeliskShaft", obelisk, shaft, m.cliffRock, new Vector3(spot.x, groundY + 0.88f, spot.y),
@@ -865,21 +907,43 @@ public static class WideRuinsRegionBuilder
         NatureDecorator.MarkStatic(nook.gameObject);
     }
 
-    // 신전 구역 입구: 문 골짜기 끝 양옆의 돌 문기둥과 꼭대기 화로 (멀리서도 "여기가 신전으로 들어가는 곳"으로 보이게)
+    // 신전 구역 입구: 문 골짜기 끝 양옆의 홈 파인 돌 문기둥과 꼭대기 화로 (멀리서도 "여기가 신전으로 들어가는 곳"으로 보이게)
+    // 왜 바꿨나: 테스트 지적(2026-12-13) "유적 구조물이 너무 사각형". 네모 돌기둥과 네모 머리를 관문·기둥 길과 같은 홈 기둥으로 맞췄다.
+    //   화로는 기둥 머리 판 위에 얹힌다 (공중에 뜨지 않게 판 윗면 높이에서 시작).
     private static void BuildPrecinctGate(Transform places)
     {
+        const float BottomRadius = 0.72f;
+        const float TopRadius = 0.56f;
+        const float BuriedDepth = 0.4f;
+        const float ShaftTopAboveGround = 3.6f;
+        const float CushionHeight = 0.28f;
+        const float AbacusThickness = 0.2f;
         Transform gate = new GameObject("PrecinctGate").transform;
         gate.SetParent(places, false);
         Vector2 gateCenter = WideRuinsLayout.PrecinctGate + new Vector2(0f, -5.5f);
+        Mesh cushion = RuinPillarMeshes.Capital("Ruin_PrecinctCushion", TopRadius, TopRadius * 1.55f, CushionHeight, 0.02f, 13);
+        Mesh abacus = RuinPillarMeshes.ChippedBlock("Ruin_PrecinctAbacus", new Vector3(TopRadius * 2.9f, AbacusThickness, TopRadius * 2.9f), 0.012f, 0f, 0f, 14);
+        Mesh mound = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.12f, 51);
         for (int side = -1; side <= 1; side += 2)
         {
             Vector2 at = gateCenter + new Vector2(side * 4.4f, 0f);
             float groundY = LowestGround(at, 0.9f);
-            RegionMeshKit.Block("RuinPart_GatePost", gate, new Vector3(at.x - 0.7f, groundY - 0.6f, at.y - 0.7f),
-                new Vector3(at.x + 0.7f, groundY + 3.4f, at.y + 0.7f), m.cliffRock);
-            RegionMeshKit.Block("RuinPart_GatePostCap", gate, new Vector3(at.x - 0.85f, groundY + 3.38f, at.y - 0.85f),
-                new Vector3(at.x + 0.85f, groundY + 3.75f, at.y + 0.85f), m.boulder);
-            FireBuilder.BuildBrazier(gate, new Vector3(at.x, groundY + 3.75f, at.y) - gate.position, m, 1.3f, 7f);
+            float bottomY = groundY - BuriedDepth;
+            float shaftTop = groundY + ShaftTopAboveGround;
+            float yaw = side * 25f;
+            Mesh shaft = RuinPillarMeshes.FlutedColumn("Ruin_PrecinctShaft_" + (side < 0 ? "L" : "R"), BottomRadius, TopRadius,
+                shaftTop - bottomY, 0.02f, 21 + side);
+            RegionMeshKit.Place("RuinPart_GatePost", gate, shaft, m.cliffRock, new Vector3(at.x, bottomY, at.y),
+                Quaternion.Euler(0f, yaw, 0f), RegionMeshKit.ColliderKind.Box);
+            RegionMeshKit.Place("RuinPart_GatePostCushion", gate, cushion, m.boulder, new Vector3(at.x, shaftTop - 0.04f, at.y),
+                Quaternion.Euler(0f, yaw, 0f), RegionMeshKit.ColliderKind.Box);
+            float capTop = shaftTop - 0.04f + CushionHeight - 0.02f + AbacusThickness;
+            RegionMeshKit.Place("RuinPart_GatePostCap", gate, abacus, m.boulder, new Vector3(at.x, capTop - AbacusThickness * 0.5f, at.y),
+                Quaternion.Euler(0f, yaw + 15f, 0f), RegionMeshKit.ColliderKind.Box);
+            GameObject sand = RegionMeshKit.Place("RuinPart_GatePostSand", gate, mound, m.boulderMoss, new Vector3(at.x, groundY - 0.05f, at.y),
+                Quaternion.Euler(0f, yaw, 0f), RegionMeshKit.ColliderKind.None, false);
+            sand.transform.localScale = new Vector3(1.5f, 0.28f, 1.5f);
+            FireBuilder.BuildBrazier(gate, new Vector3(at.x, capTop, at.y) - gate.position, m, 1.3f, 7f);
         }
         NatureDecorator.MarkStatic(gate.gameObject);
     }

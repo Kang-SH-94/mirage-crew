@@ -44,6 +44,97 @@ public static class NatureMeshLibrary
         return BuildFlatShadedMesh(name, points, faces);
     }
 
+    // ------------------------------------------------------------------ 자연스러운 바위 (종류별)
+
+    /// <summary>
+    /// 바위 모양 4종류. 돌마다 비율이 달라야 "같은 돌이 반복된다"는 느낌이 사라진다.
+    /// </summary>
+    public enum RockKind { Slab, Block, Round, Spire }
+
+    /// <summary>
+    /// 종류별 높이(반지름 1 기준 절반 높이). 바위를 땅에 묻을 때 "높이의 몇 %"를 계산하는 데 쓴다.
+    /// </summary>
+    public static float GetRockHalfHeight(RockKind kind)
+    {
+        switch (kind)
+        {
+            case RockKind.Slab: return 0.45f;
+            case RockKind.Spire: return 1.5f;
+            case RockKind.Round: return 0.75f;
+            default: return 0.85f;
+        }
+    }
+
+    /// <summary>
+    /// 구를 종류별 비율로 찌그러뜨리고, 낮은 주파수 굴곡을 주고, 평면 몇 개로 잘라 각진 면을 만든 바위.
+    /// 왜 이렇게: 지금의 "둥근 덩어리 3종"은 크기만 바뀌어 모두 같은 돌로 보인다. 잘린 면과 비율 차이로 돌마다 다르게 만든다.
+    /// 면 320개(분할 2회)라 80면 돌보다 조금 무겁지만, 종류당 몇 개만 만들어 인스턴스로 재사용하므로 부담이 작다.
+    /// seed가 같으면 항상 같은 모양이다 (맵을 다시 만들어도 그대로).
+    /// </summary>
+    public static Mesh GetNaturalRock(string name, RockKind kind, int seed)
+    {
+        List<Vector3> points = new List<Vector3>();
+        List<int> faces = new List<int>();
+        BuildIcosahedron(points, faces);
+        for (int i = 0; i < 2; i++)
+        {
+            faces = Subdivide(points, faces);
+        }
+
+        System.Random random = new System.Random(seed);
+        Vector3 stretch;
+        int planeCount;
+        switch (kind)
+        {
+            case RockKind.Slab: stretch = new Vector3(1.5f, 0.45f, 1.1f); planeCount = 5; break;
+            case RockKind.Spire: stretch = new Vector3(0.6f, 1.5f, 0.6f); planeCount = 6; break;
+            case RockKind.Round: stretch = new Vector3(1f, 0.75f, 0.9f); planeCount = 3; break;
+            default: stretch = new Vector3(1f, 0.85f, 0.9f); planeCount = 8; break;
+        }
+        float maxExtent = Mathf.Max(stretch.x, Mathf.Max(stretch.y, stretch.z));
+
+        // 자를 평면: 방향은 무작위, 위쪽(y)은 덜 자르게 해서 윗면이 완전히 납작해지지 않게 한다.
+        Vector3[] planeNormals = new Vector3[planeCount];
+        float[] planeOffsets = new float[planeCount];
+        for (int i = 0; i < planeCount; i++)
+        {
+            planeNormals[i] = new Vector3(Gauss(random), Gauss(random) * 0.6f, Gauss(random)).normalized;
+            planeOffsets[i] = (0.62f + (float)random.NextDouble() * 0.23f) * maxExtent * (kind == RockKind.Round ? 1f : 0.75f);
+        }
+        // 굴곡용 위상 (사인 파를 겹쳐 쓰는 값 소음. Perlin 대신 써서 계산이 단순하다)
+        float p1 = (float)random.NextDouble() * 50f, p2 = (float)random.NextDouble() * 50f, p3 = (float)random.NextDouble() * 50f;
+        float cutStrength = kind == RockKind.Round ? 0.35f : 0.9f;
+
+        for (int i = 0; i < points.Count; i++)
+        {
+            Vector3 dir = points[i].normalized;
+            float bump = Mathf.Sin(dir.x * 3.1f + p1) * Mathf.Sin(dir.y * 2.7f + p2) * 0.14f
+                       + Mathf.Sin(dir.z * 4.3f + p3) * Mathf.Sin(dir.x * 5.1f + p2) * 0.05f;
+            Vector3 p = dir * (1f + bump);
+            p = new Vector3(p.x * stretch.x, p.y * stretch.y, p.z * stretch.z);
+            for (int k = 0; k < planeCount; k++)
+            {
+                float over = Vector3.Dot(p, planeNormals[k]) - planeOffsets[k];
+                if (over > 0f)
+                {
+                    p -= planeNormals[k] * (over * cutStrength); // 평면 쪽으로 눌러 각진 면을 만든다
+                }
+            }
+            // 층리: 높이에 따라 옆으로 살짝 들락날락 (퇴적암의 가로 결)
+            float layer = 1f + 0.025f * Mathf.Sin(p.y * 14f + seed);
+            p.x *= layer;
+            p.z *= layer;
+            points[i] = p;
+        }
+        return BuildFlatShadedMesh(name, points, faces);
+    }
+
+    // 평균 0, 대략 1 범위의 정규분포 난수 (평면 방향용)
+    private static float Gauss(System.Random random)
+    {
+        return (float)(random.NextDouble() + random.NextDouble() + random.NextDouble() - 1.5) * 1.6f;
+    }
+
     // ------------------------------------------------------------------ 나무 줄기
 
     /// <summary>

@@ -106,6 +106,8 @@ public static class WideSporeBogRegionBuilder
             clear.Add(new NatureDecorator.ClearSpot(new Vector2(mushrooms[i].x, mushrooms[i].y), mushrooms[i].z + 0.8f));
         }
         BuildBogNature(nature, clear, mapSeed);
+        // 가장자리 능선 발치의 무너진 돌무더기 (BorderRidgeShape 시안: 곧은 벽 대신 자연 능선)
+        BorderRidgeShape.BuildFootScree(nature, WideSporeBogLayout.Height, WideSporeBogLayout.BorderStart, WideRegionKit.HalfSize - 2f, m.boulderMoss, mapSeed.Stream("bog/borderScree"));
         BuildSnags(nature, clear, mapSeed.Stream("bog/snags"));
         BuildReeds(nature, clear, mapSeed.Stream("bog/reeds"));
 

@@ -1,7 +1,8 @@
 // =============================================================================
 // PickupCardView.cs
 // 역할: 무언가를 얻었을 때 화면 가운데 아래에 "획득 카드"를 잠깐 띄운다.
-//       왼쪽 색 칸(물건 종류 색) + 이름(큰 글자) + 한 줄 설명. 유물이면 설명에 효과가 한 줄 들어간다.
+//       가방 창과 같은 천·가죽 판 + 바늘땀. 왼쪽 주머니 칸에 물건 그림, 이름(큰 글자), 한 줄 설명, 아래 색 띠(물건 종류 색).
+//       유물이면 설명에 효과가 한 줄 들어간다. (2026-12-13 테스트: 나무 조각 카드 그림이 빈 네모로 보이고 가방 창과 모양이 달랐다)
 //       (CLAUDE.md 11번: 얻으면 반드시 알린다 — 이름, 설명, 짧은 소리. 소리는 PlayerInventory가 낸다.)
 // 붙이는 곳: HUD 캔버스 오브젝트. 가방(PlayerInventory)과 카드 부품을 연결한다 (InventoryUiBuilder가 만든다).
 //
@@ -20,11 +21,14 @@ public class PickupCardView : MonoBehaviour
     [SerializeField, Tooltip("카드 전체 (바탕). 안 쓸 때는 꺼 둔다")]
     private GameObject cardRoot;
 
-    [SerializeField, Tooltip("카드 바탕 그림 (사라질 때 투명도를 같이 줄인다)")]
-    private Image backgroundImage;
+    [SerializeField, Tooltip("카드 전체 투명도 (사라질 때 바탕·그림·글자를 한꺼번에 줄인다)")]
+    private CanvasGroup canvasGroup;
 
-    [SerializeField, Tooltip("물건 종류 색을 보여 주는 칸")]
+    [SerializeField, Tooltip("물건 그림 칸. 그림이 없는 물건이면 종류 색으로 채운다")]
     private Image iconImage;
+
+    [SerializeField, Tooltip("카드 아래 물건 종류 색 띠")]
+    private Image colorBand;
 
     [SerializeField, Tooltip("물건 이름 글자")]
     private Text titleText;
@@ -39,11 +43,9 @@ public class PickupCardView : MonoBehaviour
     private float fadeSeconds = 0.8f;
 
     private float hideTime;
-    private float backgroundAlpha;
 
     private void Awake()
     {
-        backgroundAlpha = backgroundImage != null ? backgroundImage.color.a : 0.8f;
         cardRoot.SetActive(false);
     }
 
@@ -55,7 +57,7 @@ public class PickupCardView : MonoBehaviour
         enabled = false;
         if (inventory != null)
         {
-            inventory.PickupCardRaised += Show;
+            inventory.PickupCardWithKindRaised += Show;
         }
     }
 
@@ -63,16 +65,27 @@ public class PickupCardView : MonoBehaviour
     {
         if (inventory != null)
         {
-            inventory.PickupCardRaised -= Show;
+            inventory.PickupCardWithKindRaised -= Show;
         }
     }
 
-    private void Show(string title, string description, Color iconColor)
+    private void Show(string title, string description, Color iconColor, ItemKind iconKind)
     {
         titleText.text = title;
         descriptionText.text = description;
-        iconImage.color = iconColor;
-        SetAlpha(1f);
+        colorBand.color = iconColor;
+        if (iconKind != ItemKind.None)
+        {
+            // 가방 창과 같은 그림(캐시됨)이라 새 메모리를 만들지 않는다
+            iconImage.sprite = ItemIconLibrary.Get(iconKind);
+            iconImage.color = Color.white;
+        }
+        else
+        {
+            iconImage.sprite = null;
+            iconImage.color = iconColor; // 그림이 없는 물건(유물 등)은 색 칸
+        }
+        canvasGroup.alpha = 1f;
         cardRoot.SetActive(true);
         hideTime = Time.unscaledTime + showSeconds;
         enabled = true;
@@ -93,26 +106,8 @@ public class PickupCardView : MonoBehaviour
         }
     }
 
-    // 바탕·칸·글자의 투명도를 한꺼번에 맞춘다
     private void SetAlpha(float factor)
     {
-        SetImageAlpha(backgroundImage, backgroundAlpha * factor);
-        SetImageAlpha(iconImage, factor);
-        SetTextAlpha(titleText, factor);
-        SetTextAlpha(descriptionText, factor);
-    }
-
-    private static void SetImageAlpha(Image image, float alpha)
-    {
-        Color color = image.color;
-        color.a = alpha;
-        image.color = color;
-    }
-
-    private static void SetTextAlpha(Text text, float alpha)
-    {
-        Color color = text.color;
-        color.a = alpha;
-        text.color = color;
+        canvasGroup.alpha = factor;
     }
 }

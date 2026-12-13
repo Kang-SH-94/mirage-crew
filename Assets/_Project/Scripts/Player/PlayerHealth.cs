@@ -99,6 +99,9 @@ public class PlayerHealth : MonoBehaviour, ICrewHealthEvents
     /// <summary>몸을 떠나 유령으로 돌아다니는 중인지. (쓰러지는 동작 중에는 false)</summary>
     public bool IsGhost => isGhost;
 
+    /// <summary>마지막으로 땅에 서 있던 자리. 제자리 부활(InstantRespawn)이 떨어져 죽었을 때 돌아갈 곳으로 쓴다.</summary>
+    public Vector3 LastSafePosition => lastSafePosition;
+
     private PlayerMovement movement;
     private int currentHealth;
     private float invincibleUntilTime;

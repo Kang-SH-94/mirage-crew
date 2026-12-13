@@ -31,6 +31,7 @@ public class MenuSceneLauncher : MonoBehaviour
     public void Begin(string sceneName, MenuLaunchMode mode, ulong lobbyId)
     {
         DontDestroyOnLoad(gameObject);
+        GameSceneRequest.CameFromMenu = true; // 메인화면을 거쳤다: 맵 씬의 MainMenuGate가 다시 메인화면으로 보내지 않는다
         StartCoroutine(LoadAndLaunch(sceneName, mode, lobbyId));
     }
 

@@ -1,7 +1,7 @@
 // =============================================================================
 // HallucinationDebugTools.cs  (개발용)
 // 역할: 환각 시스템을 테스트하는 치트 키.
-//   F7: 흔들림 힌트 켜기/끄기 (옵션 메뉴가 생기기 전 임시)
+//   (F7 흔들림 켜기/끄기는 흔들림 기능을 게임에서 뺄 때 없앴다: HallucinationWobble.FeatureEnabled)
 //   F8: 환각 모드 바꾸기 (확률대로 → 무조건 걸림 → 무조건 안 걸림) 하고 지역을 새로 시작
 //   F9: 정답 보기 켜기/끄기 (가짜는 보라색 + "가짜" 이름표, 안 보이던 진짜 함정은 붉은색 + "숨은 함정" 이름표)
 //       이번 지역에서 환각에 안 걸렸으면 드러날 것이 없으므로, 그렇다고 글자로 크게 알려 준다.
@@ -83,11 +83,6 @@ public class HallucinationDebugTools : MonoBehaviour
             return;
         }
 
-        if (keyboard.f7Key.wasPressedThisFrame)
-        {
-            VisualComfortSettings.HallucinationWobbleEnabled = !VisualComfortSettings.HallucinationWobbleEnabled;
-            RefreshStatusText();
-        }
         if (keyboard.f8Key.wasPressedThisFrame)
         {
             authority.ForceMode = NextMode(authority.ForceMode);
@@ -222,8 +217,7 @@ public class HallucinationDebugTools : MonoBehaviour
                 truth = "정답 보기 켜짐 - 이번 지역은 환각이 아니라 가짜가 없어요. F8로 '무조건 걸림'으로 바꿔 보세요.";
             }
         }
-        statusText = "[개발용] F7 흔들림: " + (VisualComfortSettings.HallucinationWobbleEnabled ? "켬" : "끔")
-            + "   F8 환각 모드: " + ModeName(authority.ForceMode)
+        statusText = "[개발용] F8 환각 모드: " + ModeName(authority.ForceMode)
             + "   seed " + authority.DebugCurrentSeed
             + "\n" + truth;
     }

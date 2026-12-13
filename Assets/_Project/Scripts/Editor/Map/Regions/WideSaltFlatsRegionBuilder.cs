@@ -86,6 +86,8 @@ public static class WideSaltFlatsRegionBuilder
         Transform nature = new GameObject("Nature").transform;
         nature.SetParent(root, false);
         BuildIslandNature(nature, clear, mapSeed);
+        // 가장자리 능선 발치의 무너진 돌무더기 (BorderRidgeShape 시안: 곧은 벽 대신 자연 능선)
+        BorderRidgeShape.BuildFootScree(nature, WideSaltFlatsLayout.Height, WideSaltFlatsLayout.BorderStart, WideRegionKit.HalfSize - 2f, m.boulder, mapSeed.Stream("salt/borderScree"));
         BuildSaltPillars(nature, clear, mapSeed.Stream("salt/pillars"));
         BuildDriftwood(nature, clear, mapSeed.Stream("salt/driftwood"));
 

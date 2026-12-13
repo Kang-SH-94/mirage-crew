@@ -65,6 +65,12 @@ public class InventoryWindow : GameplayPanel
     [SerializeField, Tooltip("손 칸의 랜턴 그림 (넣어 두면 흐리게)")]
     private Image handIcon;
 
+    [SerializeField, Tooltip("손 칸 버튼 (누르면 설명 쪽지에 랜턴 정보가 나온다)")]
+    private Button handButton;
+
+    [SerializeField, Tooltip("손 칸을 골랐을 때 켜지는 금빛 테두리")]
+    private Image handSelectedFrame;
+
     [SerializeField, Tooltip("손 칸 아래 글자 (손: 랜턴 / 손: 비어 있음)")]
     private Text handLabel;
 
@@ -92,6 +98,8 @@ public class InventoryWindow : GameplayPanel
     private float stowedLanternAlpha = 0.35f;
 
     private ItemKind selectedKind = ItemKind.None;
+    // 랜턴은 가방 아이템(ItemKind)이 아니라 늘 가진 장비라, 손 칸을 골랐는지는 따로 기억한다
+    private bool lanternSelected;
     private ItemKind[] toolSlotKinds; // 도구 칸마다 지금 든 종류 (BagToolSlots가 채운다). 한 번 만들고 다시 쓴다
     private ItemKind[] lootSlotKinds; // 보물 칸마다 지금 든 종류 (BagLootSlots가 채운다)
 
@@ -126,6 +134,10 @@ public class InventoryWindow : GameplayPanel
         if (lanternToggleButton != null)
         {
             lanternToggleButton.onClick.AddListener(OnLanternToggleClicked);
+        }
+        if (handButton != null)
+        {
+            handButton.onClick.AddListener(OnHandClicked);
         }
     }
 
@@ -221,6 +233,15 @@ public class InventoryWindow : GameplayPanel
     private void OnSlotClicked(BagItemSlot slot)
     {
         selectedKind = slot.Kind;
+        lanternSelected = false;
+        Refresh();
+    }
+
+    // 손 칸 = 랜턴 설명 보기
+    private void OnHandClicked()
+    {
+        lanternSelected = true;
+        selectedKind = ItemKind.None;
         Refresh();
     }
 
@@ -310,9 +331,11 @@ public class InventoryWindow : GameplayPanel
         // 칸 내용을 먼저 정하고, 고른 아이템이 칸에서 사라졌으면(다 썼거나 팔았으면) 다른 칸을 고른다
         BagToolSlots.Fill(data, toolKinds, toolSlotKinds);
         int hiddenLoot = BagLootSlots.Fill(data, lootSlotKinds);
-        if (!IsShownInSlots(selectedKind))
+        if (!lanternSelected && !IsShownInSlots(selectedKind))
         {
             selectedKind = FirstShownKind();
+            // 가방에 아무것도 없으면 늘 가진 랜턴을 보여 준다 ("빈 가방"보다 쓸모 있는 정보)
+            lanternSelected = selectedKind == ItemKind.None && handButton != null;
         }
         RefreshTools(data);
         RefreshLoot(data, hiddenLoot);
@@ -390,6 +413,15 @@ public class InventoryWindow : GameplayPanel
 
     private void RefreshDetail(InventoryData data)
     {
+        if (handSelectedFrame != null)
+        {
+            handSelectedFrame.enabled = lanternSelected;
+        }
+        if (lanternSelected)
+        {
+            ShowLanternDetail();
+            return;
+        }
         ItemKind kind = selectedKind;
         if (kind == ItemKind.None)
         {
@@ -430,6 +462,33 @@ public class InventoryWindow : GameplayPanel
             {
                 detailNote.text = Localization.Get(ItemKindInfo.IsLoot(kind) ? "inventory.note.loot" : "inventory.note." + (int)kind);
             }
+        }
+    }
+
+    // 랜턴 쪽지: 그림(손 칸과 같은 랜턴), 이름, 연료, 설명, 들기·넣기 키 한 줄. 들기·넣기는 아래 랜턴 버튼이 한다.
+    private void ShowLanternDetail()
+    {
+        if (detailIcon != null)
+        {
+            detailIcon.enabled = true;
+            detailIcon.sprite = handIcon != null ? handIcon.sprite : null;
+        }
+        detailName.text = Localization.Get("inventory.lantern.name");
+        detailCount.gameObject.SetActive(lanternFuel != null);
+        if (lanternFuel != null)
+        {
+            detailCount.text = string.Format(Localization.Get("inventory.fuel"), lanternFuel.FuelPercent);
+        }
+        if (detailKeyRow != null)
+        {
+            detailKeyRow.SetActive(false);
+        }
+        detailDescription.text = Localization.Get("inventory.lantern.desc");
+        detailUseButton.gameObject.SetActive(false);
+        if (detailNote != null)
+        {
+            detailNote.gameObject.SetActive(true);
+            detailNote.text = string.Format(Localization.Get("inventory.lantern.note"), LanternKey.DisplayName());
         }
     }
 

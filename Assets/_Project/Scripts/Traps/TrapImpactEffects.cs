@@ -92,6 +92,29 @@ public class TrapImpactEffects : MonoBehaviour
     }
 
     /// <summary>
+    /// 신기루가 걷힐 때의 옅은 안개·연기 한 덩이 (위로 천천히 피어올라 흩어진다). color는 옅고 채도 낮게.
+    /// 흙먼지 파티클을 색과 속도만 바꿔 쓰므로 새 파티클 시스템이 필요 없다.
+    /// </summary>
+    public void PlayHaze(Vector3 position, float size, int count, Color color)
+    {
+        if (dust == null)
+        {
+            return;
+        }
+        ParticleSystem.EmitParams emit = new ParticleSystem.EmitParams();
+        emit.applyShapeToPosition = true;
+        emit.startColor = new Color(color.r, color.g, color.b, 0.4f); // 옅게 비친다
+        for (int i = 0; i < count; i++)
+        {
+            emit.position = position;
+            emit.velocity = new Vector3(Random.Range(-0.15f, 0.15f), Random.Range(0.25f, 0.5f), Random.Range(-0.15f, 0.15f)); // 위로 피어오름
+            emit.startSize = size * Random.Range(0.7f, 1.3f);
+            emit.startLifetime = Random.Range(1.4f, 2.2f); // 천천히 흩어진다
+            dust.Emit(emit, 1);
+        }
+    }
+
+    /// <summary>
     /// position에서 파편을 튀긴다. color로 흙(갈색), 나뭇잎(초록), 나무 조각(밝은 갈색)을 구분한다.
     /// </summary>
     public void PlayDebris(Vector3 position, Color color, int count)
