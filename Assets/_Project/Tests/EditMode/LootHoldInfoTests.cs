@@ -36,4 +36,12 @@ public class LootHoldInfoTests
             Assert.That(speed, Is.GreaterThan(0.3f).And.LessThanOrEqualTo(1f), "너무 느리면 답답하다");
         }
     }
+
+    [Test]
+    public void GemCluster_SitsOnItsBase_WhenDropped()
+    {
+        // 원석 다발을 옆으로 눕히면 결정이 허공에 떠 보였다 (2026-12-13 테스트 지적)
+        Assert.IsFalse(LootHoldInfo.LiesOnSideWhenDropped(LootKind.RoughGem));
+        Assert.IsTrue(LootHoldInfo.LiesOnSideWhenDropped(LootKind.IdolFragment));
+    }
 }
