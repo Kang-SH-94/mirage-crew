@@ -23,11 +23,14 @@ public class CampfireRest : Interactable
     [SerializeField, Min(0.1f), Tooltip("쉬는 동안 1초에 차는 체력. 최대 체력 100 기준으로 1.5면 약 1분 10초에 가득")]
     private float healPerSecond = 1.5f;
 
-    [SerializeField, Min(1f), Tooltip("나무 조각을 넣었을 때 체력이 차는 속도 배율 (3이면 3배)")]
-    private float woodBoostMultiplier = 3f;
+    [SerializeField, Min(1f), Tooltip("나무 조각을 넣었을 때 체력이 차는 속도 배율 (2면 2배)")]
+    private float woodBoostMultiplier = 2f;
 
     [SerializeField, Min(0f), Tooltip("나무 조각 하나로 불이 센 채로 있는 시간 (초). 연달아 넣으면 쌓인다")]
-    private float woodBoostSeconds = 20f;
+    private float woodBoostSeconds = 10f;
+
+    [SerializeField, Min(0f), Tooltip("나무 조각 하나가 더해 주는 '덤' 체력의 한계. 이만큼 더 차면 시간이 남아도 센 불이 꺼진다 (0이면 한계 없음). 15면 조각 하나로 최대 15 더 찬다")]
+    private float woodBonusHealLimit = 15f;
 
     [SerializeField, Range(1f, 1.6f), Tooltip("불이 센 동안 모닥불 빛 밝기 배율. 눈이 부시지 않게 낮게 둔다")]
     private float boostedLightScale = 1.3f;
@@ -58,7 +61,7 @@ public class CampfireRest : Interactable
 
     private void Awake()
     {
-        session = new CampRestSession(healPerSecond, woodBoostMultiplier, woodBoostSeconds);
+        session = new CampRestSession(healPerSecond, woodBoostMultiplier, woodBoostSeconds, woodBonusHealLimit);
         if (fireLight != null)
         {
             baseLightIntensity = fireLight.intensity;
