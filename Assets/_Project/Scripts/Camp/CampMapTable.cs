@@ -42,13 +42,15 @@ public class CampMapTable : Interactable
 
     private void Awake()
     {
-        enabled = false;
     }
 
     // 구독은 OnEnable이 아니라 Start/OnDestroy에서 한다. 이 컴포넌트는 평소 꺼져 있어서(enabled = false)
     // OnEnable 구독으로는 결과가 도착할 때 못 받는다.
     private void Start()
     {
+        // Update는 필요할 때만 돈다. 꺼 두는 일은 Awake가 아니라 여기서 한다:
+        // Awake에서 끄면 Unity가 Start를 켜질 때까지 부르지 않아, 아래 알림 등록·번호 등록이 영영 안 됐다 (2026-12-13 테스트: 획득 카드·상자 금액 안 뜸).
+        enabled = false;
         if (view != null)
         {
             view.CampRevealResult += OnRevealResult;

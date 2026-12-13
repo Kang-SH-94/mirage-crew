@@ -78,7 +78,6 @@ public class TreasurePickup : Interactable
             visualBasePosition = visual.localPosition;
             visualBaseScale = visual.localScale;
         }
-        enabled = false;
     }
 
     // 줍는 도중에 보물이 꺼지면(가짜 보물이 몸에 닿아 먼저 사라진 경우 등) 플레이어를 풀어 준다.
@@ -104,6 +103,9 @@ public class TreasurePickup : Interactable
 
     private void Start()
     {
+        // Update는 필요할 때만 돈다. 꺼 두는 일은 Awake가 아니라 여기서 한다:
+        // Awake에서 끄면 Unity가 Start를 켜질 때까지 부르지 않아, 아래 알림 등록·번호 등록이 영영 안 됐다 (2026-12-13 테스트: 획득 카드·상자 금액 안 뜸).
+        enabled = false;
         // 진짜 보물만 서버 역할에 번호로 등록한다. 남이 주웠다는 소식을 받을 때 번호로 찾으려고.
         // Start에서 하는 이유: 서버 역할의 Awake(장부 만들기)가 먼저 끝나 있어야 해서.
         if (pickupId >= 0 && authority != null)

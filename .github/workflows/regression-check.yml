@@ -56,3 +56,5 @@ jobs:
         run: python3 Tools/check_meta_files.py
       - name: Check generated folders are git-ignored
         run: python3 Tools/check_generated_ignored.py
+      - name: Check Awake does not disable scripts that need Start
+        run: python3 Tools/check_awake_disable.py

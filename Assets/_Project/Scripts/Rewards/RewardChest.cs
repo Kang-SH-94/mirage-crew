@@ -79,11 +79,13 @@ public class RewardChest : Interactable
 
     private void Awake()
     {
-        enabled = false;
     }
 
     private void Start()
     {
+        // Update는 필요할 때만 돈다. 꺼 두는 일은 Awake가 아니라 여기서 한다:
+        // Awake에서 끄면 Unity가 Start를 켜질 때까지 부르지 않아, 아래 알림 등록·번호 등록이 영영 안 됐다 (2026-12-13 테스트: 획득 카드·상자 금액 안 뜸).
+        enabled = false;
         // 서버 역할에 번호로 등록한다 (남이 열었다는 소식을 번호로 찾으려고).
         if (authority != null)
         {

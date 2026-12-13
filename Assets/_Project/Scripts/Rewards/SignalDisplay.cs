@@ -46,7 +46,6 @@ public class SignalDisplay : MonoBehaviour
     {
         flares = CreatePool(flareTemplate, flarePoolSize, out flareEndTimes);
         markers = CreatePool(markerTemplate, markerPoolSize, out markerEndTimes);
-        enabled = false; // 신호가 있는 동안만 Update를 돌린다
     }
 
     // 견본을 꺼 둔 채로 복제해서 칸마다 하나씩 쥔다
@@ -65,6 +64,9 @@ public class SignalDisplay : MonoBehaviour
 
     private void Start()
     {
+        // Update는 필요할 때만 돈다. 꺼 두는 일은 Awake가 아니라 여기서 한다:
+        // Awake에서 끄면 Unity가 Start를 켜질 때까지 부르지 않아, 아래 알림 등록·번호 등록이 영영 안 됐다 (2026-12-13 테스트: 획득 카드·상자 금액 안 뜸).
+        enabled = false;
         if (rewards != null)
         {
             rewards.SignalRaised += OnSignalRaised;
