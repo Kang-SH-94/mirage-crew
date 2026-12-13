@@ -106,33 +106,54 @@ def reverb_circular(x, sec=2.5, mix=0.35):
 
 
 # ------------------------------------------------------------------ 효과음
+def soft_env(sec, attack, decay):
+    """부드러운 시작(attack)과 빠른 감쇠. 시작이 너무 빠르면 '탁!' 하고 때리는 소리로 들린다."""
+    t = t_axis(sec)
+    return np.sin(np.minimum(t / attack, 1) * np.pi / 2) ** 2 * np.exp(-t / decay)
+
+
+def footfall(sec, lo, hi, attack, decay, gain):
+    return band(noise(sec), lo, hi) * soft_env(sec, attack, decay) * gain
+
+
 def step(kind, i):
-    sec = 0.16
-    if kind == "dirt":
-        body = band(noise(sec), 120, 1500) * env_exp(sec, 0.035)
-        grit = band(noise(sec), 1800, 5000) * env_exp(sec, 0.02) * 0.12
-        x = body + grit + thud(85 + 8 * i, sec) * 0.5
-    elif kind == "stone":
-        body = band(noise(sec), 250, 3500) * env_exp(sec, 0.025)
-        tick = band(noise(sec), 2500, 6500) * env_exp(sec, 0.012) * 0.2
-        x = body + tick + thud(110 + 10 * i, sec, 0.05) * 0.4
-    else:  # wet: 젖은 바닥 (동굴)
-        x = band(noise(sec), 150, 1200) * env_exp(sec, 0.045) + thud(90, sec) * 0.35
-        x += band(noise(sec), 1500, 3500) * env_exp(sec, 0.03) * 0.08
-    return fade(norm(x, 0.35))
+    """발걸음: 뒤꿈치가 먼저 닿고 곧이어 앞꿈치가 닿는 두 번의 얕은 '사삭'.
+    이전에는 낮은 북소리(thud)를 섞어서 '쿵/탁' 때리는 소리로 들렸다. 이제 북소리는 빼고
+    부드러운 잡음만 쓴다. 변형(i)마다 길이·밝기가 조금씩 달라 반복이 티 나지 않는다."""
+    sec = 0.26
+    v = (i - 1) / 4.0                      # 0~1: 변형 번호에 따른 미세 차이
+    x = np.zeros(int(SR * sec))
+    if kind == "dirt":     # 마른 흙: 낮고 포근한 잡음 + 아주 약한 모래알
+        heel = footfall(0.16, 90, 900 + 250 * v, 0.016, 0.045, 1.0)
+        toe = footfall(0.14, 150, 1500, 0.014, 0.035, 0.55)
+        grit = footfall(0.14, 1800, 4200, 0.012, 0.03, 0.10)
+    elif kind == "stone":  # 돌바닥/자갈: 조금 더 밝고 자갈 구르는 소리, 그래도 딱딱하게 치지 않음
+        heel = footfall(0.14, 200, 2200 + 400 * v, 0.010, 0.030, 1.0)
+        toe = footfall(0.12, 300, 2800, 0.009, 0.026, 0.6)
+        grit = footfall(0.16, 2500, 5500, 0.008, 0.035, 0.22)
+    else:                  # 젖은 바닥: 둔하고 질척한 소리
+        heel = footfall(0.18, 100, 800, 0.020, 0.060, 1.0)
+        toe = footfall(0.16, 150, 1100, 0.018, 0.050, 0.5)
+        grit = footfall(0.14, 1500, 3000, 0.015, 0.040, 0.08)
+    gap = 0.055 + 0.012 * v
+    place(x, heel, 0.0)
+    place(x, grit, 0.0)
+    place(x, toe, gap)
+    place(x, grit, gap, 0.6)
+    return fade(norm(x, 0.30), 10)
 
 
 def land(kind):
     x = step(kind, 0)
     x = np.concatenate([x, np.zeros(int(SR * 0.08))])
-    x += thud(65, len(x) / SR, 0.1) * 0.5
+    x += thud(65, len(x) / SR, 0.1) * 0.3  # 착지는 몸무게가 실리니 낮은 울림을 약하게 유지
     return fade(norm(x, 0.5))
 
 
 def make_sfx():
     s = {}
     for kind in ("dirt", "stone", "wet"):
-        for i in range(1, 4):
+        for i in range(1, 6):
             s["step_%s_%d" % (kind, i)] = step(kind, i)
         s["land_" + kind] = land(kind)
     s["jump"] = fade(norm(band(noise(0.18), 300, 2200) * env_swell(0.18, 0.4), 0.18))

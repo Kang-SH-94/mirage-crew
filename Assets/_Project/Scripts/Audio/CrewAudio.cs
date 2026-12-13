@@ -47,7 +47,12 @@ public class CrewAudio : MonoBehaviour
     private float distanceAccumulator;
     private bool wasGrounded = true;
     private float airTime;
-    private int stepCounter;
+    private int lastStepVariant = -1; // 직전에 낸 발소리 번호 (같은 소리 반복 방지)
+
+    [SerializeField]
+    [Tooltip("발소리 볼륨을 걸음마다 이만큼(비율) 무작위로 흔든다. 0이면 항상 같은 크기.")]
+    [Range(0f, 0.4f)]
+    private float stepVolumeJitter = 0.15f;
     private bool jumpSoundPlayed;
 
     private void Awake()
@@ -130,10 +135,18 @@ public class CrewAudio : MonoBehaviour
             return;
         }
         distanceAccumulator -= stride;
-        stepCounter++;
-        // 같은 변형이 연달아 나오지 않게 번호를 돌린다 (랜덤보다 반복이 덜 거슬린다)
-        AudioDirector.PlaySfxVariant(StepName(), stepCounter % SfxNames.StepVariants, position,
-            stepVolume * (sprinting ? sprintVolumeBoost : 1f));
+        // 같은 소리가 연달아 나오면 "쿵쿵" 기계처럼 들린다.
+        // 그래서 변형 5개 중 직전과 다른 것을 무작위로 고르고, 볼륨도 조금씩 다르게 한다.
+        // (높낮이 흔들림은 AudioDirector.PlayAt에서 이미 적용된다)
+        int variant = Random.Range(0, SfxNames.StepVariants - 1);
+        if (variant >= lastStepVariant)
+        {
+            variant++; // 직전 번호를 건너뛰어 반복을 막는다
+        }
+        lastStepVariant = variant;
+        float volumeJitter = 1f + Random.Range(-stepVolumeJitter, stepVolumeJitter);
+        AudioDirector.PlaySfxVariant(StepName(), variant, position,
+            stepVolume * volumeJitter * (sprinting ? sprintVolumeBoost : 1f));
     }
 
     private static string StepName()
