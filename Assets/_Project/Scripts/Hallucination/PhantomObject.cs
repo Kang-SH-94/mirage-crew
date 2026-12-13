@@ -75,6 +75,8 @@ public class PhantomObject : MonoBehaviour
     private Collider touchCollider;
     private Vector3 visualBaseScale;
     private Vector3 visualBasePosition;
+    // 걸어서 닿는 것만으로는 반응하지 않고 E로 만져야 하는지 (보물). 몸이 스치기만 해도 골드가 들어오던 문제 (테스트 지적).
+    private bool interactOnly;
     // 흐려지는 연출용: 겉모습 메시의 원래 색 (Init에서 한 번 읽어 둔다). 재질은 건드리지 않고 MaterialPropertyBlock으로만 색을 덮어쓴다.
     private Renderer[] hazeRenderers;
     private Color[] hazeBaseColors;
@@ -116,6 +118,9 @@ public class PhantomObject : MonoBehaviour
         visualBaseScale = visual.localScale;
         visualBasePosition = visual.localPosition;
         MeasureVisual();
+        // 보물(TreasurePickup이 붙은 물체)은 E로 잡을 때만 동작한다. 걸어 지나가기만 해서는 가짜도 진짜도 반응하지 않는다.
+        // 진짜 보물도 E로만 줍기 때문에, 몸이 닿아 반응하면 그것만으로 환각임이 드러난다.
+        interactOnly = GetComponent<TreasurePickup>() != null;
         CollectHazeRenderers();
         enabled = false;
     }
@@ -372,9 +377,9 @@ public class PhantomObject : MonoBehaviour
 
     private void OnTriggerEnter(Collider other)
     {
-        if (isDispelling)
+        if (isDispelling || interactOnly)
         {
-            return;
+            return; // 보물은 E로 잡을 때만 반응한다 (TreasurePickup이 알린다)
         }
         // 플레이어(이 컴퓨터의 캐릭터)가 닿았을 때만 알린다. out _ = 꺼낸 값은 쓰지 않는다는 뜻.
         if (!other.TryGetComponent(out PlayerMovement movement))
