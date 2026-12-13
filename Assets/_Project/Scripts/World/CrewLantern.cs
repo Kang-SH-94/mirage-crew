@@ -17,7 +17,7 @@ public class CrewLantern : MonoBehaviour
     private Light lanternLight;
 
     [SerializeField, Tooltip("다 켜졌을 때 밝기. 높이면 주변이 넓게 밝아진다")]
-    private float litIntensity = 2.4f;
+    private float litIntensity = 5f; // 2.4는 동굴·던전에서 너무 어두웠다. 점 조명은 거리 제곱에 반비례로 줄어 세기를 올려야 먼 바닥·벽이 읽힌다
 
     [SerializeField, Tooltip("켜지고 꺼지는 데 걸리는 시간 (초). 갑자기 번쩍이지 않게 천천히")]
     private float fadeSeconds = 0.6f;

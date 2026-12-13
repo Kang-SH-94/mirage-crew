@@ -27,6 +27,7 @@ public static class FallenExplorerRemainsBuilder
     /// → 줄 세우지 않는다. 쓰러지며 쏟아지고, 바람에 날리고, 짐승이 끌고 가고, 모래에 반쯤 묻힌 모양이다.
     ///   물건마다 크게 기울이고(눕고 엎어지고), 서로 0.2~0.7(실제 약 0.5~1.5m) 떨어뜨리고, 땅에 일부러 조금 묻는다.
     /// </summary>
+    [System.Obsolete("BuildVaried를 쓴다 (자리마다 다른 유품)")]
     public static void BuildCollapsedPack(Transform setting, TestMapMaterials m)
     {
         // 2026-12-13 테스트 지적: "유품이 모자 말고는 뭐가 떨어져 있는지 구분이 안 돼, 조금 오래된 물건이라는 표현과 질감을 넣어줘".
@@ -96,6 +97,7 @@ public static class FallenExplorerRemainsBuilder
     /// 유품 B의 받침(주워 가도 남는 물건)을 setting 아래에 만든다. 주머니(줍는 것)는 LootShapeBuilder가 visual에 만든다.
     /// 바닥에 파묻히거나 떠 보이지 않게 마지막에 GroundParts로 물건마다 바닥에 앉힌다.
     /// </summary>
+    [System.Obsolete("BuildVaried를 쓴다 (자리마다 다른 유품)")]
     public static void BuildScatteredGear(Transform setting, TestMapMaterials m)
     {
         Material canvas = WornCanvas();
@@ -140,6 +142,86 @@ public static class FallenExplorerRemainsBuilder
         GroundParts(setting);
     }
 
+    // ------------------------------------------------------------ 자리마다 다른 유품 (2026-12-13 테스트 지적: "유품이 너무 다 똑같은 물건만 있어")
+
+    /// <summary>
+    /// 유품 받침을 "지역 분위기 + 자리 번호"로 다르게 만든다. 모든 자리가 배낭·모자·등불·널빤지로 똑같아 보인 문제를 고친다.
+    /// 소지품 3~5개를 그 지역에 어울리는 목록(RemainsItemLibrary.PoolFor)에서 뽑아 고리 모양으로 흩어 놓는다.
+    /// seed가 같으면 같은 모양이다 (버그 재현용). 실내(동굴·던전·광산·유적·늪)에는 야외 모래를 깔지 않는다.
+    /// 동전이 쏟아진 곳(OldCoins)은 배낭이나 어깨 가방이 있고, 주머니(ExplorerPouch)는 받침 없이 소지품만 흩어진다.
+    /// </summary>
+    public static void BuildVaried(Transform setting, LootKind kind, RegionStyle style, int seed, TestMapMaterials m)
+    {
+        System.Random rng = new System.Random(seed);
+        bool hasAnchor = kind == LootKind.OldCoins;
+        if (hasAnchor)
+        {
+            // 동전 쏟아진 앞쪽(+z)을 피해 뒤쪽에 둔다
+            if (rng.Next(2) == 0)
+            {
+                RemainsItemLibrary.BuildPack(setting, new Vector3(0f, 0f, -0.12f), (float)(rng.NextDouble() * 50.0 - 25.0), m);
+            }
+            else
+            {
+                RemainsItemLibrary.BuildSatchel(setting, new Vector3(-0.04f, 0f, -0.1f), (float)(rng.NextDouble() * 60.0 - 30.0), m);
+            }
+        }
+        int count = rng.Next(3, 6);
+        System.Collections.Generic.List<RemainsItem> items = RemainsItemLibrary.Pick(style, count, rng);
+        float startAngle = (float)(rng.NextDouble() * 360.0);
+        for (int i = 0; i < items.Count; i++)
+        {
+            // 고리 위의 자리: 각도는 고르게 나누되 조금씩 흔들고, 거리도 제각각 (줄 세우지 않는다)
+            float angle = (startAngle + i * 360f / items.Count + (float)(rng.NextDouble() * 30.0 - 15.0)) * Mathf.Deg2Rad;
+            float radius = 0.34f + (float)rng.NextDouble() * 0.4f;
+            Vector3 position = new Vector3(Mathf.Sin(angle) * radius, 0f, Mathf.Cos(angle) * radius * (hasAnchor ? 0.85f : 1f));
+            if (hasAnchor && position.z > 0.15f && Mathf.Abs(position.x) < 0.25f)
+            {
+                position.x += position.x < 0f ? -0.25f : 0.25f; // 동전 쏟아진 자리 앞은 비운다
+            }
+            RemainsItemLibrary.Build(items[i], setting, position, (float)(rng.NextDouble() * 360.0), m);
+        }
+        if (RemainsItemLibrary.AllowsSand(style) && rng.Next(3) != 0)
+        {
+            Mesh drift = NatureMeshLibrary.GetLumpySphere("Lumpy_RemainsDrift", 1, 0.1f, 5);
+            float sx = (float)(rng.NextDouble() * 0.5 - 0.25);
+            Place(setting, "RemainsSandDrift", drift, m.path, new Vector3(sx, -0.008f, -0.3f), new Vector3(0f, (float)(rng.NextDouble() * 180.0), 0f),
+                new Vector3(0.14f + (float)rng.NextDouble() * 0.08f, 0.035f, 0.1f));
+        }
+        GroundParts(setting);
+    }
+
+    /// <summary>보물이 놓인 곳의 이름 계층에서 지역 분위기를 읽는다 (호출하는 곳마다 분위기를 넘기지 않아도 되게).</summary>
+    public static RegionStyle StyleFromHierarchy(Transform parent)
+    {
+        for (Transform t = parent; t != null; t = t.parent)
+        {
+            string n = t.name;
+            if (n.Contains("Dungeon")) { return RegionStyle.Dungeon; }
+            if (n.Contains("Cave")) { return RegionStyle.Cave; }
+            if (n.Contains("Ruins")) { return RegionStyle.Ruins; }
+            if (n.Contains("SporeBog")) { return RegionStyle.SporeBog; }
+            if (n.Contains("Mine")) { return RegionStyle.Mine; }
+            if (n.Contains("SaltFlats")) { return RegionStyle.SaltFlats; }
+        }
+        return RegionStyle.Canyon;
+    }
+
+    /// <summary>이름과 순서로 자리마다 다른 씨앗을 만든다 (같은 맵을 다시 만들면 같은 값이라 재현된다).</summary>
+    public static int SeedFor(Transform parent, string name)
+    {
+        unchecked
+        {
+            int hash = (int)2166136261;
+            string key = (parent != null ? parent.name + parent.childCount : "") + name;
+            for (int i = 0; i < key.Length; i++)
+            {
+                hash = (hash ^ key[i]) * 16777619;
+            }
+            return hash;
+        }
+    }
+
     // 넓은 챙 모자 하나. position = 챙 가운데 아래면, euler = 기울기. 챙이 얇고 넓어서 멀리서도 "모자"로 읽힌다.
     private static void BuildHat(Transform parent, string name, Vector3 position, Vector3 euler, TestMapMaterials m)
     {
@@ -162,42 +244,42 @@ public static class FallenExplorerRemainsBuilder
     private const string RemainsMaterialFolder = "Assets/_Project/Art/Materials/Map/Props";
 
     // 바랜 천: 오래 비바람을 맞아 색이 빠진 캔버스. 채도는 낮게 (눈 피로 방지, CLAUDE.md 11번)
-    private static Material WornCanvas()
+    public static Material WornCanvas()
     {
         return EditorAssetUtility.CreateOrLoadPhotoMaterial(RemainsMaterialFolder, "M_Remains_WornCanvas", "canvas",
             TestMapMaterials.HexColor("#8C826E"), 0.03f, 3f, 1.4f);
     }
 
     // 마른 가죽: 갈라지고 어두워진 가죽
-    private static Material WornLeather()
+    public static Material WornLeather()
     {
         return EditorAssetUtility.CreateOrLoadPhotoMaterial(RemainsMaterialFolder, "M_Remains_WornLeather", "leather",
             TestMapMaterials.HexColor("#6F5B4B"), 0.1f, 2f, 1.3f);
     }
 
     // 녹슨 쇠: 등불, 컵, 버클, 물통 주둥이
-    private static Material RustyMetal()
+    public static Material RustyMetal()
     {
         return EditorAssetUtility.CreateOrLoadPhotoMaterial(RemainsMaterialFolder, "M_Remains_RustyMetal", "rusty-metal",
             TestMapMaterials.HexColor("#8A6C5C"), 0.2f, 2f, 1f);
     }
 
     // 삭은 나무: 부러진 지팡이, 장화 밑창
-    private static Material OldWood()
+    public static Material OldWood()
     {
         return EditorAssetUtility.CreateOrLoadPhotoMaterial(RemainsMaterialFolder, "M_Remains_OldWood", "weathered-wood",
             TestMapMaterials.HexColor("#857868"), 0.05f, 2f, 1.2f);
     }
 
     // 바랜 담요·끈: 붉은 기가 빠져 칙칙한 천
-    private static Material FadedCloth()
+    public static Material FadedCloth()
     {
         return EditorAssetUtility.CreateOrLoadPhotoMaterial(RemainsMaterialFolder, "M_Remains_FadedCloth", "canvas",
             TestMapMaterials.HexColor("#9A7568"), 0.03f, 3f, 1.2f);
     }
 
     // 빈 묶음 하나를 만든다 (여러 조각이 한 물건일 때: 배낭, 등불, 장화). 물건 안 조각은 서로 붙어 있고 한 덩어리로 앉는다.
-    private static Transform NewGroup(string name, Transform parent, Vector3 position, Vector3 euler)
+    public static Transform NewGroup(string name, Transform parent, Vector3 position, Vector3 euler)
     {
         Transform group = new GameObject(name).transform;
         group.SetParent(parent, false);

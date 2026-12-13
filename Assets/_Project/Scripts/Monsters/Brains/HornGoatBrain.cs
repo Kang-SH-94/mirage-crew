@@ -164,12 +164,11 @@ public class HornGoatBrain : MonsterBrain
     private void HitPlayersInPath()
     {
         MonsterCrewRoster crew = world.Crew;
-        float reachSqr = Rules.hitRadius * Rules.hitRadius;
         for (int i = 0; i < crew.Count; i++)
         {
             MonsterCrewMember member = crew[i];
-            if (!CanTarget(member) || AlreadyHit(member.clientId)
-                || FlatSqrDistance(position, member.FeetPosition) > reachSqr)
+            // 벽 너머 사람은 맞지 않는다 (CanReach: 거리 + 사이에 벽 없음)
+            if (!CanTarget(member) || AlreadyHit(member.clientId) || !CanReach(member, position, Rules.hitRadius))
             {
                 continue;
             }

@@ -40,7 +40,8 @@ public static class WideSaltFlatsRegionBuilder
         Transform root = new GameObject("Region_SaltFlats").transform;
         root.SetParent(parent, false);
 
-        WideRegionKit.BuildGround(root, "SaltFlats", new[] { m.grass, m.path, m.cliffRock, wetSalt, islandGravel, pathEdge }, SurfaceKind);
+        WideRegionKit.BuildGround(root, "SaltFlats", new[] { m.grass, m.path, m.cliffRock, wetSalt, islandGravel, pathEdge },
+            SurfaceLayers, WideRegionKit.SteepRock);
         Physics.SyncTransforms(); // 방금 만든 땅 충돌체를 광선 검사가 바로 쓰게
 
         // ---- 자리 정하기 (보물·상자·함정을 먼저 정해야 장식이 그 자리를 비운다) ----
@@ -88,7 +89,8 @@ public static class WideSaltFlatsRegionBuilder
         nature.SetParent(root, false);
         BuildIslandNature(nature, clear, mapSeed);
         // 가장자리 능선 발치의 무너진 돌무더기 (BorderRidgeShape 시안: 곧은 벽 대신 자연 능선)
-        BorderRidgeShape.BuildFootScree(nature, WideSaltFlatsLayout.Height, WideSaltFlatsLayout.BorderStart, WideRegionKit.HalfSize - 2f, m.boulder, mapSeed.Stream("salt/borderScree"));
+        BorderRidgeShape.BuildFootScree(nature, WideSaltFlatsLayout.Height, WideSaltFlatsLayout.BorderStart, WideRegionKit.HalfSize - 2f, m.boulder, mapSeed.Stream("salt/borderScree"),
+            (x, z) => WideRegionKit.NearExitTunnel(x, z, WideSaltFlatsLayout.ExitMouth, WideSaltFlatsLayout.ExitTunnelDepth));
         BuildSaltPillars(nature, clear, mapSeed.Stream("salt/pillars"));
         BuildDriftwood(nature, clear, mapSeed.Stream("salt/driftwood"));
         BuildLakeShores(nature, mapSeed.Stream("salt/lakeshore"));
@@ -192,42 +194,27 @@ public static class WideSaltFlatsRegionBuilder
         UnityEditor.EditorUtility.SetDirty(brineWater);
     }
 
-    // 0 = 소금 바닥, 1 = 다져진 길, 2 = 가파른 바위, 3 = 젖은 물가, 4 = 바위섬 발치 자갈, 5 = 길 가장자리 띠
-    private static int SurfaceKind(float x, float z, Vector3 normal)
+    // 0 = 소금 바닥, 1 = 다져진 길, 2 = 가파른 바위(세모 면 기울기, WideRegionKit.SteepRock), 3 = 젖은 물가, 4 = 바위섬 발치 자갈, 5 = 길 가장자리 띠.
+    // 앞의 층이 먼저 이긴다. 값이 0보다 크면 그 재질이고, 잡음(EdgeNoise)으로 경계가 칸 모양 대신 구불구불한 선이 된다.
+    private static readonly GroundSurfaceClip.Layer[] SurfaceLayers =
     {
-        if (normal.y < 0.72f)
-        {
-            return 2;
-        }
-        float pathDistance = WideSaltFlatsLayout.DistanceFromPaths(x, z);
-        float paint = PathPaintHalfWidth(x, z);
-        if (pathDistance < paint)
-        {
-            return 1;
-        }
-        if (pathDistance < paint + 0.9f)
-        {
-            return 5;
-        }
+        new GroundSurfaceClip.Layer(1, (x, z) => WideRegionKit.PathField(WideSaltFlatsLayout.DistanceFromPaths(x, z), x, z)),
+        // 5 = 길 가장자리 띠: 길 색과 바닥 색의 중간 단계 (길 바로 바깥 0.9m. 길보다 뒤라 길이 먼저 이긴다)
+        new GroundSurfaceClip.Layer(5, (x, z) => WideRegionKit.PathField(WideSaltFlatsLayout.DistanceFromPaths(x, z), x, z) + 0.9f),
+        new GroundSurfaceClip.Layer(3, BrineShoreField),
+        new GroundSurfaceClip.Layer(4, (x, z) => 9f - IslandRing(x, z) + GroundSurfaceClip.EdgeNoise(x, z, 23.7f) * 1.2f),
+    };
+
+    // 젖은 물가: 가장 가까운 웅덩이 둘레 1.2m 안 (물이 스민 자국이라 굽이를 조금 크게)
+    private static float BrineShoreField(float x, float z)
+    {
+        float best = float.MinValue;
         for (int i = 0; i < WideSaltFlatsLayout.BrinePools.Length; i++)
         {
             Vector3 pool = WideSaltFlatsLayout.BrinePools[i];
-            // 웅덩이 둘레는 컴퍼스로 그린 원이 되지 않게 굽이를 준다
-            float wobble = 0.9f * (Mathf.PerlinNoise(x * 0.4f + pool.x, z * 0.4f + pool.y) - 0.5f) * 2f;
-            if (new Vector2(x - pool.x, z - pool.y).magnitude + wobble < pool.z + 1.2f)
-            {
-                return 3;
-            }
+            best = Mathf.Max(best, pool.z + 1.2f - new Vector2(x - pool.x, z - pool.y).magnitude);
         }
-        // 바위섬 발치 자갈 띠도 울퉁불퉁하게 (위에서 보면 동그란 도장처럼 보였다)
-        float ringWobble = 3.5f * (Mathf.PerlinNoise(x * 0.09f + 5f, z * 0.09f + 2f) - 0.5f) * 2f;
-        return IslandRing(x, z) + ringWobble < 8f ? 4 : 0;
-    }
-
-    // 길 칠하기 반폭: 1.5m ± 0.25m (낮은 주파수 굽이라 톱니가 잘게 부서지지 않고 완만하다)
-    private static float PathPaintHalfWidth(float x, float z)
-    {
-        return WideRegionKit.PathHalfWidth + 0.25f * (Mathf.PerlinNoise(x * 0.2f + 3.1f, z * 0.2f + 7.7f) - 0.5f) * 2f;
+        return best + GroundSurfaceClip.EdgeNoise(x, z, 15.1f) * 0.5f;
     }
 
     // 가장 가까운 바위섬 가장자리(반지름)에서 바깥쪽 거리 (섬 안이면 음수)
@@ -347,6 +334,8 @@ public static class WideSaltFlatsRegionBuilder
     {
         List<Vector2> main = new List<Vector2>(WideSaltFlatsLayout.MainPath);
         main.Add(WideSaltFlatsLayout.ExitMouth + Vector2.up * (WideSaltFlatsLayout.ExitTunnelDepth - 1.5f));
+        // 굴 안(곧은 굴 끝 → 꺾인 굴 끝)까지 사람 몸으로 걸어 보고, 그 안의 장식을 치운다 (2026-12-13 테스트: 굴 깊숙이 돌덩이)
+        WideRegionKit.AddExitTunnelRoute(main, WideSaltFlatsLayout.ExitMouth, WideSaltFlatsLayout.ExitTunnelDepth);
         float width = WideRegionKit.PathHalfWidth + 0.2f;
         return new List<ProtectedZoneCheck.Route>
         {

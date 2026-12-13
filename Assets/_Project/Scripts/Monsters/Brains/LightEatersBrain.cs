@@ -204,7 +204,7 @@ public class LightEatersBrain : MonsterBrain
     // 닿았으면 랜턴을 덮거나(켜진 랜턴) 문다(불빛 없음). 그 뒤 배불러 쉰다.
     private void TryTouch(MonsterCrewMember target)
     {
-        if (FlatSqrDistance(position, target.FeetPosition) > Rules.contactRadius * Rules.contactRadius)
+        if (!CanReach(target, position, Rules.contactRadius)) // 벽 너머에서는 닿지 않는다
         {
             return;
         }

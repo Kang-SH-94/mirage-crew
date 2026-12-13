@@ -830,6 +830,19 @@ public class NatureDecorator
 
     private static void AddConvexCollider(GameObject target, Mesh mesh)
     {
+        if (mesh.name.Contains("Spire"))
+        {
+            // 첨탑은 면이 많아 볼록 껍질이 한도(256면)를 넘어 Console에 경고가 났다 (2026-12-13 테스트: Rock_Spire_2).
+            // 길고 가는 모양이라 세운 캡슐 하나로 대신한다: 껍질 계산이 없어 싸고 경고도 없다.
+            // 위로 갈수록 가는 모양이라 반지름은 밑동 폭의 0.4배로 잡아 허공에 부딪히지 않게 한다.
+            Bounds bounds = mesh.bounds;
+            CapsuleCollider capsule = target.AddComponent<CapsuleCollider>();
+            capsule.direction = 1;
+            capsule.center = bounds.center;
+            capsule.height = bounds.size.y;
+            capsule.radius = Mathf.Min(bounds.size.x, bounds.size.z) * 0.4f;
+            return;
+        }
         // 볼록(Convex) 충돌체: 모양을 감싸는 볼록한 껍질로 계산해서 오목한 메시보다 훨씬 싸다.
         MeshCollider collider = target.AddComponent<MeshCollider>();
         collider.sharedMesh = mesh;

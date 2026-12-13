@@ -43,6 +43,18 @@ public class LightEatersPose : MonsterPose
     [SerializeField, Tooltip("가장 밝을 때 불빛 세기")]
     private float glowLightIntensity = 0.6f;
 
+    [Header("화로 불에 타 사라질 때 (사용자 요청 2026-12-13: 효과 개선)")]
+    [SerializeField, Tooltip("불에 날아드는 동안 날개가 달아오르는 빛 (눈부시지 않게 보통 주황)")]
+    private Color heatEmission = new Color(0.85f, 0.42f, 0.16f);
+    [SerializeField, Tooltip("다 타고 남은 숯빛 날개")]
+    private Color charEmission = new Color(0.1f, 0.06f, 0.05f);
+    [SerializeField, Tooltip("한 마리가 오그라들어 사라지는 데 걸리는 시간 (초)")]
+    private float shriveSeconds = 0.8f;
+    [SerializeField, Tooltip("무리 전체가 차례로 타는 시간 (초). 마릿수에 나눠 시작이 엇갈린다. MonsterView의 burnSeconds보다 짧게")]
+    private float burnSpreadSeconds = 0.7f;
+    [SerializeField, Tooltip("타며 위로 떠오르는 높이 (미터)")]
+    private float burnRise = 0.7f;
+
     /// <summary>나방 하나의 모양 (랜턴 유리에 달라붙는 모습을 만들 때 복사한다, LanternSmotherView). 없으면 null.</summary>
     public Transform CritterTemplate => critters != null && critters.Length > 0 ? critters[0] : null;
 
@@ -71,6 +83,22 @@ public class LightEatersPose : MonsterPose
 
     public override void Animate(MonsterState state, float stateTime, float moveSpeed, float time)
     {
+        if (state == MonsterState.Gone)
+        {
+            AnimateBurning(stateTime, time);
+            return;
+        }
+        if (burnTinted && state != MonsterState.Return)
+        {
+            burnTinted = false;
+            shownGlow = -1f; // 불에 달아오른 빛을 지우고 원래 빛남으로
+        }
+        if (state == MonsterState.Return)
+        {
+            // 불로 날아드는 동안 날개가 서서히 달아오른다 (가까워질수록 따뜻한 주황)
+            burnTinted = true;
+            ApplyEmission(Color.Lerp(restEmission, heatEmission, Mathf.Clamp01(stateTime / 2.5f) * 0.7f));
+        }
         float targetSpread = state == MonsterState.Act ? swarmSpread
             : (state == MonsterState.Flee ? scatterSpread : wanderSpread);
         spread = Approach(spread, targetSpread, 3f);
@@ -94,6 +122,53 @@ public class LightEatersPose : MonsterPose
         if (Mathf.Abs(glow - shownGlow) > 0.01f)
         {
             ApplyGlow(glow);
+        }
+    }
+
+    private bool burnTinted;
+
+    // 불에 탈 때: 한 마리씩 차례로 (1) 주황으로 달아오르고 (2) 오그라들며 위로 떠올라 (3) 숯빛이 되어 사라진다.
+    // 몸 전체를 한꺼번에 줄이지 않아서 "타 버린다"가 읽힌다. 번쩍임 없음 (색은 천천히 바뀜).
+    private void AnimateBurning(float stateTime, float time)
+    {
+        burnTinted = true;
+        int count = critters.Length;
+        for (int i = 0; i < count; i++)
+        {
+            float delay = burnSpreadSeconds * i / Mathf.Max(1, count);
+            float u = Mathf.Clamp01((stateTime - delay) / shriveSeconds);
+            float shrink = 1f - Mathf.SmoothStep(0f, 1f, u * u);          // 처음엔 천천히, 끝에 빨리 오그라듦
+            float flap = (0.6f + 0.4f * Mathf.Abs(Mathf.Sin(time * 18f * (1f - 0.6f * u) + i))) * shrink; // 날갯짓도 잦아든다
+            Vector3 position = critters[i].localPosition;
+            position.y = flyHeight + burnRise * u;
+            critters[i].localPosition = position;
+            critters[i].localScale = new Vector3(restScale[i].x * flap, restScale[i].y * shrink, restScale[i].z * shrink);
+        }
+        // 날개 색: 처음 절반은 주황으로 달아오르고, 나머지는 숯빛으로 식는다 (무리 전체 평균 진행)
+        float overall = Mathf.Clamp01(stateTime / (burnSpreadSeconds + shriveSeconds));
+        Color tint = overall < 0.5f
+            ? Color.Lerp(Color.Lerp(restEmission, heatEmission, 0.7f), heatEmission, overall * 2f)
+            : Color.Lerp(heatEmission, charEmission, (overall - 0.5f) * 2f);
+        ApplyEmission(tint);
+        if (glowLight != null)
+        {
+            glowLight.enabled = false;
+        }
+    }
+
+    private void ApplyEmission(Color color)
+    {
+        if (glowRenderers == null)
+        {
+            return;
+        }
+        glowBlock.SetColor(EmissionColorId, color);
+        for (int i = 0; i < glowRenderers.Length; i++)
+        {
+            if (glowRenderers[i] != null)
+            {
+                glowRenderers[i].SetPropertyBlock(glowBlock);
+            }
         }
     }
 

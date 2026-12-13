@@ -59,8 +59,10 @@ public static class BorderRidgeShape
     /// 맵 안쪽 배치물에 닿지 않게 발치보다 안쪽으로는 1.5m까지만 놓는다.
     /// </summary>
     public static void BuildFootScree(Transform parent, System.Func<float, float, float> height, float borderStart, float fullAt,
-        Material rock, System.Random random)
+        Material rock, System.Random random, System.Func<float, float, bool> keepClear = null)
     {
+        // keepClear(x, z)가 true인 자리(지역 출구 굴 안 등)에는 돌을 두지 않는다.
+        // 출구 굴이 가장자리 능선을 뚫고 들어가서, 능선 발치 돌무더기가 굴 바닥(파인 땅) 위에 생겨 길을 막았다 (2026-12-13 테스트).
         Transform group = new GameObject("BorderScree").transform;
         group.SetParent(parent, false);
         Mesh[] stones =
@@ -100,13 +102,19 @@ public static class BorderRidgeShape
                 {
                     Vector2 p = foot + outward * (float)(random.NextDouble() * 4.0 - 1.5) + along * (float)(random.NextDouble() * 3.0 - 1.5);
                     float size = 0.35f + (float)(random.NextDouble() * random.NextDouble()) * 1.8f; // 작은 돌이 많고 큰 돌은 드물게
+                    // 모양·돌림 난수를 건너뛰기 전에 먼저 뽑는다: 굴 옆 돌 하나를 빼도 다른 돌 자리는 그대로다 (맵 씨앗 규칙)
+                    Mesh stoneMesh = stones[random.Next(stones.Length)];
+                    Quaternion rotation = Quaternion.Euler((float)random.NextDouble() * 20f, (float)random.NextDouble() * 360f, (float)random.NextDouble() * 20f);
+                    if (keepClear != null && keepClear(p.x, p.y))
+                    {
+                        continue;
+                    }
                     Vector3 scale = new Vector3(size * 1.25f, size * 0.8f, size);
                     // 반쯤 묻는다 (비탈 쪽 땅이 높으므로 둘레에서 가장 낮은 땅 기준: 뜨지 않게)
                     float ground = Mathf.Min(height(p.x, p.y), height(p.x + size, p.y), height(p.x - size, p.y),
                         height(p.x, p.y + size), height(p.x, p.y - size));
-                    GameObject stone = NatureDecorator.CreateMeshObject("ScreeRock", group, stones[random.Next(stones.Length)], rock,
-                        new Vector3(p.x, ground + size * 0.25f, p.y),
-                        Quaternion.Euler((float)random.NextDouble() * 20f, (float)random.NextDouble() * 360f, (float)random.NextDouble() * 20f), scale);
+                    GameObject stone = NatureDecorator.CreateMeshObject("ScreeRock", group, stoneMesh, rock,
+                        new Vector3(p.x, ground + size * 0.25f, p.y), rotation, scale);
                     if (size * 0.8f > 0.25f)
                     {
                         NatureDecorator.AddSolidCollider(stone);

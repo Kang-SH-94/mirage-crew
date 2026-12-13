@@ -77,4 +77,21 @@ public static class LadderClimbMath
         float speed = pullSpeed * t;
         return offset > 0f ? -speed : speed;
     }
+
+    /// <summary>
+    /// 사다리 폭(옆) 방향 한계. 구역 상자가 사다리보다 넓으면 옆으로 비껴 나가도 구역 안이라 허공에서 계속 올랐다
+    /// (2026-12-13 테스트 지적: "사다리를 타는 중에 옆으로 빠져나가면 허공에서 사다리를 타").
+    /// 구역 절반 폭과 사다리 절반 폭 중 작은 쪽을 쓴다.
+    /// </summary>
+    public static float LateralHalfWidth(float zoneHalfWidth, float ladderHalfWidth)
+    {
+        return zoneHalfWidth < ladderHalfWidth ? zoneHalfWidth : ladderHalfWidth;
+    }
+
+    /// <summary>사다리 가운데에서 옆으로 offset만큼 벗어난 몸이 사다리 옆 허공에 있는가 (이때는 사다리에서 떨어진다).</summary>
+    public static bool IsBesideLadder(float lateralOffset, float halfWidth, float tolerance)
+    {
+        float abs = lateralOffset < 0f ? -lateralOffset : lateralOffset;
+        return abs > halfWidth + tolerance;
+    }
 }

@@ -27,6 +27,8 @@ public static class HudSprites
     public const string Wood = "hud_wood";
     public const string Gem = "hud_gem";
     public const string MouseLeft = "hud_mouse_left"; // 마우스 (왼쪽 버튼이 밝다) = "클릭"
+    public const string ArcNear = "hud_arc_near";     // 돌 던지기 안내: 낮고 짧은 점선 호 + 떨어지는 점
+    public const string ArcFar = "hud_arc_far";       // 멀리 던지기 안내: 높고 긴 점선 호 (짧은 던지기와 한눈에 다르게)
     public const string Ring = "hud_ring";            // 길게 누르기 고리 (Image Filled 원형으로 채운다)
 
     // 가방 창(배낭을 연 모습)에 쓰는 그림 (BagWindowBuilder)
@@ -215,6 +217,10 @@ public static class HudSprites
                 return Render(IconSize, IconSize, (x, y) => MouseShape(x, y));
             case Ring:
                 return Render(IconSize, IconSize, (x, y) => RingShape(x, y));
+            case ArcNear:
+                return Render(IconSize, IconSize, (x, y) => ArcShape(x, y, 0.28f));
+            case ArcFar:
+                return Render(IconSize, IconSize, (x, y) => ArcShape(x, y, 0.72f));
         }
         throw new ArgumentException("[HudSprites] 알 수 없는 그림 이름: " + name);
     }
@@ -297,6 +303,30 @@ public static class HudSprites
         if (upper && y < 0.57f) return MouseLine;                       // 버튼 아래 가로선
         if (upper && x < 0.5f) return MouseButton;                      // 왼쪽 버튼
         return MouseBody;
+    }
+
+    // 던지는 호: 왼쪽 아래에서 떠올라 오른쪽에 떨어지는 점선 포물선. peak가 높을수록 멀리 던지는 모양이다.
+    // 점은 호를 따라 일정 간격으로 찍고, 떨어지는 끝점은 더 크게 찍어 "어디에 떨어지나"가 읽히게 한다.
+    private static Color ArcShape(float x, float y, float peak)
+    {
+        const int Samples = 40;
+        const float StartX = 0.06f, EndX = 0.94f, BaseY = 0.18f;
+        float best = 1f;
+        float radius = 0.045f;
+        for (int i = 0; i <= Samples; i++)
+        {
+            float t = i / (float)Samples;
+            bool isEnd = i == Samples;
+            if (!isEnd && i % 4 != 0)
+            {
+                continue; // 네 칸마다 한 점: 점선
+            }
+            float px = Mathf.Lerp(StartX, EndX, t);
+            float py = BaseY + 4f * peak * t * (1f - t) * 0.8f;
+            float d = Vector2.Distance(new Vector2(x, y), new Vector2(px, py)) / (isEnd ? 1.5f : 1f);
+            if (d < best) best = d;
+        }
+        return best < radius ? new Color(0.96f, 0.92f, 0.84f, 1f) : Color.clear;
     }
 
     // 고리: 가운데가 빈 원. Image Filled(원형)로 진행만큼만 보이게 한다

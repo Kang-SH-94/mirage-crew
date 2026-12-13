@@ -429,6 +429,9 @@ public class RunDirector : MonoBehaviour
         {
             fences.ResetForNewRun();
         }
+        // 꺼진 땅·닫힌 덫·굴러간 바위·올가미 같은 "한 번 쓰면 끝"인 함정도 처음 모습으로 (죽고 다시 시작했는데 덮개가 무너진 채였다: 테스트 지적).
+        // 모든 PC가 같은 순간에 부르므로 따로 맞춰 보낼 필요가 없다.
+        Trap.ResetAllForNewRun();
         // 혼자 하기면 보상(돈·상자·유물)도 처음으로. 방 안에서는 아직 맞춰 보낼 방법이 없어 그대로 둔다 (LATER.md)
         if (rewards != null)
         {

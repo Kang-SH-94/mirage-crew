@@ -46,6 +46,12 @@ public class LanternRaise : MonoBehaviour
     [SerializeField, Tooltip("느려지게 할 이동 스크립트")]
     private PlayerMovement movement;
 
+    [SerializeField, Tooltip("두 손 동작 중인지 알려 주는 스크립트. 두 손 동작 중에는 랜턴이 허리띠에 걸려 빛이 약해진다")]
+    private TwoHandState twoHand;
+
+    [SerializeField, Range(0.1f, 1f), Tooltip("허리띠에 걸렸을 때 불빛 세기 배율 (낮게 걸려 바닥만 은은하게 비춘다). 번쩍이지 않게 천천히 바뀐다")]
+    private float beltLightFactor = 0.35f;
+
     [SerializeField, Tooltip("쓰러졌을 때 들기를 막으려고 읽는 체력")]
     private PlayerHealth health;
 
@@ -85,16 +91,16 @@ public class LanternRaise : MonoBehaviour
 
     [Header("불빛")]
     [SerializeField, Tooltip("평소 불빛 세기")]
-    private float baseIntensity = 1.6f;
+    private float baseIntensity = 3.6f; // 1.6은 동굴에서 3m 밖 바닥이 안 보였다 (2026-12-13 테스트: "랜턴불을 켜도 너무 어두워")
 
     [SerializeField, Tooltip("평소 불빛이 닿는 거리 (미터)")]
-    private float baseRange = 7f;
+    private float baseRange = 11f;
 
     [SerializeField, Tooltip("들어 올렸을 때 불빛 세기")]
-    private float raisedIntensity = 2.4f;
+    private float raisedIntensity = 5.5f;
 
     [SerializeField, Tooltip("들어 올렸을 때 불빛이 닿는 거리 (미터)")]
-    private float raisedRange = 11f;
+    private float raisedRange = 16f;
 
     [SerializeField, Range(0.3f, 1f), Tooltip("들어 올린 동안 걷는 속도 배율. 0.65 = 65%")]
     private float raisedSpeedMultiplier = 0.65f;
@@ -247,7 +253,7 @@ public class LanternRaise : MonoBehaviour
         }
 
         // 메뉴가 열려 있거나, 쓰러졌거나, 마우스가 잠기지 않았거나(창 밖 클릭), 불이 꺼졌으면 들 수 없다.
-        bool leftBusy = hands != null && hands.LeftHandBusy;
+        bool leftBusy = (hands != null && hands.LeftHandBusy) || (twoHand != null && twoHand.IsTwoHanded);
         bool equipped = IsEquipped;
         if (equipped != lastEquipped)
         {
@@ -309,6 +315,10 @@ public class LanternRaise : MonoBehaviour
             // 연료 배율을 곱한다 (예전에는 빠져 있어서 연료 0에도 손 랜턴이 그대로 밝았다). 불씨만 남아도 약한 빛은 남는다.
             bool glowing = IsLit && IsEquipped && !hiddenByDeath;
             float targetIntensity = LanternFuelState.HeldLightIntensity(baseIntensity, raisedIntensity, raise01, glowing, FuelFactor);
+            if (twoHand != null && twoHand.IsTwoHanded)
+            {
+                targetIntensity *= beltLightFactor; // 두 손 동작 중: 허리띠에 걸려 낮게 비춘다
+            }
             // 세기는 천천히 바뀐다 (번쩍 켜지거나 꺼지지 않게)
             lanternLight.intensity = Mathf.MoveTowards(lanternLight.intensity, targetIntensity, 6f * Time.deltaTime);
             lanternLight.range = Mathf.Lerp(baseRange, raisedRange, raise01);
