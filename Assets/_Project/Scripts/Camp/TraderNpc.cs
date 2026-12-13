@@ -34,14 +34,15 @@ public class TraderNpc : Interactable
     [SerializeField, Tooltip("이 거리(m) 안에 들어온 대원 쪽으로 고개를 돌린다")]
     private float lookRange = 7f;
 
-    [SerializeField, Range(0f, 90f), Tooltip("고개를 좌우로 돌리는 최대 각도 (도)")]
-    private float maxHeadYaw = 55f;
+    // 최대값은 TraderBodyLayout.MaxHeadYaw: 더 돌리면 삿갓 방울이 등 뒤 지게를 뚫는다 (2026-12-13 테스트 지적, 자동 테스트가 확인)
+    [SerializeField, Range(0f, TraderBodyLayout.MaxHeadYaw), Tooltip("고개를 좌우로 돌리는 최대 각도 (도). 더 크게는 못 한다: 삿갓 방울이 등짐을 뚫는다")]
+    private float maxHeadYaw = TraderBodyLayout.MaxHeadYaw;
 
     [SerializeField, Tooltip("고개가 따라 도는 빠르기 (클수록 빨리)")]
     private float headTurnSpeed = 2.5f;
 
     [SerializeField, Tooltip("숨 쉴 때 몸이 오르내리는 높이 (m)")]
-    private float breatheHeight = 0.012f;
+    private float breatheHeight = TraderBodyLayout.BreatheHeight;
 
     [SerializeField, Tooltip("숨 한 번 걸리는 시간 (초)")]
     private float breathePeriod = 4.2f;
@@ -52,8 +53,9 @@ public class TraderNpc : Interactable
     [SerializeField, Tooltip("저울 흔들림 한 번 걸리는 시간 (초)")]
     private float scaleSwingPeriod = 2.8f;
 
-    [SerializeField, Range(0f, 30f), Tooltip("창을 열 때 고개를 숙이는 각도 (도, 인사)")]
-    private float nodAngle = 14f;
+    // 최대값은 TraderBodyLayout.MaxNodAngle: 더 숙이면 가면 아래 끝이 숄(어깨 천)을 뚫는다
+    [SerializeField, Range(0f, TraderBodyLayout.MaxNodAngle), Tooltip("창을 열 때 고개를 숙이는 각도 (도, 인사). 더 크게는 못 한다: 가면이 숄을 뚫는다")]
+    private float nodAngle = TraderBodyLayout.MaxNodAngle;
 
     [SerializeField, Tooltip("인사 한 번 걸리는 시간 (초)")]
     private float nodDuration = 0.7f;
