@@ -329,7 +329,7 @@ public static class WideRegionKit
         }
         if (lit)
         {
-            FireBuilder.BuildFire(camp, LocalGround(camp, Vector2.zero), size, m, 1.8f, 7f);
+            FireBuilder.BuildFire(camp, LocalGround(camp, Vector2.zero), size, m, 1.8f, 7f, withSound: true);
         }
         else
         {

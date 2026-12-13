@@ -371,7 +371,7 @@ public static class WideCaveRegionBuilder
                 Quaternion.Euler(0f, k * 40f, 0f), RegionMeshKit.ColliderKind.None, false);
             ring.transform.localScale = new Vector3(0.18f, 0.12f, 0.16f);
         }
-        FireBuilder.BuildFire(camp, Vector3.zero, 1.1f, m, 1.6f, 7f);
+        FireBuilder.BuildFire(camp, Vector3.zero, 1.1f, m, 1.6f, 7f, withSound: true);
         Vector3 bed = RegionMeshKit.SnapToFloor(kit.PointAt(main, GrottoCenter + 2.8f, 4.8f));
         CampPropBuilder.BuildClothSheet(camp, "Bedroll", bed - camp.position + Vector3.up * 0.03f, Quaternion.Euler(0f, 30f, 0f),
             0.9f, 2f, 0f, m.tentCanvas, 81);
