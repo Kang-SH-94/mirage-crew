@@ -225,7 +225,9 @@ public static class FenceBuilder
         return fence;
     }
 
-    // 줍는 나무 조각 하나: 부러진 널빤지 두 토막을 겹쳐 놓은 작은 더미 (쪼개진 끝, 못 하나).
+    // 줍는 나무 조각 하나: 부러진 널빤지 두 장이 겹쳐 놓인 모양. 부러진 끝이 비스듬히 뾰족하다.
+    // 부스러기(작은 나무토막, 나뭇가지 같은 막대)와 못은 두지 않는다 (2026-12-13 사용자: 부스러기는 없애 달라).
+    // 널빤지는 볼록한 윤곽을 두께만큼 늘린 닫힌 덩어리라 위·아래·옆 어디서 봐도 속이 비지 않는다.
     // 기준점은 땅 표면. WoodPiecePickup이 붙어 E로 줍는다 (가방 "나무 조각 +1", 줍는 소리).
     private static void BuildWoodPiece(Transform parent, Vector3 basePoint, float yaw, TestMapMaterials m)
     {
@@ -233,18 +235,21 @@ public static class FenceBuilder
         piece.SetParent(parent, false);
         piece.localPosition = basePoint;
         piece.localRotation = Quaternion.Euler(0f, yaw, 0f);
-        // 아래 토막: 땅에 누운 널빤지 (두께 3.5cm라 반만큼 올린다)
-        Place(piece, RegionMeshKit.Box(new Vector3(0.5f, 0.035f, 0.11f)), m.plankLight, new Vector3(0f, 0.018f, 0f), Quaternion.Euler(0f, 0f, 2f));
-        // 위 토막: 아래 토막에 비스듬히 걸쳐 한쪽 끝이 땅에 닿는다
-        Place(piece, RegionMeshKit.Box(new Vector3(0.42f, 0.035f, 0.1f)), m.plankLight, new Vector3(0.04f, 0.05f, 0.03f), Quaternion.Euler(0f, 38f, 6f));
-        // 쪼개진 끝: 널빤지 끝에 뾰족한 나뭇결 조각 세 개
-        Mesh splinter = ProceduralMeshLibrary.GetCone("Cone_WoodSplinter", 0.018f, 0.09f, 4);
-        for (int i = 0; i < 3; i++)
+        // 윤곽은 (길이 x, 폭 y), 두께는 z. 눕히려고 X로 90도 돌리면 폭이 땅 위 Z 방향이 된다.
+        // 큰 널빤지: 한쪽은 톱으로 자른 듯 곧고, 반대쪽이 부러져 비스듬히 뾰족하다
+        Mesh plankA = SignpostBuilder.ExtrudeConvex("Fence_WoodPlankA", new[]
         {
-            Place(piece, splinter, m.plankLight, new Vector3(0.27f, 0.018f, -0.035f + i * 0.035f), Quaternion.Euler(0f, 0f, -90f + (i - 1) * 8f));
-        }
-        // 박혀 있던 녹슨 못 (널빤지 위로 조금 나옴)
-        Place(piece, RegionMeshKit.Cylinder(0.005f, 0.004f, 0.05f, 5), m.plankDark, new Vector3(-0.18f, 0.02f, 0.02f), Quaternion.Euler(0f, 0f, 12f));
+            new Vector2(-0.31f, -0.065f), new Vector2(0.25f, -0.065f), new Vector2(0.31f, 0.02f),
+            new Vector2(0.22f, 0.065f), new Vector2(-0.31f, 0.065f),
+        }, 0.045f);
+        // 작은 널빤지: 양 끝이 다 부러졌다. 큰 것 위에 비스듬히 걸친다
+        Mesh plankB = SignpostBuilder.ExtrudeConvex("Fence_WoodPlankB", new[]
+        {
+            new Vector2(-0.23f, -0.057f), new Vector2(0.16f, -0.057f), new Vector2(0.23f, -0.01f),
+            new Vector2(0.2f, 0.057f), new Vector2(-0.17f, 0.057f), new Vector2(-0.23f, 0.0f),
+        }, 0.04f);
+        Place(piece, plankA, m.plankLight, new Vector3(0f, 0.0225f, 0f), Quaternion.Euler(90f, 0f, 0f));
+        Place(piece, plankB, m.plankLight, new Vector3(0.05f, 0.065f, 0.03f), Quaternion.Euler(90f, 36f, 0f));
 
         // 놓일 자리는 울타리에서 1.3m 넘게 앞이라 땅 높이가 울타리 밑과 다를 수 있다: 실제 땅에 광선으로 붙인다 (떠 보이지 않게)
         Vector3 world = piece.position;
