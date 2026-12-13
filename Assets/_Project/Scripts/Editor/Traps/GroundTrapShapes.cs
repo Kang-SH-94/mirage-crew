@@ -42,14 +42,56 @@ public static class GroundTrapShapes
         EditorAssetUtility.SetReference(motion, "cover", cover);
     }
 
+    // 땅 지형의 UV는 "월드 x, z × 0.25" (흙 사진 한 장 = 4m)다.
+    private const float GroundUvPerMeter = 0.25f;
+
+    /// <summary>
+    /// 야외 덮개 흙더미 메시. 울퉁불퉁한 공(반지름 1) 메시를 그대로 쓰면 UV가 공 크기(-1~1) 기준이라,
+    /// 0.62배로 눌러 놓으면 흙 사진 한 장이 0.62m마다 반복된다 (땅은 4m). 그러면 덮개만 무늬가 6배 잘게 보이고,
+    /// 땅 잔무늬(디테일 텍스처, PR 256)를 건 뒤에는 알갱이 크기가 땅 33cm, 덮개 5cm로 달라져 "여기만 다른 땅"이 티 났다.
+    /// 그래서 UV를 실제 크기(미터) × 0.25로 줄인 복사본을 따로 저장해 쓴다. 이름이 달라 다른 소품의 공 메시는 그대로다.
+    /// </summary>
+    private static Mesh GetGroundScaledCoverMesh(Vector3 scale)
+    {
+        Mesh source = NatureMeshLibrary.GetLumpySphere("Lumpy_TrapCover", 1, 0.1f, 61);
+        Mesh mesh = Object.Instantiate(source); // 복사본 (원본 에셋은 건드리지 않는다)
+        mesh.name = "Lumpy_TrapCover_GroundUv";
+        Vector3[] vertices = mesh.vertices;
+        Vector3[] normals = mesh.normals;
+        Vector2[] uvs = new Vector2[vertices.Length];
+        for (int i = 0; i < vertices.Length; i++)
+        {
+            // 원본과 같은 상자 투영(면이 바라보는 쪽으로 비추기)에 실제 크기를 곱한다
+            Vector3 p = Vector3.Scale(vertices[i], scale) * GroundUvPerMeter;
+            Vector3 n = normals[i];
+            float ax = Mathf.Abs(n.x), ay = Mathf.Abs(n.y), az = Mathf.Abs(n.z);
+            if (ay >= ax && ay >= az)
+            {
+                uvs[i] = new Vector2(p.x, p.z);
+            }
+            else if (ax >= az)
+            {
+                uvs[i] = new Vector2(p.z, p.y);
+            }
+            else
+            {
+                uvs[i] = new Vector2(p.x, p.y);
+            }
+        }
+        mesh.uv = uvs;
+        mesh.RecalculateTangents(); // UV가 바뀌면 노멀맵 방향(탄젠트)도 다시 계산해야 한다
+        return EditorAssetUtility.SaveOrLoadMesh("Assets/_Project/Art/Meshes/Generated", mesh);
+    }
+
     // 야외 덮개: 거의 평평한 흙 덮개 + 낙엽 + 반쯤 묻힌 가지 두 개. 밟으면 같이 꺼지도록 한 그룹(cover)에 넣는다.
     // 예전엔 지름 1.9m, 높이 14cm 흙더미라 멀리서도 "여기 함정"이 보였다 (테스트 지적).
     // 지금은 땅 위로 2cm만 나오고 크기도 발판만 하다. 단서는 "그 자리만 낙엽이 몰려 있고, 가지가 엇갈려 묻힘".
     private static void BuildOutdoorCover(Transform cover, TestMapMaterials materials)
     {
-        Mesh coverMesh = NatureMeshLibrary.GetLumpySphere("Lumpy_TrapCover", 1, 0.1f, 61);
+        Vector3 moundScale = new Vector3(0.62f, 0.032f, 0.56f);
+        Mesh coverMesh = GetGroundScaledCoverMesh(moundScale);
         TrapShapeBuilder.CreatePart("Mound", cover, coverMesh, materials.trapCover,
-            new Vector3(0f, -0.012f, 0f), Quaternion.identity, new Vector3(0.62f, 0.032f, 0.56f));
+            new Vector3(0f, -0.012f, 0f), Quaternion.identity, moundScale);
         // 낙엽판 대신 눕힌 마른 풀줄기 (맵 풀과 같은 머티리얼). 어두운 둥근 판이 흙 덩어리처럼 튀었다 (턱덫 테스트 지적, 같은 방식으로 통일).
         TrapShapeBuilder.AddLyingStalks(cover, materials, 110, 0.5f, 10f, 101);
         for (int s = 0; s < 2; s++)
