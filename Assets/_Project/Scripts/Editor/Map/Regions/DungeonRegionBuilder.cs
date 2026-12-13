@@ -118,16 +118,19 @@ public static class DungeonRegionBuilder
     {
         float shaftBottom = -2.6f;
         float shaftWall = 0.5f;
+        // 구멍 아래 굴 벽은 동굴의 나가는 굴뚝과 같은 바위 (사다리로 올라온 굴이 이어진다. 테스트 지적: 올라온 뒤 디자인이 안 맞았다).
+        // 구멍 테(아래 HatchCurb)는 동굴 꼭대기 테와 같은 마름돌이다.
+        Material shaftRock = TestMapMaterials.CreateOrLoad(RegionStyle.Cave).cliffRock;
         // 구멍 아래 굴 벽 네 면 (바닥 판 밑부터 무너진 돌 아래까지 꽉 찬 돌). 들여다봐도 빈 공간이 없다.
-        RegionMeshKit.Block("HatchShaft", parentForParts, W(-HatchX - shaftWall, shaftBottom, HatchZ0 - shaftWall), W(-HatchX, -SlabThickness + 0.01f, HatchZ1 + shaftWall), m.cliffRock);
-        RegionMeshKit.Block("HatchShaft", parentForParts, W(HatchX, shaftBottom, HatchZ0 - shaftWall), W(HatchX + shaftWall, -SlabThickness + 0.01f, HatchZ1 + shaftWall), m.cliffRock);
-        RegionMeshKit.Block("HatchShaft", parentForParts, W(-HatchX, shaftBottom, HatchZ0 - shaftWall), W(HatchX, -SlabThickness + 0.01f, HatchZ0), m.cliffRock);
-        RegionMeshKit.Block("HatchShaft", parentForParts, W(-HatchX, shaftBottom, HatchZ1), W(HatchX, -SlabThickness + 0.01f, HatchZ1 + shaftWall), m.cliffRock);
+        RegionMeshKit.Block("HatchShaft", parentForParts, W(-HatchX - shaftWall, shaftBottom, HatchZ0 - shaftWall), W(-HatchX, -SlabThickness + 0.01f, HatchZ1 + shaftWall), shaftRock);
+        RegionMeshKit.Block("HatchShaft", parentForParts, W(HatchX, shaftBottom, HatchZ0 - shaftWall), W(HatchX + shaftWall, -SlabThickness + 0.01f, HatchZ1 + shaftWall), shaftRock);
+        RegionMeshKit.Block("HatchShaft", parentForParts, W(-HatchX, shaftBottom, HatchZ0 - shaftWall), W(HatchX, -SlabThickness + 0.01f, HatchZ0), shaftRock);
+        RegionMeshKit.Block("HatchShaft", parentForParts, W(-HatchX, shaftBottom, HatchZ1), W(HatchX, -SlabThickness + 0.01f, HatchZ1 + shaftWall), shaftRock);
         // 바닥 판 두께 구간의 구멍 안쪽 면도 같은 돌 (판 단면이 길 바닥 재질로 보이지 않게 얇게 덧댄다)
-        RegionMeshKit.Block("HatchLip", parentForParts, W(-HatchX, -SlabThickness, HatchZ0), W(-HatchX + 0.04f, 0f, HatchZ1), m.cliffRock, RegionMeshKit.ColliderKind.None, false);
-        RegionMeshKit.Block("HatchLip", parentForParts, W(HatchX - 0.04f, -SlabThickness, HatchZ0), W(HatchX, 0f, HatchZ1), m.cliffRock, RegionMeshKit.ColliderKind.None, false);
-        RegionMeshKit.Block("HatchLip", parentForParts, W(-HatchX, -SlabThickness, HatchZ0), W(HatchX, 0f, HatchZ0 + 0.04f), m.cliffRock, RegionMeshKit.ColliderKind.None, false);
-        RegionMeshKit.Block("HatchLip", parentForParts, W(-HatchX, -SlabThickness, HatchZ1 - 0.04f), W(HatchX, 0f, HatchZ1), m.cliffRock, RegionMeshKit.ColliderKind.None, false);
+        RegionMeshKit.Block("HatchLip", parentForParts, W(-HatchX, -SlabThickness, HatchZ0), W(-HatchX + 0.04f, 0f, HatchZ1), shaftRock, RegionMeshKit.ColliderKind.None, false);
+        RegionMeshKit.Block("HatchLip", parentForParts, W(HatchX - 0.04f, -SlabThickness, HatchZ0), W(HatchX, 0f, HatchZ1), shaftRock, RegionMeshKit.ColliderKind.None, false);
+        RegionMeshKit.Block("HatchLip", parentForParts, W(-HatchX, -SlabThickness, HatchZ0), W(HatchX, 0f, HatchZ0 + 0.04f), shaftRock, RegionMeshKit.ColliderKind.None, false);
+        RegionMeshKit.Block("HatchLip", parentForParts, W(-HatchX, -SlabThickness, HatchZ1 - 0.04f), W(HatchX, 0f, HatchZ1), shaftRock, RegionMeshKit.ColliderKind.None, false);
         // 둘레 돌 턱: 낮은 마름돌 테 (발에 걸리지 않게 8cm). 구멍이 바닥 무늬 속에서도 눈에 띈다.
         float rim = 0.22f;
         RegionMeshKit.Block("HatchCurb", parentForParts, W(-HatchX - rim, 0f, HatchZ0 - 0.18f), W(-HatchX, 0.08f, HatchZ1 + rim), m.cliffRock);

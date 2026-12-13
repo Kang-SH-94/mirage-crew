@@ -102,13 +102,13 @@ public static class CaveRegionBuilder
         float entranceCeiling = CeilingHeightAt(main, EntranceHoleDistance);
         float exitCeiling = CeilingHeightAt(main, ExitHoleDistance - 4f);
         RegionMeshKit.LightShaft(root, entranceHole, entranceCeiling - entranceHole.y + 1.5f, 1.4f);
-        RegionMeshKit.LightShaft(root, exitHole, exitCeiling - exitHole.y + 1.5f, 1.4f);
         AddShaftMoss(root, entranceHole, materials, 11);
-        AddShaftMoss(root, exitHole, materials, 12);
         // 천장 구멍 테두리: 바위 덩어리 고리 + 위로 이어지는 바위 굴뚝 (잘린 천장 면이 종이처럼 보이지 않게)
         BuildHoleRim(root, entranceHole, entranceCeiling, materials, 21);
-        BuildHoleRim(root, exitHole, exitCeiling, materials, 22);
-        BuildHoleLadder(root, "ExitLadder", ExitHoleDistance - 4f, exitHole, exitCeiling, materials, true);
+        // 나가는 구멍은 하늘로 뚫리지 않고 던전 바닥 구멍과 같은 마름돌 테로 닫힌다 (테스트 지적: 올라오기 전후 디자인이 달랐고 아래에서 하늘이 보였다)
+        BuildHoleRim(root, exitHole, exitCeiling, materials, 22, CaveShaftCap.ExitShaftHeight);
+        CaveShaftCap.Build(root, exitHole, exitCeiling, TestMapMaterials.CreateOrLoad(RegionStyle.Dungeon).cliffRock);
+        BuildHoleLadder(root, "ExitLadder", ExitHoleDistance - 4f, exitHole, exitCeiling, materials, true, CaveShaftCap.ExitShaftHeight - 0.5f - 0.4f);
         // 들어온 구멍에도 사다리: 도착한 뒤 돌아보면(올려다보면) "저 구멍으로 내려왔다"가 보인다 (CLAUDE.md 11번)
         BuildHoleLadder(root, "EntranceLadder", EntranceHoleDistance, entranceHole, entranceCeiling, materials, false);
 
@@ -540,7 +540,7 @@ public static class CaveRegionBuilder
 
     // 천장 구멍 테두리. (1) 위로 3.5m 이어지는 울퉁불퉁한 바위 굴뚝 (안·밖 면 모두 있음, 위로 갈수록 넓어져 하늘이 보인다)
     // (2) 구멍 둘레에 천장에 반쯤 박힌 바위 덩어리 고리: 잘린 천장 가장자리와 굴뚝 아래 끝을 가린다.
-    private static void BuildHoleRim(Transform root, Vector3 holeFloor, float ceilingY, TestMapMaterials materials, int seed)
+    private static void BuildHoleRim(Transform root, Vector3 holeFloor, float ceilingY, TestMapMaterials materials, int seed, float chimneyHeight = 3.6f)
     {
         Transform rim = new GameObject("HoleRim").transform;
         rim.SetParent(root, false);
@@ -560,13 +560,13 @@ public static class CaveRegionBuilder
             piece.transform.localScale = new Vector3(size * 1.3f, size * 0.7f, size);
         }
         Vector3 chimneyBase = new Vector3(holeFloor.x, ceilingY - 0.5f, holeFloor.z);
-        RegionMeshKit.Place("HoleChimney", rim, OrganicMeshKit.Chimney(seed, ChimneyRadius, 3.6f), materials.cliffRock,
+        RegionMeshKit.Place("HoleChimney", rim, OrganicMeshKit.Chimney(seed, ChimneyRadius, chimneyHeight), materials.cliffRock,
             chimneyBase, Quaternion.identity, RegionMeshKit.ColliderKind.Mesh);
     }
 
     // 천장 구멍 사다리: 아래 끝은 바닥 돌 위, 위 끝은 굴뚝 벽에 기대고 말뚝에 밧줄로 묶였다.
     // climbable = false면 보이기만 한다 (들어온 구멍: 뒤를 돌아보면 "저기로 내려왔다"가 보이게).
-    private static void BuildHoleLadder(Transform root, string name, float holeDistance, Vector3 holeFloor, float ceilingY, TestMapMaterials materials, bool climbable)
+    private static void BuildHoleLadder(Transform root, string name, float holeDistance, Vector3 holeFloor, float ceilingY, TestMapMaterials materials, bool climbable, float topHeightAboveCeiling = 0.7f)
     {
         Transform ladder = new GameObject(name).transform;
         ladder.SetParent(root, false);
@@ -575,7 +575,7 @@ public static class CaveRegionBuilder
         Vector3 forward = Vector3.Cross(sides[i], Vector3.up).normalized; // 굴이 향하는 쪽 (방향만 쓰므로 부호는 상관없다)
         Vector3 bottom = RegionMeshKit.SnapToFloor(holeFloor - forward * 1.2f);
         // 위 끝: 굴뚝 안쪽 벽(반지름 - 울퉁불퉁함)에 닿는 자리, 천장 위 0.7m
-        Vector3 top = new Vector3(holeFloor.x, ceilingY + 0.7f, holeFloor.z) + forward * (ChimneyRadius - 0.3f);
+        Vector3 top = new Vector3(holeFloor.x, ceilingY + topHeightAboveCeiling, holeFloor.z) + forward * (ChimneyRadius - 0.3f);
         if (RegionMeshKit.CastToSurface(new Vector3(holeFloor.x, top.y, holeFloor.z), forward, ChimneyRadius + 1f, out RaycastHit wall))
         {
             top = wall.point - forward * 0.08f; // 벽에 기댄다 (레일 두께만큼 띄운다)

@@ -430,7 +430,7 @@ public class CaveTunnelKit
     // ------------------------------------------------------------------ 천장 구멍과 사다리
 
     /// <summary>천장 구멍 테두리: 위로 이어지는 바위 굴뚝 + 천장에 반쯤 박힌 바위 고리 (잘린 천장 면이 보이지 않게).</summary>
-    public void BuildHoleRim(Transform root, Vector3 holeFloor, float ceilingY, int seed)
+    public void BuildHoleRim(Transform root, Vector3 holeFloor, float ceilingY, int seed, float chimneyHeight = 3.6f)
     {
         Transform rim = new GameObject("HoleRim").transform;
         rim.SetParent(root, false);
@@ -448,7 +448,7 @@ public class CaveTunnelKit
                 Quaternion.Euler((float)random.NextDouble() * 30f, (float)random.NextDouble() * 360f, 0f), RegionMeshKit.ColliderKind.None, false);
             piece.transform.localScale = new Vector3(size * 1.3f, size * 0.7f, size);
         }
-        RegionMeshKit.Place("HoleChimney", rim, OrganicMeshKit.Chimney(seed, ChimneyRadius, 3.6f), m.cliffRock,
+        RegionMeshKit.Place("HoleChimney", rim, OrganicMeshKit.Chimney(seed, ChimneyRadius, chimneyHeight), m.cliffRock,
             new Vector3(holeFloor.x, ceilingY - 0.5f, holeFloor.z), Quaternion.identity, RegionMeshKit.ColliderKind.Mesh);
     }
 
@@ -456,7 +456,7 @@ public class CaveTunnelKit
     /// 천장 구멍 사다리. climbable = true면 LadderZone으로 오른다 (나가는 구멍).
     /// false면 아래 절반이 부러져 바닥에 쓰러져 있다 (들어온 구멍: 돌아가지 못하는 이유가 보인다, CLAUDE.md 11번).
     /// </summary>
-    public void BuildHoleLadder(Transform root, string name, Tunnel tunnel, float holeDistance, Vector3 holeFloor, float ceilingY, bool climbable)
+    public void BuildHoleLadder(Transform root, string name, Tunnel tunnel, float holeDistance, Vector3 holeFloor, float ceilingY, bool climbable, float topHeightAboveCeiling = 0.7f)
     {
         Transform ladder = new GameObject(name).transform;
         ladder.SetParent(root, false);
@@ -464,7 +464,7 @@ public class CaveTunnelKit
         Vector3 side = tunnel.sides[i];
         Vector3 forward = Vector3.Cross(side, Vector3.up).normalized;
         Vector3 bottom = RegionMeshKit.SnapToFloor(holeFloor - forward * 1.2f);
-        Vector3 top = new Vector3(holeFloor.x, ceilingY + 0.7f, holeFloor.z) + forward * (ChimneyRadius - 0.3f);
+        Vector3 top = new Vector3(holeFloor.x, ceilingY + topHeightAboveCeiling, holeFloor.z) + forward * (ChimneyRadius - 0.3f);
         if (RegionMeshKit.CastToSurface(new Vector3(holeFloor.x, top.y, holeFloor.z), forward, ChimneyRadius + 1f, out RaycastHit wall))
         {
             top = wall.point - forward * 0.08f;
