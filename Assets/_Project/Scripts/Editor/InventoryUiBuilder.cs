@@ -31,12 +31,12 @@ public static class InventoryUiBuilder
     private static readonly ItemKind[] BagKinds =
     {
         ItemKind.LanternOil, ItemKind.OilCan, ItemKind.Bandage, ItemKind.Stone, ItemKind.WoodPiece,
-        ItemKind.Flare, ItemKind.ForgedMarker, ItemKind.TruthPowder,
+        ItemKind.Flare, ItemKind.ForgedMarker, ItemKind.TruthPowder, ItemKind.PickpocketGloves,
     };
     private static readonly ItemKind[] SoldKinds =
     {
         ItemKind.LanternOil, ItemKind.OilCan, ItemKind.Bandage, ItemKind.Stone,
-        ItemKind.Flare, ItemKind.ForgedMarker, ItemKind.TruthPowder,
+        ItemKind.Flare, ItemKind.ForgedMarker, ItemKind.TruthPowder, ItemKind.PickpocketGloves,
     };
 
     private static Font font;
@@ -234,8 +234,10 @@ public static class InventoryUiBuilder
             rowRect.anchorMin = new Vector2(0.5f, 1f);
             rowRect.anchorMax = new Vector2(0.5f, 1f);
             rowRect.pivot = new Vector2(0.5f, 1f);
-            rowRect.anchoredPosition = new Vector2(0f, -90f - i * 90f);
-            rowRect.sizeDelta = new Vector2(920f, 84f);
+            // 아홉 줄(소매치기 장갑 추가)이 창 높이 1000 안에 들어가게 줄 간격 84, 높이 78.
+            // 맨 아래 줄 끝 -834, 보물 줄 -844~-904, 아래 연료 글자·랜턴 버튼(-916부터)과 겹치지 않는다.
+            rowRect.anchoredPosition = new Vector2(0f, -84f - i * 84f);
+            rowRect.sizeDelta = new Vector2(920f, 78f);
 
             // 왼쪽 아이템 그림 (그림은 ItemIconLibrary가 열 때 채운다)
             GameObject iconBack = MakeImage("IconBack", row.transform, new Color(0f, 0f, 0f, 0.30f), false);
@@ -257,7 +259,7 @@ public static class InventoryUiBuilder
             nameText.resizeTextMaxSize = 30;
             Text countText = MakeText("Count", row.transform, new Vector2(0f, 1f), new Vector2(450f, -4f), new Vector2(150f, 36f), 28,
                 TextAnchor.MiddleLeft, SubTextColor, new Vector2(0f, 1f), false);
-            Text descText = MakeText("Description", row.transform, new Vector2(0f, 1f), new Vector2(100f, -40f), new Vector2(620f, 42f), 22,
+            Text descText = MakeText("Description", row.transform, new Vector2(0f, 1f), new Vector2(100f, -40f), new Vector2(620f, 36f), 22,
                 TextAnchor.UpperLeft, SubTextColor, new Vector2(0f, 1f), false);
             descText.resizeTextForBestFit = true; // 긴 번역은 줄여서 두 줄 안에 맞춘다
             descText.resizeTextMinSize = 16;
@@ -280,8 +282,8 @@ public static class InventoryUiBuilder
         }
         serialized.ApplyModifiedPropertiesWithoutUndo();
 
-        // 보물 줄: 도구 여덟 줄 아래. 목록이 길면 두 줄까지 글자 크기를 줄여 맞춘다.
-        Text lootText = MakeText("LootText", window.transform, new Vector2(0.5f, 1f), new Vector2(0f, -820f), new Vector2(920f, 84f), 28,
+        // 보물 줄: 도구 아홉 줄 아래 (-844~-904). 목록이 길면 두 줄까지 글자 크기를 줄여 맞춘다.
+        Text lootText = MakeText("LootText", window.transform, new Vector2(0.5f, 1f), new Vector2(0f, -844f), new Vector2(920f, 60f), 28,
             TextAnchor.MiddleLeft, TextColor, new Vector2(0.5f, 1f), false);
         lootText.resizeTextForBestFit = true;
         lootText.resizeTextMinSize = 18;
@@ -319,7 +321,7 @@ public static class InventoryUiBuilder
 
     private static SupplyBoxMenu BuildSupplyMenu(Transform hud, PlayerInventory inventory, RewardAuthority rewards, PlayerWallet wallet)
     {
-        GameObject root = CreateWindowCanvas("SupplyBoxMenu", hud, 41, out GameObject panel, out GameObject window, new Vector2(900f, 960f));
+        GameObject root = CreateWindowCanvas("SupplyBoxMenu", hud, 41, out GameObject panel, out GameObject window, new Vector2(900f, 1000f));
         SupplyBoxMenu component = root.AddComponent<SupplyBoxMenu>();
 
         MakeLabel("Title", window.transform, "supply.title", new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(800f, 56f), 42,
@@ -337,14 +339,15 @@ public static class InventoryUiBuilder
             rowRect.anchorMin = new Vector2(0.5f, 1f);
             rowRect.anchorMax = new Vector2(0.5f, 1f);
             rowRect.pivot = new Vector2(0.5f, 1f);
-            rowRect.anchoredPosition = new Vector2(0f, -90f - i * 90f);
-            rowRect.sizeDelta = new Vector2(820f, 84f);
+            // 여덟 줄(소매치기 장갑 추가): 줄 간격 82, 높이 76. 맨 아래 줄 끝 -736, 판매 구역은 -746부터.
+            rowRect.anchoredPosition = new Vector2(0f, -86f - i * 82f);
+            rowRect.sizeDelta = new Vector2(820f, 76f);
 
             Text nameText = MakeText("Name", row.transform, new Vector2(0f, 0.5f), new Vector2(24f, 0f), new Vector2(330f, 50f), 34,
                 TextAnchor.MiddleLeft, TextColor, new Vector2(0f, 0.5f), false);
             Text priceText = MakeText("Price", row.transform, new Vector2(0f, 1f), new Vector2(380f, -6f), new Vector2(230f, 38f), 28,
                 TextAnchor.MiddleLeft, TextColor, new Vector2(0f, 1f), false);
-            Text stockText = MakeText("Stock", row.transform, new Vector2(0f, 1f), new Vector2(380f, -44f), new Vector2(230f, 34f), 22,
+            Text stockText = MakeText("Stock", row.transform, new Vector2(0f, 1f), new Vector2(380f, -44f), new Vector2(230f, 30f), 22,
                 TextAnchor.MiddleLeft, SubTextColor, new Vector2(0f, 1f), false);
             Button buy = MakeButton("Buy", row.transform, "supply.buy", AccentButtonColor, new Vector2(1f, 0.5f), new Vector2(-24f, 0f), new Vector2(170f, 60f));
 
@@ -357,14 +360,14 @@ public static class InventoryUiBuilder
         }
         serialized.ApplyModifiedPropertiesWithoutUndo();
 
-        // ---- 판매 구역: 구매 줄 일곱 개(-90부터 90 간격, 높이 84) 아래 ----
+        // ---- 판매 구역: 구매 줄 여덟 개 아래 -746~-910. 창 높이 1000의 아래 골드 글자·닫기 버튼(-916부터)과 떨어진다 ----
         GameObject sellArea = MakeImage("SellArea", window.transform, RowColor, false);
         RectTransform sellRect = sellArea.GetComponent<RectTransform>();
         sellRect.anchorMin = new Vector2(0.5f, 1f);
         sellRect.anchorMax = new Vector2(0.5f, 1f);
         sellRect.pivot = new Vector2(0.5f, 1f);
-        sellRect.anchoredPosition = new Vector2(0f, -730f);
-        sellRect.sizeDelta = new Vector2(820f, 170f);
+        sellRect.anchoredPosition = new Vector2(0f, -746f);
+        sellRect.sizeDelta = new Vector2(820f, 164f);
         Text lootList = MakeText("LootList", sellArea.transform, new Vector2(0f, 1f), new Vector2(24f, -10f), new Vector2(770f, 80f), 26,
             TextAnchor.UpperLeft, TextColor, new Vector2(0f, 1f), false);
         lootList.resizeTextForBestFit = true; // 긴 번역은 줄여서 두 줄 안에 맞춘다

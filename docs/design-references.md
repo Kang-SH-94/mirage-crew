@@ -48,7 +48,7 @@
 ## 몰래 배낭 뒤지기 (소매치기) — 2026-12-13
 - 출처: [Steal It (Steam)](https://store.steampowered.com/app/2329790), [Pick-a-Pocket (Steam)](https://store.steampowered.com/app/2481440), Project Winter의 협동 속 배신
 - 핵심: 소매치기 게임은 "등 뒤로 다가가 길게 누르기 + 상대가 돌아보면 실패"를 긴장의 중심으로 쓴다. 훔친 양은 작고, 들킬 위험이 크다.
-- 우리가 따른 것: 등 뒤 110도·2.2m 안에서 1.6초 길게, 돌아서면 끊긴다. 지역마다 한 번, 20%(5~25 골드)만. 당한 사람은 금액만 알고 누가 했는지는 모른다 → 그때 뒤에 있던 사람을 의심하게 된다. 두 손을 배낭에 대는 큰 자세라 목격자가 생길 수 있다.
+- 우리가 따른 것: 등 뒤 110도·2.2m 안에서 3초 길게(1.6초는 짧다는 사용자 의견), 돌아서면 끊긴다. 야영지에서 산 소매치기 장갑(20 골드, 2개까지)이 하나씩 닳고, 25%(10~40 골드)를 가져온다. 당한 사람은 금액만 알고 누가 했는지는 모른다 → 그때 뒤에 있던 사람을 의심하게 된다. 두 손을 배낭에 대는 큰 자세라 목격자가 생길 수 있다.
 
 ## I 버려진 노천 광산 — 2026-12-13
 - 출처: [Pit Terminology (Penn State MNG 230)](https://courses.ems.psu.edu/mng230/node/877), [Haul road geometry and strip ratio (REM)](https://www.scielo.br/j/remi/a/cXZtjHYqgtSPNDDrtrDPDWz), [Boras headframe (Arizona mining museum)](https://www.ammnre.arizona.edu/news/museum-history-boras-headframe), [Caphouse Colliery 나무 권양 바퀴 (Yorkshire Post)](https://www.yorkshirepost.co.uk/heritage-and-retro/heritage/last-wooden-winding-wheel-hauled-back-place-wakefields-mining-museum-2899570)

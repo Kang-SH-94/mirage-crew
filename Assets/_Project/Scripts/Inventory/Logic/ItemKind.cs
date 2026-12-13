@@ -29,12 +29,13 @@ public enum ItemKind
     Flare = 10,          // 신호탄: 겨냥한 곳에 모두가 보는 신호 기둥을 세운다. 누가 쐈는지는 아무도 모른다 (진짜 구조 신호일 수도, 유인일 수도)
     ForgedMarker = 11,   // 위조 표식: 발치에 길표식 화살을 세운다. 누가 세웠는지 모른다 (믿고 따라갈지는 각자 판단)
     TruthPowder = 12,    // 진실의 가루: 지금 내가 환각 중인지 서버에 한 번 물어본다. 답은 나에게만 온다
+    PickpocketGloves = 13, // 소매치기 장갑: 있으면 동료 등 뒤에서 배낭을 몰래 뒤질 수 있다. 한 번 뒤지면 하나 닳는다 (누가 샀는지 모른다)
 }
 
 public static class ItemKindInfo
 {
     /// <summary>종류 개수 (None 포함). 배열 크기로 쓴다.</summary>
-    public const int Count = 13;
+    public const int Count = 14;
 
     /// <summary>보물 종류 번호의 시작과 끝 (ItemKind.OldCoins ~ ItemKind.IdolFragment).</summary>
     public const int FirstLoot = 4;

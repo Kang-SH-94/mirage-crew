@@ -17,13 +17,15 @@ public class ItemRules
     private readonly int maxFlares;
     private readonly int maxMarkers;
     private readonly int maxPowders;
+    private readonly int maxGloves;
 
     // 보물은 종류와 상관없이 "합쳐서" 이만큼만 들 수 있다 (무엇을 들고 갈지 고르는 재미).
     private readonly int lootCapacity;
 
     public ItemRules(int maxLanternOil, int maxStones, int maxWoodPieces, int lootCapacity = 6, int maxBandages = 2, int maxOilCans = 1,
-        int maxFlares = 2, int maxMarkers = 2, int maxPowders = 1)
+        int maxFlares = 2, int maxMarkers = 2, int maxPowders = 1, int maxGloves = 2)
     {
+        this.maxGloves = maxGloves < 0 ? 0 : maxGloves;
         this.maxFlares = maxFlares < 0 ? 0 : maxFlares;
         this.maxMarkers = maxMarkers < 0 ? 0 : maxMarkers;
         this.maxPowders = maxPowders < 0 ? 0 : maxPowders;
@@ -57,6 +59,7 @@ public class ItemRules
             case ItemKind.Flare: return maxFlares;
             case ItemKind.ForgedMarker: return maxMarkers;
             case ItemKind.TruthPowder: return maxPowders;
+            case ItemKind.PickpocketGloves: return maxGloves;
             default: return ItemKindInfo.IsLoot(kind) ? lootCapacity : 0; // 보물: 한 종류가 전부 차지할 수도 있다
         }
     }

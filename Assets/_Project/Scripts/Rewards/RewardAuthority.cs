@@ -250,6 +250,18 @@ public class RewardAuthority : MonoBehaviour
     // 한 번에 살 수 있는 최대 개수. 이상한 큰 숫자가 와도 한 번에 크게 못 사게 한다.
     private const int MaxSupplyQuantity = 5;
 
+    /// <summary>
+    /// 방장 PC: 보급 상자에서 누군가 실제로 샀을 때 (장부 칸, 종류, 개수). 방장이 개수를 쥐는 물건
+    /// (소매치기 장갑 → PickpocketAuthority)이 듣고 자기 장부에 더한다. 받는 쪽이 없으면 가방에만 들어간다.
+    /// </summary>
+    public event Action<int, ItemKind, int> ServerSupplyBought;
+
+    /// <summary>
+    /// 방장 PC: 이 사람이 이 물건을 지금 더 살 수 있는지 묻는다 (장부 칸, 종류, 개수). 비워 두면 늘 된다.
+    /// 돈을 받기 전에 묻는다. 한도를 넘는 구매로 골드만 날리지 않게 하려는 것 (PickpocketAuthority가 채운다).
+    /// </summary>
+    public Func<int, ItemKind, int, bool> ServerCanBuySupply;
+
     /// <summary>보급 상자 값 (한 개). 0이면 팔지 않는 물건. 값은 모두가 아는 정보라 화면에 보여 준다.</summary>
     public int GetSupplyPrice(ItemKind kind)
     {
@@ -282,13 +294,16 @@ public class RewardAuthority : MonoBehaviour
     private void ServerBuySupply(int slot, ItemKind kind, int quantity)
     {
         int price = rules.GetSupplyPrice(kind);
-        if (price <= 0 || quantity < 1 || quantity > MaxSupplyQuantity || !ledger.TrySpend(slot, price * quantity))
+        if (price <= 0 || quantity < 1 || quantity > MaxSupplyQuantity
+            || (ServerCanBuySupply != null && !ServerCanBuySupply(slot, kind, quantity))
+            || !ledger.TrySpend(slot, price * quantity))
         {
             RespondSupply(slot, kind, 0);
             return;
         }
         SendPocket(slot);
         RespondSupply(slot, kind, quantity);
+        ServerSupplyBought?.Invoke(slot, kind, quantity);
     }
 
     // 결과를 그 사람에게만 알린다. quantity 0 = 거절
