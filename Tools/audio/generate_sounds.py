@@ -162,6 +162,7 @@ def make_sfx():
     s["trap_snare"] = fade(norm(snare, 0.45))
     s["trap_hit"] = fade(norm(thud(75, 0.3, 0.09) + band(noise(0.3), 100, 900) * env_exp(0.3, 0.05) * 0.5, 0.55))
     s.update(make_trap_sfx_v2())
+    s.update(make_trap_hint_sfx())
 
     # 대원
     s["hurt"] = fade(norm(thud(95, 0.4, 0.1) + band(noise(0.4), 200, 1400) * env_exp(0.4, 0.07) * 0.4, 0.45))
@@ -269,6 +270,28 @@ def make_trap_sfx_v2():
     place(spear, whoosh, 0.33, 0.9)
     place(spear, thud(110, 0.25, 0.05), 0.46, 0.8)
     s["trap_spear"] = fade(norm(spear, 0.5))
+    return s
+
+
+def make_trap_hint_sfx():
+    """함정 찾기 단서 소리 3종 (2026-12-13). 자기 난수를 따로 써서 다른 소리가 바뀌지 않는다.
+    - stone_tap: 돌이 땅에 "톡" (튕길 때마다. 짧고 마른 소리)
+    - stone_tap_hollow: 같은 돌이 덮개 위에 떨어질 때. 더 낮고 속이 빈 "텅" (덮개 밑이 비어 울림)
+    - step_hollow: 발소리 밑에 아주 작게 깔리는 낮은 "텅" (귀 기울이면 알 정도)"""
+    r = np.random.default_rng(20261214)
+
+    def nz(sec):
+        return r.standard_normal(int(SR * sec)) * 0.3
+
+    s = {}
+    tap = band(nz(0.12), 900, 4200) * env_exp(0.12, 0.012) * 0.9 + thud(260, 0.12, 0.015) * 0.35
+    s["stone_tap"] = fade(norm(tap, 0.4), 4)
+    hollow = thud(120, 0.4, 0.07) * 0.9 + band(nz(0.4), 150, 900) * env_exp(0.4, 0.05) * 0.5
+    hollow += sine(170, 0.4) * env_exp(0.4, 0.09, 0.003) * 0.35  # 속이 비어 울리는 낮은 음
+    place(hollow, band(nz(0.05), 1200, 3500) * env_exp(0.05, 0.01), 0.0, 0.25)  # 돌이 닿는 순간의 딱
+    s["stone_tap_hollow"] = fade(norm(hollow, 0.45), 8)
+    step_hollow = thud(105, 0.28, 0.06) * 0.8 + sine(150, 0.28) * env_exp(0.28, 0.07, 0.003) * 0.3
+    s["step_hollow"] = fade(norm(step_hollow, 0.25), 8)
     return s
 
 

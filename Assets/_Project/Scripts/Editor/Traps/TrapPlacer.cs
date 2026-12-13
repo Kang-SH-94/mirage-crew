@@ -43,7 +43,7 @@ public static class TrapPlacer
         }
 
         Transform support = TrapShapeBuilder.CreateSupport(kind, shape, supports, materials);
-        Trap trap = TrapShapeBuilder.AddRealTrap(shape, kind);
+        Trap trap = TrapShapeBuilder.AddRealTrap(shape, kind, materials);
         TrapShapeBuilder.LinkSupport(trap, support);
         if (applyPlacementRules)
         {

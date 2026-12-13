@@ -82,11 +82,79 @@ public static class TrapShapeBuilder
     /// <summary>
     /// 진짜 함정으로 만든다: Trap을 붙이고 종류별 기본 숫자를 채운다.
     /// </summary>
-    public static Trap AddRealTrap(GameObject trapShape, TrapKind kind)
+    public static Trap AddRealTrap(GameObject trapShape, TrapKind kind, TestMapMaterials materials = null)
     {
         Trap trap = trapShape.AddComponent<Trap>();
         trap.ApplyDefaults(kind);
+        AddLanternTell(trapShape, kind, materials);
         return trap;
+    }
+
+    /// <summary>
+    /// 덮개가 있는 진짜 함정 둘레에 "랜턴 단서" 자갈을 만든다 (평소엔 꺼져 있고, 랜턴을 가까이 비추면 켜진다: TrapLanternTell).
+    /// 자갈은 감지 범위(Trigger) 가장자리를 따라 듬성듬성 놓는다. 고르게 두르면 "함정 표시"가 되므로 간격과 크기를 흔들고,
+    /// 몇 군데는 비워 둔다 (CLAUDE.md 11번: 덩어리로, 고르게 뿌리지 않는다). 가짜 함정에는 만들지 않는다.
+    /// 주의: 함정을 땅에 놓은 "다음"에 불러야 땅 높이에 맞는다 (AddRealTrap은 TrapPlacer·WideTrapMix에서 놓은 뒤에 불린다).
+    /// </summary>
+    private static void AddLanternTell(GameObject trapShape, TrapKind kind, TestMapMaterials materials)
+    {
+        bool hasCover = kind == TrapKind.SpikePlate || kind == TrapKind.Pitfall || kind == TrapKind.JawTrap || kind == TrapKind.SpearWall;
+        Transform visual = trapShape.transform.Find("Visual");
+        Collider area = trapShape.GetComponent<Collider>();
+        if (!hasCover || visual == null || area == null || materials == null || materials.boulder == null)
+        {
+            return;
+        }
+        // 감지 범위의 위에서 본 반지름(타원). 상자는 절반 크기, 캡슐은 반지름.
+        float radiusX;
+        float radiusZ;
+        Vector3 centerLocal;
+        BoxCollider box = area as BoxCollider;
+        CapsuleCollider capsule = area as CapsuleCollider;
+        if (box != null)
+        {
+            radiusX = box.size.x * 0.5f;
+            radiusZ = box.size.z * 0.5f;
+            centerLocal = box.center;
+        }
+        else if (capsule != null)
+        {
+            radiusX = capsule.radius;
+            radiusZ = capsule.radius;
+            centerLocal = capsule.center;
+        }
+        else
+        {
+            return;
+        }
+        centerLocal.y = 0f;
+
+        Transform group = CreateGroup("LanternTell", visual, Vector3.zero);
+        Mesh chip = NatureMeshLibrary.GetLumpySphere("Lumpy_TellChip", 1, 0.18f, 881);
+        Material stone = materials.boulder; // 주변 바위와 같은 재질: 자세히 볼 때만 "자갈이 몰려 있네" 정도
+        System.Random random = new System.Random(kind.GetHashCode() + 883);
+        // 타원 둘레 길이로 개수를 정한다: 약 0.28m마다 하나, 그중 3할은 비운다
+        float perimeter = Mathf.PI * (3f * (radiusX + radiusZ) - Mathf.Sqrt((3f * radiusX + radiusZ) * (radiusX + 3f * radiusZ)));
+        int slots = Mathf.Clamp(Mathf.RoundToInt(perimeter / 0.28f), 6, 24);
+        for (int i = 0; i < slots; i++)
+        {
+            if (random.NextDouble() < 0.3)
+            {
+                continue;
+            }
+            float angle = (i + (float)random.NextDouble() * 0.6f) / slots * Mathf.PI * 2f;
+            float push = 1.03f + (float)random.NextDouble() * 0.12f; // 가장자리 살짝 바깥
+            Vector3 local = centerLocal + new Vector3(Mathf.Cos(angle) * radiusX * push, 0f, Mathf.Sin(angle) * radiusZ * push);
+            float size = 0.035f + (float)random.NextDouble() * 0.03f;
+            GameObject pebble = CreatePart("TellChip", group, chip, stone, local,
+                Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f), new Vector3(size * 1.4f, size * 0.7f, size * 1.1f));
+            // 비탈이어도 땅에 붙게 그 자리 땅 높이에 맞춘다 (아래 약 3분의 1은 땅속)
+            Vector3 world = pebble.transform.position;
+            pebble.transform.position = new Vector3(world.x, TrapGround.HeightAt(world.x, world.z) + size * 0.2f, world.z);
+        }
+
+        TrapLanternTell tell = trapShape.AddComponent<TrapLanternTell>();
+        EditorAssetUtility.SetReference(tell, "tellGroup", group.gameObject);
     }
 
     /// <summary>

@@ -24,6 +24,9 @@ public class CrewAudio : MonoBehaviour
     [SerializeField, Range(0f, 1f), Tooltip("발소리 크기. 발소리는 계속 나는 소리라 작게 둔다")]
     private float stepVolume = 0.45f;
 
+    [SerializeField, Tooltip("숨은 덮개 함정 가장자리에서 이 거리(미터) 안을 밟으면 빈 소리가 아주 작게 겹친다 (함정 찾기 단서). 0이면 끈다")]
+    private float hollowStepMargin = 0.9f;
+
     [SerializeField, Range(0f, 1f), Tooltip("달릴 때 발소리에 곱하는 배율 (달리면 조금 더 크게 들린다)")]
     private float sprintVolumeBoost = 1.3f;
 
@@ -134,6 +137,11 @@ public class CrewAudio : MonoBehaviour
         // 같은 변형이 연달아 나오지 않게 번호를 돌린다 (랜덤보다 반복이 덜 거슬린다)
         AudioDirector.PlaySfxVariant(StepName(), stepCounter % SfxNames.StepVariants, position,
             stepVolume * (sprinting ? sprintVolumeBoost : 1f));
+        // 함정 찾기 단서: 숨은 덮개 둘레를 밟으면 발소리 밑에 속이 빈 소리가 아주 작게 깔린다 (귀를 기울이면 알 수 있는 정도)
+        if (hollowStepMargin > 0f && Trap.IsNearArmedCover(position, hollowStepMargin))
+        {
+            AudioDirector.PlaySfx(SfxNames.StepHollow, position, stepVolume * 0.6f);
+        }
     }
 
     private static string StepName()
