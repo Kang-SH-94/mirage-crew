@@ -13,6 +13,10 @@ public static class SfxNames
     public const string StepDirt = "step_dirt";
     public const string StepStone = "step_stone";
     public const string StepWet = "step_wet";
+    public const string StepWater = "step_water";     // 물속 걸음 (뒤에 _1 ~ _3)
+    public const string WaterEnter = "water_enter";   // 물에 들어설 때 첨벙
+    public const string WaterExit = "water_exit";     // 물에서 나올 때
+    public const int StepWaterVariants = 3; // 물속 걸음은 변형 3개만 있다 (StepVariants보다 적다)
     public const int StepVariants = 5;
 
     public const string LandDirt = "land_dirt";

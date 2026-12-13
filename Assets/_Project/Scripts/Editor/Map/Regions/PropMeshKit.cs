@@ -74,8 +74,9 @@ public static class PropMeshKit
             for (int c = 0; c < columns; c++)
             {
                 int a = r * (columns + 1) + c, b = a + 1, cc = a + columns + 1, d = cc + 1;
-                t.Add(a); t.Add(b); t.Add(cc);
-                t.Add(b); t.Add(d); t.Add(cc);
+                // 감는 순서: 앞면(바깥)이 통 바깥을 봐야 한다. 각도가 커지는 쪽이 x→z(위에서 보면 반시계)라서 (a, cc, b)가 바깥이다.
+                t.Add(a); t.Add(cc); t.Add(b);
+                t.Add(b); t.Add(cc); t.Add(d);
             }
         }
 
@@ -101,8 +102,8 @@ public static class PropMeshKit
             {
                 int o0 = start + c * 2, i0 = o0 + 1, o1 = o0 + 2, i1 = o0 + 3;
                 // 테두리 윗면은 위를, 안쪽 벽은 통 가운데를 본다
-                t.Add(o0); t.Add(o1); t.Add(i0);
-                t.Add(o1); t.Add(i1); t.Add(i0);
+                t.Add(o0); t.Add(i0); t.Add(o1);
+                t.Add(o1); t.Add(i0); t.Add(i1);
             }
         }
         AddDisc(v, uv, t, inner, top - rimDepth, true, columns);
@@ -152,8 +153,8 @@ public static class PropMeshKit
                 for (int s = 0; s < sides; s++)
                 {
                     int p0 = start + s * 2, q0 = p0 + 1, p1 = p0 + 2, q1 = p0 + 3;
-                    t.Add(p0); t.Add(p1); t.Add(q0);
-                    t.Add(p1); t.Add(q1); t.Add(q0);
+                    t.Add(p0); t.Add(q0); t.Add(p1);
+                    t.Add(p1); t.Add(q0); t.Add(q1);
                 }
             }
         }
@@ -177,13 +178,14 @@ public static class PropMeshKit
         for (int s = 0; s < sides; s++)
         {
             int a = center + 1 + s, b = a + 1;
+            // 위에서 보면 각도가 커지는 쪽이 반시계라서, 윗면은 (center, b, a)가 위를 본다
             if (up)
             {
-                t.Add(center); t.Add(a); t.Add(b);
+                t.Add(center); t.Add(b); t.Add(a);
             }
             else
             {
-                t.Add(center); t.Add(b); t.Add(a);
+                t.Add(center); t.Add(a); t.Add(b);
             }
         }
     }
@@ -291,24 +293,25 @@ public static class PropMeshKit
             size = new Vector3(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z));
         }
         Vector3 h = size * 0.5f;
-        Vector3[] normals = { Vector3.up, Vector3.down, Vector3.forward, Vector3.back, Vector3.right, Vector3.left };
-        Vector3[] axisU = { Vector3.right, Vector3.right, Vector3.left, Vector3.right, Vector3.forward, Vector3.back };
-        Vector3[] axisV = { Vector3.back, Vector3.forward, Vector3.up, Vector3.up, Vector3.up, Vector3.up };
-        for (int f = 0; f < 6; f++)
+        // 면 6개의 방향·점 순서는 RegionMeshKit.Box와 같은 표(BoxFaceLayout)에서 가져온다.
+        // 예전엔 여기에 따로 적어서 윗면·아랫면이 거꾸로였다 (나무 상자 위가 뚫려 보임). 표를 한 곳에만 둬야 테스트가 지킨다.
+        foreach (BoxFaceLayout.Face face in BoxFaceLayout.Faces)
         {
-            float eu = Mathf.Abs(Vector3.Dot(axisU[f], h));
-            float ev = Mathf.Abs(Vector3.Dot(axisV[f], h));
-            Vector3 faceCenter = Vector3.Scale(normals[f], h);
+            Vector3 normal = new Vector3(face.normalX, face.normalY, face.normalZ);
+            Vector3 axisU = new Vector3(face.uX, face.uY, face.uZ);
+            Vector3 axisV = new Vector3(face.vX, face.vY, face.vZ);
+            float eu = Mathf.Abs(Vector3.Dot(axisU, h));
+            float ev = Mathf.Abs(Vector3.Dot(axisV, h));
+            Vector3 faceCenter = Vector3.Scale(normal, h);
             int start = v.Count;
             for (int i = 0; i < 4; i++)
             {
                 float su = (i == 0 || i == 3) ? -1f : 1f;
                 float sv = (i < 2) ? -1f : 1f;
-                Vector3 local = faceCenter + axisU[f] * (su * eu) + axisV[f] * (sv * ev);
+                Vector3 local = faceCenter + axisU * (su * eu) + axisV * (sv * ev);
                 v.Add(center + rotation * local);
                 uv.Add(new Vector2(su * eu, sv * ev) * UvPerMeter);
             }
-            // RegionMeshKit.Box와 같은 감는 순서 (앞면이 바깥을 본다)
             t.Add(start); t.Add(start + 2); t.Add(start + 1);
             t.Add(start); t.Add(start + 3); t.Add(start + 2);
         }

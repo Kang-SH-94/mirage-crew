@@ -476,9 +476,16 @@ public static class WideMineRegionBuilder
         RegionMeshKit.Barrel(camp, camp.position + WideRegionKit.LocalGround(camp, new Vector2(3.6f, 0.4f)), 0.34f, m.crateWood, rustMetal, 1, 70f);
         CampPropBuilder.BuildCrate(camp, camp.position + WideRegionKit.LocalGround(camp, new Vector2(-3f, 1.8f)), 0.6f, 15f, m);
         // 짧은 레일과 광차 하나: 수직갱에서 캐 올린 돌을 나르던 길 (망루 → 야영지 쪽)
-        BuildRails(places, "CampRails", WideMineLayout.Headframe + new Vector2(2.4f, -2.6f), WideMineLayout.Headframe + new Vector2(10f, -16f), 0f);
-        BuildOreCart(places, "CampOreCart", WideMineLayout.Headframe + new Vector2(6.2f, -9.3f),
-            Mathf.Atan2(7.6f, -13.4f) * Mathf.Rad2Deg, false, true);
+        // 2026-12-13 테스트 지적: "광차는 광산과 이어지는 것도 있어야 할 것 같아". 예전엔 레일이 망루에서 2.6m 떨어진 허공 같은 땅에서
+        // 시작해 아무 데서나 끝났다. 이제 레일은 수직갱 입구(망루 아래 덮개)에서 시작하고, 반대 끝은 나무 차단목(차막이)으로 끝난다.
+        // 광차는 레일 위(가운데 55% 지점)에 올라 있고, 방향도 레일에서 계산한다 (손으로 적은 각도가 어긋나 레일을 벗어나지 않게).
+        Vector2 railFrom = WideMineLayout.Headframe + new Vector2(0f, 1.2f);   // 수직갱 입구 덮개 바로 앞
+        Vector2 railTo = WideMineLayout.Headframe + new Vector2(10f, -16f);
+        BuildRails(places, "CampRails", railFrom, railTo, 0f);
+        BuildRailBufferStop(places, railTo, (railTo - railFrom).normalized);
+        Vector2 cartAlong = (railTo - railFrom).normalized;
+        BuildOreCart(places, "CampOreCart", Vector2.Lerp(railFrom, railTo, 0.55f),
+            Mathf.Atan2(cartAlong.x, cartAlong.y) * Mathf.Rad2Deg, false, true);
         NatureDecorator.MarkStatic(camp.gameObject);
     }
 
@@ -556,18 +563,32 @@ public static class WideMineRegionBuilder
             NatureDecorator.CreateMeshObject("NailedBoard", shack, board, m.plankLight, new Vector3(0f, 0.9f, -halfDepth - 0.07f), Quaternion.Euler(0f, 0f, -22f), Vector3.one, local: true);
         }
 
-        // 박공지붕: 삼각 속 + 녹슨 함석판 두 장 (처마가 벽 밖으로 0.35m)
+        // 박공지붕: 삼각 속 + 녹슨 함석판 두 장.
+        // 2026-12-13 테스트 지적 "집의 지붕이 떨어져 있어": 예전엔 함석판이 벽 윗면에서 처마 0.35m 밖으로 내밀려 있어서
+        // 떠 있는 물체 점검(FloatingObjectCheck)이 "받침 없이 공중에 뜬 소품"으로 보고 땅까지 3m 내려 앉혀 버렸다 (지붕이 집 앞에 떨어짐).
+        // 이제 함석판의 가장 낮은 끝이 벽 윗면 모서리에 닿는다 (처마 5cm만 내민다): 실제 집처럼 벽이 지붕을 받친다.
         const float roofRise = 1.2f;
         Mesh gable = ThemeMeshKit.GablePrism(halfWidth * 2f + 0.12f, roofRise, halfDepth * 2f + 0.12f);
         NatureDecorator.CreateMeshObject("Gable", shack, gable, m.plankDark, new Vector3(0f, wallHeight, 0f), Quaternion.identity, Vector3.one, local: true);
-        float slope = Mathf.Atan2(roofRise, halfWidth) * Mathf.Rad2Deg;
-        float slant = Mathf.Sqrt(roofRise * roofRise + halfWidth * halfWidth) + 0.35f;
-        Mesh sheet = RegionMeshKit.Box(new Vector3(slant, 0.05f, halfDepth * 2f + 0.7f));
+        float eaveX = halfWidth + 0.05f;               // 함석판 아랫면의 낮은 끝 (벽 바깥면 5cm 밖, 높이 = 벽 윗면)
+        float ridgeRise = roofRise + 0.03f;            // 용마루에서 함석판 아랫면 높이 (박공 속보다 3cm 위)
+        float slopeLength = Mathf.Sqrt(eaveX * eaveX + ridgeRise * ridgeRise);
+        float slopeAngle = Mathf.Atan2(ridgeRise, eaveX) * Mathf.Rad2Deg;
+        const float sheetThickness = 0.05f;
+        Mesh sheet = RegionMeshKit.Box(new Vector3(slopeLength + 0.05f, sheetThickness, halfDepth * 2f + 0.7f));
         for (int side = -1; side <= 1; side += 2)
         {
-            NatureDecorator.CreateMeshObject("TinRoof", shack, sheet, rustMetal,
-                new Vector3(side * (halfWidth * 0.5f + 0.05f), wallHeight + roofRise * 0.5f + 0.06f, 0f), Quaternion.Euler(0f, 0f, -side * slope), Vector3.one, local: true);
+            Vector3 eave = new Vector3(side * eaveX, wallHeight, 0f);
+            Vector3 ridge = new Vector3(0f, wallHeight + ridgeRise, 0f);
+            // 지붕 면에서 바깥·위로 향하는 수직 방향: 함석판 두께의 절반만큼 띄워 아랫면이 위 선에 닿게 한다
+            Vector3 normal = new Vector3(side * ridgeRise, eaveX, 0f) / slopeLength;
+            Vector3 center = (eave + ridge) * 0.5f + normal * (sheetThickness * 0.5f);
+            NatureDecorator.CreateMeshObject("TinRoof", shack, sheet, rustMetal, center, Quaternion.Euler(0f, 0f, -side * slopeAngle), Vector3.one, local: true);
         }
+        // 용마루 덮개: 두 함석판이 만나는 틈을 덮는다
+        Mesh ridgeCap = RegionMeshKit.Box(new Vector3(0.22f, 0.06f, halfDepth * 2f + 0.72f));
+        NatureDecorator.CreateMeshObject("RoofRidgeCap", shack, ridgeCap, rustMetal,
+            new Vector3(0f, wallHeight + ridgeRise + sheetThickness + 0.01f, 0f), Quaternion.identity, Vector3.one, local: true);
         NatureDecorator.MarkStatic(shack.gameObject);
         return shack;
     }
@@ -703,7 +724,8 @@ public static class WideMineRegionBuilder
 
         // 레일: 갈림길 3번 점에서 입구 앞 1.5m까지 (길 위, 침목이 땅에 반쯤 묻혀 턱이 거의 없다)
         BuildRails(places, "YardRails", branch[3], branch[4], 0f);
-        BuildRails(places, "YardRails", branch[4], portal - outward * 1.5f, 0f);
+        // 레일은 갱도 문턱(입구 앞 0.5m)까지 이어진다: 광차가 광산에서 나온 길로 읽힌다 (예전엔 1.5m 앞에서 끊겼다)
+        BuildRails(places, "YardRails", branch[4], portal - outward * 0.5f, 0f);
         Vector2 cartAt = Vector2.Lerp(branch[4], portal, 0.55f);
         Vector2 along = (portal - branch[4]).normalized;
         BuildOreCart(places, "YardOreCart", cartAt, Mathf.Atan2(along.x, along.y) * Mathf.Rad2Deg, false, true);
@@ -754,6 +776,28 @@ public static class WideMineRegionBuilder
     }
 
     // 레일 한 구간: 1m마다 침목(땅에 반쯤 묻힘), 그 위 녹슨 레일 두 줄(침목 위 높이를 따라 꺾인다). 충돌체 없음 (밟고 지나간다).
+    // 레일 끝 차단목: 땅에 박힌 말뚝 둘 + 레일 끝을 가로지르는 각목 (광차가 레일 밖으로 굴러 나가지 않게 한 막이).
+    // along = 레일이 나아가는 방향. 가로 각목은 두 말뚝에 얹혀 있다 (말뚝은 땅에 박혀 있어 떠 있지 않다).
+    private static void BuildRailBufferStop(Transform places, Vector2 at, Vector2 along)
+    {
+        Transform stop = new GameObject("RailBufferStop").transform;
+        stop.SetParent(places, false);
+        Vector2 side = new Vector2(along.y, -along.x);
+        float yaw = Mathf.Atan2(along.x, along.y) * Mathf.Rad2Deg;
+        for (int k = -1; k <= 1; k += 2)
+        {
+            Vector2 p = at + along * 0.35f + side * (0.75f * k);
+            float ground = WideMineLayout.Height(p.x, p.y);
+            Beam(stop, "StopPost", new Vector3(p.x, ground - 0.3f, p.y), new Vector3(p.x, ground + 0.7f, p.y), 0.16f, m.bark);
+        }
+        Vector2 center = at + along * 0.35f;
+        float centerGround = WideMineLayout.Height(center.x, center.y);
+        Mesh bar = RegionMeshKit.Box(new Vector3(1.9f, 0.2f, 0.2f));
+        NatureDecorator.CreateMeshObject("StopBar", stop, bar, m.plankDark, new Vector3(center.x, centerGround + 0.5f, center.y),
+            Quaternion.Euler(0f, yaw, 0f), Vector3.one);
+        NatureDecorator.MarkStatic(stop.gameObject);
+    }
+
     private static void BuildRails(Transform places, string name, Vector2 from, Vector2 to, float sideOffset)
     {
         Transform rails = new GameObject(name).transform;

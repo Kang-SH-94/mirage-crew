@@ -197,6 +197,76 @@ public static class NatureMeshLibrary
         return SaveMesh(name, vertices, normals, triangles);
     }
 
+    // ------------------------------------------------------------------ 결정 한 개
+
+    /// <summary>
+    /// 결정(수정·원석) 한 개를 "메시 하나"로 만든다: 육각기둥 몸통 + 그 윗면 모서리에서 이어지는 뾰족한 끝.
+    /// 반지름 1, 길이 1이 기준이고 크기는 배율(localScale)로 준다. 기준점 = 뿌리(아래 끝) 가운데.
+    /// 왜 하나로 만드나 (2026-12-13 테스트 지적: "원석 이음새가 이상해, 디자인적으로 연결이 떨어져 보이는 건 이상해"):
+    ///   예전엔 몸통(육각기둥)과 끝(원뿔)을 따로 만들어 겹쳐 놓았고, 끝을 30° 돌려서 두 육각형의 모서리가 어긋났다.
+    ///   한 메시로 만들면 몸통 윗고리와 끝 아랫고리가 같은 점이라 이음새가 틈 없이 이어진다 (CLAUDE.md 11번 "하나인 물체는 하나로 이어 붙인다").
+    /// shoulder: 몸통이 끝나고 뾰족해지기 시작하는 높이 (0~1). 윗고리는 아래고리보다 살짝 좁아 자연스럽게 가늘어진다.
+    /// </summary>
+    public static Mesh GetCrystal(string name, int sides, float shoulder)
+    {
+        List<Vector3> vertices = new List<Vector3>();
+        List<Vector3> normals = new List<Vector3>();
+        List<int> triangles = new List<int>();
+        const float shoulderRadius = 0.9f;
+        Vector3 apex = new Vector3(0f, 1f, 0f);
+
+        for (int i = 0; i < sides; i++)
+        {
+            float angleA = i * Mathf.PI * 2f / sides;
+            float angleB = (i + 1) * Mathf.PI * 2f / sides;
+            Vector3 dirA = new Vector3(Mathf.Cos(angleA), 0f, Mathf.Sin(angleA));
+            Vector3 dirB = new Vector3(Mathf.Cos(angleB), 0f, Mathf.Sin(angleB));
+            Vector3 outward = ((dirA + dirB) * 0.5f).normalized;
+            Vector3 bottomA = dirA;
+            Vector3 bottomB = dirB;
+            // 어깨 고리: 몸통 윗면 모서리이자 끝 면의 아랫 모서리 (같은 좌표를 두 곳에서 쓴다)
+            Vector3 shoulderA = dirA * shoulderRadius + Vector3.up * shoulder;
+            Vector3 shoulderB = dirB * shoulderRadius + Vector3.up * shoulder;
+            AddFlatQuad(vertices, normals, triangles, bottomA, bottomB, shoulderB, shoulderA, outward);
+            AddFlatTriangle(vertices, normals, triangles, shoulderA, shoulderB, apex, outward);
+        }
+        // 아랫면 (눕힌 결정이 비어 보이지 않게 닫는다)
+        int bottomCenter = vertices.Count;
+        vertices.Add(Vector3.zero);
+        normals.Add(Vector3.down);
+        for (int i = 0; i <= sides; i++)
+        {
+            float angle = i * Mathf.PI * 2f / sides;
+            vertices.Add(new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)));
+            normals.Add(Vector3.down);
+        }
+        for (int i = 0; i < sides; i++)
+        {
+            AddTriangleFacing(triangles, vertices, bottomCenter, bottomCenter + 1 + i, bottomCenter + 2 + i, Vector3.down);
+        }
+        return SaveMesh(name, vertices, normals, triangles);
+    }
+
+    // 삼각형 하나를 각진 면으로 넣는다 (점 3개를 따로 두어 면마다 법선이 다르다).
+    private static void AddFlatTriangle(List<Vector3> vertices, List<Vector3> normals, List<int> triangles,
+        Vector3 a, Vector3 b, Vector3 c, Vector3 outward)
+    {
+        int start = vertices.Count;
+        vertices.Add(a);
+        vertices.Add(b);
+        vertices.Add(c);
+        Vector3 normal = Vector3.Cross(b - a, c - a).normalized;
+        if (Vector3.Dot(normal, outward) < 0f)
+        {
+            normal = -normal;
+        }
+        for (int i = 0; i < 3; i++)
+        {
+            normals.Add(normal);
+        }
+        AddTriangleFacing(triangles, vertices, start, start + 1, start + 2, outward);
+    }
+
     // ------------------------------------------------------------------ 풀 한 포기
 
     /// <summary>
@@ -302,8 +372,9 @@ public static class NatureMeshLibrary
             for (int k = 0; k < Segments; k++)
             {
                 int a = start + k * 2;
-                triangles.Add(a); triangles.Add(a + 2); triangles.Add(a + 1);
-                triangles.Add(a + 1); triangles.Add(a + 2); triangles.Add(a + 3);
+                // 앞면이 위를 보게 (예전엔 아래를 봐서 양면 머티리얼이 아니면 위에서 안 보였다)
+                triangles.Add(a); triangles.Add(a + 1); triangles.Add(a + 2);
+                triangles.Add(a + 1); triangles.Add(a + 3); triangles.Add(a + 2);
             }
         }
 

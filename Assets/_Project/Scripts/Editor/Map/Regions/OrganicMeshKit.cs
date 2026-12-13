@@ -89,16 +89,18 @@ public static class OrganicMeshKit
             for (int s = 0; s < sides; s++)
             {
                 int a = r * (sides + 1) + s, b = a + 1, c = a + sides + 1, d = c + 1;
-                // 매달린 것은 아래로 자라서 면 방향(감는 순서)을 반대로 해야 바깥을 본다
+                // 감는 순서 (2026-12-13 종유석이 속이 비어 보인 원인): 둘레 방향이 x→z(위에서 보면 반시계)이므로
+                // "다음 고리가 위"(석순)는 (a, c, b), "다음 고리가 아래"(종유석)는 (a, b, c)가 바깥을 본다.
+                // 예전엔 둘 다 반대로 적혀 있어서 안쪽 면만 그려졌다.
                 if (hanging)
-                {
-                    triangles.Add(a); triangles.Add(c); triangles.Add(b);
-                    triangles.Add(b); triangles.Add(c); triangles.Add(d);
-                }
-                else
                 {
                     triangles.Add(a); triangles.Add(b); triangles.Add(c);
                     triangles.Add(b); triangles.Add(d); triangles.Add(c);
+                }
+                else
+                {
+                    triangles.Add(a); triangles.Add(c); triangles.Add(b);
+                    triangles.Add(b); triangles.Add(c); triangles.Add(d);
                 }
             }
         }
@@ -112,11 +114,11 @@ public static class OrganicMeshKit
         {
             if (hanging)
             {
-                triangles.Add(last + s); triangles.Add(tip); triangles.Add(last + s + 1);
+                triangles.Add(last + s); triangles.Add(last + s + 1); triangles.Add(tip);
             }
             else
             {
-                triangles.Add(last + s); triangles.Add(last + s + 1); triangles.Add(tip);
+                triangles.Add(last + s); triangles.Add(tip); triangles.Add(last + s + 1);
             }
         }
         return Finish(name, vertices, uvs, triangles);
@@ -245,8 +247,8 @@ public static class OrganicMeshKit
         }
         for (int s = 0; s < sides; s++)
         {
-            // 위에서 봤을 때 시계 방향 = 앞면이 위를 본다
-            triangles.Add(0); triangles.Add(s + 1); triangles.Add(s + 2);
+            // 각도가 커지는 쪽이 x→z라서 위에서 보면 반시계다. (0, s+2, s+1)이 위를 본다 (예전엔 반대로 적어 위에서 안 보였다)
+            triangles.Add(0); triangles.Add(s + 2); triangles.Add(s + 1);
         }
         return Finish(name, vertices, uvs, triangles);
     }
@@ -294,14 +296,15 @@ public static class OrganicMeshKit
                     int a = start + r * (sides + 1) + s, b = a + 1, c = a + sides + 1, d = c + 1;
                     if (layer == 0)
                     {
-                        // 안쪽 면: 관 가운데에서 보이게 (바깥 면과 감는 순서가 반대)
-                        triangles.Add(a); triangles.Add(c); triangles.Add(b);
-                        triangles.Add(b); triangles.Add(c); triangles.Add(d);
+                        // 안쪽 면: 관 가운데를 본다 (둘레가 x→z, 다음 고리가 위일 때 (a, b, c)가 안쪽)
+                        triangles.Add(a); triangles.Add(b); triangles.Add(c);
+                        triangles.Add(b); triangles.Add(d); triangles.Add(c);
                     }
                     else
                     {
-                        triangles.Add(a); triangles.Add(b); triangles.Add(c);
-                        triangles.Add(b); triangles.Add(d); triangles.Add(c);
+                        // 바깥 면: 바깥을 본다
+                        triangles.Add(a); triangles.Add(c); triangles.Add(b);
+                        triangles.Add(b); triangles.Add(c); triangles.Add(d);
                     }
                 }
             }
@@ -312,8 +315,8 @@ public static class OrganicMeshKit
         for (int s = 0; s < sides; s++)
         {
             int a = innerTop + s, b = innerTop + s + 1, c = outerTop + s, d = outerTop + s + 1;
-            triangles.Add(a); triangles.Add(c); triangles.Add(b);
-            triangles.Add(b); triangles.Add(c); triangles.Add(d);
+            triangles.Add(a); triangles.Add(b); triangles.Add(c);
+            triangles.Add(b); triangles.Add(d); triangles.Add(c);
         }
         return Finish(name, vertices, uvs, triangles);
     }

@@ -81,11 +81,13 @@ public static class LootShapeBuilder
         // 줍는 것(Visual): 배낭 입구에서 앞(+Z, 길 쪽)으로 쏟아진 동전. 금빛이라 유품과 확실히 구분된다.
         FallenExplorerRemainsBuilder.BuildCollapsedPack(setting, m);
 
-        visual.localPosition = new Vector3(0f, 0.008f, 0.2f);
-        Mesh coin = NatureMeshLibrary.GetTaperedCylinder("Taper_Coin", 0.045f, 0.045f, 0.012f, 12);
+        // 금화 크기: 예전엔 반지름 4.5cm(x2.2배라 지름 20cm)로 너무 컸다 (2026-12-13 테스트 지적). 3cm, 두께 0.8cm로 줄였다.
+        // 바닥에서 떨어져 있던 0.008 높이는 없앴다 (동전 바닥이 바로 땅에 닿는다)
+        visual.localPosition = new Vector3(0f, 0f, 0.2f);
+        Mesh coin = CoinMesh();
         Place(visual, "CoinStack", coin, m.treasure, new Vector3(-0.02f, 0f, 0f), new Vector3(0f, 0f, 0f), Vector3.one);
-        Place(visual, "CoinStack", coin, m.treasure, new Vector3(-0.012f, 0.012f, 0.008f), new Vector3(0f, 30f, 0f), Vector3.one);
-        Place(visual, "CoinStack", coin, m.treasure, new Vector3(-0.025f, 0.024f, 0.004f), new Vector3(3f, 60f, 2f), Vector3.one);
+        Place(visual, "CoinStack", coin, m.treasure, new Vector3(-0.015f, 0.008f, 0.006f), new Vector3(0f, 30f, 0f), Vector3.one);
+        Place(visual, "CoinStack", coin, m.treasure, new Vector3(-0.022f, 0.016f, 0.003f), new Vector3(3f, 60f, 2f), Vector3.one);
         Vector3[] spots =
         {
             new Vector3(0.09f, 0f, 0.05f), new Vector3(-0.1f, 0f, 0.08f), new Vector3(0.05f, 0f, 0.14f),
@@ -96,7 +98,13 @@ public static class LootShapeBuilder
             Place(visual, "Coin", coin, m.treasure, spots[i], new Vector3(i * 3f - 6f, i * 47f, 4f - i * 2f), Vector3.one);
         }
         // 모로 선 동전 한 닢 (멀리서도 "동전"으로 읽힌다)
-        Place(visual, "CoinOnEdge", coin, m.treasure, new Vector3(0.02f, 0.04f, -0.07f), new Vector3(-20f, 25f, 80f), Vector3.one);
+        Place(visual, "CoinOnEdge", coin, m.treasure, new Vector3(0.02f, 0.03f, -0.07f), new Vector3(-20f, 25f, 80f), Vector3.one);
+    }
+
+    // 금화 한 닢 (반지름 3cm, 두께 0.8cm). 이름을 바꿔서(CoinSmall) 몬스터·상자의 동전 메시와 섞이지 않게 했다.
+    private static Mesh CoinMesh()
+    {
+        return NatureMeshLibrary.GetTaperedCylinder("Taper_CoinSmall", 0.03f, 0.03f, 0.008f, 12);
     }
 
     // ---------------------------------------------------------------- 탐험가 주머니
@@ -109,15 +117,15 @@ public static class LootShapeBuilder
 
         // 가죽 돈주머니: 끈으로 졸라맨 입구, 주름진 입구 천, 매듭과 늘어진 끈, 솔기, 덧댄 조각 (PouchBuilder).
         // 입구가 +X 쪽으로 기울어 그쪽으로 동전이 흘러나왔다.
-        visual.localPosition = new Vector3(0.05f, -0.015f, 0.06f); // 모래에 살짝 묻힘
+        visual.localPosition = new Vector3(0.05f, 0f, 0.06f); // 주머니 바닥은 PouchBuilder가 땅에 앉힌다 (예전엔 -1.5cm 묻어서 돌바닥에서 파묻혀 보였다)
         PouchBuilder.Build(visual, "Pouch", Vector3.zero, 0.1f, -38f, LeatherMaterial(), m.plankDark, m.rope, m.tentCanvas);
 
         // 입구에서 흘러나온 동전: 땅에 납작하게 누운 세 닢 + 주머니에 기대 선 한 닢 (입구에서 멀어질수록 드문드문)
-        Mesh coin = NatureMeshLibrary.GetTaperedCylinder("Taper_Coin", 0.045f, 0.045f, 0.012f, 12);
+        Mesh coin = CoinMesh();
         Place(visual, "SpilledCoin", coin, m.treasure, new Vector3(0.17f, 0.002f, 0.03f), new Vector3(0f, 30f, 4f), Vector3.one);
         Place(visual, "SpilledCoin", coin, m.treasure, new Vector3(0.24f, 0.002f, -0.05f), new Vector3(0f, 70f, -6f), Vector3.one);
         Place(visual, "SpilledCoin", coin, m.treasure, new Vector3(0.31f, 0.002f, 0.04f), new Vector3(0f, 110f, 3f), Vector3.one);
-        Place(visual, "LeaningCoin", coin, m.treasure, new Vector3(0.135f, 0.035f, -0.02f), new Vector3(0f, 10f, 62f), Vector3.one);
+        Place(visual, "LeaningCoin", coin, m.treasure, new Vector3(0.135f, 0.028f, -0.02f), new Vector3(0f, 10f, 62f), Vector3.one);
     }
 
     // ---------------------------------------------------------------- 원석
@@ -130,29 +138,27 @@ public static class LootShapeBuilder
         Material gem = EditorAssetUtility.CreateOrLoadLitMaterial(MaterialFolder, "M_Map_RoughGem",
             TestMapMaterials.HexColor("#7FA39C"), 0.6f, null);
         visual.localPosition = Vector3.zero;
-        // 뿌리 결정들: 뿌리(아래 끝)를 땅에서 1cm 아래에 두어 떠 보이지 않게 한다
+        // 뿌리 결정들: 한 뿌리(가운데 3cm 안)에서 부채꼴로 퍼진다. 뿌리 끝은 땅 1cm 아래라 떠 보이지 않고,
+        // 서로 뿌리가 겹쳐 한 덩어리로 읽힌다 (2026-12-13 "디자인적으로 연결이 떨어져 있는 건 이상해").
         AddCrystal(visual, gem, new Vector3(0f, -0.01f, 0f), new Vector3(8f, 0f, -4f), 0.042f, 0.27f);
-        AddCrystal(visual, gem, new Vector3(0.05f, -0.01f, -0.015f), new Vector3(6f, 30f, -32f), 0.032f, 0.2f);
-        AddCrystal(visual, gem, new Vector3(-0.05f, -0.01f, 0.015f), new Vector3(14f, -20f, 30f), 0.03f, 0.18f);
-        AddCrystal(visual, gem, new Vector3(0.015f, -0.01f, 0.05f), new Vector3(40f, 10f, 6f), 0.024f, 0.14f);
-        AddCrystal(visual, gem, new Vector3(-0.02f, -0.01f, -0.05f), new Vector3(-36f, 0f, -8f), 0.022f, 0.12f);
-        // 옆으로 누운 결정 (반지름만큼 올려 땅에 닿게)
-        AddCrystal(visual, gem, new Vector3(0.07f, 0.026f, 0.06f), new Vector3(86f, 50f, 0f), 0.028f, 0.16f);
+        AddCrystal(visual, gem, new Vector3(0.015f, -0.01f, -0.005f), new Vector3(6f, 30f, -32f), 0.032f, 0.2f);
+        AddCrystal(visual, gem, new Vector3(-0.015f, -0.01f, 0.005f), new Vector3(14f, -20f, 30f), 0.03f, 0.18f);
+        AddCrystal(visual, gem, new Vector3(0.005f, -0.01f, 0.015f), new Vector3(40f, 10f, 6f), 0.024f, 0.14f);
+        AddCrystal(visual, gem, new Vector3(-0.005f, -0.01f, -0.015f), new Vector3(-36f, 0f, -8f), 0.022f, 0.12f);
+        // 옆으로 누운 결정: 뿌리가 다발 속에 들어가 있고 몸통은 땅에 닿는다 (반지름만큼 올려 땅에 닿게)
+        AddCrystal(visual, gem, new Vector3(0.02f, 0.026f, 0.015f), new Vector3(86f, 50f, 0f), 0.028f, 0.16f);
     }
 
-    // 결정 하나: 육각기둥 몸통 + 육각 뿔 끝. basePosition은 뿌리(아래 끝), euler는 뻗는 방향(+Y를 돌린 것).
+    // 결정 하나: 육각기둥 몸통과 뾰족한 끝이 한 메시로 이어져 있다 (NatureMeshLibrary.GetCrystal).
+    // basePosition은 뿌리(아래 끝), euler는 뻗는 방향(+Y를 돌린 것).
     private static void AddCrystal(Transform parent, Material material, Vector3 basePosition, Vector3 euler, float radius, float length)
     {
         Transform crystal = CreateGroup("Crystal", parent);
         crystal.localPosition = basePosition;
         crystal.localRotation = Quaternion.Euler(euler);
-        float bodyLength = length * 0.72f;
-        float tipLength = length - bodyLength;
         // 메시는 1 크기로 만들고 크기는 배율로 준다 (같은 메시를 여러 결정이 같이 써서 메모리 절약)
-        Mesh body = NatureMeshLibrary.GetTaperedCylinder("Taper_CrystalBody", 1f, 0.92f, 1f, 6);
-        Mesh tip = ProceduralMeshLibrary.GetCone("Cone_CrystalTip", 0.92f, 1f, 6);
-        Place(crystal, "Body", body, material, Vector3.zero, Vector3.zero, new Vector3(radius, bodyLength, radius));
-        Place(crystal, "Tip", tip, material, new Vector3(0f, bodyLength + tipLength * 0.5f, 0f), new Vector3(0f, 30f, 0f), new Vector3(radius, tipLength, radius));
+        Mesh crystalMesh = NatureMeshLibrary.GetCrystal("Crystal_Hex6", 6, 0.72f);
+        Place(crystal, "Crystal", crystalMesh, material, Vector3.zero, Vector3.zero, new Vector3(radius, length, radius));
     }
 
     // ---------------------------------------------------------------- 우상 조각
