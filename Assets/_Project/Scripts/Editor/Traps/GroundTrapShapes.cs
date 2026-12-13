@@ -50,7 +50,8 @@ public static class GroundTrapShapes
         Mesh coverMesh = NatureMeshLibrary.GetLumpySphere("Lumpy_TrapCover", 1, 0.1f, 61);
         TrapShapeBuilder.CreatePart("Mound", cover, coverMesh, materials.trapCover,
             new Vector3(0f, -0.012f, 0f), Quaternion.identity, new Vector3(0.62f, 0.032f, 0.56f));
-        TrapShapeBuilder.AddLeafLitter(cover, materials, 7, 0.55f, 0.03f, 101);
+        // 두껍고 어두운 낙엽 판 대신 눕힌 마른 풀줄기(턱덫 덮개와 같은 방식): 땅 풀과 같은 색이라 흙 덩어리처럼 튀지 않는다.
+        TrapShapeBuilder.AddLyingStalks(cover, materials, 170, 0.5f, 999f, 101);
         for (int s = 0; s < 2; s++)
         {
             // 가지를 엇갈리게 눕히고 반쯤 묻는다 (높이 1.5cm). 자세히 봐야 보이는 단서
@@ -349,7 +350,7 @@ public static class GroundTrapShapes
             TrapShapeBuilder.CreateStick("BuriedStickTip", cover, materials.trapStick,
                 turn * new Vector3(radius * 0.55f, 0.012f, 0f), turn * new Vector3(radius * 0.8f, 0.018f, 0.04f), 0.018f, false);
         }
-        TrapShapeBuilder.AddLeafLitter(cover, materials, 7, radius * 0.85f, 0.03f, 301);
+        TrapShapeBuilder.AddLyingStalks(cover, materials, 220, radius * 0.85f, 999f, 301);
         TrapShapeBuilder.AddGrassRing(cover, materials, 3, radius * 0.6f, 0.6f, 302);
 
         // 둘레의 풀: 덮개 바깥 땅에 있으므로 무너지지 않는다. 주변 풀밭과 같은 밀도.
