@@ -48,7 +48,7 @@ public class RunProgress
     public float RunEndTime { get; private set; } = -1f;
 
     /// <param name="waypointCount">모이는 곳 수 (시작 캠프 + 중간 캠프들 + 탈출구). 2 이상</param>
-    /// <param name="gatherSeconds">캠프에 모두 모인 뒤 출발까지 세는 초</param>
+    /// <param name="gatherSeconds">캠프에 모두 모이고(여럿이면 모두 준비하고) 출발까지 세는 초. 원정 맵은 0 (바로 출발)</param>
     /// <param name="escapeSeconds">탈출구에 모두 모인 뒤 판이 끝날 때까지 세는 초</param>
     public RunProgress(int waypointCount, float gatherSeconds, float escapeSeconds)
     {
@@ -67,6 +67,18 @@ public class RunProgress
     /// <param name="playersTotal">방 안의 전체 사람 수 (혼자 하기 = 1)</param>
     public RunStep Tick(float now, int playersInside, int playersTotal)
     {
+        // 준비 인원을 따로 세지 않는 쪽(예전 호출, 테스트)은 "모두 준비됨"으로 본다
+        return Tick(now, playersInside, playersTotal, playersTotal);
+    }
+
+    /// <summary>
+    /// 출발 준비 인원까지 넘기는 판정. 여럿이 할 때 캠프에서 출발하려면
+    /// "모두 캠프 안에 있고 + 모두 출발 준비(깃발에서 E)"를 해야 한다 (2026-12-13 사용자: 10초 기다리기보다 상호작용).
+    /// 혼자 하기(전체 1명)와 탈출구는 준비를 보지 않는다: 혼자면 도착이 곧 준비이고, 탈출구는 모이면 끝이다.
+    /// </summary>
+    /// <param name="playersReady">모이는 곳 안에 있으면서 출발 준비를 한 사람 수</param>
+    public RunStep Tick(float now, int playersInside, int playersTotal, int playersReady)
+    {
         if (Phase == RunPhase.Finished)
         {
             return RunStep.None;
@@ -74,6 +86,12 @@ public class RunProgress
 
         // 0명이면 "모두 모였다"가 아니다 (혹시 인원 세기가 잠깐 0이 돼도 출발하지 않게).
         bool everyoneInside = playersTotal > 0 && playersInside >= playersTotal;
+        bool readyNeeded = !IsHeadingToExit && playersTotal > 1;
+        if (readyNeeded && playersReady < playersTotal)
+        {
+            // 준비 안 한 사람이 있으면 "아직 다 안 모였다"와 똑같이 친다 (세던 초도 멈춘다)
+            everyoneInside = false;
+        }
 
         if (Phase == RunPhase.Exploring)
         {
