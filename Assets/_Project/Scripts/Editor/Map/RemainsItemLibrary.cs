@@ -237,25 +237,37 @@ public static class RemainsItemLibrary
         Stitches(g, new Vector3(0.036f, 0.028f, -0.05f), Vector3.forward, 7, 0.016f, new Vector3(0f, 90f, 0f));
     }
 
-    // 얼음도끼(부러진 자루 + 한쪽이 뾰족한 머리) 또는 곡괭이(머리가 길고 양끝이 뾰족하다). 머리와 자루가 쇠 고리와 쐐기로 물려 있다.
+    // 얼음도끼와 곡괭이. 실제 물건을 따른다 (2026-12-13 사용자: "곡괭이같이 생긴 건 뾰족한 부분이 반대야"):
+    //  - 곡괭이: 머리가 자루와 직각으로 가운데 구멍(눈)에서 양쪽으로 뻗고, 가운데가 두껍고 끝으로 갈수록 가늘어져 뾰족하다
+    //    (밑이 굵은 쪽이 가운데, 뾰족한 쪽이 바깥). 한쪽 뾰족이가 조금 더 길다. 자루 약 90cm, 머리 전체 약 35cm.
+    //  - 얼음도끼: 자루 약 60cm, 머리 한쪽은 뾰족한 피크, 반대쪽은 납작한 아즈(괭이 날), 자루 끝에는 뾰족한 스파이크가 있다.
+    // 원기둥 메시는 밑이 굵고 위가 가늘다. 그래서 굵은 밑을 머리 가운데에 두고 위(뾰족한 쪽)가 바깥으로 향하게 눕힌다.
     private static void Axe(Transform g, TestMapMaterials m, bool pick)
     {
-        float length = pick ? 0.36f : 0.3f;
+        float length = pick ? 0.4f : 0.3f;
         Put(g, "Handle", NatureMeshLibrary.GetTaperedCylinder(pick ? "Taper_RemainsPickHandle" : "Taper_RemainsAxeHandle", 0.016f, 0.012f, length, 7), Wood(), Mid(new Vector3(0f, 0.016f, 0f), length, new Vector3(0f, 0f, 90f)), new Vector3(0f, 0f, 90f));
-        float headSpan = pick ? 0.24f : 0.14f;
         float hx = length * 0.5f - 0.02f;
-        Put(g, "Head", NatureMeshLibrary.GetTaperedCylinder(pick ? "Taper_RemainsPickHead" : "Taper_RemainsAxeHead", 0.022f, 0.008f, headSpan, 6), Metal(), Mid(new Vector3(hx, 0.016f, headSpan * 0.5f * (pick ? 1f : 0.5f)), headSpan, new Vector3(-90f, 0f, 0f)), new Vector3(-90f, 0f, 0f));
+        Material metal = Metal();
         if (pick)
         {
-            Put(g, "HeadB", NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsPickHead", 0.022f, 0.008f, headSpan, 6), Metal(), Mid(new Vector3(hx, 0.016f, -headSpan * 0.5f), headSpan, new Vector3(90f, 0f, 0f)), new Vector3(90f, 0f, 0f));
+            // 양쪽 뾰족이: 가운데(굵은 밑)에서 바깥(뾰족한 끝)으로, 하나는 조금 더 길다
+            Put(g, "HeadA", NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsPickSpikeA", 0.02f, 0.004f, 0.1f, 6), metal, new Vector3(hx, 0.016f, 0f), new Vector3(90f, 0f, 0f));
+            Put(g, "HeadB", NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsPickSpikeB", 0.02f, 0.004f, 0.08f, 6), metal, new Vector3(hx, 0.016f, 0f), new Vector3(-90f, 0f, 0f));
         }
-        // 머리를 자루에 물린 쇠 고리, 쐐기, 손잡이 끝 가죽 감개
-        Put(g, "Collar", ProceduralMeshLibrary.GetTorus("Torus_RemainsAxeCollar", 0.02f, 0.005f, 10, 4), Metal(), new Vector3(hx, 0.016f, 0f), new Vector3(0f, 90f, 0f));
+        else
+        {
+            // 피크(뾰족) 한쪽, 아즈(납작한 날) 반대쪽, 자루 끝 스파이크
+            Put(g, "Pick", NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsIcePick", 0.016f, 0.003f, 0.075f, 6), metal, new Vector3(hx, 0.016f, 0f), new Vector3(90f, 0f, 0f));
+            Put(g, "Adze", ProceduralMeshLibrary.GetRoundedBox("RBox_RemainsIceAdze", new Vector3(0.02f, 0.006f, 0.05f), 0.002f, 1), metal, new Vector3(hx, 0.016f, -0.03f), Vector3.zero);
+            Put(g, "Spike", NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsIceSpike", 0.012f, 0.002f, 0.04f, 6), metal, new Vector3(-length * 0.5f, 0.016f, 0f), new Vector3(0f, 0f, 90f));
+        }
+        // 머리를 자루에 물린 쇠 고리와 쐐기, 손잡이 쪽 가죽 감개
+        Put(g, "Collar", ProceduralMeshLibrary.GetTorus("Torus_RemainsAxeCollar", 0.02f, 0.005f, 10, 4), metal, new Vector3(hx, 0.016f, 0f), new Vector3(0f, 90f, 0f));
         Put(g, "Wedge", ProceduralMeshLibrary.GetRoundedBox("RBox_RemainsAxeWedge", new Vector3(0.008f, 0.014f, 0.01f), 0.002f, 1), Wood(), new Vector3(hx + 0.012f, 0.03f, 0f), Vector3.zero);
         Mesh wrap = ProceduralMeshLibrary.GetTorus("Torus_RemainsAxeWrap", 0.017f, 0.004f, 10, 4);
         for (int i = 0; i < 3; i++)
         {
-            Put(g, "Wrap", wrap, Leather(), new Vector3(-length * 0.5f + 0.03f + i * 0.012f, 0.016f, 0f), new Vector3(0f, 90f, 0f));
+            Put(g, "Wrap", wrap, Leather(), new Vector3(-length * 0.5f + 0.05f + i * 0.012f, 0.016f, 0f), new Vector3(0f, 90f, 0f));
         }
     }
 
@@ -360,7 +372,8 @@ public static class RemainsItemLibrary
     {
         Put(g, "Handle", NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsTrowelHandle", 0.014f, 0.012f, 0.1f, 8), Wood(), Mid(new Vector3(0f, 0.014f, 0f), 0.1f, new Vector3(0f, 0f, 90f)), new Vector3(0f, 0f, 90f));
         Put(g, "Ferrule", NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsTrowelFerrule", 0.016f, 0.012f, 0.025f, 8), Metal(), Mid(new Vector3(0.1f, 0.014f, 0f), 0.025f, new Vector3(0f, 0f, 90f)), new Vector3(0f, 0f, 90f));
-        Put(g, "Blade", ProceduralMeshLibrary.GetRoundedBox("RBox_RemainsTrowelBlade", new Vector3(0.12f, 0.006f, 0.05f), 0.002f, 1), Metal(), new Vector3(0.18f, 0.008f, 0f), Vector3.zero);
+        // 모종삽 날: 손잡이 쪽이 넓고 끝이 뾰족한 잎 모양 (납작한 사각 판이 아니다)
+        Put(g, "Blade", NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsTrowelBlade", 0.028f, 0.004f, 0.12f, 6), Metal(), Mid(new Vector3(0.18f, 0.008f, 0f), 0.12f, new Vector3(0f, 0f, -90f)), new Vector3(0f, 0f, -90f), new Vector3(0.18f, 1f, 1f));
         Put(g, "Ridge", ProceduralMeshLibrary.GetRoundedBox("RBox_RemainsTrowelRidge", new Vector3(0.1f, 0.006f, 0.008f), 0.002f, 1), Metal(), new Vector3(0.18f, 0.013f, 0f), Vector3.zero);
     }
 
