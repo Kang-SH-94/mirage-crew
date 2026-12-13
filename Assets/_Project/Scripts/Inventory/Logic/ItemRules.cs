@@ -60,7 +60,7 @@ public class ItemRules
             case ItemKind.ForgedMarker: return maxMarkers;
             case ItemKind.TruthPowder: return maxPowders;
             case ItemKind.PickpocketGloves: return maxGloves;
-            default: return ItemKindInfo.IsLoot(kind) ? lootCapacity : 0; // 보물: 한 종류가 전부 차지할 수도 있다
+            default: return ItemKindInfo.UsesLootSlot(kind) ? lootCapacity : 0; // 보물·작은 유물: 한 종류가 전부 차지할 수도 있다
         }
     }
 }

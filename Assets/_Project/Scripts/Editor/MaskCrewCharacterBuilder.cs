@@ -30,6 +30,8 @@ public static class MaskCrewCharacterBuilder
 
     // 허리 높이. 다리는 여기에 매달리고, 허리 위(몸통·머리·팔·배낭)는 여기서 기울어진다.
     private const float HipHeight = 0.54f;
+    // 어깨(팔 기준점)의 옆 거리. 몸통 캡슐 옆면이 0.45m라 팔 반지름 0.11만큼 몸통에 묻혀 붙어 보인다.
+    private const float ShoulderX = 0.47f;
 
     // 배낭 크기 배율 (1 = 처음 시안 크기). 몸보다 큰 배낭이 PEAK와 닮아 보여 0.7로 줄였다.
     private const float PackScale = 0.7f;
@@ -536,7 +538,9 @@ public static class MaskCrewCharacterBuilder
 
     private static Transform BuildArm(string name, Transform upperBody, float side, Palette p)
     {
-        Transform arm = CreatePivot(name, upperBody, new Vector3(side * 0.52f, 0.76f, 0f));
+        // 어깨 기준점을 몸통 옆면(0.45) 바로 바깥 0.47에 둔다: 위팔이 몸통에 붙어 어깨부터 이어져 보인다.
+        // 예전 0.52는 가만히 서서 팔을 8도 벌리면 팔과 몸통 사이가 떠서 그림자에서 팔이 허공에 뜬 것처럼 보였다 (2026-12-13 테스트 지적).
+        Transform arm = CreatePivot(name, upperBody, new Vector3(side * ShoulderX, 0.76f, 0f));
         // 허벅지 중간까지 오는 조금 긴 팔 (전체 길이 약 0.78m)
         AddPrimitive(PrimitiveType.Capsule, "UpperArm", arm, new Vector3(0f, -0.33f, 0f), Vector3.zero, new Vector3(0.22f, 0.34f, 0.22f), p.coat);
         AddMesh(ProceduralMeshLibrary.GetTorus("Torus_Cuff", 0.105f, 0.026f, 20, 8), "Cuff", arm, new Vector3(0f, -0.55f, 0f), Vector3.zero, Vector3.one, p.patch, false);

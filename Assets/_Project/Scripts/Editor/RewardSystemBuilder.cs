@@ -514,6 +514,16 @@ public static class RewardSystemBuilder
         Transform visual = new GameObject("Visual").transform;
         visual.SetParent(relic.transform, false);
         RelicShapeBuilder.Result shape = RelicShapeBuilder.Build(kind, visual, materials, relicMaterials);
+
+        // 크기 차이: 작은 유물(가방에 들어감)은 작게, 큰 유물(두 팔로 안아야 함)은 크게 만들어 멀리서도 구분되게 한다 (RelicSizeInfo).
+        // 모양은 가운데 기준이라 겉모습만 키우고, 놓인 높이·충돌체·손 자리·손 간격을 같은 배율로 맞춘다.
+        float sizeScale = RelicSizeInfo.GetWorldScale(kind);
+        visual.localScale = Vector3.one * sizeScale;
+        shape.restPose.ApplyScale(sizeScale);
+        shape.colliderCenter *= sizeScale;
+        shape.colliderSize *= sizeScale;
+        shape.gripHeight *= sizeScale;
+        shape.heldWidth *= sizeScale;
         Transform grip = CreatePoint("Grip", relic.transform, new Vector3(0f, shape.gripHeight, 0f));
 
         BoxCollider solid = relic.AddComponent<BoxCollider>();

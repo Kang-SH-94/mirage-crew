@@ -124,7 +124,7 @@ public static class WideRuinsRegionBuilder
             outerKinds[i] = kindCycle[i % kindCycle.Length];
         }
         TreasurePickup[] outerTreasures = RegionContentBuilder.BuildTreasures(root, materials, treasurePositions.ToArray(), outerKinds);
-        Trap[] outerTraps = WideTrapMix.Build(root, m, trapPlans, false);
+        Trap[] outerTraps = WideTrapMix.Build(root, m, trapPlans, false, WideRuinsLayout.DistanceFromPaths);
 
         Transform[] outerFakeTraps = RegionContentBuilder.CreateSpots(root, "FakeTrapSpot", new[]
         {
@@ -979,7 +979,7 @@ public static class WideRuinsRegionBuilder
             NatureDecorator.CreateMeshObject("RingStone", camp, stone, m.boulder, LocalGround(camp, at) + Vector3.up * 0.05f,
                 Quaternion.Euler(0f, k * 40f, 0f), new Vector3(0.17f, 0.12f, 0.15f) * size, local: true);
         }
-        FireBuilder.BuildFire(camp, LocalGround(camp, Vector2.zero), size, m, 1.8f, 7f);
+        FireBuilder.BuildFire(camp, LocalGround(camp, Vector2.zero), size, m, 1.8f, 7f, withSound: true);
     }
 
     private static void BuildSeatLogs(Transform camp, int count, float distance, int seed)

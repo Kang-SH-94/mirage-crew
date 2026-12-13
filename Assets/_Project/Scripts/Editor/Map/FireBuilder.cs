@@ -56,11 +56,19 @@ public static class FireBuilder
     /// <summary>
     /// 장작 + 숯 + 불꽃 + 불티·연기 + 불빛. basePoint는 장작이 닿는 바닥 (로컬). size 1 = 모닥불 크기 (지름 약 0.8m).
     /// </summary>
-    public static void BuildFire(Transform parent, Vector3 basePoint, float size, TestMapMaterials materials, float lightIntensity, float lightRange)
+    /// withSound = true면 모닥불 타는 소리(CampfireAudio)를 붙인다. 캠프 모닥불은 꼭 켠다: 소리는 이름이 "Campfire"인
+    /// 오브젝트에만 저절로 붙어서, 넓은 맵 쉼터 모닥불("Fire")은 소리가 없었다 (테스트 지적: "길 중간 모닥불에서 타는 소리가 안 들려").
+    /// 화로(BuildBrazier)는 캠프가 아니라 켜지 않는다 (CampfireAudio는 "캠프 안" 표시도 겸해 캠프 음악이 바뀐다).
+    public static void BuildFire(Transform parent, Vector3 basePoint, float size, TestMapMaterials materials, float lightIntensity, float lightRange,
+        bool withSound = false)
     {
         Transform fire = new GameObject("Fire").transform;
         fire.SetParent(parent, false);
         fire.localPosition = basePoint;
+        if (withSound)
+        {
+            fire.gameObject.AddComponent<CampfireAudio>();
+        }
 
         // 숯 바닥: 납작한 덩어리 여러 개 (검게 탄 것 + 붉게 달아오른 것)
         Mesh lump = NatureMeshLibrary.GetLumpySphere("Lumpy_Coal", 1, 0.2f, 77);

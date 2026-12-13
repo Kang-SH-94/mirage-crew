@@ -1,6 +1,10 @@
 // =============================================================================
 // HeavyRelic.cs
-// 역할: 두 팔로 안고 날라야 하는 무거운 유물 (고대 유적에서 나온 가면 조각, 석판, 우상 머리, 별자리 원반 중 하나).
+// 역할: 유물 하나 (고대 유적에서 나온 가면 조각, 석판, 우상 머리, 별자리 원반 중 하나). 크기에 따라 다루는 법이 다르다:
+//       큰 유물(석판, 우상 머리) = 두 팔로 안고 날라야 하는 무거운 유물 (아래 설명).
+//       작은 유물(가면 조각, 별자리 원반) = 한 손으로 집어 가방에 넣는다 (RelicSizeInfo가 정한다). 가방에 든 동안은 맵에서 숨겨 두고,
+//         야영지에서 가방 창의 [사용]으로 꺼내 바치면 발 앞에 놓이며 바침이 된다 (TryDeliverStashed). 서버 장부에서는 계속 "내가 든 유물"이다.
+//       (원래 설명) 두 팔로 안고 날라야 하는 무거운 유물 (고대 유적에서 나온 가면 조각, 석판, 우상 머리, 별자리 원반 중 하나).
 //       캠프 안에 내려놓으면 나른 사람의 기여도가 오르고, 다음 지역의 길잡이가 밝아지며, 바친 사람만 속삭임을 받는다.
 //       (보상 계산은 서버 역할 RewardAuthority가 한다. 바로 받는 골드는 없다)
 // 붙이는 곳: 유물 오브젝트 (맵 빌더가 만든다). 자식으로 Visual(겉모습), Grip(두 손이 잡는 곳)이 있다.
@@ -28,6 +32,8 @@ public class HeavyRelic : Interactable
         Carried,      // 안고 다니는 중
         Lowering,     // 내려놓는 중
         Delivered,    // 캠프에 도착 (더는 못 든다)
+        Stashed,      // 작은 유물: 내 가방에 들어 있다 (맵에서는 숨김)
+        StashedByOther, // 작은 유물: 남의 가방에 들어 있다 (내 화면에서는 숨김)
     }
 
     [Header("연결 (맵 빌더가 채움)")]
@@ -69,7 +75,28 @@ public class HeavyRelic : Interactable
     private const float GroundProbeHeight = 2f;
     private const float GroundProbeLength = 6f;
 
+    [Header("작은 유물 (가방에 넣는 쪽)")]
+    [SerializeField, Min(0.1f), Tooltip("작은 유물을 집을 때 서는 거리 (맵 빌더가 정한 줍기 거리와 같게, 미터)")]
+    private float stashStandDistance = 0.75f;
+
+    [SerializeField, Min(0.1f), Tooltip("작은 유물을 집으려 손을 뻗는 시간 (초). 가방에 넣는 짧은 동작이라 안아 올리기보다 빠르다")]
+    private float stashReachSeconds = 0.5f;
+
+    [SerializeField, Min(0.05f), Tooltip("집은 유물이 손으로 들어와 가방으로 사라지는 시간 (초)")]
+    private float stashPullSeconds = 0.25f;
+
+    // 내 가방에 들어 있는 작은 유물들. 바칠 때 종류로 찾는다. 판이 새로 시작되면 ResetToStart가 비운다.
+    // 정적 목록인 이유: 가방 창·ItemUser가 유물 오브젝트를 직접 모르기 때문이다. 항목은 많아야 둘이라 가볍다.
+    private static readonly System.Collections.Generic.List<HeavyRelic> stashedByMe = new System.Collections.Generic.List<HeavyRelic>(2);
+
+    [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics()
+    {
+        stashedByMe.Clear(); // 에디터에서 도메인 리로드를 끄고 실행해도 지난 판의 목록이 남지 않게
+    }
+
     private Phase phase = Phase.Resting;
+    private Vector3 baseScale = Vector3.one;
     private float phaseTime;
     private PlayerInteractor carrier;
     private Vector3 homePosition;
@@ -87,7 +114,14 @@ public class HeavyRelic : Interactable
     {
         homePosition = transform.position;
         homeRotation = transform.rotation;
+        baseScale = transform.localScale;
     }
+
+    /// <summary>이 유물의 종류 (번호로 정해진다. 서버 역할도 같은 규칙으로 종류를 정한다).</summary>
+    private RelicKind Kind => RelicRules.KindForIndex(relicId);
+
+    /// <summary>작은 유물이라 가방에 넣는지 (false면 두 팔로 안고 간다).</summary>
+    private bool IsSmall => RelicSizeInfo.IsSmall(Kind);
 
     private void Start()
     {
@@ -112,6 +146,21 @@ public class HeavyRelic : Interactable
     /// </summary>
     public void ApplyCarriedByOther(Transform carrierBody)
     {
+        if (phase == Phase.Stashed)
+        {
+            return; // 내가 가방에 넣은 유물: 서버가 돌려준 내 소식이다
+        }
+        if (IsSmall)
+        {
+            // 작은 유물은 남의 가방에 들어간 것이라 가슴 앞에 안 보인다. 내려놓거나 바치면 ApplyPlacedByOther가 다시 보여 준다.
+            if (carrier != null)
+            {
+                DetachFromLocalCarrier();
+            }
+            phase = Phase.StashedByOther;
+            gameObject.SetActive(false);
+            return;
+        }
         if (carrier != null)
         {
             DetachFromLocalCarrier();
@@ -138,6 +187,8 @@ public class HeavyRelic : Interactable
         {
             DetachFromLocalCarrier();
         }
+        ClearLocalStash(); // 내 가방에 있던 유물을 서버가 바닥에 내렸다 (나가기, 추방 등). 가방에서도 뺀다
+        RevealIfHidden();
         remoteCarrier = null;
         followsRemoteCarrier = false;
         enabled = false;
@@ -181,6 +232,7 @@ public class HeavyRelic : Interactable
     /// </summary>
     public void DropFromLeaver(out Vector3 position, out float yawDegrees)
     {
+        RevealIfHidden();
         remoteCarrier = null;
         followsRemoteCarrier = false;
         enabled = false;
@@ -198,6 +250,8 @@ public class HeavyRelic : Interactable
         {
             DetachFromLocalCarrier();
         }
+        ClearLocalStash();
+        RevealIfHidden();
         remoteCarrier = null;
         followsRemoteCarrier = false;
         enabled = false;
@@ -214,7 +268,23 @@ public class HeavyRelic : Interactable
             return authority != null && authority.IsInsideCamp(who.transform.position) ? "interact.deliver" : "interact.putdown";
         }
         // 추방된 "길 잃은 자"는 태양의 가면 조각을 들 수 없다. 안내 글자로 이유를 알린다 (방장도 한 번 더 막는다)
-        return ExileVoteAuthority.IsLocalPlayerExiled ? "interact.relic.exiled" : "interact.carry";
+        if (ExileVoteAuthority.IsLocalPlayerExiled)
+        {
+            return "interact.relic.exiled";
+        }
+        // 작은 유물은 "가방에 넣기", 큰 유물은 "들기"로 안내해서 줍기 전에 어떻게 다룰지 알게 한다.
+        if (IsSmall)
+        {
+            return IsStashBagFull() ? "interact.pickup.full" : "interact.stash";
+        }
+        return "interact.carry";
+    }
+
+    // 보물 칸이 가득인지 (작은 유물도 보물 칸을 쓴다).
+    private static bool IsStashBagFull()
+    {
+        PlayerInventory inventory = PlayerInventory.Local;
+        return inventory != null && inventory.Data != null && inventory.Data.GetLootFreeSpace() <= 0;
     }
 
     public override bool CanInteract(PlayerInteractor who)
@@ -238,9 +308,22 @@ public class HeavyRelic : Interactable
             who.FinishInteraction(this);
             return;
         }
+        bool small = IsSmall;
+        if (small && IsStashBagFull())
+        {
+            // 가방이 가득이라 손을 뻗지 않고 안내만 띄운다 (서버에 "내가 든다"를 알리기 전에 막는다)
+            PlayerInventory.Local.ShowNotice("loot.bagFull");
+            who.FinishInteraction(this);
+            return;
+        }
         if (authority == null || !authority.TryTakeRelic(who.PlayerId, relicId))
         {
             who.FinishInteraction(this); // 다른 사람이 먼저 들었다
+            return;
+        }
+        if (small)
+        {
+            BeginStashing(who);
             return;
         }
 
@@ -266,6 +349,18 @@ public class HeavyRelic : Interactable
         moveFromRotation = transform.rotation;
     }
 
+    public override void Interrupt(PlayerInteractor who)
+    {
+        // 작은 유물을 집으려 손을 뻗는 중에 맞으면 못 집는다 (서버에 내려놓았다고 알리고 제자리에 둔다).
+        // 손이 이미 닿아 끌려오는 중이면 그대로 끝낸다 (TreasurePickup과 같은 규칙).
+        if (phase == Phase.Lifting && IsSmall && carrier == who && phaseTime < stashReachSeconds)
+        {
+            DetachFromLocalCarrier();
+            authority.ReleaseRelic(who.PlayerId, relicId);
+            phase = Phase.Resting;
+        }
+    }
+
     private void Update()
     {
         phaseTime += Time.deltaTime;
@@ -273,6 +368,11 @@ public class HeavyRelic : Interactable
         if (followsRemoteCarrier)
         {
             FollowRemoteCarrier();
+            return;
+        }
+        if (phase == Phase.Lifting && IsSmall)
+        {
+            UpdateStashing();
             return;
         }
         if (phase == Phase.Lifting)
@@ -299,6 +399,184 @@ public class HeavyRelic : Interactable
                 FinishLowering();
             }
         }
+    }
+
+    // ---------------------------------------------------------------- 작은 유물: 집어서 가방에 넣기
+
+    // 서버가 "내가 든다"를 인정한 뒤: 한 손을 뻗어 집는다. 두 팔로 안지 않으므로 손은 바로 자유로워진다.
+    private void BeginStashing(PlayerInteractor who)
+    {
+        carrier = who;
+        phase = Phase.Lifting;
+        phaseTime = 0f;
+        enabled = true;
+        solidCollider.enabled = false;
+        AudioDirector.PlaySfx(SfxNames.Pickup, transform.position);
+
+        Vector3 away = who.transform.position - transform.position;
+        away.y = 0f;
+        Vector3 standPoint = transform.position + (away.sqrMagnitude > 0.0001f ? away.normalized : -transform.forward) * stashStandDistance;
+        who.BeginAction(true, standPoint, transform.position);
+        if (who.Pose != null)
+        {
+            who.Pose.SetPose(ActionPoseKind.OneHandReach, grip);
+        }
+        moveFromPosition = transform.position;
+        moveFromRotation = transform.rotation;
+    }
+
+    // 손을 뻗는 동안은 제자리, 닿으면 손으로 끌려오며 작아져 가방으로 들어간다 (TreasurePickup의 줍기와 같은 느낌).
+    private void UpdateStashing()
+    {
+        if (phaseTime < stashReachSeconds)
+        {
+            return;
+        }
+        float t = Mathf.Clamp01((phaseTime - stashReachSeconds) / stashPullSeconds);
+        float eased = Mathf.SmoothStep(0f, 1f, t);
+        Vector3 hand = carrier.Pose != null ? carrier.Pose.RightHandPosition : carrier.transform.position;
+        transform.position = Vector3.Lerp(moveFromPosition, hand, eased);
+        transform.localScale = baseScale * (1f - eased * 0.8f); // 손에 쥐어지며 작아진다. 번쩍임 없이
+        if (t >= 1f)
+        {
+            FinishStashing();
+        }
+    }
+
+    private void FinishStashing()
+    {
+        PlayerInteractor who = carrier;
+        enabled = false;
+        carrier = null;
+        if (who.Pose != null)
+        {
+            who.Pose.ClearPose(true); // 손을 등 뒤 배낭 쪽으로 가져가며 푼다 (넣는 동작)
+        }
+
+        PlayerInventory inventory = PlayerInventory.Local;
+        bool stored = RelicSizeInfo.TryGetItemKind(Kind, out ItemKind item) && inventory != null && inventory.Data != null
+                      && inventory.Data.TryAdd(item, 1, out int _);
+        if (!stored)
+        {
+            // 그 사이 가방이 찼다 (드문 경우). 서버에 "내려놓았다"를 알리고 제자리에 둔다.
+            transform.localScale = baseScale;
+            transform.position = moveFromPosition;
+            solidCollider.enabled = true;
+            authority.ReleaseRelic(who.PlayerId, relicId);
+            phase = Phase.Resting;
+            who.FinishInteraction(this);
+            return;
+        }
+
+        stashedByMe.Add(this);
+        phase = Phase.Stashed;
+        transform.localScale = baseScale;   // 다시 꺼낼 때 원래 크기로 나오게 (숨기기 전에 되돌린다)
+        gameObject.SetActive(false);        // 가방에 있는 동안 맵에서 숨긴다. 서버 장부에서는 계속 내가 든 유물이다
+        ShowStashCard(item);
+        who.FinishInteraction(this);
+    }
+
+    // 가방에 넣으면 "무슨 유물인지, 어떻게 바치는지"를 카드로 알린다 (이름과 설명은 가방 아이템 번역을 쓴다)
+    private static void ShowStashCard(ItemKind item)
+    {
+        PlayerInventory inventory = PlayerInventory.Local;
+        if (inventory != null)
+        {
+            inventory.ShowPickupCard(PlayerInventory.GetItemName(item), Localization.Get("item." + (int)item + ".desc"),
+                new Color(0.82f, 0.62f, 0.30f));
+        }
+    }
+
+    /// <summary>
+    /// 가방 창·ItemUser가 부른다: 야영지 안에서 가방의 작은 유물을 꺼내 바친다.
+    /// 성공하면 true. 실패하면 이유를 안내 글자 키로 돌려준다 (야영지 밖, 가방에 없음).
+    /// </summary>
+    public static bool TryDeliverStashed(PlayerInteractor who, ItemKind item, out string failNoticeKey)
+    {
+        failNoticeKey = null;
+        if (!RelicSizeInfo.TryGetRelicKind(item, out RelicKind kind))
+        {
+            return false;
+        }
+        HeavyRelic found = null;
+        for (int i = 0; i < stashedByMe.Count; i++)
+        {
+            if (stashedByMe[i] != null && stashedByMe[i].Kind == kind)
+            {
+                found = stashedByMe[i];
+                break;
+            }
+        }
+        if (found == null)
+        {
+            return false;
+        }
+        if (found.authority == null || !found.authority.IsInsideCamp(who.transform.position))
+        {
+            failNoticeKey = "relic.needCamp"; // 캠프 위치는 공개 정보라 이유를 알려 줘도 된다
+            return false;
+        }
+        found.DeliverFromBag(who, item);
+        return true;
+    }
+
+    // 가방에서 꺼내 발 앞 땅에 내려놓고, 바로 서버에 "바친다"를 요청한다 (큰 유물을 캠프에 내려놓는 것과 같은 규칙).
+    private void DeliverFromBag(PlayerInteractor who, ItemKind item)
+    {
+        PlayerInventory inventory = PlayerInventory.Local;
+        if (inventory == null || inventory.Data == null || !inventory.Data.TryRemove(item, 1))
+        {
+            return;
+        }
+        stashedByMe.Remove(this);
+
+        // 발 앞에 놓되, 그 자리가 캠프 밖이면(캠프 가장자리) 내 발밑에 놓는다.
+        Vector3 front = who.transform.position + who.transform.forward * 0.9f;
+        if (!authority.IsInsideCamp(front))
+        {
+            front = who.transform.position;
+        }
+        Vector3 ground = FindGround(front, out bool found);
+        Quaternion rotation = Quaternion.Euler(0f, who.transform.eulerAngles.y, 0f);
+        gameObject.SetActive(true);
+        transform.localScale = baseScale;
+        PlaceOnGroundOrHome(found ? ground : front, rotation, forceHome: false);
+        AudioDirector.PlaySfx(SfxNames.RelicLift, transform.position);
+
+        if (authority.TryDeliverRelic(who.PlayerId, relicId, transform.position))
+        {
+            phase = Phase.Delivered; // 캠프에 전시된다. 더는 못 든다.
+        }
+        else
+        {
+            authority.ReleaseRelic(who.PlayerId, relicId);
+            phase = Phase.Resting;
+        }
+    }
+
+    // 내 가방에 들어 있던 상태라면 가방에서 빼고 목록에서 지운다 (서버가 유물을 바닥에 내렸거나 판이 새로 시작될 때).
+    private void ClearLocalStash()
+    {
+        if (phase != Phase.Stashed)
+        {
+            return;
+        }
+        stashedByMe.Remove(this);
+        PlayerInventory inventory = PlayerInventory.Local;
+        if (inventory != null && inventory.Data != null && RelicSizeInfo.TryGetItemKind(Kind, out ItemKind item))
+        {
+            inventory.Data.TryRemove(item, 1);
+        }
+    }
+
+    // 숨겨져 있던 작은 유물을 다시 보이게 한다 (놓였다, 떨어졌다, 판이 새로 시작됐다).
+    private void RevealIfHidden()
+    {
+        if (!gameObject.activeSelf)
+        {
+            gameObject.SetActive(true);
+        }
+        transform.localScale = baseScale;
     }
 
     private void FinishLifting()
@@ -416,6 +694,7 @@ public class HeavyRelic : Interactable
         PlayerInteractor who = carrier;
         bool wasActing = phase != Phase.Carried;
         transform.SetParent(null, true);
+        transform.localScale = baseScale; // 작은 유물을 집다 만 경우 줄어든 크기를 되돌린다
         enabled = false;
         carrier = null;
         who.CarriedRelic = null;

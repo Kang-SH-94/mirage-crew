@@ -25,17 +25,34 @@ public static class WideTrapMix
         public TrapKind kind;
         public Vector3 position;
         public float yaw;
+        public bool hasBait;   // 미끼(보물·상자)가 있는 함정인가
+        public Vector2 bait;   // 미끼 자리 (위에서 본 좌표). 이 함정 둘레에 바위 둥지가 생긴다 (TrapGate)
 
         public Plan(TrapKind kind, Vector3 position, float yaw)
         {
             this.kind = kind;
             this.position = position;
             this.yaw = yaw;
+            hasBait = false;
+            bait = Vector2.zero;
+        }
+
+        public Plan(TrapKind kind, Vector3 position, float yaw, Vector2 bait)
+        {
+            this.kind = kind;
+            this.position = position;
+            this.yaw = yaw;
+            hasBait = true;
+            this.bait = bait;
         }
     }
 
-    /// <summary>계획대로 함정을 놓는다. 돌려받은 배열이 지역의 진짜 함정 목록이다.</summary>
-    public static Trap[] Build(Transform parent, TestMapMaterials materials, List<Plan> plans, bool indoor)
+    /// <summary>
+    /// 계획대로 함정을 놓는다. 돌려받은 배열이 지역의 진짜 함정 목록이다.
+    /// pathDistance: 레이아웃의 "길까지 거리" 함수. 주면 함정 종류별 배치 규칙(TrapGate)이 열린 땅의 함정에 바위 길목을 만든다.
+    /// </summary>
+    public static Trap[] Build(Transform parent, TestMapMaterials materials, List<Plan> plans, bool indoor,
+        Func<float, float, float> pathDistance = null)
     {
         Transform traps = new GameObject("Traps").transform;
         traps.SetParent(parent, false);
@@ -56,6 +73,9 @@ public static class WideTrapMix
             Transform support = TrapShapeBuilder.CreateSupport(plan.kind, shape, supports, materials);
             result[i] = TrapShapeBuilder.AddRealTrap(shape, plan.kind);
             TrapShapeBuilder.LinkSupport(result[i], support);
+            // 종류별 배치 규칙: 열린 땅이면 바위로 길목·둥지를 만든다 (CLAUDE.md 11번 "함정 배치")
+            Vector2? bait = plan.hasBait ? plan.bait : (Vector2?)null;
+            TrapGate.Apply(plan.kind, name, plan.position, plan.yaw, bait, pathDistance, indoor, shape.transform, supports, materials);
         }
         NatureDecorator.MarkStatic(supports.gameObject);
         return result;
@@ -72,6 +92,12 @@ public static class WideTrapMix
             TrapShapeBuilder.GetClearArea(plans[i].kind, out Vector3 localCenter, out float radius);
             Vector3 center = plans[i].position + Quaternion.Euler(0f, plans[i].yaw, 0f) * localCenter;
             clear.Add(new NatureDecorator.ClearSpot(new Vector2(center.x, center.z), radius));
+            if (plans[i].hasBait)
+            {
+                // 미끼 둘레 바위 둥지(TrapGate)가 설 자리: 함정과 미끼 가운데, 나무·바위가 들어오지 않게
+                Vector2 mid = (new Vector2(plans[i].position.x, plans[i].position.z) + plans[i].bait) * 0.5f;
+                clear.Add(new NatureDecorator.ClearSpot(mid, 5f));
+            }
         }
     }
 

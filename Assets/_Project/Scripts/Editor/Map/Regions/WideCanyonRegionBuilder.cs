@@ -120,7 +120,7 @@ public static class WideCanyonRegionBuilder
         }
         region.treasures = RegionContentBuilder.BuildTreasures(root, materials, treasurePositions.ToArray(), region.treasureKinds);
 
-        region.traps = WideTrapMix.Build(root, m, trapPlans, false);
+        region.traps = WideTrapMix.Build(root, m, trapPlans, false, WideCanyonLayout.DistanceFromPaths);
         region.fakeTrapSpots = RegionContentBuilder.CreateSpots(root, "FakeTrapSpot", new[]
         {
             Ground(WideCanyonLayout.BesidePath(WideCanyonLayout.MainPath, 2, 0.5f, 0f)),
@@ -707,7 +707,7 @@ public static class WideCanyonRegionBuilder
             NatureDecorator.CreateMeshObject("RingStone", camp, stone, m.boulder, LocalGround(camp, at) + Vector3.up * 0.05f,
                 Quaternion.Euler(0f, k * 40f, 0f), new Vector3(0.17f, 0.12f, 0.15f) * size, local: true);
         }
-        FireBuilder.BuildFire(camp, LocalGround(camp, Vector2.zero), size, m, 1.8f, 7f);
+        FireBuilder.BuildFire(camp, LocalGround(camp, Vector2.zero), size, m, 1.8f, 7f, withSound: true);
     }
 
     private static void BuildSeatLogs(Transform camp, int count, float distance, int seed)

@@ -7,6 +7,7 @@
 // 이 스크립트는 스스로 판단하지 않는다. RunDirector가 "출발했다"고 할 때 문을 열고 장애물을 세울 뿐이다.
 // 그래서 방장·참가자 PC 모두에서 같은 결과가 나온다 (언제 출발할지는 방장 PC 코드가 정해서 보낸다).
 // =============================================================================
+using System;
 using UnityEngine;
 
 public class RunWaypoint : MonoBehaviour
@@ -36,6 +37,9 @@ public class RunWaypoint : MonoBehaviour
 
     /// <summary>여기서 이미 출발했는지. 캠프 출구의 매듭 울타리(KnotFence)가 "풀 수 있는지"를 볼 때 쓴다.</summary>
     public bool HasDeparted { get; private set; }
+
+    /// <summary>여기서 출발한 순간 (모든 PC). 여럿이 할 때 캠프 출구 매듭이 저절로 풀리는 데 쓴다 (KnotFence).</summary>
+    public event Action Departed;
 
     /// <summary>이 위치가 모이는 범위 안인지. 높이는 빼고 바닥 거리만 잰다.</summary>
     public bool Contains(Vector3 position)
@@ -73,6 +77,7 @@ public class RunWaypoint : MonoBehaviour
         {
             backBarrier.SetActive(true);
         }
+        Departed?.Invoke();
     }
 
     // 씬 화면(Scene 창)에서 모이는 범위를 초록 원으로 보여 준다. 게임 화면과 빌드에는 그려지지 않는다.

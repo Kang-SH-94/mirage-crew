@@ -305,7 +305,7 @@ public static class WideSaltFlatsRegionBuilder
         {
             float yaw = WideRegionKit.YawTowardPath(paths, spots[i]) + i * 37f;
             result[i] = TrapPlacer.Place(kinds[i], "Trap_" + (i + 1) + "_" + kinds[i], traps, supports, m,
-                WideRegionKit.Ground(spots[i]), yaw);
+                WideRegionKit.Ground(spots[i]), yaw, pathDistance: (x, z) => WideRegionKit.DistanceFromPaths(paths, x, z, out _));
         }
         return result;
     }

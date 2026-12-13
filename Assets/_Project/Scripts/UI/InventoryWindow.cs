@@ -252,6 +252,8 @@ public class InventoryWindow : GameplayPanel
             case ItemKind.Flare:
             case ItemKind.ForgedMarker:
             case ItemKind.TruthPowder:
+            case ItemKind.RelicMask:      // 작은 유물: [사용] = 야영지에서 꺼내 바친다
+            case ItemKind.RelicStarDisc:
                 return true;
             default:
                 return false;
@@ -382,7 +384,7 @@ public class InventoryWindow : GameplayPanel
         }
         if (lootSummaryText != null)
         {
-            lootSummaryText.text = string.Format(Localization.Get("inventory.lootSummary"), data.GetLootTotal(), data.LootCapacity);
+            lootSummaryText.text = string.Format(Localization.Get("inventory.lootSummary"), data.GetSackTotal(), data.LootCapacity); // 작은 유물도 칸을 쓴다
         }
     }
 
@@ -402,7 +404,7 @@ public class InventoryWindow : GameplayPanel
         }
         detailCount.gameObject.SetActive(true);
         detailName.text = PlayerInventory.GetItemName(kind);
-        detailCount.text = ItemKindInfo.IsLoot(kind)
+        detailCount.text = ItemKindInfo.UsesLootSlot(kind)
             ? string.Format(Localization.Get("inventory.lootCount"), count)
             : string.Format(Localization.Get("inventory.carrying"), count, data.GetMax(kind));
         detailDescription.text = Localization.Get("item." + (int)kind + ".desc");

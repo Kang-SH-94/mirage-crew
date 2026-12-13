@@ -169,4 +169,62 @@ public class RunProgressTests
         Assert.IsFalse(run.SkipAhead(1f));
         Assert.AreEqual(1, run.TargetWaypoint);
     }
+
+    // ---------------------------------------------------------------- 출발 준비 (여럿일 때 캠프 깃발에서 E)
+
+    [Test]
+    public void Crew_WaitsUntilEveryoneIsReady_ThenDepartsAtOnce()
+    {
+        RunProgress run = new RunProgress(4, 0f, 3f); // 원정 맵 기본: 모두 준비하면 0초 뒤 출발
+
+        Assert.AreEqual(RunStep.None, run.Tick(0f, 3, 3, 0), "모두 모였어도 아무도 준비 안 했으면 기다린다");
+        Assert.AreEqual(RunStep.None, run.Tick(1f, 3, 3, 2), "3명 중 2명만 준비했으면 기다린다");
+        Assert.AreEqual(RunPhase.Exploring, run.Phase);
+
+        Assert.AreEqual(RunStep.CountdownStarted, run.Tick(2f, 3, 3, 3));
+        Assert.AreEqual(RunStep.Departed, run.Tick(2.25f, 3, 3, 3), "초를 세지 않고 다음 확인에서 바로 출발한다");
+        Assert.AreEqual(1, run.TargetWaypoint);
+    }
+
+    [Test]
+    public void Crew_SomeoneCancelsReady_StopsDeparture()
+    {
+        RunProgress run = new RunProgress(4, 2f, 3f); // 준비 뒤 2초를 세는 설정
+        run.Tick(0f, 2, 2, 2);
+
+        Assert.AreEqual(RunStep.CountdownCancelled, run.Tick(1f, 2, 2, 1), "한 명이 준비를 취소하면 멈춘다");
+        Assert.AreEqual(RunPhase.Exploring, run.Phase);
+        Assert.AreEqual(0, run.TargetWaypoint);
+    }
+
+    [Test]
+    public void Crew_ReadyButNotEveryoneInside_DoesNotDepart()
+    {
+        RunProgress run = new RunProgress(4, 0f, 3f);
+
+        // 준비 인원은 "캠프 안에서 준비한 사람"만 센다. 두 명이 준비했어도 한 명이 밖이면 출발하지 않는다.
+        Assert.AreEqual(RunStep.None, run.Tick(0f, 2, 3, 2));
+        Assert.AreEqual(RunPhase.Exploring, run.Phase);
+    }
+
+    [Test]
+    public void Solo_DoesNotNeedReady()
+    {
+        RunProgress run = new RunProgress(4, 0f, 3f);
+
+        // 혼자면 깃발을 누르지 않아도 도착하면 출발한다 (매듭은 직접 푼다)
+        Assert.AreEqual(RunStep.CountdownStarted, run.Tick(0f, 1, 1, 0));
+        Assert.AreEqual(RunStep.Departed, run.Tick(0.25f, 1, 1, 0));
+    }
+
+    [Test]
+    public void Exit_DoesNotNeedReady_EvenWithCrew()
+    {
+        RunProgress run = new RunProgress(2, 0f, 3f);
+        run.SkipAhead(0f); // 바로 탈출구로
+
+        // 탈출구는 모이기만 하면 탈출까지 센다 (준비 인원 0이어도)
+        Assert.AreEqual(RunStep.CountdownStarted, run.Tick(1f, 3, 3, 0));
+        Assert.AreEqual(RunStep.Escaped, run.Tick(4f, 3, 3, 0));
+    }
 }

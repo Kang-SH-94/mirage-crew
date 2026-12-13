@@ -3,6 +3,9 @@
 // 역할: 밧줄 매듭으로 묶인 나무 울타리 문. E를 길게 눌러(약 2.5초) 매듭을 풀면 문이 젖혀 열린다.
 //       캠프 출구 문으로 쓸 때는 "모두 모닥불에 모여 출발 초 세기가 끝나야" 풀 수 있다 (lockedByWaypoint).
 //       잠겨 있으면 다가갔을 때 어떻게 여는지 안내가 뜬다 (CLAUDE.md 11번: 막는 물체는 여는 법이 보여야 한다).
+//       여럿이 할 때는 모두 캠프 깃발에서 출발 준비를 마치면 출발과 함께 매듭이 저절로 풀린다
+//       (2026-12-13 사용자: 10초 기다리기 대신 상호작용. 모두 준비했는데 또 2.5초를 누르게 하지 않는다).
+//       혼자 하기는 예전처럼 직접 매듭을 푼다 (도착하면 바로 출발해서 풀 수 있게 된다).
 // 붙이는 곳: 울타리 문 가운데의 매듭 오브젝트 (맵 빌더가 만든다).
 //
 // 푸는 동안 다른 사람이 지켜 주는 장면은 몬스터가 들어오면 생긴다. 지금은 푸는 동작만 있다.
@@ -30,6 +33,9 @@ public class KnotFence : FenceGimmick
     [SerializeField, Tooltip("푸는 동안 1인칭 시선을 매듭 쪽으로 모은다 (마우스로 딴 곳을 보면 손이 허공을 비틀어 보였다)")]
     private bool focusViewWhileUntying = true;
 
+    [SerializeField, Tooltip("여럿이 할 때 모두 출발 준비를 마쳐 출발하면 매듭이 저절로 풀린다 (기능 스위치). 끄면 출발 뒤 누군가 직접 푼다")]
+    private bool autoOpenOnCrewDepart = true;
+
     private Vector3 knotBaseScale;
     private Quaternion knotBaseRotation;
     private Vector3 knotBasePosition;
@@ -46,7 +52,41 @@ public class KnotFence : FenceGimmick
 
     public override string GetPromptKey(PlayerInteractor who)
     {
-        return IsLocked ? "interact.fenceLocked" : "interact.untie";
+        if (!IsLocked)
+        {
+            return "interact.untie";
+        }
+        // 여럿이면 "모두 깃발에서 출발 준비하면 풀려요", 혼자면 예전 안내
+        return Director != null && Director.IsCrewPlay ? "interact.fenceLockedCrew" : "interact.fenceLocked";
+    }
+
+    // Start가 아니라 Awake: FenceDirector가 시작할 때 울타리를 꺼 두므로(enabled = false) Start는 불리지 않을 수 있다.
+    // Awake는 스크립트가 꺼져 있어도 오브젝트가 켜질 때 한 번 불린다.
+    private void Awake()
+    {
+        if (lockedByWaypoint != null)
+        {
+            lockedByWaypoint.Departed += HandleWaypointDeparted;
+        }
+    }
+
+    protected override void OnDestroy()
+    {
+        base.OnDestroy();
+        if (lockedByWaypoint != null)
+        {
+            lockedByWaypoint.Departed -= HandleWaypointDeparted;
+        }
+    }
+
+    // 이 캠프에서 출발했다 (모든 PC에서 불린다). 여럿이면 방장 PC가 매듭을 열고 모두에게 알린다.
+    // 참가자 PC에서는 ServerOpenByRun이 아무 일도 안 하고, 방장의 "열렸다" 알림으로 열린다.
+    private void HandleWaypointDeparted()
+    {
+        if (autoOpenOnCrewDepart && Director != null && Director.IsCrewPlay && !IsOpen)
+        {
+            Director.ServerOpenByRun(FenceId);
+        }
     }
 
     public override bool CanInteract(PlayerInteractor who)

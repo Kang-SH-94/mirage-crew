@@ -30,12 +30,17 @@ public enum ItemKind
     ForgedMarker = 11,   // 위조 표식: 발치에 길표식 화살을 세운다. 누가 세웠는지 모른다 (믿고 따라갈지는 각자 판단)
     TruthPowder = 12,    // 진실의 가루: 지금 내가 환각 중인지 서버에 한 번 물어본다. 답은 나에게만 온다
     PickpocketGloves = 13, // 소매치기 장갑: 있으면 동료 등 뒤에서 배낭을 몰래 뒤질 수 있다. 한 번 뒤지면 하나 닳는다 (누가 샀는지 모른다)
+
+    // ---- 작은 유물 (14~15): 가방에 넣어 다닐 수 있는 유물. 야영지에서 꺼내 바치면 길잡이·속삭임 보상이 된다 (팔 수는 없다) ----
+    // 큰 유물(석판, 우상 머리)은 가방에 안 들어가서 여기 없다. 어떤 유물이 작은지는 RelicSizeInfo가 정한다.
+    RelicMask = 14,      // 금이 간 가면 조각
+    RelicStarDisc = 15,  // 별자리 원반
 }
 
 public static class ItemKindInfo
 {
     /// <summary>종류 개수 (None 포함). 배열 크기로 쓴다.</summary>
-    public const int Count = 14;
+    public const int Count = 16;
 
     /// <summary>보물 종류 번호의 시작과 끝 (ItemKind.OldCoins ~ ItemKind.IdolFragment).</summary>
     public const int FirstLoot = 4;
@@ -46,6 +51,23 @@ public static class ItemKindInfo
     {
         int value = (int)kind;
         return value >= FirstLoot && value <= LastLoot;
+    }
+
+    /// <summary>작은 유물 종류 번호의 시작과 끝 (ItemKind.RelicMask ~ ItemKind.RelicStarDisc).</summary>
+    public const int FirstRelic = 14;
+    public const int LastRelic = 15;
+
+    /// <summary>가방에 든 작은 유물인지. 보물 칸(보물 가방)을 같이 쓰지만 팔 수는 없다.</summary>
+    public static bool IsRelic(ItemKind kind)
+    {
+        int value = (int)kind;
+        return value >= FirstRelic && value <= LastRelic;
+    }
+
+    /// <summary>보물 칸(보물 가방)을 차지하는 종류인지: 보물 + 작은 유물.</summary>
+    public static bool UsesLootSlot(ItemKind kind)
+    {
+        return IsLoot(kind) || IsRelic(kind);
     }
 
     /// <summary>번호가 올바른 종류인지. 네트워크로 받은 값을 믿기 전에 확인한다.</summary>

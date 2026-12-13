@@ -316,7 +316,7 @@ public static class WideMineRegionBuilder
         for (int i = 0; i < spots.Count; i++)
         {
             result[i] = TrapPlacer.Place(kinds[i], "Trap_" + (i + 1) + "_" + kinds[i], traps, supports, m,
-                WideRegionKit.Ground(spots[i]), yaws[i]);
+                WideRegionKit.Ground(spots[i]), yaws[i], pathDistance: (x, z) => WideRegionKit.DistanceFromPaths(paths, x, z, out _));
         }
         return result;
     }
