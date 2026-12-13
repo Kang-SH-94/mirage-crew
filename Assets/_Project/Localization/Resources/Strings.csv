@@ -114,7 +114,7 @@ monster.stolen,"모래 도둑 여우가 {0} 골드를 물고 달아났다! (-{0}
 monster.stolen.empty,"모래 도둑 여우가 주머니를 뒤졌지만 빈털터리라 그냥 달아났다","A sand fox rummaged through your pouch, found nothing, and ran off","砂ギツネが袋をあさったが空っぽで逃げていった","沙狐翻了你的钱袋，发现是空的就跑了"
 monster.recovered,"돈 주머니를 주웠다: {0} 골드 (나만 보임)","Picked up a money pouch: {0} gold (only you can see)","お金の袋を拾った：{0} ゴールド（自分だけ見える）","捡到钱袋：{0} 金币（仅自己可见）"
 monster.grabbed,"상자에 물렸다! 옆에서 동료가 E를 누르고 있으면 빨리 풀려난다","The chest bit you! A friend holding E beside it can pry you free","箱に噛まれた！仲間がそばでEを長押しすれば早く抜け出せる","被箱子咬住了！同伴在旁边长按E能更快救你出来"
-monster.lanternOut,"빛먹이 떼가 랜턴 불을 꺼뜨렸다! 다시 켜질 때까지 어둡다\n떼가 오면 오른쪽 클릭으로 랜턴을 들어 쫓자","The light-eater swarm snuffed your lantern! It stays dark for a while\nRaise your lantern (right click) to drive them off","光食いの群れがランタンの火を消した！しばらく暗い\n群れが来たら右クリックでランタンを掲げて追い払おう","噬光虫群熄灭了你的提灯！会暗一阵子\n虫群靠近时按右键举起提灯驱赶"
+monster.lanternOut,"빛먹이 떼가 랜턴 유리에 달라붙어 불을 덮었다! 다시 켜질 때까지 어둡다\n떼가 오면 오른쪽 클릭으로 랜턴을 들어 쫓자","The light-eater swarm smothered your lantern glass! It stays dark for a while\nRaise your lantern (right click) to drive them off","光食いの群れがランタンのガラスに群がって火を覆った！しばらく暗い\n群れが来たら右クリックでランタンを掲げて追い払おう","噬光虫群扑满提灯玻璃，把火捂灭了！会暗一阵子\n虫群靠近时按右键举起提灯驱赶"
 monster.hit.goat,"뿔바위 산양에게 들이받혔다! 체력 -{0}\n발 구르기가 보이면 옆으로 피하자","Rammed by a horn goat! -{0} health\nWhen it stamps, dodge sideways","ツノイワヤギに突き飛ばされた！体力 -{0}\n足踏みが見えたら横によけよう","被角岩山羊撞飞了！生命 -{0}\n看到它跺脚就往旁边躲"
 monster.hit.swarm,"빛먹이 떼에게 물렸다! 체력 -{0}","Bitten by the light-eater swarm! -{0} health","光食いの群れに噛まれた！体力 -{0}","被噬光虫群咬了！生命 -{0}"
 monster.hit.statue,"수호 석상에게 밀쳐졌다! 체력 -{0}\n석상은 누군가 쳐다보는 동안 움직이지 못한다","Shoved by the watcher statue! -{0} health\nIt can't move while someone is looking at it","守護石像に突き飛ばされた！体力 -{0}\n誰かが見ている間は動けない","被守护石像推开了！生命 -{0}\n有人盯着时它动不了"

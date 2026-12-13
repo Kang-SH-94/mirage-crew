@@ -1,6 +1,7 @@
 // =============================================================================
 // LightEatersBrain.cs
 // 역할: 빛먹이 떼의 두뇌. 어둠 속 작은 생물 무리가 랜턴 불빛 쪽으로 몰려와 불을 꺼뜨린다.
+//       닿으면 랜턴 유리에 달라붙어 불을 덮어 끈다 (맨손이면 대신 몸을 조금 문다).
 //       누군가 랜턴을 들어 올리면(우클릭) 그 불빛을 피해 물러난다. 한 명이 비춰 주는 동안 다른 사람이 지나가는 협력.
 // 붙이는 곳: 어디에도 붙이지 않는다. MonsterDirector가 만든다.
 //
@@ -99,8 +100,16 @@ public class LightEatersBrain : MonsterBrain
             {
                 return; // 신기루 떼: 닿는 순간 흩어져 사라진다. 랜턴은 그대로.
             }
-            world.SnuffLantern(target, Rules.snuffSeconds);
-            world.HurtPlayer(target, kind, Rules.damage, BodyCenter, HitStyle.Sting, Vector3.zero);
+            // 랜턴을 들었으면 유리에 달라붙어 불을 덮는다 (피해 없음, 나방이 덮는 모습은 LanternSmotherView).
+            // 맨손이면 노릴 불빛이 없어 몸을 문다 (랜턴은 그대로). 두 결과를 나눠 "물어서 꺼졌다"로 읽히지 않게 한다.
+            if (MonsterRuleMath.LightEatersSmotherLantern(target.IsLanternHeld))
+            {
+                world.SnuffLantern(target, Rules.snuffSeconds);
+            }
+            else
+            {
+                world.HurtPlayer(target, kind, Rules.damage, BodyCenter, HitStyle.Sting, Vector3.zero);
+            }
             BeginFlee(target.Position, Rules.scatterSeconds); // 배불러서 흩어진다
         }
     }

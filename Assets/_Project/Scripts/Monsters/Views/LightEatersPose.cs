@@ -13,6 +13,9 @@ public class LightEatersPose : MonsterPose
     [SerializeField, Tooltip("작은 생물 하나하나")] private Transform[] critters;
     [SerializeField, Tooltip("떼가 떠 있는 높이 (땅에서)")] private float flyHeight = 1.3f;
 
+    /// <summary>나방 하나의 모양 (랜턴 유리에 달라붙는 모습을 만들 때 복사한다, LanternSmotherView). 없으면 null.</summary>
+    public Transform CritterTemplate => critters != null && critters.Length > 0 ? critters[0] : null;
+
     private float spread = 0.9f;
     private Vector3[] restScale;
 

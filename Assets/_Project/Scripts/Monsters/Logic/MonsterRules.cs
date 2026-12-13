@@ -125,11 +125,11 @@ public class LightEaterRules
     public float repelRadius = 6f;
     [Tooltip("물러나는 속도")]
     public float fleeSpeed = 4.5f;
-    [Tooltip("이 거리 안에 닿으면 랜턴을 꺼뜨린다")]
+    [Tooltip("이 거리 안에 닿으면 랜턴 유리에 달라붙어 불을 덮는다 (맨손이면 문다)")]
     public float contactRadius = 1.4f;
     [Tooltip("랜턴이 꺼져 있는 시간")]
     public float snuffSeconds = 8f;
-    [Tooltip("닿을 때 피해 (작게)")]
+    [Tooltip("맨손일 때 닿으면 무는 피해 (작게). 랜턴을 들었으면 피해 없이 불만 덮는다")]
     public int damage = 5;
     [Tooltip("랜턴을 꺼뜨린 뒤, 또는 돌에 맞은 뒤 흩어져 있는 시간")]
     public float scatterSeconds = 5f;

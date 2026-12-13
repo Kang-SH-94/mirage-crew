@@ -159,6 +159,14 @@ public class MonsterRuleTests
     }
 
     [Test]
+    public void LightEaters_SmotherHeldLantern_BiteOnlyBareHanded()
+    {
+        // 테스트 지적: "문다고 꺼진다니 이상해". 랜턴을 들었으면 덮어서 끄고(피해 없음), 맨손이면 문다(랜턴 그대로)
+        Assert.IsTrue(MonsterRuleMath.LightEatersSmotherLantern(true));
+        Assert.IsFalse(MonsterRuleMath.LightEatersSmotherLantern(false));
+    }
+
+    [Test]
     public void Fox_RespawnsAtDifferentDenAndNotTooSoon()
     {
         for (int current = 0; current < 3; current++)
