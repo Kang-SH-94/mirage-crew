@@ -87,6 +87,8 @@ public static class CaveRegionBuilder
     public static RegionBuildResult Build(Transform parent, Vector3 origin, TestMapMaterials materials)
     {
         RegionMeshKit.ResetCache();
+        RegionDeadEnds.Clear();
+        RegionDeadEnds.Add("동쪽 곁굴", DeadEndReason.ChalkMarked); // 들머리에 분필 X, 끝에는 자주 보상
         Transform root = new GameObject("Region_Cave").transform;
         root.SetParent(parent, false);
         root.position = origin;

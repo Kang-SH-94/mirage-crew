@@ -45,9 +45,15 @@ public static class RegionSanityCheck
         int openings = result.style != RegionStyle.Cave ? 0
             : CaveTunnelKit.Current != null ? CaveTunnelKit.Current.CountOpenings() : CaveRegionBuilder.CountOpenings();
 
-        string summary = "[지역 점검] " + label + ": 떠 있는 물체 " + floating.Count + "곳"
+        // 이유 없는 막다른 길 (DeadEndPolicy): 길이 이유 없이 막히면 안 된다 (2026-12-13 테스트 지적)
+        List<string> deadEnds = DeadEndPolicy.FindUnexplained(RegionDeadEnds.Names, RegionDeadEnds.Reasons);
+        for (int i = 0; i < deadEnds.Count; i++)
+        {
+            Debug.LogWarning("[지역 점검] " + label + ": 이유 없는 막다른 길: " + deadEnds[i]);
+        }
+        string summary = "[지역 점검] " + label + ": 이유 없는 막다른 길 " + deadEnds.Count + "곳, 떠 있는 물체 " + floating.Count + "곳"
             + (result.style == RegionStyle.Cave ? ", 뚫린 곳 " + openings + "곳" : "");
-        if (floating.Count == 0 && openings == 0)
+        if (floating.Count == 0 && openings == 0 && deadEnds.Count == 0)
         {
             Debug.Log(summary);
         }
@@ -59,7 +65,9 @@ public static class RegionSanityCheck
                 Debug.LogWarning("  떠 있음: " + floating[i]);
             }
         }
-        return floating.Count + openings;
+        int total = floating.Count + openings + deadEnds.Count;
+        RegionDeadEnds.Clear(); // 다음 지역(넓은 지역 등 표를 쓰지 않는 빌더)에 남지 않게 비운다
+        return total;
     }
 
     // 1단계: 충돌체(바닥·벽·천장·다른 물체)에 닿은 물체를 "붙어 있음"으로 표시한다.

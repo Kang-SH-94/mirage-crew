@@ -39,6 +39,10 @@ public static class DungeonRegionBuilder
         origin = regionOrigin;
         m = materials;
         zones.Clear();
+        RegionDeadEnds.Clear();
+        // 막다른 길과 그 이유 (DeadEndPolicy): 무너진 복도는 숨을 곳, 창고 방은 상자 뒤 보물
+        RegionDeadEnds.Add("서쪽 무너진 복도", DeadEndReason.HidingPlace);
+        RegionDeadEnds.Add("동쪽 창고 방", DeadEndReason.Treasure);
         Transform root = new GameObject("Region_Dungeon").transform;
         root.SetParent(parent, false);
         root.position = origin;
@@ -63,7 +67,7 @@ public static class DungeonRegionBuilder
         {
             style = RegionStyle.Dungeon,
             root = root,
-            entrance = W(0f, 0f, 3.2f), // 사다리 구멍(z 0.5~1.9) 바로 앞. 돌아보면 구멍과 사다리가 보인다
+            entrance = W(0f, 0f, 3.2f), // 닫힌 쪽문(z 0.6~2.0) 바로 앞. 돌아보면 올라온 쪽문이 보인다
             exit = W(0f, 1f, 58.6f),
             groundHeight = GroundHeight,
             look = RegionLightingSetup.CreateLook(RegionStyle.Dungeon, materials),
@@ -86,23 +90,20 @@ public static class DungeonRegionBuilder
 
     // ------------------------------------------------------------------ 방들 (설계도)
 
-    // 입구 홀: x -5~5, z 0~10, 바닥 0, 천장 4. 남쪽 구석 바닥에 들어온 구멍(사다리 구멍)이 있다.
-    // 앞 지역(동굴)에서 사다리를 타고 올라와 이 구멍으로 나온다. 예전에는 남쪽 벽에 문과 올라가는 계단을 두었는데,
-    // 사다리로 올라왔는데 뒤에 문과 계단이 있어 길이 말이 안 됐고(테스트 지적), 문짝에 문틀·경첩이 없고 구멍 크기도 안 맞았다.
-    // 이제 돌아보면 "저 구멍으로 사다리를 타고 올라왔고, 아래 굴은 무너진 돌로 메워졌다"가 보인다
-    // (CLAUDE.md 11번: 도착한 곳은 떠난 곳과 짝이 되는 모양, 되돌아가기를 막을 때는 보이는 이유).
-    private const float HatchX = 0.8f;      // 구멍 가로 반폭 (사다리 폭 0.5m + 여유)
-    private const float HatchZ0 = 0.5f;     // 구멍 남쪽 끝 (남쪽 벽 안쪽 면 z 0.3에서 20cm 띄운 돌 턱)
-    private const float HatchZ1 = 1.9f;     // 구멍 북쪽 끝
-    private const float HatchFillTop = -0.95f; // 구멍 속 무너진 돌 윗면 (점프 1.2m로 나올 수 있는 깊이)
+    // 입구 홀: x -5~5, z 0~10, 바닥 0, 천장 4. 남쪽 구석 바닥에 닫힌 쪽문(아래 BuildArrivalTrapdoor)이 있다.
+    // 앞 지역(동굴)에서 사다리를 타고 올라와 이 문으로 나온다.
+    // 2026-12-13 테스트 지적: "여기는 길이 막힐 이유가 없어. 길이 막히는 이벤트가 없거나 내려와서 올라가는 길이 없는 경우 등 이유가 없으면 막히면 안 돼."
+    //   예전에는 바닥 구멍을 무너진 돌로 메우고 사다리를 벽에 기대 세웠다. 돌로 막힌 구멍과 어디로도 안 이어지는 사다리가
+    //   "가려 했는데 이유 없이 막힌 길"로 읽혔다. 이제 구멍·돌·사다리를 없애고, 바닥에 평평하게 닫힌 쪽문만 둔다.
+    //   쪽문은 길이 아니라 "올라온 자리" 표시라서 막힌 길로 읽히지 않는다 (CLAUDE.md 11번 "막힌 길은 이유가 보여야 한다").
+    private const float TrapdoorX = 0.8f;   // 쪽문 가로 반폭
+    private const float TrapdoorZ0 = 0.6f;  // 쪽문 남쪽 끝
+    private const float TrapdoorZ1 = 2.0f;  // 쪽문 북쪽 끝
+    private const float TrapdoorHeight = 0.04f; // 바닥에서 솟은 높이 (발에 걸리지 않게 충돌체 없음)
 
     private static void BuildEntryHall()
     {
-        // 바닥: 구멍 자리만 비우고 네 조각으로 깐다 (천장·벽은 보통 방과 같다)
-        RegionMeshKit.Block("Floor", parentForParts, W(-5f, -SlabThickness, HatchZ1), W(5f, 0f, 10f), m.path);
-        RegionMeshKit.Block("Floor", parentForParts, W(-5f, -SlabThickness, 0f), W(5f, 0f, HatchZ0), m.path);
-        RegionMeshKit.Block("Floor", parentForParts, W(-5f, -SlabThickness, HatchZ0), W(-HatchX, 0f, HatchZ1), m.path);
-        RegionMeshKit.Block("Floor", parentForParts, W(HatchX, -SlabThickness, HatchZ0), W(5f, 0f, HatchZ1), m.path);
+        RegionMeshKit.Block("Floor", parentForParts, W(-5f, -SlabThickness, 0f), W(5f, 0f, 10f), m.path);
         RegionMeshKit.Block("Ceiling", parentForParts, W(-5f, 4f, 0f), W(5f, 4f + SlabThickness, 10f), m.cliffRock);
         AddZone(-5f, 5f, 0f, 10f, 0f, 0f, false);
 
@@ -110,78 +111,34 @@ public static class DungeonRegionBuilder
         WallAlongZ("HallWest", -5f, 0f, 10f, 0f, 4f);
         WallAlongZ("HallEast", 5f, 0f, 10f, 0f, 4f);
         WallAlongX("HallNorth", 10f, -5f, 5f, 0f, 4f, new Gap(-2f, 2f, 4f));
-        BuildArrivalHatch();
+        BuildArrivalTrapdoor();
     }
 
-    // 사다리 구멍: 둘레 돌 턱 + 아래로 이어지는 돌 굴(속이 보이는 벽) + 굴을 메운 무너진 돌 + 돌 속에서 솟은 사다리 윗부분.
-    // 사다리는 남쪽 벽에 기대고 말뚝·밧줄로 묶였다 (동굴의 사다리와 같은 모양·재질). 아래가 묻혀 오를 수 없다 (LadderZone 없음).
-    private static void BuildArrivalHatch()
+    // 바닥에 닫힌 나무 쪽문: 널빤지 위에 쇠띠 둘, 고리 손잡이, 남쪽 경첩. 충돌체 없음 (4cm라 걸어서 넘는다).
+    private static void BuildArrivalTrapdoor()
     {
-        float shaftBottom = -2.6f;
-        float shaftWall = 0.5f;
-        // 구멍 아래 굴 벽은 동굴의 나가는 굴뚝과 같은 바위 (사다리로 올라온 굴이 이어진다. 테스트 지적: 올라온 뒤 디자인이 안 맞았다).
-        // 구멍 테(아래 HatchCurb)는 동굴 꼭대기 테와 같은 마름돌이다.
-        Material shaftRock = TestMapMaterials.CreateOrLoad(RegionStyle.Cave).cliffRock;
-        // 구멍 아래 굴 벽 네 면 (바닥 판 밑부터 무너진 돌 아래까지 꽉 찬 돌). 들여다봐도 빈 공간이 없다.
-        RegionMeshKit.Block("HatchShaft", parentForParts, W(-HatchX - shaftWall, shaftBottom, HatchZ0 - shaftWall), W(-HatchX, -SlabThickness + 0.01f, HatchZ1 + shaftWall), shaftRock);
-        RegionMeshKit.Block("HatchShaft", parentForParts, W(HatchX, shaftBottom, HatchZ0 - shaftWall), W(HatchX + shaftWall, -SlabThickness + 0.01f, HatchZ1 + shaftWall), shaftRock);
-        RegionMeshKit.Block("HatchShaft", parentForParts, W(-HatchX, shaftBottom, HatchZ0 - shaftWall), W(HatchX, -SlabThickness + 0.01f, HatchZ0), shaftRock);
-        RegionMeshKit.Block("HatchShaft", parentForParts, W(-HatchX, shaftBottom, HatchZ1), W(HatchX, -SlabThickness + 0.01f, HatchZ1 + shaftWall), shaftRock);
-        // 바닥 판 두께 구간의 구멍 안쪽 면도 같은 돌 (판 단면이 길 바닥 재질로 보이지 않게 얇게 덧댄다)
-        RegionMeshKit.Block("HatchLip", parentForParts, W(-HatchX, -SlabThickness, HatchZ0), W(-HatchX + 0.04f, 0f, HatchZ1), shaftRock, RegionMeshKit.ColliderKind.None, false);
-        RegionMeshKit.Block("HatchLip", parentForParts, W(HatchX - 0.04f, -SlabThickness, HatchZ0), W(HatchX, 0f, HatchZ1), shaftRock, RegionMeshKit.ColliderKind.None, false);
-        RegionMeshKit.Block("HatchLip", parentForParts, W(-HatchX, -SlabThickness, HatchZ0), W(HatchX, 0f, HatchZ0 + 0.04f), shaftRock, RegionMeshKit.ColliderKind.None, false);
-        RegionMeshKit.Block("HatchLip", parentForParts, W(-HatchX, -SlabThickness, HatchZ1 - 0.04f), W(HatchX, 0f, HatchZ1), shaftRock, RegionMeshKit.ColliderKind.None, false);
-        // 둘레 돌 턱: 낮은 마름돌 테 (발에 걸리지 않게 8cm). 구멍이 바닥 무늬 속에서도 눈에 띈다.
-        float rim = 0.22f;
-        RegionMeshKit.Block("HatchCurb", parentForParts, W(-HatchX - rim, 0f, HatchZ0 - 0.18f), W(-HatchX, 0.08f, HatchZ1 + rim), m.cliffRock);
-        RegionMeshKit.Block("HatchCurb", parentForParts, W(HatchX, 0f, HatchZ0 - 0.18f), W(HatchX + rim, 0.08f, HatchZ1 + rim), m.cliffRock);
-        RegionMeshKit.Block("HatchCurb", parentForParts, W(-HatchX, 0f, HatchZ1), W(HatchX, 0.08f, HatchZ1 + rim), m.cliffRock);
-
-        // 무너진 돌: 굴을 꽉 메운 돌 덩어리(충돌체 상자) + 윗면의 울퉁불퉁한 더미와 깨진 마름돌 조각
-        RegionMeshKit.Block("HatchFill", parentForParts, W(-HatchX, shaftBottom, HatchZ0), W(HatchX, HatchFillTop - 0.2f, HatchZ1), RubbleMaterial());
-        BuildCollapsePile(W(0.05f, HatchFillTop - 0.25f, (HatchZ0 + HatchZ1) * 0.5f + 0.1f), new Vector3(0.78f, 0.32f, 0.7f), 25f);
-        MasonryChunk(W(-0.4f, HatchFillTop - 0.05f, 1.45f), 0.45f, 40f, 2);
-        MasonryChunk(W(0.42f, HatchFillTop - 0.08f, 1.55f), 0.38f, 130f, 3);
-
-        // 사다리: 아래 끝은 무너진 돌 속(묻힘), 위 끝은 바닥 위 1m에서 남쪽 벽에 기댄다 (보통 구멍 사다리처럼 위로 솟는다)
-        Vector3 bottom = W(0f, HatchFillTop - 0.35f, 0.86f);
-        Vector3 top = W(0f, 1.05f, 0.38f);
-        Vector3 up = (top - bottom).normalized;
-        float length = Vector3.Distance(bottom, top);
-        Quaternion along = Quaternion.FromToRotation(Vector3.up, up);
-        Quaternion across = Quaternion.FromToRotation(Vector3.up, Vector3.right);
-        Mesh rail = RegionMeshKit.Cylinder(0.045f, 0.04f, length, 8);
-        Mesh rung = RegionMeshKit.Cylinder(0.03f, 0.03f, 0.5f, 6);
-        Mesh peg = RegionMeshKit.Cylinder(0.05f, 0.03f, 0.4f, 6);
-        Mesh lash = RegionMeshKit.Cylinder(0.06f, 0.06f, 0.1f, 8);
-        Material rope = EditorAssetUtility.CreateOrLoadLitMaterial("Assets/_Project/Art/Materials/Map/RegionProps", "M_Region_Rope",
-            TestMapMaterials.HexColor("#8A7656"), 0.05f, null);
-        Transform ladder = new GameObject("ArrivalLadder").transform;
-        ladder.SetParent(parentForParts, false);
-        for (int side = -1; side <= 1; side += 2)
+        Transform door = new GameObject("ArrivalTrapdoor").transform;
+        door.SetParent(parentForParts, false);
+        float h = TrapdoorHeight;
+        // 널빤지 다섯 장 (결이 보이게 따로, 사이 틈은 짙은 줄)
+        float plankWidth = TrapdoorX * 2f / 5f;
+        for (int k = 0; k < 5; k++)
         {
-            Vector3 offset = Vector3.right * (side * 0.24f);
-            // 레일 원기둥은 밑동이 기준점이다 (Place가 메시 아래 끝을 위치에 둔다: 동굴 사다리와 같은 방식)
-            RegionMeshKit.Place("Rail", ladder, rail, m.plankDark, bottom + offset, along, RegionMeshKit.ColliderKind.None);
-            // 위 끝 고정: 남쪽 벽에 박은 나무 말뚝 + 밧줄 매듭
-            Vector3 railTop = top + offset;
-            RegionMeshKit.Place("WallPeg", ladder, peg, m.plankDark, railTop + Vector3.back * 0.2f + Vector3.down * 0.12f,
-                Quaternion.FromToRotation(Vector3.up, Vector3.forward), RegionMeshKit.ColliderKind.None, false);
-            RegionMeshKit.Place("RopeLash", ladder, lash, rope, railTop - up * 0.16f, along, RegionMeshKit.ColliderKind.None, false);
+            float x0 = -TrapdoorX + k * plankWidth + 0.01f;
+            RegionMeshKit.Block("TrapdoorPlank", door, W(x0, 0f, TrapdoorZ0), W(x0 + plankWidth - 0.02f, h, TrapdoorZ1),
+                k % 2 == 0 ? m.plankDark : m.plankLight, RegionMeshKit.ColliderKind.None, false);
         }
-        // 가로대: 무너진 돌 위로 보이는 칸만 (돌 속은 묻혀 있다)
-        for (float d = 0.35f; d < length - 0.12f; d += 0.33f)
+        // 쇠띠 (가로로 둘): 널빤지 위로 1cm 솟는다
+        float[] bandZ = { TrapdoorZ0 + 0.25f, TrapdoorZ1 - 0.25f };
+        for (int k = 0; k < bandZ.Length; k++)
         {
-            Vector3 p = bottom + up * d;
-            if (p.y < origin.y + HatchFillTop - 0.05f)
-            {
-                continue;
-            }
-            RegionMeshKit.Place("Rung", ladder, rung, m.plankLight, p + Vector3.left * 0.25f, across, RegionMeshKit.ColliderKind.None, false);
+            RegionMeshKit.Block("TrapdoorBand", door, W(-TrapdoorX, h, bandZ[k] - 0.06f), W(TrapdoorX, h + 0.01f, bandZ[k] + 0.06f),
+                m.plankDark, RegionMeshKit.ColliderKind.None, false);
         }
-        // 구멍에 빠졌다가 다시 오르려는 사람이 사다리를 타고 지나온 지역으로 내려가지 않게, 사다리는 오를 수 없다(LadderZone 없음).
-        // 구멍 깊이는 약 1m라 점프로 나온다.
+        // 고리 손잡이: 북쪽 쪽에 눕혀 둔 쇠고리 (문을 여는 방향 표시)
+        Mesh ring = ProceduralMeshLibrary.GetTorus("Torus_TrapdoorRing", 0.1f, 0.016f, 16, 6);
+        RegionMeshKit.Place("TrapdoorRing", door, ring, m.plankDark, W(0f, h + 0.012f, TrapdoorZ1 - 0.22f),
+            Quaternion.identity, RegionMeshKit.ColliderKind.None, false);
     }
 
     // 계단 복도: x -2~2, z 10~26. z 11~17에서 12칸 계단으로 3m 내려간다 (한 칸 높이 0.25m, 깊이 0.5m).
