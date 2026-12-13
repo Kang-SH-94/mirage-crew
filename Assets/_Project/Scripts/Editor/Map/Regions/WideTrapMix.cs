@@ -71,11 +71,12 @@ public static class WideTrapMix
                 TrapShapeBuilder.FitToGround(shape.transform); // 비탈이면 판을 땅에 맞춰 눕힌다
             }
             Transform support = TrapShapeBuilder.CreateSupport(plan.kind, shape, supports, materials);
-            result[i] = TrapShapeBuilder.AddRealTrap(shape, plan.kind);
+            result[i] = TrapShapeBuilder.AddRealTrap(shape, plan.kind, materials);
             TrapShapeBuilder.LinkSupport(result[i], support);
             // 종류별 배치 규칙: 열린 땅이면 바위로 길목·둥지를 만든다 (CLAUDE.md 11번 "함정 배치")
             Vector2? bait = plan.hasBait ? plan.bait : (Vector2?)null;
             TrapGate.Apply(plan.kind, name, plan.position, plan.yaw, bait, pathDistance, indoor, shape.transform, supports, materials);
+            TrapShapeBuilder.TrimStalksAgainstSolids(shape); // 둘레 바위 속으로 들어간 풀줄기 덮개 정리
         }
         NatureDecorator.MarkStatic(supports.gameObject);
         return result;

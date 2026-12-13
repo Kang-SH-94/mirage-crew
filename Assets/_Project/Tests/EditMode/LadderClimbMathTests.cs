@@ -54,4 +54,25 @@ public class LadderClimbMathTests
         float oldDrift = 4f * 0.5f;
         Assert.GreaterOrEqual(-LadderClimbMath.KeepInsideVelocity(HalfDepth, HalfDepth, Margin, PullSpeed), oldDrift);
     }
+
+    [Test]
+    public void ClimbOver_StartsAtStartAndEndsAtTarget()
+    {
+        LadderClimbMath.ClimbOverPosition(1f, 2f, 3f, 1.4f, 3.1f, 4f, 0f, 0.55f, out float x0, out float y0, out float z0);
+        Assert.AreEqual(new[] { 1f, 2f, 3f }, new[] { x0, y0, z0 });
+        LadderClimbMath.ClimbOverPosition(1f, 2f, 3f, 1.4f, 3.1f, 4f, 1f, 0.55f, out float x1, out float y1, out float z1);
+        Assert.AreEqual(1.4f, x1, 0.0001f);
+        Assert.AreEqual(3.1f, y1, 0.0001f);
+        Assert.AreEqual(4f, z1, 0.0001f);
+    }
+
+    [Test]
+    public void ClimbOver_RisesFirstThenWalksIn()
+    {
+        // 끌어올리는 부분이 끝나는 순간: 높이는 목표, 옆으로는 아직 한 걸음도 안 갔다
+        LadderClimbMath.ClimbOverPosition(0f, 0f, 0f, 1f, 1f, 1f, 0.55f, 0.55f, out float x, out float y, out float z);
+        Assert.AreEqual(1f, y, 0.0001f);
+        Assert.AreEqual(0f, x, 0.0001f);
+        Assert.AreEqual(0f, z, 0.0001f);
+    }
 }

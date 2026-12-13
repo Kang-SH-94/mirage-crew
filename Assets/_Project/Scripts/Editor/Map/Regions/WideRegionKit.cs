@@ -467,6 +467,11 @@ public static class WideRegionKit
         {
             height = Mathf.Min(height, mouthFloorY + rockTop - 0.5f);
         }
+        // 굴 끝에서 왼쪽으로 꺾여 더 내려가는 굴(PassageMouthDeepBend) 밑도 판다 (뒤 산 비탈이 꺾인 굴 안을 가로지르지 않게)
+        if (PassageMouthDeepBend.TryGetFloor(x - mouth.x, along, tunnelDepth, -1f, out float bendFloor))
+        {
+            height = Mathf.Min(height, mouthFloorY + bendFloor);
+        }
         if (along < -1f || along > tunnelDepth + 1.5f || Mathf.Abs(x - mouth.x) > PassageMouthBuilder.CutHalfWidth + 1f)
         {
             return height;

@@ -70,6 +70,7 @@ public static class ExpeditionMapBuilder
     [MenuItem("Mirage Crew/Build Expedition Map (15분 원정 맵)", priority = 2)]
     public static void Build()
     {
+        if (EditorPlayModeGuard.RefuseWhilePlaying()) return; // Play 중이면 만들지 않고 안내만 (NewScene 오류 방지)
         // 길 끝 굴 밑 땅을 판다 (테스트 맵에는 없는 굴이라 원정 맵을 만드는 동안만 켠다)
         TestMapLayout.CarveCanyonExitTunnel = true;
         if (!TestMapBuilder.IsOnlyGeneratedSceneOpen(ScenePath) && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
@@ -221,6 +222,7 @@ public static class ExpeditionMapBuilder
         RegionMaterialCheck.Run(undergroundRoot);
         // 메시 자체에 뚫린 구멍(닫히지 않은 끝, 빠진 면)이 있는지 센다 (MeshHoleCheck). Console에 "구멍 있는 메시 0종"이 나와야 한다
         MeshHoleCheck.Run(world);
+        FaceDirectionCheck.Run(world); // 앞면이 안쪽을 보는(투명해 보이는) 메시 찾기 (CLAUDE.md 11번)
         FloatingObjectCheck.Run(world); // 공중에 뜬 물체 0곳 확인 + 떠 있는 소품 내려 앉히기 (CLAUDE.md 11번)
         HeadroomCheck.Run(world); // 걷는 바닥 위 덮개(천·지붕)가 대원 키(CrewBody)보다 낮은 곳 0곳 확인
         // 기믹을 알려 주는 모양(매듭 울타리의 큰 매듭)이 땅·암벽 속에 묻혔는지 검사한다. "묻힌 매듭 0곳"이 나와야 한다
@@ -249,6 +251,12 @@ public static class ExpeditionMapBuilder
             ruinsMouthPosition, ruinsYaw, ruinsMaterials, ruinsMaterials.cliffRock, 4.6f, 6.5f, 6f, 31).arrivalPoint;
         ConnectPassage(canyonExitTrigger, camp1.ArrivalPoint, LookCanyon, lookSwitcher, fader);
         ConnectPassage(camp1.PassageTrigger, caveArrival, LookCave, lookSwitcher, fader);
+        // 동굴 → 캠프 1 되돌아가기: 들어온 구멍의 사다리를 다시 오르면 캠프 1 북쪽 굴로 돌아간다 (2026-12-13 테스트).
+        // 캠프 1은 어느 지역 묶음에도 속하지 않아(world 바로 아래) 출발 뒤에도 꺼지지 않는다.
+        if (cave.hasReturn)
+        {
+            ConnectPassage(CreateExitTrigger(cave.root, "CaveReturnPassage", cave.returnExit), camp1.ReturnPoint, LookCanyon, lookSwitcher, fader);
+        }
         ConnectPassage(CreateExitTrigger(cave.root, "CaveExitPassage", cave.exit), dungeonArrival, LookDungeon, lookSwitcher, fader);
         // 던전 출구: 햇빛이 드는 짧은 통로 안쪽까지 걸어 들어가야 넘어간다. 상자 깊이 1m (z 58.8~59.8).
         // (예전엔 2.4m 상자라 계단 꼭대기(z 57.5)에 발을 올리자마자 넘어갔다)
@@ -329,11 +337,13 @@ public static class ExpeditionMapBuilder
         // ------------------------------------------------ 11) 멀티플레이 틀, Esc 옵션 메뉴, 글꼴
         NetworkSetupBuilder.Build(hud);
         OptionsMenuBuilder.Build(hud);
+        WideSceneSetup.AddMainMenuGate(); // 맵을 직접 열어 Play해도 메인화면부터 시작
         HudStyle.ApplyFontToAll(hud);
 
         AssetDatabase.SaveAssets();
         TestMapBuilder.EnsureSceneMetaWithFixedGuid(ScenePath, SceneGuid);
         EditorSceneManager.SaveScene(scene, ScenePath);
+        WideSceneSetup.RegisterInBuildSettings(ScenePath); // 메인화면에서 불러오려면 빌드 설정에 있어야 한다
         TestMapBuilder.AppendSceneToBuildSettings(ScenePath);
         Debug.Log("[ExpeditionMapBuilder] 15분 원정 맵을 만들었습니다: " + ScenePath + "  Play 버튼을 눌러 보세요.");
     }
@@ -459,7 +469,7 @@ public static class ExpeditionMapBuilder
         Vector3 mouthPosition = new Vector3(CanyonExitPosition.x, floorY + 0.02f, CanyonExitPosition.y);
         PassageMouthBuilder.Result mouth = PassageMouthBuilder.Build(parent, "CanyonExit", MouthRole.Departure,
             mouthPosition, yaw, materials, materials.cliffRock, TestMapLayout.CanyonExitHalfWidth, TestMapLayout.CanyonExitHeight,
-            TestMapLayout.CanyonExitTunnelDepth, 21);
+            TestMapLayout.CanyonExitTunnelDepth, 21, TestMapLayout.CanyonExitBendTurn);
         Transform exit = mouth.root;
 
         Mesh stone = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);

@@ -145,8 +145,8 @@ public static class WideCanyonLayout
         float washDistance = Mathf.Abs(z - WashCenterZ(x));
         float wash = -WashDepth * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(WashFloorHalfWidth, WashTopHalfWidth, washDistance)));
 
-        float edge = Mathf.Max(Mathf.Abs(x), Mathf.Abs(z)) + 5f * (Mathf.PerlinNoise(x * 0.03f + 5f, z * 0.03f + 1f) - 0.5f);
-        float border = BorderHeight * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(BorderStart, HalfSize - 3f, edge));
+        // 가장자리 능선: 굽이치는 발치 + 층진 절벽 (BorderRidgeShape, 테스트 지적: "외곽 부분이 자연스럽지 않아")
+        float border = BorderRidgeShape.Height(x, z, BorderStart, HalfSize - 3f, BorderHeight);
 
         // 출구 굴을 감싸는 산: 입구 양옆은 가파른 절벽, 굴 바위 위는 바위 꼭대기보다 낮게 (PassageMouthBuilder.HillAroundMouth).
         // 예전 "9m 뒤까지 천천히 솟는 언덕"은 굴 바위 옆·위가 상자처럼 튀어나와 보였다 (원정 맵 테스트 지적 두 번).
@@ -173,6 +173,11 @@ public static class WideCanyonLayout
         if (PassageMouthBuilder.TryGetOuterTop(Mathf.Abs(x - ExitMouth.x), along, 5.6f, 6.8f, ExitTunnelDepth, true, out float rockTop))
         {
             height = Mathf.Min(height, ExitFloorHeight() + rockTop - 0.5f);
+        }
+        // 굴 끝에서 왼쪽으로 꺾여 더 내려가는 굴(PassageMouthDeepBend) 밑도 판다 (뒤 산 비탈이 꺾인 굴 안을 가로지르지 않게)
+        if (PassageMouthDeepBend.TryGetFloor(x - ExitMouth.x, along, ExitTunnelDepth, -1f, out float bendFloor))
+        {
+            height = Mathf.Min(height, ExitFloorHeight() + bendFloor);
         }
         if (along < -1f || along > ExitTunnelDepth + 1.5f || Mathf.Abs(x - ExitMouth.x) > PassageMouthBuilder.CutHalfWidth + 1f)
         {

@@ -13,7 +13,11 @@ public static class SfxNames
     public const string StepDirt = "step_dirt";
     public const string StepStone = "step_stone";
     public const string StepWet = "step_wet";
-    public const int StepVariants = 3;
+    public const string StepWater = "step_water";     // 물속 걸음 (뒤에 _1 ~ _3)
+    public const string WaterEnter = "water_enter";   // 물에 들어설 때 첨벙
+    public const string WaterExit = "water_exit";     // 물에서 나올 때
+    public const int StepWaterVariants = 3; // 물속 걸음은 변형 3개만 있다 (StepVariants보다 적다)
+    public const int StepVariants = 5;
 
     public const string LandDirt = "land_dirt";
     public const string LandStone = "land_stone";
@@ -72,4 +76,6 @@ public static class SfxNames
     public const string MimicChomp = "monster_mimic_chomp";
     public const string StoneThrow = "stone_throw";
     public const string StoneHit = "stone_hit";
+    public const string StoneTapHollow = "stone_tap_hollow";    // 돌이 덮개 위에 떨어졌을 때 속이 빈 듯한 텅 (함정 찾기 단서)
+    public const string StepHollow = "step_hollow";             // 덮개 둘레 발소리에 아주 작게 겹치는 빈 소리 (함정 찾기 단서)
 }

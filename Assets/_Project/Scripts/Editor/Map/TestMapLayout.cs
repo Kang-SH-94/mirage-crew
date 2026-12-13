@@ -221,6 +221,12 @@ public static class TestMapLayout
                 float drop = PassageMouthBuilder.FloorDrop(Mathf.Clamp01(along / CanyonExitTunnelDepth));
                 height = Mathf.Min(height, PathEndFloorHeight - drop - 0.08f);
             }
+            // 굴 끝에서 꺾여 더 내려가는 굴(PassageMouthDeepBend) 밑도 판다. 안 파면 뒤 산 비탈이 꺾인 굴 안을 가로지른다.
+            float signedAcross = offset.x * direction.y - offset.y * direction.x; // 굴 입구 기준 오른쪽 +
+            if (PassageMouthDeepBend.TryGetFloor(signedAcross, along, CanyonExitTunnelDepth, CanyonExitBendTurn, out float bendFloor))
+            {
+                height = Mathf.Min(height, PathEndFloorHeight + bendFloor);
+            }
         }
 
         // 5) 협곡: 위쪽 폭 안으로 들어오면 아래로 파낸다. 바닥 폭 안은 모두 바닥 높이.
@@ -254,6 +260,8 @@ public static class TestMapLayout
     public const float CanyonExitTunnelDepth = 7f; // 길 끝 굴 길이 (ExpeditionMapBuilder.BuildCanyonExit와 같게)
     public const float CanyonExitHalfWidth = 5.6f;  // 길 끝 굴 바위 폭의 절반 (산이 이 바위를 감싼다)
     public const float CanyonExitHeight = 6.8f;     // 길 끝 굴 바위 높이
+    // 길 끝 굴 안쪽이 꺾이는 쪽: 오른쪽(+1). 왼쪽은 숲 속 꺼지는 땅(구덩이)이 굴 바위 바로 옆이라 그 밑으로 굴을 내지 않는다.
+    public const float CanyonExitBendTurn = 1f;
 
     // 길 끝 골짜기 바닥 높이 = 길 마지막 점의 기본 땅 높이 (처음 한 번 계산해 둔다)
     private static readonly float PathEndFloorHeight =

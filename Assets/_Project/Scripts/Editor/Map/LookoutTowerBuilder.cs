@@ -123,11 +123,19 @@ public static class LookoutTowerBuilder
         awningStop.transform.localPosition = new Vector3(0f, awningCenterY - awningSag - 0.03f, 0.55f);
         awningStop.transform.localRotation = Quaternion.Euler(-awningTilt, 0f, 0f);
         awningStop.AddComponent<BoxCollider>().size = new Vector3(HalfDeck * 2f - 0.1f, 0.04f, awningDepth);
-        // 서쪽 끝에서 바깥으로 늘어진 해진 자락: 차양 서쪽 가장자리에 붙어 아래로 처진다 (깃발 천과 같은 양면 천).
-        // 자락은 난간 바깥(발판 밖)으로 늘어져 머리 높이에 와도 사람이 서는 자리가 아니다
-        GameObject tornFlap = CampPropBuilder.BuildBanner(props, "AwningTornFlap",
-            new Vector3(-HalfDeck - 0.02f, awningCenterY - 0.1f, -0.05f), 0.5f, 0.8f, m.tentCanvas, 37);
-        tornFlap.transform.localRotation = Quaternion.Euler(0f, -90f, 0f); // 천 폭이 북쪽(+Z)으로 뻗게
+        // 예전에는 차양 서쪽에 해진 자락(깃발 천)을 따로 늘어뜨렸는데, 받치는 것 없이 허공에 떠 보였다
+        // (테스트 지적: "천이 나무받침도 없이 떠있어"). 뜻 없는 천 조각이라 없앴다.
+        // 차양 앞 끝은 막대 없이 자유롭게 뜨던 곳이라, 앞 모서리 두 곳에 발판에서 올라오는 기둥을 세워 받친다.
+        // 앞 모서리 높이 = 가운데 높이 - 앞으로 기운 만큼 (천은 모서리에서 처짐 0).
+        float frontCornerY = awningCenterY - Mathf.Sin(awningTilt * Mathf.Deg2Rad) * awningDepth * 0.5f;
+        float frontCornerZ = 0.55f - awningDepth * 0.5f * Mathf.Cos(awningTilt * Mathf.Deg2Rad);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            Vector3 foot = new Vector3(side * (HalfDeck - 0.08f), deckTop, frontCornerZ);
+            Vector3 top = new Vector3(foot.x, frontCornerY, frontCornerZ);
+            Beam(props, "AwningFrontPost", foot, top, 0.04f, m.bark);
+            Lash(props, top - new Vector3(0f, 0.06f, 0f), m);
+        }
         // 차양을 받치는 막대 두 개 (뒤 기둥에 묶음). 천 높이를 따라 길어진다
         for (int side = -1; side <= 1; side += 2)
         {

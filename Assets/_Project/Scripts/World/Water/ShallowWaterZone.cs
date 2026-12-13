@@ -27,6 +27,10 @@ public class ShallowWaterZone : MonoBehaviour
     // 안에 있는 동안 물리 틱마다 다시 걸어 주므로 아주 짧게 둔다. 물 밖으로 나오면 곧 풀린다.
     private const float SlowRefreshSeconds = 0.2f;
 
+    // 매 물리 틱마다 찾지 않도록 한 번 찾은 것을 기억한다 (성능 규칙)
+    private PlayerMovement cachedMovement;
+    private CrewAudio cachedAudio;
+
     /// <summary>빌더가 물 높이를 넣는다 (에디터 코드에서 부른다).</summary>
     public void Configure(float surfaceY, float multiplier)
     {
@@ -49,6 +53,16 @@ public class ShallowWaterZone : MonoBehaviour
         if (other.bounds.min.y < waterSurfaceY - minimumDepth)
         {
             movement.ApplySlow(slowMultiplier, SlowRefreshSeconds);
+            // 소리도 같이 바꾼다: 첨벙 소리와 물속 발소리. 이 대원의 CrewAudio에만 알린다 (다른 대원은 그 PC가 낸다).
+            if (cachedMovement != movement)
+            {
+                cachedMovement = movement;
+                cachedAudio = movement.GetComponent<CrewAudio>(); // CrewAudio는 PlayerMovement와 같은 오브젝트에 붙는다
+            }
+            if (cachedAudio != null)
+            {
+                cachedAudio.NoteWading(SlowRefreshSeconds * 2f);
+            }
         }
     }
 }

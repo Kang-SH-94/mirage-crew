@@ -44,6 +44,97 @@ public static class NatureMeshLibrary
         return BuildFlatShadedMesh(name, points, faces);
     }
 
+    // ------------------------------------------------------------------ 자연스러운 바위 (종류별)
+
+    /// <summary>
+    /// 바위 모양 4종류. 돌마다 비율이 달라야 "같은 돌이 반복된다"는 느낌이 사라진다.
+    /// </summary>
+    public enum RockKind { Slab, Block, Round, Spire }
+
+    /// <summary>
+    /// 종류별 높이(반지름 1 기준 절반 높이). 바위를 땅에 묻을 때 "높이의 몇 %"를 계산하는 데 쓴다.
+    /// </summary>
+    public static float GetRockHalfHeight(RockKind kind)
+    {
+        switch (kind)
+        {
+            case RockKind.Slab: return 0.45f;
+            case RockKind.Spire: return 1.5f;
+            case RockKind.Round: return 0.75f;
+            default: return 0.85f;
+        }
+    }
+
+    /// <summary>
+    /// 구를 종류별 비율로 찌그러뜨리고, 낮은 주파수 굴곡을 주고, 평면 몇 개로 잘라 각진 면을 만든 바위.
+    /// 왜 이렇게: 지금의 "둥근 덩어리 3종"은 크기만 바뀌어 모두 같은 돌로 보인다. 잘린 면과 비율 차이로 돌마다 다르게 만든다.
+    /// 면 320개(분할 2회)라 80면 돌보다 조금 무겁지만, 종류당 몇 개만 만들어 인스턴스로 재사용하므로 부담이 작다.
+    /// seed가 같으면 항상 같은 모양이다 (맵을 다시 만들어도 그대로).
+    /// </summary>
+    public static Mesh GetNaturalRock(string name, RockKind kind, int seed)
+    {
+        List<Vector3> points = new List<Vector3>();
+        List<int> faces = new List<int>();
+        BuildIcosahedron(points, faces);
+        for (int i = 0; i < 2; i++)
+        {
+            faces = Subdivide(points, faces);
+        }
+
+        System.Random random = new System.Random(seed);
+        Vector3 stretch;
+        int planeCount;
+        switch (kind)
+        {
+            case RockKind.Slab: stretch = new Vector3(1.5f, 0.45f, 1.1f); planeCount = 5; break;
+            case RockKind.Spire: stretch = new Vector3(0.6f, 1.5f, 0.6f); planeCount = 6; break;
+            case RockKind.Round: stretch = new Vector3(1f, 0.75f, 0.9f); planeCount = 3; break;
+            default: stretch = new Vector3(1f, 0.85f, 0.9f); planeCount = 8; break;
+        }
+        float maxExtent = Mathf.Max(stretch.x, Mathf.Max(stretch.y, stretch.z));
+
+        // 자를 평면: 방향은 무작위, 위쪽(y)은 덜 자르게 해서 윗면이 완전히 납작해지지 않게 한다.
+        Vector3[] planeNormals = new Vector3[planeCount];
+        float[] planeOffsets = new float[planeCount];
+        for (int i = 0; i < planeCount; i++)
+        {
+            planeNormals[i] = new Vector3(Gauss(random), Gauss(random) * 0.6f, Gauss(random)).normalized;
+            planeOffsets[i] = (0.62f + (float)random.NextDouble() * 0.23f) * maxExtent * (kind == RockKind.Round ? 1f : 0.75f);
+        }
+        // 굴곡용 위상 (사인 파를 겹쳐 쓰는 값 소음. Perlin 대신 써서 계산이 단순하다)
+        float p1 = (float)random.NextDouble() * 50f, p2 = (float)random.NextDouble() * 50f, p3 = (float)random.NextDouble() * 50f;
+        float cutStrength = kind == RockKind.Round ? 0.35f : 0.9f;
+
+        for (int i = 0; i < points.Count; i++)
+        {
+            Vector3 dir = points[i].normalized;
+            float bump = Mathf.Sin(dir.x * 3.1f + p1) * Mathf.Sin(dir.y * 2.7f + p2) * 0.14f
+                       + Mathf.Sin(dir.z * 4.3f + p3) * Mathf.Sin(dir.x * 5.1f + p2) * 0.05f;
+            Vector3 p = dir * (1f + bump);
+            p = new Vector3(p.x * stretch.x, p.y * stretch.y, p.z * stretch.z);
+            for (int k = 0; k < planeCount; k++)
+            {
+                float over = Vector3.Dot(p, planeNormals[k]) - planeOffsets[k];
+                if (over > 0f)
+                {
+                    p -= planeNormals[k] * (over * cutStrength); // 평면 쪽으로 눌러 각진 면을 만든다
+                }
+            }
+            // 층리: 높이에 따라 옆으로 살짝 들락날락 (퇴적암의 가로 결)
+            float layer = 1f + 0.025f * Mathf.Sin(p.y * 14f + seed);
+            p.x *= layer;
+            p.z *= layer;
+            points[i] = p;
+        }
+        return BuildFlatShadedMesh(name, points, faces);
+    }
+
+    // 평균 0, 대략 1 범위의 정규분포 난수 (평면 방향용)
+    private static float Gauss(System.Random random)
+    {
+        return (float)(random.NextDouble() + random.NextDouble() + random.NextDouble() - 1.5) * 1.6f;
+    }
+
     // ------------------------------------------------------------------ 나무 줄기
 
     /// <summary>
@@ -104,6 +195,76 @@ public static class NatureMeshLibrary
         }
 
         return SaveMesh(name, vertices, normals, triangles);
+    }
+
+    // ------------------------------------------------------------------ 결정 한 개
+
+    /// <summary>
+    /// 결정(수정·원석) 한 개를 "메시 하나"로 만든다: 육각기둥 몸통 + 그 윗면 모서리에서 이어지는 뾰족한 끝.
+    /// 반지름 1, 길이 1이 기준이고 크기는 배율(localScale)로 준다. 기준점 = 뿌리(아래 끝) 가운데.
+    /// 왜 하나로 만드나 (2026-12-13 테스트 지적: "원석 이음새가 이상해, 디자인적으로 연결이 떨어져 보이는 건 이상해"):
+    ///   예전엔 몸통(육각기둥)과 끝(원뿔)을 따로 만들어 겹쳐 놓았고, 끝을 30° 돌려서 두 육각형의 모서리가 어긋났다.
+    ///   한 메시로 만들면 몸통 윗고리와 끝 아랫고리가 같은 점이라 이음새가 틈 없이 이어진다 (CLAUDE.md 11번 "하나인 물체는 하나로 이어 붙인다").
+    /// shoulder: 몸통이 끝나고 뾰족해지기 시작하는 높이 (0~1). 윗고리는 아래고리보다 살짝 좁아 자연스럽게 가늘어진다.
+    /// </summary>
+    public static Mesh GetCrystal(string name, int sides, float shoulder)
+    {
+        List<Vector3> vertices = new List<Vector3>();
+        List<Vector3> normals = new List<Vector3>();
+        List<int> triangles = new List<int>();
+        const float shoulderRadius = 0.9f;
+        Vector3 apex = new Vector3(0f, 1f, 0f);
+
+        for (int i = 0; i < sides; i++)
+        {
+            float angleA = i * Mathf.PI * 2f / sides;
+            float angleB = (i + 1) * Mathf.PI * 2f / sides;
+            Vector3 dirA = new Vector3(Mathf.Cos(angleA), 0f, Mathf.Sin(angleA));
+            Vector3 dirB = new Vector3(Mathf.Cos(angleB), 0f, Mathf.Sin(angleB));
+            Vector3 outward = ((dirA + dirB) * 0.5f).normalized;
+            Vector3 bottomA = dirA;
+            Vector3 bottomB = dirB;
+            // 어깨 고리: 몸통 윗면 모서리이자 끝 면의 아랫 모서리 (같은 좌표를 두 곳에서 쓴다)
+            Vector3 shoulderA = dirA * shoulderRadius + Vector3.up * shoulder;
+            Vector3 shoulderB = dirB * shoulderRadius + Vector3.up * shoulder;
+            AddFlatQuad(vertices, normals, triangles, bottomA, bottomB, shoulderB, shoulderA, outward);
+            AddFlatTriangle(vertices, normals, triangles, shoulderA, shoulderB, apex, outward);
+        }
+        // 아랫면 (눕힌 결정이 비어 보이지 않게 닫는다)
+        int bottomCenter = vertices.Count;
+        vertices.Add(Vector3.zero);
+        normals.Add(Vector3.down);
+        for (int i = 0; i <= sides; i++)
+        {
+            float angle = i * Mathf.PI * 2f / sides;
+            vertices.Add(new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)));
+            normals.Add(Vector3.down);
+        }
+        for (int i = 0; i < sides; i++)
+        {
+            AddTriangleFacing(triangles, vertices, bottomCenter, bottomCenter + 1 + i, bottomCenter + 2 + i, Vector3.down);
+        }
+        return SaveMesh(name, vertices, normals, triangles);
+    }
+
+    // 삼각형 하나를 각진 면으로 넣는다 (점 3개를 따로 두어 면마다 법선이 다르다).
+    private static void AddFlatTriangle(List<Vector3> vertices, List<Vector3> normals, List<int> triangles,
+        Vector3 a, Vector3 b, Vector3 c, Vector3 outward)
+    {
+        int start = vertices.Count;
+        vertices.Add(a);
+        vertices.Add(b);
+        vertices.Add(c);
+        Vector3 normal = Vector3.Cross(b - a, c - a).normalized;
+        if (Vector3.Dot(normal, outward) < 0f)
+        {
+            normal = -normal;
+        }
+        for (int i = 0; i < 3; i++)
+        {
+            normals.Add(normal);
+        }
+        AddTriangleFacing(triangles, vertices, start, start + 1, start + 2, outward);
     }
 
     // ------------------------------------------------------------------ 풀 한 포기
@@ -211,12 +372,59 @@ public static class NatureMeshLibrary
             for (int k = 0; k < Segments; k++)
             {
                 int a = start + k * 2;
-                triangles.Add(a); triangles.Add(a + 2); triangles.Add(a + 1);
-                triangles.Add(a + 1); triangles.Add(a + 2); triangles.Add(a + 3);
+                // 앞면이 위를 보게 (예전엔 아래를 봐서 양면 머티리얼이 아니면 위에서 안 보였다)
+                triangles.Add(a); triangles.Add(a + 1); triangles.Add(a + 2);
+                triangles.Add(a + 1); triangles.Add(a + 3); triangles.Add(a + 2);
             }
         }
 
         return SaveMesh(name, vertices, normals, triangles);
+    }
+
+    /// <summary>
+    /// 풀줄기 덮개에서 isBlocked가 true인 줄기를 뺀 새 메시. 줄기 하나는 꼭짓점 10개(GetLyingStalkPatch의 (Segments+1)*2)로 이어져 있다.
+    /// 왜: 덮개를 만든 뒤에 놓인 바위가 풀줄기를 뚫고 나온다 (테스트 지적: "돌은 관통되면 안돼").
+    ///     바위에 닿는 줄기만 통째로 빼면 바위 둘레에서 풀이 자연스럽게 끊긴다.
+    /// isBlocked는 메시 좌표의 한 점이 바위 속인지 알려 준다. 빠진 줄기가 없으면 null (원래 메시를 그대로 쓴다).
+    /// </summary>
+    public static Mesh TrimStalkPatch(Mesh source, string name, System.Predicate<Vector3> isBlocked)
+    {
+        const int VerticesPerStalk = 10;
+        Vector3[] sourceVertices = source.vertices;
+        Vector3[] sourceNormals = source.normals;
+        int[] sourceTriangles = source.triangles;
+        int stalkCount = sourceVertices.Length / VerticesPerStalk;
+        int trianglesPerStalk = sourceTriangles.Length / Mathf.Max(1, stalkCount);
+
+        List<Vector3> vertices = new List<Vector3>();
+        List<Vector3> normals = new List<Vector3>();
+        List<int> triangles = new List<int>();
+        bool removedAny = false;
+        for (int i = 0; i < stalkCount; i++)
+        {
+            int first = i * VerticesPerStalk;
+            bool blocked = false;
+            for (int k = 0; k < VerticesPerStalk && !blocked; k++)
+            {
+                blocked = isBlocked(sourceVertices[first + k]);
+            }
+            if (blocked)
+            {
+                removedAny = true;
+                continue;
+            }
+            int start = vertices.Count;
+            for (int k = 0; k < VerticesPerStalk; k++)
+            {
+                vertices.Add(sourceVertices[first + k]);
+                normals.Add(sourceNormals[first + k]);
+            }
+            for (int t = 0; t < trianglesPerStalk; t++)
+            {
+                triangles.Add(sourceTriangles[i * trianglesPerStalk + t] - first + start);
+            }
+        }
+        return removedAny ? SaveMesh(name, vertices, normals, triangles) : null;
     }
 
     // ------------------------------------------------------------------ 도움 함수

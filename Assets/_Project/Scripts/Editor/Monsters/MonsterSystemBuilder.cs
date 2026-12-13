@@ -286,6 +286,12 @@ public static class MonsterSystemBuilder
 
     // 대략의 점 위 4m에서 아래로 쏘아 맞은 땅 위에 놓는다 (동굴·유적은 높이 공식이 없어서).
     // 못 맞히면(땅이 없으면) 준 높이 그대로 두고 경고를 남긴다.
+    // 다른 빌더(공통 플레이어 키트)가 돌무더기 자리를 땅에 맞출 때도 쓴다
+    public static Vector3 GroundByRay(Vector3 roughPoint)
+    {
+        return GroundedByRay(roughPoint);
+    }
+
     private static Vector3 GroundedByRay(Vector3 roughPoint)
     {
         if (Physics.Raycast(roughPoint + Vector3.up * 4f, Vector3.down, out RaycastHit hit, 12f, ~(1 << IgnoreRaycastLayer), QueryTriggerInteraction.Ignore))
@@ -684,9 +690,8 @@ public static class MonsterSystemBuilder
         notice.resizeTextMaxSize = 32;
         notice.color = TestMapMaterials.HexColor("#F2D8A7"); // 따뜻한 모래빛: 눈에 띄지만 번쩍이지 않게
         notice.color = TestMapMaterials.HexColor("#F3E6CC");
-        // 돌 개수: 오른쪽 아래
-        Text stones = CreateText("StoneCountText", noticeObject.transform, new Vector2(1f, 0f), new Vector2(-40f, 40f), new Vector2(300f, 44f), 30, TextAnchor.LowerRight);
-        stones.color = TestMapMaterials.HexColor("#E8DCC4");
+        // 돌 개수 글자는 두지 않는다: 개수는 왼쪽 아래 가방 카드와 아래 단축키 칸(HotbarView)에 보인다
+        // (테스트 지적 2026-12-13: "돌의 갯수는 왼쪽 아래에 있으니 중앙에 표시할 필요는 없고")
 
         MonsterNoticeView view = noticeObject.AddComponent<MonsterNoticeView>();
         EditorAssetUtility.SetReference(view, "receiver", receiver);
@@ -698,7 +703,59 @@ public static class MonsterSystemBuilder
         {
             EditorAssetUtility.SetReference(view, "moneyFeedback", moneyFeedback); // 털리면 골드 숫자가 붉게
         }
-        EditorAssetUtility.SetReference(view, "stoneText", stones);
+        BuildHotbar(hud, thrower, lantern);
+    }
+
+    // 화면 아래 가운데 단축키 칸 둘: 1 = 랜턴, 2 = 던지는 돌. 돌은 칸 2에서 골라 들었을 때만 던진다 (HotbarView).
+    // 자리: 아래 가운데 y 20, 칸 크기 76. 가방 카드(왼쪽 아래 x 30~430)와 조작 안내(y 186)와 겹치지 않는다.
+    private static void BuildHotbar(Transform hud, StoneThrower thrower, LanternRaise lantern)
+    {
+        const float slotSize = 76f;
+        const float gap = 10f;
+        GameObject root = new GameObject("Hotbar", typeof(RectTransform));
+        root.transform.SetParent(hud, false);
+        RectTransform rootRect = root.GetComponent<RectTransform>();
+        rootRect.anchorMin = new Vector2(0.5f, 0f);
+        rootRect.anchorMax = new Vector2(0.5f, 0f);
+        rootRect.pivot = new Vector2(0.5f, 0f);
+        rootRect.anchoredPosition = new Vector2(0f, 20f);
+        rootRect.sizeDelta = new Vector2(slotSize * 2f + gap, slotSize);
+
+        Image[] slots = new Image[2];
+        Image[] icons = new Image[2];
+        Text[] keys = new Text[2];
+        string[] iconNames = { HudSprites.Flame, HudSprites.Stone };
+        for (int i = 0; i < 2; i++)
+        {
+            RectTransform slot = HudStyle.MakePanel(i == 0 ? "LanternSlot" : "StoneSlot", root.transform);
+            slot.anchorMin = new Vector2(0f, 0f);
+            slot.anchorMax = new Vector2(0f, 0f);
+            slot.pivot = new Vector2(0f, 0f);
+            slot.anchoredPosition = new Vector2(i * (slotSize + gap), 0f);
+            slot.sizeDelta = new Vector2(slotSize, slotSize);
+            slots[i] = slot.GetComponent<Image>();
+
+            Image icon = HudStyle.MakeIcon("Icon", slot, iconNames[i], new Vector2(slotSize * 0.18f, -slotSize * 0.18f), slotSize * 0.64f);
+            icons[i] = icon;
+
+            // 왼쪽 위 키 이름
+            keys[i] = CreateText("Key", slot, new Vector2(0f, 1f), new Vector2(6f, -4f), new Vector2(30f, 26f), 22, TextAnchor.UpperLeft);
+            keys[i].color = TestMapMaterials.HexColor("#F3E6CC");
+        }
+        // 오른쪽 아래 돌 개수
+        Text count = CreateText("Count", slots[1].transform, new Vector2(1f, 0f), new Vector2(-6f, 2f), new Vector2(44f, 28f), 24, TextAnchor.LowerRight);
+        count.color = TestMapMaterials.HexColor("#F3E6CC");
+
+        HotbarView view = root.AddComponent<HotbarView>();
+        EditorAssetUtility.SetReference(view, "thrower", thrower);
+        EditorAssetUtility.SetReference(view, "lantern", lantern);
+        EditorAssetUtility.SetReference(view, "lanternSlot", slots[0]);
+        EditorAssetUtility.SetReference(view, "stoneSlot", slots[1]);
+        EditorAssetUtility.SetReference(view, "lanternIcon", icons[0]);
+        EditorAssetUtility.SetReference(view, "stoneIcon", icons[1]);
+        EditorAssetUtility.SetReference(view, "lanternKeyText", keys[0]);
+        EditorAssetUtility.SetReference(view, "stoneKeyText", keys[1]);
+        EditorAssetUtility.SetReference(view, "stoneCountText", count);
     }
 
     private static Text CreateText(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size, int fontSize, TextAnchor alignment)

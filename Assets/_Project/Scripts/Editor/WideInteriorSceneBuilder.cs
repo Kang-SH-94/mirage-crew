@@ -39,6 +39,7 @@ public static class WideInteriorSceneBuilder
     [MenuItem("Mirage Crew/Region Test Maps/Y Wide Dungeon 15min (넓은 던전)", priority = 142)]
     private static void BuildDungeonMenu()
     {
+        if (EditorPlayModeGuard.RefuseWhilePlaying()) return; // Play 중이면 만들지 않고 안내만 (NewScene 오류 방지)
         BuildDungeon(WideDungeonRegionBuilder.DefaultSeed);
     }
 
@@ -65,6 +66,7 @@ public static class WideInteriorSceneBuilder
     [MenuItem("Mirage Crew/Region Test Maps/U Wide Ruins 15min (넓은 유적)", priority = 141)]
     private static void BuildRuinsMenu()
     {
+        if (EditorPlayModeGuard.RefuseWhilePlaying()) return; // Play 중이면 만들지 않고 안내만 (NewScene 오류 방지)
         BuildRuins(WideRuinsRegionBuilder.DefaultSeed);
     }
 
@@ -91,6 +93,7 @@ public static class WideInteriorSceneBuilder
     [MenuItem("Mirage Crew/Region Test Maps/V Wide Cave 15min (넓은 동굴)", priority = 143)]
     private static void BuildCaveMenu()
     {
+        if (EditorPlayModeGuard.RefuseWhilePlaying()) return; // Play 중이면 만들지 않고 안내만 (NewScene 오류 방지)
         BuildCave(WideCaveRegionBuilder.DefaultSeed);
     }
 
@@ -182,6 +185,9 @@ public static class WideInteriorSceneBuilder
         };
         RewardSystemBuilder.Build(materials, world, player, hud, region.treasures, region.treasureKinds, sites);
 
+        // 6-1) 가방(Tab 창)·랜턴 들기·던지는 돌: 모든 맵 공통 시스템 (SharedPlayerKitBuilder)
+        SharedPlayerKitBuilder.BuildForMapWithoutMonsters(materials, world, player, hud, region.entrance);
+
         // 7) 멀티플레이 기본 틀, Esc 옵션 메뉴, 긴박감 장치, 글꼴
         NetworkSetupBuilder.Build(hud);
         OptionsMenuBuilder.Build(hud);
@@ -197,6 +203,8 @@ public static class WideInteriorSceneBuilder
                 MirageHeatBuilder.Build(wide.heatRoute, player, hud, null);
             }
         }
+        WideSceneSetup.AddMainMenuGate(); // 맵을 직접 열어 Play해도 메인화면부터 시작
+        WideSceneSetup.AddSoloRestart(player); // 혼자 하기에서 유령이 되면 처음부터 다시 시작
         HudStyle.ApplyFontToAll(hud);
 
         // 8) 자동 검사 (넓은 협곡과 같은 순서): 겹침 → 보호 구역·길 걷기 → 메시 구멍 → 보물 자리 → 지역 점검
@@ -206,6 +214,7 @@ public static class WideInteriorSceneBuilder
         OverlapCheck.Run(world);
         ProtectedZoneCheck.Run(world, wide.routes);
         MeshHoleCheck.Run(world);
+        FaceDirectionCheck.Run(world); // 앞면이 안쪽을 보는(투명해 보이는) 메시 찾기 (CLAUDE.md 11번)
         FloatingObjectCheck.Run(world); // 공중에 뜬 물체 0곳 확인 + 떠 있는 소품 내려 앉히기 (CLAUDE.md 11번)
         HeadroomCheck.Run(world); // 걷는 바닥 위 덮개(천·지붕)가 대원 키(CrewBody)보다 낮은 곳 0곳 확인
         List<Transform> lootSpots = new List<Transform>();
@@ -226,6 +235,7 @@ public static class WideInteriorSceneBuilder
         AssetDatabase.SaveAssets();
         TestMapBuilder.EnsureSceneMetaWithFixedGuid(scenePath, sceneGuid);
         EditorSceneManager.SaveScene(scene, scenePath);
+        WideSceneSetup.RegisterInBuildSettings(scenePath);
         Debug.Log("[넓은 지역] 씬을 만들었습니다 (씨앗 " + seed + "): " + scenePath + "  Play 버튼을 눌러 보세요.");
     }
 

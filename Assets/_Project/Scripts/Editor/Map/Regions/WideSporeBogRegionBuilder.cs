@@ -9,7 +9,7 @@
 //   - 짙은 안개: 30~40m 밖 대원의 행동(함정 밟기, 보물 줍기)은 실루엣만 보인다.
 //   - 이끼 늪: 물풀에 덮인 물이 멀리서는 이끼 땅과 같아 보인다. 늪 건너편에 보물을 둬서 "질러갈까, 돌아갈까"를 고르게 한다.
 //     먼저 빠져 본 사람만 어디가 늪인지 안다.
-//   - 포자 버섯 함정과 그냥 버섯 무리(가짜)가 섞여 있다 (ExtraTrapShapes.BuildDecoyPuffballs).
+//   - 포자 버섯은 전부 진짜 함정이다 (안 터지는 가짜 버섯 무리는 없앴다: 테스트 후 사용자 결정).
 //   - 판자 길 입구의 가시 발판: 좁은 길이라 피할 수 없고, 뒤사람은 앞사람이 무엇을 밟았는지 안개 때문에 잘 못 본다.
 //
 // 성능 (CLAUDE.md 1번):
@@ -55,6 +55,11 @@ public static class WideSporeBogRegionBuilder
 
         // ---- 자리 정하기 ----
         Vector2[] lootSpots = LootSpots();
+        // 물 위·물속에 놓인 보물을 가까운 마른 땅으로 옮긴다 (2026-12-13 테스트 지적: "물 위의 아이템은 이상하게 보여")
+        for (int i = 0; i < lootSpots.Length; i++)
+        {
+            lootSpots[i] = NearestDrySpot(lootSpots[i]);
+        }
         Vector3[] extraLoot =
         {
             hut.TransformPoint(new Vector3(-1.1f, HutFloorTop - hut.position.y + 0.02f, 1.2f)),   // 오두막 안 (안쪽 왼편 선반 밑)
@@ -106,6 +111,8 @@ public static class WideSporeBogRegionBuilder
             clear.Add(new NatureDecorator.ClearSpot(new Vector2(mushrooms[i].x, mushrooms[i].y), mushrooms[i].z + 0.8f));
         }
         BuildBogNature(nature, clear, mapSeed);
+        // 가장자리 능선 발치의 무너진 돌무더기 (BorderRidgeShape 시안: 곧은 벽 대신 자연 능선)
+        BorderRidgeShape.BuildFootScree(nature, WideSporeBogLayout.Height, WideSporeBogLayout.BorderStart, WideRegionKit.HalfSize - 2f, m.boulderMoss, mapSeed.Stream("bog/borderScree"));
         BuildSnags(nature, clear, mapSeed.Stream("bog/snags"));
         BuildReeds(nature, clear, mapSeed.Stream("bog/reeds"));
 
@@ -136,6 +143,9 @@ public static class WideSporeBogRegionBuilder
         {
             region.treasureKinds[i] = kindCycle[i % kindCycle.Length];
         }
+        // 가라앉은 배 가로대 위(맨 끝 보물)는 폭 26cm 가로대에 앉을 크기만 둔다: 흩어진 소지품(주머니·동전)은 둘레 1m에
+        // 물건이 퍼져서 물 위 허공에 떠 보였다. 원석은 한 다발이라 가로대에 얹힌다 (2026-12-13 "배 안 아이템이 애매하고 떠 있는 것도 있어").
+        region.treasureKinds[region.treasureKinds.Length - 1] = LootKind.RoughGem;
         region.treasures = RegionContentBuilder.BuildTreasures(root, materials, treasurePositions, region.treasureKinds);
 
         region.traps = BuildTraps(root, lootSpots, chestSpots);
@@ -191,7 +201,8 @@ public static class WideSporeBogRegionBuilder
         // 물풀(개구리밥)이 덮은 늪: 이끼 땅과 같은 질감·비슷한 색. 조금 더 푸르고 윤기가 있다 (가까이 봐야 아는 단서)
         duckweed = EditorAssetUtility.CreateOrLoadPhotoMaterial(ThemeFolder, "M_Bog_Duckweed", "moss", TestMapMaterials.HexColor("#A2B08C"), 0.45f, 0.6f, 0.6f);
         // 물가 진흙 (물에 잠기는 낮은 땅)
-        mudBank = EditorAssetUtility.CreateOrLoadPhotoMaterial(ThemeFolder, "M_Bog_MudBank", "wet-soil", TestMapMaterials.HexColor("#8E8478"), 0.55f, 1f, 1f);
+        // 물가 진흙: 젖은 흙빛. 예전(#8E8478, 밝은 자갈 같은 회색)은 이끼 땅과 대비가 커서 경계가 도드라졌다 → 더 어둡고 이끼색에 가깝게 (새 이름: 옛 재질이 남아 있어도 바뀌게)
+        mudBank = EditorAssetUtility.CreateOrLoadPhotoMaterial(ThemeFolder, "M_Bog_MudBankWet", "wet-soil", TestMapMaterials.HexColor("#6C675A"), 0.45f, 1f, 1f);
         // 버섯 숲 바닥: 썩은 잎과 포자 가루
         groveFloor = EditorAssetUtility.CreateOrLoadPhotoMaterial(ThemeFolder, "M_Bog_GroveFloor", "forest-ground", TestMapMaterials.HexColor("#A49A88"), 0.08f, 1f, 1f);
         // 버섯 갓: 가죽 같은 결 (짙은 녹슨 갈색 / 바랜 회보라) — 파스텔이 아니라 흙빛
@@ -220,7 +231,10 @@ public static class WideSporeBogRegionBuilder
         {
             return 1;
         }
-        if (WideSporeBogLayout.Height(x, z) < WideSporeBogLayout.WaterLevel + 0.1f)
+        // 물가 진흙 띠의 경계에 잡음을 섞는다: 땅 점이 1m 격자라 경계가 곧은 대각선으로 잘려 "물과 풀 사이가 칼로 벤 듯" 보였다
+        // (2026-12-13 테스트 지적: 물과 풀이 이어지는 부분의 마감). 경계 높이를 ±8cm 흔들어 얼룩덜룩 섞이게 한다.
+        float shoreJitter = (Mathf.PerlinNoise(x * 0.7f + 11f, z * 0.7f + 4f) - 0.5f) * 0.16f;
+        if (WideSporeBogLayout.Height(x, z) < WideSporeBogLayout.WaterLevel + 0.12f + shoreJitter)
         {
             return 3;
         }
@@ -254,6 +268,49 @@ public static class WideSporeBogRegionBuilder
             WideSporeBogLayout.RestCamp + new Vector2(-5f, 3f),
             new Vector2(62f, -4f),                                                 // 바위 둔덕 발치 (길에서 떨어진 숨은 자리)
         };
+    }
+
+    // 물에 잠긴 자리(물 높이 + 25cm 아래)면 가장 가까운 마른 땅(25cm 넘게 높고 이끼 늪 밖)을 찾아 돌려준다.
+    // 1m 간격으로 반지름 1~14m, 둘레 16방향을 훑는다. 마른 땅이면 그 자리를 그대로 돌려준다.
+    private static Vector2 NearestDrySpot(Vector2 spot)
+    {
+        if (IsDry(spot))
+        {
+            return spot;
+        }
+        for (int radius = 1; radius <= 14; radius++)
+        {
+            for (int k = 0; k < 16; k++)
+            {
+                float angle = k / 16f * Mathf.PI * 2f;
+                Vector2 candidate = spot + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius;
+                if (IsDry(candidate))
+                {
+                    return candidate;
+                }
+            }
+        }
+        Debug.LogWarning(Label + " 마른 땅을 못 찾은 보물 자리: " + spot);
+        return spot;
+    }
+
+    // 마른 땅: 주변 1m 안 네 점까지 모두 물 높이 + 25cm 위이고 이끼 늪(물풀 판)이 아니다 (발밑이 물이면 물건이 물 위에 뜬다)
+    private static bool IsDry(Vector2 p)
+    {
+        const float margin = 0.25f;
+        if (WideSporeBogLayout.NearestMireDistance(p.x, p.y) < 1.0f)
+        {
+            return false;
+        }
+        Vector2[] around = { Vector2.zero, new Vector2(1f, 0f), new Vector2(-1f, 0f), new Vector2(0f, 1f), new Vector2(0f, -1f) };
+        for (int i = 0; i < around.Length; i++)
+        {
+            if (WideSporeBogLayout.Height(p.x + around[i].x, p.y + around[i].y) < WideSporeBogLayout.WaterLevel + margin)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     // 이끼 늪 i번의 "길 반대편" 물가: 길에서 보면 늪 너머에 있다. extra = 늪 가장자리 바깥으로 더 간 거리.
@@ -340,30 +397,6 @@ public static class WideSporeBogRegionBuilder
                 WideRegionKit.Ground(spots[i]), yaws[i], pathDistance: (x, z) => WideRegionKit.DistanceFromPaths(paths, x, z, out _));
         }
 
-        // 그냥 버섯 무리 10곳: 포자 함정 근처 셋, 길가 일곱 (버섯 = 함정으로 외울 수 없게)
-        Transform decoys = new GameObject("PuffballDecoys").transform;
-        decoys.SetParent(root, false);
-        Vector2[] decoySpots =
-        {
-            WideRegionKit.InFrontToward(paths, lootSpots[0], 1.6f) + new Vector2(2.2f, 1.4f),
-            WideRegionKit.InFrontToward(paths, lootSpots[8], 1.6f) + new Vector2(-2f, 1.6f),
-            WideRegionKit.InFrontToward(paths, lootSpots[12], 1.6f) + new Vector2(1.8f, -2f),
-            WideRegionKit.BesidePath(paths[0], 2, 0.4f, 2.6f),
-            WideRegionKit.BesidePath(paths[0], 6, 0.5f, -2.6f),
-            WideRegionKit.BesidePath(paths[0], 10, 0.6f, 2.6f),
-            WideRegionKit.BesidePath(paths[1], 2, 0.5f, 2.6f),
-            WideRegionKit.BesidePath(paths[2], 2, 0.5f, -2.6f),
-            WideRegionKit.BesidePath(paths[3], 2, 0.5f, 2.6f),
-            WideRegionKit.BesidePath(paths[4], 2, 0.4f, -2.6f),
-        };
-        for (int i = 0; i < decoySpots.Length; i++)
-        {
-            if (WideSporeBogLayout.IsWet(decoySpots[i].x, decoySpots[i].y, 0.08f))
-            {
-                continue; // 물속에는 버섯이 자라지 않는다
-            }
-            ExtraTrapShapes.BuildDecoyPuffballs(decoys, m, WideRegionKit.Ground(decoySpots[i]), i * 71f);
-        }
         return result;
     }
 
@@ -798,7 +831,7 @@ public static class WideSporeBogRegionBuilder
             pathHalfWidth = WideRegionKit.PathHalfWidth,
             blocked = (p, margin) =>
                 WideSporeBogLayout.IsWet(p.x, p.y, 0.15f + margin * 0.05f)
-                || WideSporeBogLayout.NearestMireDistance(p.x, p.y) < 1.5f + margin
+                || WideSporeBogLayout.NearestMireDistance(p.x, p.y) < 1.0f + margin
                 || new Vector2(p.x - WideSporeBogLayout.GroveCenter.x, p.y - WideSporeBogLayout.GroveCenter.y).magnitude < WideSporeBogLayout.GroveRadius + margin
                 || new Vector2(p.x - WideSporeBogLayout.GreatMushroom.x, p.y - WideSporeBogLayout.GreatMushroom.y).magnitude < 10f + margin
                 || Mathf.Max(Mathf.Abs(p.x), Mathf.Abs(p.y)) > WideSporeBogLayout.BorderStart - 2f,

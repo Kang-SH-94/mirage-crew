@@ -106,6 +106,17 @@ public class CampBuilder
         CreateLocalLog(tent.transform, new Vector3(0f, height + 0.01f, -halfLength - 0.08f),
             new Vector3(0f, height + 0.01f, halfLength + 0.08f), 0.025f).name = "RidgePole";
 
+        // 문 자락 받침 말뚝: 젖혀 묶은 문 자락의 아래 모서리(땅에서 25cm)를 나무 말뚝 둘이 받치고 줄로 묶는다.
+        // 말뚝은 천 바로 바깥(앞)에 땅에 5cm 박히고, 꼭대기가 천 모서리보다 6cm 위다 (천이 받침 없이 떠 보이지 않게).
+        for (int side = -1; side <= 1; side += 2)
+        {
+            Vector3 corner = TentMeshLibrary.DoorFlapCorner(side);
+            float poleLength = corner.y + 0.06f + 0.05f;
+            Vector3 poleCenter = new Vector3(corner.x, poleLength * 0.5f - 0.05f, corner.z + 0.04f);
+            CreateWoodPole(tent.transform, poleCenter, poleLength, 0.025f, "DoorFlapPole");
+            CreateLocalRope(tent.transform, corner, new Vector3(corner.x, corner.y + 0.03f, corner.z + 0.04f), 0.012f);
+        }
+
         // 앞뒤 당김줄: 기둥 꼭대기 → 비스듬히 박은 말뚝 (줄이 팽팽해야 지붕이 선다)
         for (int end = -1; end <= 1; end += 2)
         {

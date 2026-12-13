@@ -42,14 +42,21 @@ public static class TrapPlacer
             TrapShapeBuilder.FitToGround(shape.transform); // 비탈에 맞춰 눕힌다 (판 가장자리가 뜨지 않게)
         }
 
+        if (TrapGate.RoleOf(kind) == TrapSiteRole.Tripwire)
+        {
+            TripwireFit.Fit(shape.transform); // 줄 양 끝을 각자 땅 높이에 건다 (비탈에서 파묻히거나 뜨지 않게)
+        }
+
         Transform support = TrapShapeBuilder.CreateSupport(kind, shape, supports, materials);
-        Trap trap = TrapShapeBuilder.AddRealTrap(shape, kind);
+        Trap trap = TrapShapeBuilder.AddRealTrap(shape, kind, materials);
         TrapShapeBuilder.LinkSupport(trap, support);
         if (applyPlacementRules)
         {
             // 종류별 배치 규칙: 열린 땅이면 바위로 길목·둥지를 만든다 (함정 전시장은 끈다)
             TrapGate.Apply(kind, name, shape.transform.position, yaw, bait, pathDistance, indoor, shape.transform, supports, materials);
         }
+        // 둘레 바위까지 놓은 뒤에, 바위 속으로 들어간 풀줄기 덮개를 정리한다 (바위가 풀을 뚫고 나오지 않게)
+        TrapShapeBuilder.TrimStalksAgainstSolids(shape);
         return trap;
     }
 

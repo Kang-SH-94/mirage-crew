@@ -483,7 +483,7 @@ public class HeavyRelic : Interactable
         if (inventory != null)
         {
             inventory.ShowPickupCard(PlayerInventory.GetItemName(item), Localization.Get("item." + (int)item + ".desc"),
-                new Color(0.82f, 0.62f, 0.30f));
+                new Color(0.82f, 0.62f, 0.30f), item);
         }
     }
 

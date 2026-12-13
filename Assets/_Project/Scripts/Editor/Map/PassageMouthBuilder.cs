@@ -37,14 +37,14 @@ public enum MouthRole
 public static class PassageMouthBuilder
 {
     // ---- 굴 안쪽 크기 (미터) ----
-    private const float InnerHalfWidth = 1.7f;
-    private const float InnerWallHeight = 1.8f;
-    private const float InnerArchHeight = 1.3f;
+    internal const float InnerHalfWidth = 1.7f;
+    internal const float InnerWallHeight = 1.8f;
+    internal const float InnerArchHeight = 1.3f;
     private const int ArchSegments = 9;          // 둥근 천장을 몇 조각으로 나눌지
     private const int DepthSlices = 6;           // 굴 길이 방향 조각 수
     // 굴 안 어둠 단계: 굴 길이 비율이 이 값보다 작으면 그 단계 재질 (0 = 바위, 1 = 어두운 바위, 2 = 더 어두운 바위, 3 = 검은 어둠)
     private static readonly float[] ShadeSteps = { 0.3f, 0.45f, 0.62f };
-    private static readonly float[] ShadeBrightness = { 0.5f, 0.24f }; // 1·2단계 바위 밝기 (바위 색에 곱한다)
+    internal static readonly float[] ShadeBrightness = { 0.5f, 0.24f }; // 1·2단계 바위 밝기 (바위 색에 곱한다)
     private const float DescentStart = 0.4f;     // 떠나는 굴: 굴 길이의 이 비율부터 바닥이 내려간다
     public const float DescentDepth = 1.4f;      // 떠나는 굴: 굴 끝에서 바닥이 내려간 깊이 (미터). 경사 약 20도라 걸어서 내려간다
     public const float CutHalfWidth = 2.1f;      // 지형이 굴 바닥 아래로 파여야 하는 폭의 절반 (안쪽 폭 1.7 + 여유)
@@ -125,6 +125,7 @@ public static class PassageMouthBuilder
         public Transform root;
         public Transform passageTrigger; // 떠나는 쪽: RegionPassage를 붙일 Trigger 상자 (굴 안 중간쯤). 도착 쪽은 null
         public Transform arrivalPoint;   // 도착 쪽: 굴 입구 안쪽에 서서 바깥을 보는 자리 (발밑에서 1.1m 위). 떠나는 쪽은 null
+        public Transform returnPoint;    // 떠나는 쪽: 다음 지역에서 되돌아온 사람이 서는 자리 (통로 상자보다 입구 쪽, 바깥을 본다). 도착 쪽은 null
     }
 
     /// <summary>
@@ -132,8 +133,9 @@ public static class PassageMouthBuilder
     /// outerHalfWidth / outerHeight: 바위 언덕의 크기. 협곡 길 끝처럼 빈 땅이면 크게, 캠프 길처럼 절벽 틈이면 틈을 꽉 채우게.
     /// depth: 굴 길이. 통로 상자는 그 중간쯤에 놓인다.
     /// </summary>
+    /// <param name="bendTurn">떠나는 굴 안쪽 끝이 꺾이는 쪽: -1 왼쪽(기본), +1 오른쪽. 지형은 PassageMouthDeepBend.TryGetFloor로 같은 쪽을 판다.</param>
     public static Result Build(Transform parent, string name, MouthRole role, Vector3 floorPosition, float yawDegrees,
-        TestMapMaterials materials, Material rock, float outerHalfWidth, float outerHeight, float depth, int seed)
+        TestMapMaterials materials, Material rock, float outerHalfWidth, float outerHeight, float depth, int seed, float bendTurn = -1f)
     {
         // 굴 속 어둠: 빛을 받지 않는(Unlit) 거의 검은색. 빛을 받는 재질은 주변광 때문에 벽처럼 보여서 "막힌 굴"로 읽혔다 (테스트 지적)
         Material darkness = GetTunnelDarkMaterial();
@@ -142,7 +144,9 @@ public static class PassageMouthBuilder
         root.transform.SetParent(parent, false);
         root.transform.SetPositionAndRotation(floorPosition, Quaternion.Euler(0f, yawDegrees, 0f));
 
-        Mesh mesh = BuildMesh(name, outerHalfWidth, outerHeight, depth, seed, descend);
+        // 떠나는 굴은 안쪽 끝을 어둠 판으로 막지 않고, 왼쪽으로 꺾여 더 내려가는 굴(PassageMouthDeepBend)로 잇는다.
+        // 2026-12-13 시안(사용자 OK): 등불 줄이 모퉁이 너머로 이어지고 빛이 새어 나와 "굴이 안으로 계속된다"로 읽힌다.
+        Mesh mesh = BuildMesh(name, outerHalfWidth, outerHeight, depth, seed, descend, openBack: descend);
         GameObject body = new GameObject("RockBody");
         body.transform.SetParent(root.transform, false);
         body.AddComponent<MeshFilter>().sharedMesh = mesh;
@@ -164,6 +168,15 @@ public static class PassageMouthBuilder
             box.isTrigger = true;
             box.size = new Vector3(InnerHalfWidth * 2f, 2.4f, 1.2f);
             result.passageTrigger = trigger.transform;
+            PassageMouthDeepBend.Build(root.transform, name, materials, rock, darkness, depth, seed, bendTurn);
+            // 되돌아온 사람은 통로 상자(안쪽 0.6 지점, 폭 1.2m)보다 입구 쪽에 서서 바깥을 본다.
+            // 상자 앞끝과 몸(반지름 0.5) 사이를 띄워 도착하자마자 다시 넘어가지 않게 한다.
+            Transform back = new GameObject("ReturnPoint").transform;
+            back.SetParent(root.transform, false);
+            float backAlong = Mathf.Min(1.4f, depth * 0.6f - 0.6f - 0.9f);
+            back.localPosition = new Vector3(0f, 1.1f - FloorDrop(backAlong / depth), backAlong);
+            back.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            result.returnPoint = back;
             BuildDepartureMarkers(root.transform, materials, stone);
         }
         else
@@ -326,7 +339,7 @@ public static class PassageMouthBuilder
     }
 
     // 굴 속 어둠 재질: 빛을 받지 않는 거의 검은색 (URP Unlit). 한 번 만들고 다시 쓴다.
-    private static Material GetTunnelDarkMaterial()
+    internal static Material GetTunnelDarkMaterial()
     {
         string path = DarkMaterialFolder + "/M_Map_TunnelDark.mat";
         Material material = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -344,7 +357,7 @@ public static class PassageMouthBuilder
 
     // 굴 입구 쪽 바위 재질을 어둡게 한 것 (빛을 받는 재질이라 해가 비치면 조금 보이고, 안쪽으로 갈수록 어두워진다).
     // 바위 재질마다(지역마다) 따로 만든다. 결과물 폴더라 git에 올라가지 않는다.
-    private static Material GetShadedRock(Material rock, float brightness)
+    internal static Material GetShadedRock(Material rock, float brightness)
     {
         string path = DarkMaterialFolder + "/" + rock.name + "_Tunnel" + Mathf.RoundToInt(brightness * 100f) + ".mat";
         Material material = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -485,7 +498,7 @@ public static class PassageMouthBuilder
     // ---------------------------------------------------------------- 메시
 
     // 단면의 점 목록 (오른쪽 바닥 → 오른쪽 벽 → 천장 → 왼쪽 벽 → 왼쪽 바닥). 바깥 단면도 같은 개수.
-    private static List<Vector2> InnerOutline()
+    internal static List<Vector2> InnerOutline()
     {
         List<Vector2> points = new List<Vector2>();
         points.Add(new Vector2(InnerHalfWidth, 0f));
@@ -498,7 +511,7 @@ public static class PassageMouthBuilder
         return points;
     }
 
-    private static Mesh BuildMesh(string name, float outerHalfWidth, float outerHeight, float depth, int seed, bool descend)
+    private static Mesh BuildMesh(string name, float outerHalfWidth, float outerHeight, float depth, int seed, bool descend, bool openBack)
     {
         System.Random random = new System.Random(seed);
         List<Vector2> inner = InnerOutline();
@@ -576,6 +589,21 @@ public static class PassageMouthBuilder
             AddQuadFacing(vertices, uvs, innerTriangles, fa, fb, fd, fc, Vector3.up);
         }
 
+        // 1-1) 문턱: 굴 바닥 앞 끝에서 땅속으로 비스듬히 내려가는 바위 띠. 바닥 판(두께 0)의 앞 모서리와 앞 땅 사이가
+        // 조금만 어긋나도 검은 틈(깨진 자국)이 보였다 (2026-12-13 시안 지적: "입구 부분에 깨진 부분이 보여").
+        // 앞 땅이 바닥보다 낮거나 높아도 띠가 그 사이를 덮는다. 양옆은 앞면 아래 바위(바깥 단면 바닥 -1.5m)에 묻힌다.
+        {
+            float apronHalf = InnerHalfWidth + 0.35f;
+            Vector3 ta = new Vector3(apronHalf, 0.01f, 0.05f);
+            Vector3 tb = new Vector3(-apronHalf, 0.01f, 0.05f);
+            Vector3 tc = new Vector3(-apronHalf - 0.2f, -0.45f, -0.9f);
+            Vector3 td = new Vector3(apronHalf + 0.2f, -0.45f, -0.9f);
+            AddQuadFacing(vertices, uvs, rockTriangles, ta, tb, tc, td, Vector3.up);
+            // 문턱 양옆 세모 면: 비스듬히 보면 문턱 옆 끝 밑으로 빈 틈(검은 세모)이 보이지 않게 닫는다
+            AddTriangleFacing(vertices, uvs, rockTriangles, ta, td, new Vector3(apronHalf, -0.45f, 0.05f), Vector3.right);
+            AddTriangleFacing(vertices, uvs, rockTriangles, tb, tc, new Vector3(-apronHalf, -0.45f, 0.05f), Vector3.left);
+        }
+
         // 4) 뒷면: 바깥 단면 마지막 조각을 부채꼴로 막고(뒤를 본다), 굴 안쪽 끝은 어둠 판으로 막는다(앞을 본다)
         Vector3 backCenter = new Vector3(0f, outerHeight * 0.35f, depth);
         Vector3 innerBackCenter = new Vector3(0f, innerTop * 0.5f, depth - 0.02f);
@@ -583,6 +611,15 @@ public static class PassageMouthBuilder
         {
             Vector3 a = new Vector3(outer[DepthSlices, i].x, outer[DepthSlices, i].y, depth);
             Vector3 b = new Vector3(outer[DepthSlices, i + 1].x, outer[DepthSlices, i + 1].y, depth);
+            if (openBack)
+            {
+                // 뒤로 이어지는 굴이 있다: 어둠 판 대신 꺾인 굴(PassageMouthDeepBend)이 보인다.
+                // 뒷면은 부채꼴이 아니라 안쪽 단면과 바깥 단면 사이 띠로 닫아, 안쪽 구멍은 열고 메시 가장자리는 닫힌 채로 둔다 (MeshHoleCheck).
+                Vector3 ia2 = new Vector3(inner[i].x, inner[i].y, depth);
+                Vector3 ib2 = new Vector3(inner[i + 1].x, inner[i + 1].y, depth);
+                AddQuadFacing(vertices, uvs, rockTriangles, ia2, ib2, b, a, Vector3.forward);
+                continue;
+            }
             AddTriangleFacing(vertices, uvs, rockTriangles, backCenter, a, b, Vector3.forward);
 
             Vector3 ia = new Vector3(inner[i].x, inner[i].y, depth - 0.02f);
@@ -591,12 +628,24 @@ public static class PassageMouthBuilder
         }
         // 어둠 판의 아래 조각: 안쪽 단면 목록은 오른쪽 바닥 → 아치 → 왼쪽 바닥 순이라 두 바닥 점 사이 조각이 빠져 있었다.
         // 그 삼각형 구멍으로 굴 뒤 지형이 밝게 보였다 (테스트 지적: "입구 안쪽도 이상해").
-        AddTriangleFacing(vertices, uvs, darkTriangles, innerBackCenter,
-            new Vector3(inner[count - 1].x, inner[count - 1].y, depth - 0.02f), new Vector3(inner[0].x, inner[0].y, depth - 0.02f), Vector3.back);
+        if (!openBack)
+        {
+            AddTriangleFacing(vertices, uvs, darkTriangles, innerBackCenter,
+                new Vector3(inner[count - 1].x, inner[count - 1].y, depth - 0.02f), new Vector3(inner[0].x, inner[0].y, depth - 0.02f), Vector3.back);
+        }
         // 바깥 바닥 두 점 사이(굴 바닥 아래)도 막아 둔다: 땅이 낮은 쪽에서 틈이 보이지 않게
         Vector3 leftBottom = new Vector3(outer[DepthSlices, count - 1].x, -1.5f, depth);
         Vector3 rightBottom = new Vector3(outer[DepthSlices, 0].x, -1.5f, depth);
-        AddTriangleFacing(vertices, uvs, rockTriangles, backCenter, leftBottom, rightBottom, Vector3.forward);
+        if (openBack)
+        {
+            // 띠의 아래 조각: 굴 바닥 선(안쪽 두 바닥 점)과 바깥 두 바닥 점 사이
+            AddQuadFacing(vertices, uvs, rockTriangles, new Vector3(inner[count - 1].x, inner[count - 1].y, depth),
+                new Vector3(inner[0].x, inner[0].y, depth), rightBottom, leftBottom, Vector3.forward);
+        }
+        else
+        {
+            AddTriangleFacing(vertices, uvs, rockTriangles, backCenter, leftBottom, rightBottom, Vector3.forward);
+        }
 
         // 떠나는 굴: 안쪽으로 갈수록 바닥·벽·천장을 같이 내린다 (모양은 그대로, 굴 전체가 땅속으로 기울어 들어간다)
         if (descend)
@@ -626,14 +675,14 @@ public static class PassageMouthBuilder
 
     // 사각형 하나 = 삼각형 둘. "facing" 쪽에서 봤을 때 앞면이 되도록 순서를 알아서 맞춘다.
     // (Unity는 시계 방향으로 보이는 면만 그린다. 계산이 헷갈리기 쉬워서 법선으로 확인해 뒤집는다)
-    private static void AddQuadFacing(List<Vector3> vertices, List<Vector2> uvs, List<int> triangles,
+    internal static void AddQuadFacing(List<Vector3> vertices, List<Vector2> uvs, List<int> triangles,
         Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 facing)
     {
         AddTriangleFacing(vertices, uvs, triangles, a, b, c, facing);
         AddTriangleFacing(vertices, uvs, triangles, a, c, d, facing);
     }
 
-    private static void AddTriangleFacing(List<Vector3> vertices, List<Vector2> uvs, List<int> triangles,
+    internal static void AddTriangleFacing(List<Vector3> vertices, List<Vector2> uvs, List<int> triangles,
         Vector3 a, Vector3 b, Vector3 c, Vector3 facing)
     {
         Vector3 normal = Vector3.Cross(b - a, c - a);

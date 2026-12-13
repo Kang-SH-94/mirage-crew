@@ -39,6 +39,11 @@ public static class TrapPlacementCheck
                     width = Mathf.Min(width, l + r);
                 }
             }
+            if (role == TrapSiteRole.Tripwire && !TripwireFit.Check(t, out string wireReason))
+            {
+                open++;
+                Debug.LogWarning("[함정 배치 검사] " + t.name + " 줄: " + wireReason);
+            }
             if (!TrapPlacementRules.IsPlacementOk(role, width, baitDistance, out string reason))
             {
                 open++;

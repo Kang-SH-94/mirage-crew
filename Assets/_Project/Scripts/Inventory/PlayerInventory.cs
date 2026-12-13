@@ -52,6 +52,12 @@ public class PlayerInventory : MonoBehaviour
     /// <summary>획득 카드(이름, 한 줄 설명, 종류 색)를 띄울 때. PickupCardView가 듣는다.</summary>
     public event Action<string, string, Color> PickupCardRaised;
 
+    /// <summary>
+    /// 획득 카드 + 물건 그림. 카드 화면(PickupCardView)이 받는다.
+    /// 기존 PickupCardRaised(그림 없음)는 FirstTimeHints가 받고 있어서 그대로 두고, 그림이 필요한 쪽만 이 알림을 쓴다.
+    /// </summary>
+    public event Action<string, string, Color, ItemKind> PickupCardWithKindRaised;
+
     public InventoryData Data { get; private set; }
 
     /// <summary>
@@ -104,6 +110,12 @@ public class PlayerInventory : MonoBehaviour
         return Data.TryAdd(kind, amount, out added);
     }
 
+    /// <summary>새 판 시작(혼자 하기 재시작): 가방을 통째로 비운다. 기름·돌·나무 조각·보물·도구 모두.</summary>
+    public void ResetForNewRun()
+    {
+        Data.Clear();
+    }
+
     /// <summary>번역표 키로 안내를 띄운다. 키의 글자에 {0}, {1}이 있으면 인자로 채운다.</summary>
     public void ShowNotice(string key, object argument0 = null, object argument1 = null)
     {
@@ -121,7 +133,14 @@ public class PlayerInventory : MonoBehaviour
     /// </summary>
     public void ShowPickupCard(string title, string description, Color iconColor)
     {
+        ShowPickupCard(title, description, iconColor, ItemKind.None);
+    }
+
+    /// <summary>획득 카드 + 물건 그림(ItemKind). None이면 색 칸만 보인다 (그림이 없는 유물 등).</summary>
+    public void ShowPickupCard(string title, string description, Color iconColor, ItemKind iconKind)
+    {
         PickupCardRaised?.Invoke(title, description, iconColor);
+        PickupCardWithKindRaised?.Invoke(title, description, iconColor, iconKind);
         AudioDirector.PlaySfx2D(SfxNames.Pickup, 0.8f);
     }
 
@@ -188,7 +207,7 @@ public class PlayerInventory : MonoBehaviour
         if (Data.TryAdd(kind, 1, out int added))
         {
             // 이름 + 한 줄 설명 카드 ("원석 +1 / 야영지에서 팔면 골드가 돼요")
-            ShowPickupCard(GetItemName(kind) + " +" + added, Localization.Get("item." + (int)kind + ".desc"), GetItemColor(kind));
+            ShowPickupCard(GetItemName(kind) + " +" + added, Localization.Get("item." + (int)kind + ".desc"), GetItemColor(kind), kind);
         }
         else
         {

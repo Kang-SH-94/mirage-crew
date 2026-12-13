@@ -106,7 +106,7 @@ public static class SignpostBuilder
     /// 볼록한 다각형(outline, 반시계 방향)을 두께만큼 Z로 늘린 기둥 메시. 면마다 점을 따로 둬서
     /// 법선이 0이 되지 않고 모서리가 각져 보인다 (CLAUDE.md 11번: 직접 만든 메시는 법선이 0이 되지 않게).
     /// </summary>
-    private static Mesh ExtrudeConvex(string name, Vector2[] outline, float thickness)
+    internal static Mesh ExtrudeConvex(string name, Vector2[] outline, float thickness)
     {
         List<Vector3> vertices = new List<Vector3>();
         List<Vector2> uvs = new List<Vector2>();
@@ -126,14 +126,16 @@ public static class SignpostBuilder
             }
             for (int i = 1; i < n - 1; i++)
             {
-                // 유니티는 보는 쪽에서 시계 방향이 앞면. 반시계 outline을 -Z에서 보면 시계 방향이다.
+                // 유니티는 보는 쪽에서 시계 방향이 앞면 (외적 (b-a)x(c-a)가 보는 쪽을 향한다).
+                // outline이 반시계(x→y)이면 (start, i, i+1)의 외적은 +Z를 향한다. 그러니 -Z 면(face 0)은 순서를 뒤집고,
+                // +Z 면(face 1)이 그대로다. (예전엔 반대로 적어 판자가 안쪽 면만 그려졌다.)
                 if (face == 0)
                 {
-                    triangles.Add(start); triangles.Add(start + i); triangles.Add(start + i + 1);
+                    triangles.Add(start); triangles.Add(start + i + 1); triangles.Add(start + i);
                 }
                 else
                 {
-                    triangles.Add(start); triangles.Add(start + i + 1); triangles.Add(start + i);
+                    triangles.Add(start); triangles.Add(start + i); triangles.Add(start + i + 1);
                 }
             }
         }
@@ -152,9 +154,9 @@ public static class SignpostBuilder
             uvs.Add(new Vector2(length, 0f));
             uvs.Add(new Vector2(length, thickness));
             uvs.Add(new Vector2(0f, thickness));
-            // 반시계 outline이면 바깥쪽에서 봤을 때 a→b→b'→a'가 시계 방향
-            triangles.Add(start); triangles.Add(start + 3); triangles.Add(start + 2);
-            triangles.Add(start); triangles.Add(start + 2); triangles.Add(start + 1);
+            // 반시계 outline의 변 a→b에서 (a, b', a')의 외적이 바깥을 향한다 (안쪽을 향하던 예전 순서를 뒤집었다)
+            triangles.Add(start); triangles.Add(start + 2); triangles.Add(start + 3);
+            triangles.Add(start); triangles.Add(start + 1); triangles.Add(start + 2);
         }
 
         Mesh mesh = new Mesh { name = name };

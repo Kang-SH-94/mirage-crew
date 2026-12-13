@@ -21,9 +21,15 @@
 // "맞는 구역" 함정 (벽 창, 굴러오는 바위, 포자 버섯): TrapMotion.UsesStrikeZone이 true면, 맞는 순간 밟은 사람 대신
 //   구역(상자) 안에 있는 사람 모두가 맞는다. 뒤에서 누가 밟으면 앞사람이 다친다 → 실수인지 일부러인지 의심 (심리전).
 //
+// 함정 찾기 단서 (실력으로 찾는 방법, 사용자 요청 2026-12-13): 덮개가 있는 함정(가시 발판, 구덩이, 이빨 덫, 벽 창 발판)은
+//   - 돌을 던져 덮개 위에 떨어뜨리면 속이 빈 듯한 "텅" 소리가 나고 덮개가 살짝 움찔한다 (돌이 가벼워 함정은 터지지 않는다).
+//   - 덮개 둘레를 걸을 때 발소리가 아주 조금 다르다 (IsNearArmedCover: 발소리를 내는 CrewAudio가 묻는다).
+//   가짜 함정(환각)과 함정이 아닌 땅은 소리가 평범해서, 진짜와 가짜를 가르는 단서도 된다.
+//
 // 성능: 기다릴 일이 있을 때만 Update를 켠다. 가만히 있는 함정은 Update가 돌지 않는다.
 // =============================================================================
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 [RequireComponent(typeof(Collider))]
@@ -116,6 +122,7 @@ public class Trap : MonoBehaviour
         WaitingForImpact,  // 발동했고, 맞는 순간을 기다리는 중
         Holding,           // 올가미에 매달아 둔 중
         WaitingForLanding, // 떨어지는 중. 땅에 닿는 순간을 기다린다
+        Striking,          // 맞는 구역이 위험한 동안 (벽 창이 나와 있는 시간). 구역에 들어온 사람이 맞는다
         Sprung,            // 끝남. 다시 장전을 기다리는 중
     }
 
@@ -131,6 +138,23 @@ public class Trap : MonoBehaviour
     private float impactTime;
     private float rearmTime;
     private float landingStartTime;
+    private float strikeEndTime;
+    private Vector3 strikeImpactPoint;
+
+    // 돌이 덮개 위에 떨어졌을 때 덮개가 움찔하는 연출 (눈에 띄지 않게 아주 작고 짧게: 눈 피로 규칙, 번쩍임 없음)
+    private const float TwitchSeconds = 0.3f;
+    private const float TwitchDepth = 0.012f;      // 1.2cm 눌렸다 올라온다
+    private const float HollowTapMargin = 0.1f;    // 돌이 덮개 가장자리에서 이만큼 벗어나도 덮개 위로 본다
+    private Transform visualRoot;                  // 환각이 숨기는 겉모습 묶음 ("Visual")
+    private Vector3 visualRestPosition;
+    private float twitchEndTime = -1f;
+
+    // 살아 있는 함정 목록. 돌 소리·발소리 단서가 "가까운 덮개"를 찾을 때 쓴다 (매번 Find하지 않고 여기서 돈다, 맵 하나에 수십 개).
+    private static readonly List<Trap> AllTraps = new List<Trap>();
+
+    // 돌 단서가 통하는 함정: 흙·돌 덮개 밑이 비어 있는 종류. 줄·바위·버섯은 덮개가 아니라서 제외.
+    private bool HasCover => kind == TrapKind.SpikePlate || kind == TrapKind.Pitfall
+                             || kind == TrapKind.JawTrap || kind == TrapKind.SpearWall;
 
     // 떨어지기 시작하고 이 시간 안에는 착지로 치지 않는다 (밟은 순간에는 아직 땅에 서 있으므로).
     private const float MinFallTime = 0.12f;
@@ -147,9 +171,110 @@ public class Trap : MonoBehaviour
     {
         triggerCollider = GetComponent<Collider>();
         TryGetComponent(out motion);
+        visualRoot = transform.Find("Visual");
+        if (visualRoot != null)
+        {
+            visualRestPosition = visualRoot.localPosition;
+        }
+        AllTraps.Add(this);
         SetEscapeRampActive(false);
-        // 기다릴 일이 없으면 Update를 끈다.
+    }
+
+    // 던진 돌 알림을 받을 돌 풀. 함정마다 걸지 않고 맵에 하나만 걸어 둔다 (함정이 수십 개라서).
+    private static StoneProjectilePool hookedPool;
+
+    // Awake가 아니라 Start에서 찾는다: 돌 풀이 함정보다 늦게 깨어날 수 있어서, 모든 Awake가 끝난 뒤에 찾아야 한다.
+    private void Start()
+    {
+        // 기다릴 일이 없으면 Update를 끈다. Awake에서 끄면 꺼진 컴포넌트의 Start가 불리지 않아 돌 알림 연결이 빠지므로 여기서 끈다.
         enabled = false;
+        if (hookedPool == null)
+        {
+            hookedPool = FindFirstObjectByType<StoneProjectilePool>(); // 맵 시작 때 한 번 (풀이 없으면 다음 함정이 다시 시도)
+            if (hookedPool != null)
+            {
+                hookedPool.Impacted += OnAnyStoneImpact;
+            }
+        }
+    }
+
+    private void OnDestroy()
+    {
+        AllTraps.Remove(this);
+    }
+
+    // 돌이 어디에든 부딪혔다: 모든 함정에게 알린다. 소리 크기는 부딪힌 빠르기로 (12m/s 이상이면 가장 크게).
+    private static void OnAnyStoneImpact(Vector3 position, float speed)
+    {
+        float loudness = Mathf.Clamp01(speed / 12f);
+        for (int i = 0; i < AllTraps.Count; i++)
+        {
+            AllTraps[i].OnStoneTapped(position, loudness);
+        }
+    }
+
+    // 던진 돌이 땅에 닿았다: 내 덮개 위이고 아직 숨어 있으면 "텅" 소리와 움찔. 터지지는 않는다 (돌은 가볍다).
+    private void OnStoneTapped(Vector3 position, float loudness)
+    {
+        if (state != TrapState.Armed || !HasCover || triggerCollider == null)
+        {
+            return;
+        }
+        Bounds bounds = triggerCollider.bounds;
+        if (position.x < bounds.min.x - HollowTapMargin || position.x > bounds.max.x + HollowTapMargin
+            || position.z < bounds.min.z - HollowTapMargin || position.z > bounds.max.z + HollowTapMargin
+            || position.y < bounds.min.y - 0.3f || position.y > bounds.min.y + 0.8f)
+        {
+            return;
+        }
+        AudioDirector.PlaySfx(SfxNames.StoneTapHollow, position, 0.3f + 0.5f * loudness);
+        if (visualRoot != null)
+        {
+            twitchEndTime = Time.time + TwitchSeconds;
+            enabled = true; // Update가 움찔을 그린다. 끝나면 스스로 끈다
+        }
+    }
+
+    /// <summary>
+    /// 이 자리 둘레(덮개 가장자리에서 margin미터 안)에 아직 숨어 있는 덮개 함정이 있는지.
+    /// 발소리가 살짝 달라지는 단서에 쓴다. 맵에 함정이 수십 개라 한 걸음에 한 번 도는 비용은 무시할 만하다.
+    /// </summary>
+    public static bool IsNearArmedCover(Vector3 position, float margin)
+    {
+        for (int i = 0; i < AllTraps.Count; i++)
+        {
+            Trap trap = AllTraps[i];
+            if (trap.state != TrapState.Armed || !trap.HasCover || trap.triggerCollider == null)
+            {
+                continue;
+            }
+            Bounds bounds = trap.triggerCollider.bounds;
+            if (position.x >= bounds.min.x - margin && position.x <= bounds.max.x + margin
+                && position.z >= bounds.min.z - margin && position.z <= bounds.max.z + margin
+                && Mathf.Abs(position.y - bounds.min.y) < 1.2f)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // 덮개가 눌렸다 올라오는 움찔 (사인 곡선 한 번). 끝나면 제자리로 돌려놓고 Update를 끈다.
+    private void UpdateTwitch()
+    {
+        float left = twitchEndTime - Time.time;
+        if (left <= 0f || visualRoot == null)
+        {
+            if (visualRoot != null)
+            {
+                visualRoot.localPosition = visualRestPosition;
+            }
+            twitchEndTime = -1f;
+            enabled = false;
+            return;
+        }
+        float t = 1f - left / TwitchSeconds; // 0 → 1
+        visualRoot.localPosition = visualRestPosition + Vector3.down * (TwitchDepth * Mathf.Sin(t * Mathf.PI));
     }
 
     // 무언가가 함정에 "처음 들어온 순간" 한 번만 불린다. (꺼진 컴포넌트에도 유니티가 불러 준다)
@@ -204,6 +329,11 @@ public class Trap : MonoBehaviour
 
     private void Update()
     {
+        if (state == TrapState.Armed)
+        {
+            UpdateTwitch(); // 숨어 있는 동안 Update가 켜졌다면 돌 소리 움찔 때문이다
+            return;
+        }
         if (state == TrapState.WaitingForImpact)
         {
             if (Time.time >= impactTime)
@@ -224,6 +354,17 @@ public class Trap : MonoBehaviour
             UpdateWaitingForLanding();
             return;
         }
+
+        if (state == TrapState.Striking)
+        {
+            // 창이 나와 있는 동안 구역에 새로 들어온 사람도 맞는다 (이미 맞은 사람은 한 번만)
+            HitEveryoneInStrikeZone(strikeImpactPoint);
+            if (Time.time >= strikeEndTime)
+            {
+                FinishSprung();
+            }
+            return;
+        }
         if (state == TrapState.Sprung && Time.time >= rearmTime && !IsVictimNearby())
         {
             Rearm();
@@ -239,8 +380,16 @@ public class Trap : MonoBehaviour
         // 맞는 구역을 쓰는 함정(벽 창, 굴러오는 바위, 포자 버섯): 밟은 사람이 아니라 구역 안 사람 모두가 맞는다.
         if (motion != null && motion.UsesStrikeZone)
         {
+            strikeHitCount = 0; // 이번 발동에서 맞은 사람 목록을 비운다
             HitEveryoneInStrikeZone(impactPoint);
             PlayImpactEffects(impactPoint);
+            if (motion.StrikeWindow > 0f)
+            {
+                strikeImpactPoint = impactPoint;
+                strikeEndTime = Time.time + motion.StrikeWindow;
+                state = TrapState.Striking;
+                return; // Update가 계속 돌아야 하므로 enabled는 그대로 둔다
+            }
             FinishSprung();
             return;
         }
@@ -373,31 +522,32 @@ public class Trap : MonoBehaviour
 
     // 맞는 구역 검사에 쓰는 칸. 미리 만들어 두고 돌려 쓴다 (발동할 때마다 새 배열을 만들지 않게).
     private static readonly Collider[] ZoneHits = new Collider[16];
-    private static readonly PlayerHealth[] ZoneVictims = new PlayerHealth[16];
+    // 이번 발동에서 이미 맞은 사람. 구역이 한동안 위험한 함정(벽 창)에서 같은 사람이 매 프레임 맞지 않게 한다.
+    private readonly PlayerHealth[] strikeHitList = new PlayerHealth[8];
+    private int strikeHitCount;
 
-    // 구역(상자) 안의 살아 있는 플레이어 모두에게 피해. 한 사람이 충돌체를 여러 개 가져도 한 번만 맞는다.
+    // 구역(상자) 안의 살아 있는 플레이어 모두에게 피해. 한 사람이 충돌체를 여러 개 가져도, 한 번 발동에 한 번만 맞는다.
     // 나중에 멀티플레이에서는 이 판단을 서버(방장 PC)만 한다 (Trap = 서버가 판단할 부분).
     private void HitEveryoneInStrikeZone(Vector3 impactPoint)
     {
         motion.GetStrikeZone(out Vector3 center, out Vector3 halfExtents, out Quaternion rotation);
         int count = Physics.OverlapBoxNonAlloc(center, halfExtents, ZoneHits, rotation,
             Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-        int victimCount = 0;
         for (int i = 0; i < count; i++)
         {
             if (!ZoneHits[i].TryGetComponent(out PlayerHealth health) || health.IsDead
-                || System.Array.IndexOf(ZoneVictims, health, 0, victimCount) >= 0)
+                || System.Array.IndexOf(strikeHitList, health, 0, strikeHitCount) >= 0
+                || strikeHitCount >= strikeHitList.Length)
             {
                 continue;
             }
-            ZoneVictims[victimCount++] = health;
+            strikeHitList[strikeHitCount++] = health;
             ZoneHits[i].TryGetComponent(out PlayerMovement movement);
             Bounds bounds = ZoneHits[i].bounds;
             HitPlayer(health, movement, new Vector3(bounds.center.x, bounds.min.y, bounds.center.z), impactPoint);
         }
-        // 다음 검사 때 지난 사람이 남아 있지 않게 비운다 (참조를 쥐고 있지 않게)
+        // 다음 검사 때 지난 충돌체가 남아 있지 않게 비운다 (참조를 쥐고 있지 않게)
         System.Array.Clear(ZoneHits, 0, count);
-        System.Array.Clear(ZoneVictims, 0, victimCount);
     }
 
     // 매개변수 이름이 필드(victimHealth 등)와 같으면 이 함수 안에서는 매개변수가 우선한다. 구역 함정은 여러 명을 차례로 넘긴다.

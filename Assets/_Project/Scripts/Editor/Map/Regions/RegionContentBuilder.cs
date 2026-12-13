@@ -36,6 +36,7 @@ public static class RegionContentBuilder
         }
         // 다 만든 뒤 자동 점검: 허공에 뜬 물체, (동굴) 뚫린 벽·바닥. Console에 "[지역 점검] ... 0곳"이 나와야 한다.
         RegionSanityCheck.Run(result, style.ToString());
+        FaceDirectionCheck.Run(result.root); // 앞면이 안쪽을 보는(투명해 보이는) 소품 메시 찾기 (CLAUDE.md 11번)
         return result;
     }
 
@@ -63,7 +64,7 @@ public static class RegionContentBuilder
             GameObject shape = TrapShapeBuilder.CreateTrapShape(TrapKind.SpikePlate, "Trap_" + (i + 1) + "_SpikePlate", traps, materials, indoor);
             shape.transform.SetPositionAndRotation(positions[i], Quaternion.Euler(0f, yaws[i], 0f));
             TrapShapeBuilder.FitToGround(shape.transform); // 비탈이면 판을 땅에 맞춰 눕힌다
-            result[i] = TrapShapeBuilder.AddRealTrap(shape, TrapKind.SpikePlate);
+            result[i] = TrapShapeBuilder.AddRealTrap(shape, TrapKind.SpikePlate, materials);
         }
         return result;
     }
