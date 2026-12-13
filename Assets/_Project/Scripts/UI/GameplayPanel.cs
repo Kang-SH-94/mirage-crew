@@ -2,7 +2,7 @@
 // GameplayPanel.cs
 // 역할: 게임 중에 열고 닫는 창(가방 창, 보급 상자 창)의 공통 틀. 열면 캐릭터 조작을 막고 마우스를 풀어 주고,
 //       닫으면 원래대로 돌린다 (GameplayInputGate: 옵션 메뉴와 같은 방식).
-// 붙이는 곳: 직접 붙이지 않는다. InventoryWindow, SupplyBoxMenu가 물려받는다.
+// 붙이는 곳: 직접 붙이지 않는다. InventoryWindow, SupplyBoxMenu, TraderSellMenu 등 창들이 물려받는다.
 //
 // Esc를 누르면 이 창이 먼저 닫히고 옵션 메뉴(OptionsMenu)는 열리지 않는다 (사용자 요청: 가방 닫기 우선).
 // 닫으면서 "이번 프레임 Esc는 썼다"고 남기고(GameplayInputGate.MarkEscapeUsedThisFrame), 옵션 메뉴는
