@@ -652,10 +652,12 @@ public static class WideMineRegionBuilder
         zone.transform.SetParent(ladder, false);
         float zoneMinX = bottom.x - 0.8f, zoneMaxX = lipX + 0.3f;
         float zoneHeight = WideMineLayout.Bench1 + 1.1f - WideMineLayout.Bench2;
-        zone.transform.position = new Vector3((zoneMinX + zoneMaxX) * 0.5f, WideMineLayout.Bench2 + zoneHeight * 0.5f, z);
+        // 구역의 z축 = 사다리 앞뒤(여기서는 월드 x)로 맞춘다. LadderZone이 z축으로 "사다리에서 뒤로 빠지지 않게" 붙잡기 때문이다.
+        zone.transform.SetPositionAndRotation(new Vector3((zoneMinX + zoneMaxX) * 0.5f, WideMineLayout.Bench2 + zoneHeight * 0.5f, z),
+            Quaternion.Euler(0f, 90f, 0f));
         BoxCollider box = zone.AddComponent<BoxCollider>();
         box.isTrigger = true;
-        box.size = new Vector3(zoneMaxX - zoneMinX, zoneHeight, 1.0f);
+        box.size = new Vector3(1.0f, zoneHeight, zoneMaxX - zoneMinX);
         zone.AddComponent<LadderZone>();
         NatureDecorator.MarkStatic(ladder.gameObject);
     }
