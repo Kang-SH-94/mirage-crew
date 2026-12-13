@@ -34,11 +34,13 @@ public class CampRecordStone : Interactable
 
     private void Awake()
     {
-        enabled = false;
     }
 
     private void Start()
     {
+        // Update는 필요할 때만 돈다. 꺼 두는 일은 Awake가 아니라 여기서 한다:
+        // Awake에서 끄면 Unity가 Start를 켜질 때까지 부르지 않아, 아래 알림 등록·번호 등록이 영영 안 됐다 (2026-12-13 테스트: 획득 카드·상자 금액 안 뜸).
+        enabled = false;
         // 지난 판에 새긴 표시를 보여 준다
         currentMark = CampMarkStore.GetMark(stoneId);
         ShowMark(currentMark);

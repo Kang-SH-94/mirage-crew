@@ -30,12 +30,14 @@ public class ItemNoticeView : MonoBehaviour
     {
         baseColor = noticeText.color;
         noticeText.enabled = false;
-        enabled = false;
     }
 
     // 꺼진 컴포넌트도 알림은 받아야 해서 Start/OnDestroy에서 짝을 맞춘다 (ChestLootPopup과 같은 방식)
     private void Start()
     {
+        // Update는 필요할 때만 돈다. 꺼 두는 일은 Awake가 아니라 여기서 한다:
+        // Awake에서 끄면 Unity가 Start를 켜질 때까지 부르지 않아, 아래 알림 등록·번호 등록이 영영 안 됐다 (2026-12-13 테스트: 획득 카드·상자 금액 안 뜸).
+        enabled = false;
         if (inventory != null)
         {
             inventory.NoticeRaised += Show;
