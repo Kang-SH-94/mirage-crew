@@ -64,6 +64,21 @@ public static class WideSaltFlatsLayout
 
     public static readonly Vector2[][] AllPaths = { MainPath, BrineBranch, MinerBranch, BargeLoop, PillarBranch };
 
+    // 길을 부드러운 곡선으로 다듬은 점들 (Catmull-Rom: 원래 점을 모두 지나면서 모서리를 둥글게).
+    // 왜: 직선 구간을 이은 길은 위에서 보면 각진 다각형 같고, 땅 점이 1m 간격이라 가장자리가 톱니로 보였다 (2026-12-13 테스트 지적).
+    // 땅 높이·길 칠하기·장식 피하기(거리 계산)는 이 곡선을 쓰고, 보물·상자·표지판 자리와 길 검사는 원래 점(AllPaths)을 그대로 쓴다.
+    public static readonly Vector2[][] SmoothPaths = BuildSmoothPaths();
+
+    private static Vector2[][] BuildSmoothPaths()
+    {
+        Vector2[][] result = new Vector2[AllPaths.Length][];
+        for (int i = 0; i < AllPaths.Length; i++)
+        {
+            result[i] = WideRegionKit.SmoothLine(AllPaths[i], 6);
+        }
+        return result;
+    }
+
     // ---------------------------------------------------------------- 장소
     public static Vector2 StartCamp => MainPath[0];
     public static Vector2 ExitMouth => MainPath[MainPath.Length - 1];
@@ -103,18 +118,51 @@ public static class WideSaltFlatsLayout
     public const float BrineDepth = 0.35f;
     public const float BrineSurfaceBelowRim = 0.08f;
 
-    // 신기루 물: 땅은 평평하고 그 위에 하늘이 비친 판이 깔린다. 다가가면 사라진다 (MirageWaterField).
+    // 신기루 호수 (x, z, 땅을 고르는 반지름): 크고 길쭉한 은빛 호수 넷.
+    // 눈높이에서 평평한 물을 멀리서 보면 땅의 잔 굴곡에 가려 얇은 띠로만 보인다. 그래서 호수 자리는 완만하게 솟은 둔덕(LakeRise) 위에 둔다.
     public static readonly Vector3[] MiragePools =
     {
-        new Vector3(-10f, -112f, 14f),
-        new Vector3(96f, -42f, 12f),
-        new Vector3(-104f, 18f, 15f),
-        new Vector3(-66f, 98f, 10f),
-        new Vector3(108f, 104f, 15f),
-        new Vector3(-112f, -44f, 10f),
-        new Vector3(10f, -92f, 9f),
-        new Vector3(34f, -106f, 8f),
+        new Vector3(-6f, -108f, 35f),
+        new Vector3(-96f, 10f, 29f),
+        new Vector3(92f, 96f, 31f),
+        new Vector3(92f, -44f, 27f),
     };
+
+    // 호수 모양 (MiragePools와 같은 순서): x = 긴 반지름, y = 짧은 반지름, z = 길게 누운 방향(도). 땅 고르는 반지름보다 작아야 물 판이 땅 속에 묻히지 않는다.
+    public static readonly Vector3[] LakeShapes =
+    {
+        new Vector3(34f, 12f, 10f),
+        new Vector3(28f, 12f, -20f),
+        new Vector3(30f, 13f, 25f),
+        new Vector3(26f, 10f, -15f),
+    };
+
+    public const float LakeRiseHeight = 1.3f;   // 호수 둔덕 높이 (m). 반지름 안은 평평, 반지름 2배까지 천천히 내려간다
+
+    /// <summary>호수 i번의 둘레 위 점. angleDegrees = 호수 안 타원 각도, scale = 1이면 물가 (1보다 크면 바깥)</summary>
+    public static Vector2 LakeEdgePoint(int index, float angleDegrees, float scale)
+    {
+        Vector3 pool = MiragePools[index];
+        Vector3 shape = LakeShapes[index];
+        float a = angleDegrees * Mathf.Deg2Rad;
+        float t = shape.z * Mathf.Deg2Rad;
+        float px = Mathf.Cos(a) * shape.x * scale, py = Mathf.Sin(a) * shape.y * scale;
+        return new Vector2(pool.x + px * Mathf.Cos(t) - py * Mathf.Sin(t), pool.y + px * Mathf.Sin(t) + py * Mathf.Cos(t));
+    }
+
+    /// <summary>호수 둔덕 높이 (0 ~ LakeRiseHeight)</summary>
+    public static float LakeRise(float x, float z)
+    {
+        float best = 0f;
+        for (int i = 0; i < MiragePools.Length; i++)
+        {
+            Vector3 p = MiragePools[i];
+            float distance = new Vector2(x - p.x, z - p.y).magnitude;
+            float rise = LakeRiseHeight * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(p.z, p.z * 2f, distance)));
+            best = Mathf.Max(best, rise);
+        }
+        return best;
+    }
 
     // ---------------------------------------------------------------- 높이
 
@@ -145,7 +193,7 @@ public static class WideSaltFlatsLayout
 
         // 물 자리(진짜·신기루)는 능선을 지워 평평하게: 물 판이 능선 위에 떠 보이지 않게
         float pool = PoolInfluence(x, z, out float poolBase, out bool real, out float inside);
-        height = Mathf.Lerp(height + ridges, poolBase, pool);
+        height = Mathf.Lerp(height + ridges + LakeRise(x, z), poolBase, pool);
         if (real)
         {
             // 웅덩이 가운데로 갈수록 0.35m까지 파인다 (가장자리는 완만한 물가)
@@ -173,13 +221,13 @@ public static class WideSaltFlatsLayout
         // 경계 능선: 일정한 높이의 벽으로 보이지 않게 (CLAUDE.md §11)
         //  - 시작선은 큰 굽이(±6m)와 작은 굽이(±1.5m)로 들쭉날쭉
         //  - 높이는 자리마다 15~39m로 다르다 (낮은 안부와 높은 봉우리)
-        //  - 오르막에 층(사인 물결)을 얹어 무너진 층리처럼 턱이 진다. 기울기는 늘 0 이상이라 거꾸로 파이지 않는다
+        //  - 오르막에 약한 층(사인 물결)을 얹어 무너진 층리처럼 턱이 진다. 기울기는 늘 0 이상이라 거꾸로 파이지 않는다
         float edge = Mathf.Max(Mathf.Abs(x), Mathf.Abs(z))
             + 12f * (Mathf.PerlinNoise(x * 0.012f + 5f, z * 0.012f + 1f) - 0.5f)
             + 3f * (Mathf.PerlinNoise(x * 0.05f + 11f, z * 0.05f + 3f) - 0.5f);
         float ridgeHeight = BorderHeight * (0.5f + 0.8f * Mathf.PerlinNoise(x * 0.02f + 21f, z * 0.02f + 8f));
         float ridgeRise = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(BorderStart, WideRegionKit.HalfSize - 2f, edge));
-        float border = ridgeHeight * Mathf.Clamp01(ridgeRise + 0.05f * Mathf.Sin(ridgeRise * 18.85f));
+        float border = ridgeHeight * Mathf.Clamp01(ridgeRise + 0.018f * Mathf.Sin(ridgeRise * 18.85f)); // 계단 진폭 0.05 → 0.018: 위에서 볼 때 동심원 줄무늬가 덜 규칙적이게
 
         // 출구 굴을 감싸는 산: 입구 양옆은 가파른 절벽, 굴 바위 위는 바위 꼭대기보다 낮게 (PassageMouthBuilder.HillAroundMouth).
         // 예전 "9m 뒤까지 천천히 솟는 언덕"은 굴 바위 옆·위가 상자처럼 튀어나와 보였다 (원정 맵 테스트 지적 두 번).
@@ -209,7 +257,7 @@ public static class WideSaltFlatsLayout
                 if (influence > best)
                 {
                     best = influence;
-                    poolBase = FlatHeight(p.x, p.y);
+                    poolBase = FlatHeight(p.x, p.y) + LakeRise(p.x, p.y); // 호수 둔덕 높이를 포함 (물 판이 둔덕 위에 놓이게)
                     real = k == 0;
                     inside = Mathf.Clamp01(1f - distance / p.z);
                 }
@@ -222,7 +270,7 @@ public static class WideSaltFlatsLayout
     public static float BrineSurface(int index)
     {
         Vector3 p = BrinePools[index];
-        return FlatHeight(p.x, p.y) - BrineSurfaceBelowRim;
+        return FlatHeight(p.x, p.y) + LakeRise(p.x, p.y) - BrineSurfaceBelowRim;
     }
 
     private static float exitFloorCache = float.NaN;
@@ -239,12 +287,12 @@ public static class WideSaltFlatsLayout
 
     public static float DistanceFromPaths(float x, float z)
     {
-        return WideRegionKit.DistanceFromPaths(AllPaths, x, z, out _);
+        return WideRegionKit.DistanceFromPaths(SmoothPaths, x, z, out _);
     }
 
     public static float DistanceFromPaths(float x, float z, out Vector2 nearest)
     {
-        return WideRegionKit.DistanceFromPaths(AllPaths, x, z, out nearest);
+        return WideRegionKit.DistanceFromPaths(SmoothPaths, x, z, out nearest);
     }
 
     /// <summary>바위섬 위·옆면인지 (나무·소품 자리 고를 때 피한다)</summary>

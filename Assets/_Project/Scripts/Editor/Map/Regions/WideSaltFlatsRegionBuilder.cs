@@ -1,19 +1,21 @@
 // =============================================================================
 // WideSaltFlatsRegionBuilder.cs  (에디터 전용)
 // 역할: "G 소금 사막 — 신기루 호수" 지역(약 15분, 300m x 300m)을 만든다. 설계도는 WideSaltFlatsLayout.cs.
-//       소금 바닥(50m 조각 36개), 바위섬, 소금 기둥 숲, 진짜 짠물 웅덩이와 신기루 물, 좌초된 배, 소금 돌탑(길 안내),
-//       버려진 소금 광부 야영지, 시작 캠프·쉼터·출구 굴, 보물 18개, 함정 13개, 환각 후보 자리를 놓는다.
+//       소금 바닥(50m 조각 36개), 바위섬, 소금 첨탑 숲, 진짜 짠물 웅덩이(오아시스)와 크고 길쭉한 신기루 호수 넷,
+//       호수 둘레 볼거리(선착장 말뚝, 짐승 뼈, 소금 결정), 좌초된 배, 버려진 소금 광부 야영지,
+//       시작 캠프·쉼터·출구 굴, 보물 18개, 함정 13개, 환각 후보 자리를 놓는다.
+//       2026-12-13 재디자인: 불규칙한 소금 껍질 질감, 자연스러운 첨탑, 사각 블록 구조물 삭제, 깃발은 네 곳만.
 // 붙이는 곳: 어디에도 붙이지 않는다. WideThemeSceneBuilder가 부른다.
 //
 // 심리전 장치 (CLAUDE.md 0번, "누가 무엇을 모르게 되나"):
 //   - 신기루 물과 진짜 짠물 웅덩이는 멀리서 똑같다. 진짜 웅덩이 옆에만 보물이 있다 → 먼저 다녀온 사람만 어느 쪽이 진짜인지 안다.
 //   - 소금 기둥 숲은 시야가 끊겨, 누가 함정을 밟았는지·누가 보물을 먼저 챙겼는지 다른 사람이 보지 못한다.
-//   - 소금 돌탑(길 안내)은 확실한 안내다 (CLAUDE.md 11번 (1)). 속임수는 물과 시야에만 둔다.
+//   - 길 안내는 표지판(확실한 안내)이 맡는다. 속임수는 물과 시야에만 둔다.
 //
 // 성능 (CLAUDE.md 1번):
-//   - 땅은 50m 조각, 바위·나무·소금 기둥은 LODGroup으로 멀면 그리지 않는다.
-//   - 소금 기둥은 모양 6가지 메시를 돌려 쓴다 (같은 메시 + 같은 머티리얼 = 정적 배칭으로 한 번에 그려진다).
-//   - 신기루 물은 반투명이라 비싼 편이다: 판 8장뿐이고, 가까이 가면 아예 끈다 (MirageWaterField).
+//   - 땅은 50m 조각, 바위·나무·소금 첨탑은 LODGroup으로 멀면 그리지 않는다.
+//   - 소금 첨탑은 모양 9가지 메시를 돌려 쓴다 (같은 메시 + 같은 머티리얼 = 정적 배칭으로 한 번에 그려진다).
+//   - 신기루 물은 반투명이라 비싼 편이다: 판 4장뿐이고, 가까이 가면 아예 끈다 (MirageWaterField).
 //   - 풀·나무는 바위섬 둘레에만 (소금 바닥에는 자라지 않는다 = 지형 논리, 그리는 양도 준다).
 // =============================================================================
 using System.Collections.Generic;
@@ -26,7 +28,7 @@ public static class WideSaltFlatsRegionBuilder
     private const string ThemeFolder = "Assets/_Project/Art/Materials/Map/SaltFlats/Theme";
 
     private static TestMapMaterials m;
-    private static Material saltPillar, wetSalt, islandGravel, brineWater, bargeFill;
+    private static Material saltPillar, wetSalt, islandGravel, brineWater, bargeFill, saltRim, pathEdge, boneMaterial, crystalMaterial, reedMaterial;
 
     public static WideRegionKit.Result Build(Transform parent, TestMapMaterials materials, int seed)
     {
@@ -38,7 +40,7 @@ public static class WideSaltFlatsRegionBuilder
         Transform root = new GameObject("Region_SaltFlats").transform;
         root.SetParent(parent, false);
 
-        WideRegionKit.BuildGround(root, "SaltFlats", new[] { m.grass, m.path, m.cliffRock, wetSalt, islandGravel }, SurfaceKind);
+        WideRegionKit.BuildGround(root, "SaltFlats", new[] { m.grass, m.path, m.cliffRock, wetSalt, islandGravel, pathEdge }, SurfaceKind);
         Physics.SyncTransforms(); // 방금 만든 땅 충돌체를 광선 검사가 바로 쓰게
 
         // ---- 자리 정하기 (보물·상자·함정을 먼저 정해야 장식이 그 자리를 비운다) ----
@@ -70,11 +72,10 @@ public static class WideSaltFlatsRegionBuilder
         Transform places = new GameObject("Places").transform;
         places.SetParent(root, false);
         WideRegionKit.BuildStartCamp(places, WideSaltFlatsLayout.StartCamp + new Vector2(-4.5f, -2f));
-        Transform restCamp = WideRegionKit.BuildRestCamp(places, WideSaltFlatsLayout.RestCamp);
-        BuildSaltWindbreak(restCamp);
+        Transform restCamp = WideRegionKit.BuildRestCamp(places, WideSaltFlatsLayout.RestCamp, 1); // 깃발 1개 (여기저기 많으면 뜻이 흐려진다)
+        BuildSaltMoundWindbreak(restCamp);
         BuildMinerCamp(places);
         BuildBarge(places);
-        BuildSaltCairns(places);
         WideRegionKit.BuildExit(places, WideSaltFlatsLayout.ExitMouth, WideSaltFlatsLayout.ExitFloorHeight(), m.cliffRock,
             WideSaltFlatsLayout.ExitTunnelDepth, 141);
         WideRegionKit.BuildSignposts(places, WideSaltFlatsLayout.MainPath, WideSaltFlatsLayout.AllPaths, new[] { 4, 6, 7, 8 });
@@ -88,6 +89,7 @@ public static class WideSaltFlatsRegionBuilder
         BuildIslandNature(nature, clear, mapSeed);
         BuildSaltPillars(nature, clear, mapSeed.Stream("salt/pillars"));
         BuildDriftwood(nature, clear, mapSeed.Stream("salt/driftwood"));
+        BuildLakeShores(nature, mapSeed.Stream("salt/lakeshore"));
 
         // ---- 보물·함정·환각 자리 ----
         RegionBuildResult region = new RegionBuildResult
@@ -129,16 +131,16 @@ public static class WideSaltFlatsRegionBuilder
         // 가짜 보물은 신기루 물가에도 둔다: 환각 중인 사람에게는 "신기루 옆 보물"이 보여, 신기루가 진짜 물처럼 믿기게 된다
         region.fakeTreasureSpots = RegionContentBuilder.CreateSpots(root, "FakeTreasureSpot", new[]
         {
-            WideRegionKit.Ground(MirageShore(0, 0.8f)),
-            WideRegionKit.Ground(MirageShore(1, 2.4f)),
-            WideRegionKit.Ground(MirageShore(6, 4f)),
+            WideRegionKit.Ground(MirageShore(0, 250f)),
+            WideRegionKit.Ground(MirageShore(1, 150f)),
+            WideRegionKit.Ground(MirageShore(3, 20f)),
             WideRegionKit.Ground(WideRegionKit.BesidePath(p[0], 9, 0.5f, -6f)),
             WideRegionKit.Ground(WideRegionKit.BesidePath(p[2], 1, 0.5f, 5f)),
             WideRegionKit.Ground(WideRegionKit.BesidePath(p[4], 2, 0.5f, -5f)),
         });
 
         WideRegionKit.BuildBounds(root);
-        WideRegionKit.AddDistanceCulling(root, Label, "Nature/Trees", "Nature/Rocks", "Nature/SaltPillars", "Nature/Driftwood");
+        WideRegionKit.AddDistanceCulling(root, Label, "Nature/Trees", "Nature/Rocks", "Nature/SaltPillars", "Nature/Driftwood", "Nature/LakeShore");
 
         float[] chestYaws = new float[chestSpots.Length];
         for (int i = 0; i < chestSpots.Length; i++)
@@ -163,40 +165,67 @@ public static class WideSaltFlatsRegionBuilder
 
     private static void CreateThemeMaterials()
     {
-        // 소금 기둥: 바닥보다 조금 밝고 결이 크다 (세로로 선 면이라 tiling을 줄여 무늬가 잘게 반복되지 않게)
-        saltPillar = EditorAssetUtility.CreateOrLoadPhotoMaterial(ThemeFolder, "M_Salt_Pillar", "salt-crust", TestMapMaterials.HexColor("#ECE4DA"), 0.15f, 0.5f, 1.4f);
+        // 소금 첨탑·덩이: 땅 질감(다각형 금)을 세로 기둥에 감으면 금이 휘어 붙어 어색했다. 알갱이진 결정 소금 질감(salt-rock)을 따로 쓴다.
+        // (머티리얼 이름에 버전을 붙였다: 이미 만들어진 옛 머티리얼은 CreateOrLoad가 그대로 돌려주기 때문)
+        saltPillar = EditorAssetUtility.CreateOrLoadPhotoMaterial(ThemeFolder, "M_Salt_Rock_v2", "salt-rock", TestMapMaterials.HexColor("#E6DED2"), 0.15f, 0.35f, 1.2f);
         // 웅덩이 물가: 물에 젖어 어두운 소금
         wetSalt = EditorAssetUtility.CreateOrLoadPhotoMaterial(ThemeFolder, "M_Salt_WetCrust", "salt-crust", TestMapMaterials.HexColor("#B4AAA0"), 0.4f, 1f, 0.8f);
+        // 길 가장자리 띠: 길 색과 바닥 색의 중간 (1m 칸 계단이 눈에 덜 띄게 단계를 하나 더 둔다)
+        saltRim = EditorAssetUtility.CreateOrLoadPhotoMaterial(ThemeFolder, "M_Salt_LakeRim", "salt-crust", TestMapMaterials.HexColor("#F4F0EA"), 0.1f, 0.5f, 1f);
+        pathEdge = EditorAssetUtility.CreateOrLoadPhotoMaterial(ThemeFolder, "M_Salt_PathEdge", "salt-crust", TestMapMaterials.HexColor("#E6DED2"), 0.1f, 1f, 1f);
         // 바위섬 발치: 소금이 아닌 자갈 흙 (풀과 덤불은 여기에만 자란다)
         islandGravel = EditorAssetUtility.CreateOrLoadPhotoMaterial(ThemeFolder, "M_Salt_IslandGravel", "dry-dirt-rocks", TestMapMaterials.HexColor("#B0A498"), 0.08f, 1.2f, 1f);
-        // 배 안에 쌓인 소금 모래
-        bargeFill = EditorAssetUtility.CreateOrLoadPhotoMaterial(ThemeFolder, "M_Salt_BargeFill", "salt-crust", TestMapMaterials.HexColor("#D2C8BC"), 0.1f, 0.6f, 1f);
-        // 물: 하늘을 비추는 옅은 청회색. 진짜 웅덩이와 신기루가 같은 머티리얼을 쓴다 (멀리서 구분되지 않게)
-        Color water = TestMapMaterials.HexColor("#A2B4C2");
-        water.a = 0.85f;
-        brineWater = WideRegionKit.TransparentWaterMaterial(ThemeFolder, "M_Salt_Water", water, 0.95f);
+        // 배 안 바닥: 소금 모래 대신 갑판 널판 (모래 질감이 비쳐 "바닥이 모래"로 보였다)
+        bargeFill = EditorAssetUtility.CreateOrLoadPhotoMaterial(ThemeFolder, "M_Salt_BargeDeck", "weathered-wood", TestMapMaterials.HexColor("#B4A494"), 0.1f, 0.6f, 1f);
+        boneMaterial = EditorAssetUtility.CreateOrLoadPhotoMaterial(ThemeFolder, "M_Salt_Bone", "salt-rock", TestMapMaterials.HexColor("#E4DAC8"), 0.15f, 0.8f, 1f);
+        crystalMaterial = EditorAssetUtility.CreateOrLoadPhotoMaterial(ThemeFolder, "M_Salt_Crystal", "salt-rock", TestMapMaterials.HexColor("#F4F0E8"), 0.45f, 1.2f, 0.8f);
+        reedMaterial = EditorAssetUtility.CreateOrLoadLitMaterial(ThemeFolder, "M_Salt_Reed", TestMapMaterials.HexColor("#A8A27C"), 0.1f, null);
+        // 물: 하늘빛이 번져 나오는 은빛 청색. 땅보다 밝아서 멀리서도 "호수"로 읽힌다 (예전 어두운 청회색 원판은 호수로 안 보였다).
+        // 진짜 웅덩이와 신기루 호수가 같은 머티리얼을 쓴다 (겉모습으로 구분되면 속이는 재미가 없다).
+        Color water = TestMapMaterials.HexColor("#B4CCE0");
+        water.a = 0.93f;
+        brineWater = WideRegionKit.TransparentWaterMaterial(ThemeFolder, "M_Salt_WaterSilver", water, 0.95f);
+        brineWater.SetColor("_EmissionColor", TestMapMaterials.HexColor("#7C93A6"));
+        brineWater.EnableKeyword("_EMISSION");
+        UnityEditor.EditorUtility.SetDirty(brineWater);
     }
 
-    // 0 = 소금 바닥, 1 = 다져진 길, 2 = 가파른 바위, 3 = 젖은 물가, 4 = 바위섬 발치 자갈
+    // 0 = 소금 바닥, 1 = 다져진 길, 2 = 가파른 바위, 3 = 젖은 물가, 4 = 바위섬 발치 자갈, 5 = 길 가장자리 띠
     private static int SurfaceKind(float x, float z, Vector3 normal)
     {
         if (normal.y < 0.72f)
         {
             return 2;
         }
-        if (WideSaltFlatsLayout.DistanceFromPaths(x, z) < WideRegionKit.PathPaintHalfWidth(x, z))
+        float pathDistance = WideSaltFlatsLayout.DistanceFromPaths(x, z);
+        float paint = PathPaintHalfWidth(x, z);
+        if (pathDistance < paint)
         {
             return 1;
+        }
+        if (pathDistance < paint + 0.9f)
+        {
+            return 5;
         }
         for (int i = 0; i < WideSaltFlatsLayout.BrinePools.Length; i++)
         {
             Vector3 pool = WideSaltFlatsLayout.BrinePools[i];
-            if (new Vector2(x - pool.x, z - pool.y).magnitude < pool.z + 1.2f)
+            // 웅덩이 둘레는 컴퍼스로 그린 원이 되지 않게 굽이를 준다
+            float wobble = 0.9f * (Mathf.PerlinNoise(x * 0.4f + pool.x, z * 0.4f + pool.y) - 0.5f) * 2f;
+            if (new Vector2(x - pool.x, z - pool.y).magnitude + wobble < pool.z + 1.2f)
             {
                 return 3;
             }
         }
-        return IslandRing(x, z) < 9f ? 4 : 0;
+        // 바위섬 발치 자갈 띠도 울퉁불퉁하게 (위에서 보면 동그란 도장처럼 보였다)
+        float ringWobble = 3.5f * (Mathf.PerlinNoise(x * 0.09f + 5f, z * 0.09f + 2f) - 0.5f) * 2f;
+        return IslandRing(x, z) + ringWobble < 8f ? 4 : 0;
+    }
+
+    // 길 칠하기 반폭: 1.5m ± 0.25m (낮은 주파수 굽이라 톱니가 잘게 부서지지 않고 완만하다)
+    private static float PathPaintHalfWidth(float x, float z)
+    {
+        return WideRegionKit.PathHalfWidth + 0.25f * (Mathf.PerlinNoise(x * 0.2f + 3.1f, z * 0.2f + 7.7f) - 0.5f) * 2f;
     }
 
     // 가장 가까운 바위섬 가장자리(반지름)에서 바깥쪽 거리 (섬 안이면 음수)
@@ -247,10 +276,10 @@ public static class WideSaltFlatsRegionBuilder
         return new Vector2(pool.x, pool.y) + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * (pool.z + 1.6f);
     }
 
-    private static Vector2 MirageShore(int index, float angle)
+    // 신기루 호수 i번의 물가 안쪽 한 점 (angleDegrees = 호수 타원 각도). 가짜 보물 자리: 호수 안쪽 가장자리.
+    private static Vector2 MirageShore(int index, float angleDegrees)
     {
-        Vector3 pool = WideSaltFlatsLayout.MiragePools[index];
-        return new Vector2(pool.x, pool.y) + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * (pool.z - 2f);
+        return WideSaltFlatsLayout.LakeEdgePoint(index, angleDegrees, 0.9f);
     }
 
     private static void AddClearSpots(List<NatureDecorator.ClearSpot> list, Vector2[] spots, float radius)
@@ -347,7 +376,7 @@ public static class WideSaltFlatsRegionBuilder
                 new Vector2(pool.z * 2f, pool.z * 2f), surface, 0.7f);
         }
 
-        // 신기루 물: 평평하게 고른 소금 위 2.5cm에 같은 물 판. 다가가면 MirageWaterField가 투명하게 지운다.
+        // 신기루 호수: 완만한 둔덕 위, 평평하게 고른 소금 위 2.5cm에 같은 물 판 (길쭉한 타원). 다가가면 MirageWaterField가 투명하게 지운다.
         Transform mirage = new GameObject("MirageWater").transform;
         mirage.SetParent(water, false);
         Renderer[] renderers = new Renderer[WideSaltFlatsLayout.MiragePools.Length];
@@ -355,45 +384,228 @@ public static class WideSaltFlatsRegionBuilder
         for (int i = 0; i < renderers.Length; i++)
         {
             Vector3 pool = WideSaltFlatsLayout.MiragePools[i];
-            // 물 판 가장자리(울퉁불퉁 최대 +18%)가 평평하게 고른 땅(반지름 + 0.5m) 밖으로 나가 뜨지 않게 0.82배
-            Mesh disc = WideRegionKit.WaterDisc("SaltWater_Mirage_" + i, pool.z * 0.82f, 400 + i);
-            GameObject plane = NatureDecorator.CreateMeshObject("MiragePatch_" + (i + 1), mirage, disc, brineWater,
-                new Vector3(pool.x, WideSaltFlatsLayout.FlatHeight(pool.x, pool.y) + 0.025f, pool.y), Quaternion.identity, Vector3.one);
+            Vector3 shape = WideSaltFlatsLayout.LakeShapes[i];
+            // 물 판 가장자리(울퉁불퉁 최대 +19%)가 평평하게 고른 땅(반지름 + 0.5m) 밖으로 나가 뜨지 않게 긴 반지름을 0.86배
+            Mesh ellipse = WideRegionKit.WaterEllipse("SaltWater_Lake_" + i, shape.x * 0.86f, shape.y * 0.86f, shape.z, 400 + i);
+            float surface = WideSaltFlatsLayout.FlatHeight(pool.x, pool.y) + WideSaltFlatsLayout.LakeRise(pool.x, pool.y) + 0.025f;
+            GameObject plane = NatureDecorator.CreateMeshObject("MirageLake_" + (i + 1), mirage, ellipse, brineWater,
+                new Vector3(pool.x, surface, pool.y), Quaternion.identity, Vector3.one);
             MeshRenderer renderer = plane.GetComponent<MeshRenderer>();
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             renderers[i] = renderer;
-            radii[i] = pool.z;
+            radii[i] = Mathf.Sqrt(shape.x * shape.y); // 길쭉한 호수는 긴 쪽·짧은 쪽의 중간으로 "사라지는 거리"를 잰다
+            // 물가: 물이 마르며 하얗게 남은 소금 띠 (물보다 조금 큰 같은 모양, 물 판 2.5cm 아래라 물 판이 위를 덮는다)
+            Mesh rim = WideRegionKit.WaterEllipse("SaltWater_LakeRim_" + i, shape.x * 0.86f * 1.07f, shape.y * 0.86f * 1.1f, shape.z, 400 + i);
+            GameObject rimObject = NatureDecorator.CreateMeshObject("LakeSaltRim_" + (i + 1), mirage, rim, saltRim,
+                new Vector3(pool.x, surface - 0.013f, pool.y), Quaternion.identity, Vector3.one);
+            rimObject.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
-        mirage.gameObject.AddComponent<MirageWaterField>().Configure(renderers, radii, 0.85f);
+        mirage.gameObject.AddComponent<MirageWaterField>().Configure(renderers, radii, 0.93f);
     }
 
     // ------------------------------------------------------------------ 장소
 
-    // 쉼터 바람막이: 잘라 쌓은 소금 벽돌 반원 담 (무릎~허리 높이). 소금 사막 쉼터임을 한눈에 알게.
-    private static void BuildSaltWindbreak(Transform camp)
+    // ------------------------------------------------------------------ 호수 둘레 볼거리
+    // 호수 둘레가 휑하다는 지적(2026-12-13): 선착장 말뚝, 큰 짐승 뼈, 소금 결정 무리, 진짜 짠물 웅덩이 둘레 갈대.
+    // 심리전: 진짜 웅덩이에만 갈대가 있으면 "갈대 = 진짜 물"이 정답표가 된다. 그래서 갈대는 신기루 호수 둘레에도 같은 수로 둔다.
+    private static void BuildLakeShores(Transform nature, System.Random random)
     {
-        Transform wall = new GameObject("SaltBlockCairn_Windbreak").transform;
-        wall.SetParent(camp, false);
-        Mesh block = RegionMeshKit.Box(new Vector3(0.7f, 0.32f, 0.42f));
+        Transform group = new GameObject("LakeShore").transform;
+        group.SetParent(nature, false);
+        BuildDock(group, 0, 95f, random);
+        BuildDock(group, 2, 200f, random);
+        BuildSkeleton(group, 1, 190f, 1.2f, 30f, 1.0f);
+        BuildSkeleton(group, 3, 160f, 1.3f, -70f, 0.8f);
+        for (int lake = 0; lake < WideSaltFlatsLayout.MiragePools.Length; lake++)
+        {
+            for (int k = 0; k < 3; k++)
+            {
+                BuildCrystalCluster(group, WideSaltFlatsLayout.LakeEdgePoint(lake, 60f + 120f * k + 25f * lake, 1.12f), random);
+            }
+            BuildReeds(group, new Vector2(WideSaltFlatsLayout.MiragePools[lake].x, WideSaltFlatsLayout.MiragePools[lake].y),
+                Mathf.Sqrt(WideSaltFlatsLayout.LakeShapes[lake].x * WideSaltFlatsLayout.LakeShapes[lake].y) * 0.95f, 7, random);
+        }
+        for (int i = 0; i < WideSaltFlatsLayout.BrinePools.Length; i++)
+        {
+            Vector3 pool = WideSaltFlatsLayout.BrinePools[i];
+            BuildReeds(group, new Vector2(pool.x, pool.y), pool.z * 1.1f, 7, random);
+        }
+        NatureDecorator.MarkStatic(group.gameObject);
+    }
+
+    // 낡은 선착장: 물가에서 호수 안쪽으로 뻗은 말뚝 두 줄 (키·기울기 제각각, 부러진 것 포함) + 물가에 쓰러진 널빤지.
+    private static void BuildDock(Transform group, int lake, float angle, System.Random random)
+    {
+        Vector2 shore = WideSaltFlatsLayout.LakeEdgePoint(lake, angle, 1f);
+        Vector3 pool = WideSaltFlatsLayout.MiragePools[lake];
+        Vector2 inward = (new Vector2(pool.x, pool.y) - shore).normalized;
+        Vector2 across = new Vector2(-inward.y, inward.x);
+        if (WideSaltFlatsLayout.DistanceFromPaths(shore.x, shore.y) < WideRegionKit.PathHalfWidth + 3f)
+        {
+            Debug.LogWarning(Label + " 선착장 자리가 길과 가까워 건너뜀: 호수 " + lake);
+            return;
+        }
+        Transform dock = new GameObject("OldDock_" + (lake + 1)).transform;
+        dock.SetParent(group, false);
+        Mesh post = RegionMeshKit.Cylinder(0.1f, 0.075f, 1f, 7); // 높이 1짜리 단위 메시를 늘려 쓴다 (메시 수 절약)
+        for (int row = 0; row < 5; row++)
+        {
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Vector2 p = shore + inward * (-0.8f + row * 1.6f) + across * (side * 0.9f) + across * WideRegionKit.Range(random, -0.12f, 0.12f);
+                float height = (row == 4 || random.NextDouble() < 0.25) ? WideRegionKit.Range(random, 0.35f, 0.7f) : WideRegionKit.Range(random, 1.0f, 1.5f);
+                Vector3 at = WideRegionKit.Ground(p);
+                // 땅에 0.3m 박혀 있다 (허공에 뜨지 않게). 키는 박힌 깊이 포함
+                GameObject o = NatureDecorator.CreateMeshObject("DockPost", dock, post, boneMaterial, at - Vector3.up * 0.3f,
+                    Quaternion.Euler(WideRegionKit.Range(random, -6f, 6f), WideRegionKit.Range(random, 0f, 360f), WideRegionKit.Range(random, -6f, 6f)),
+                    new Vector3(1f, height + 0.3f, 1f));
+                o.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                NatureDecorator.AddSolidCollider(o);
+            }
+        }
+        // 쓰러진 널빤지 둘: 호수 쪽을 향해 땅에 눕는다 (밑이 땅에 닿게 두께의 절반만큼 올림)
+        Mesh plank = RegionMeshKit.Box(new Vector3(0.28f, 0.05f, 2.0f));
+        for (int k = 0; k < 2; k++)
+        {
+            Vector2 p = shore - inward * (1.4f + k * 1.1f) + across * (k == 0 ? 0.5f : -0.7f);
+            float yaw = Mathf.Atan2(inward.x, inward.y) * Mathf.Rad2Deg + (k == 0 ? 8f : -14f);
+            NatureDecorator.CreateMeshObject("FallenPlank", dock, plank, boneMaterial, WideRegionKit.Ground(p) + Vector3.up * 0.03f,
+                Quaternion.Euler(0f, yaw, 0f), Vector3.one).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+    }
+
+    // 큰 짐승의 바랜 뼈대: 등뼈 + 갈비뼈 여덟 쌍(돔 모양) + 머리뼈 + 엄니. 모든 뼈는 땅에 닿아 있고 피·살은 없다.
+    private static void BuildSkeleton(Transform group, int lake, float angle, float scale, float yaw, float size)
+    {
+        Vector2 at = WideSaltFlatsLayout.LakeEdgePoint(lake, angle, scale);
+        if (WideSaltFlatsLayout.DistanceFromPaths(at.x, at.y) < WideRegionKit.PathHalfWidth + 3f)
+        {
+            Debug.LogWarning(Label + " 뼈대 자리가 길과 가까워 건너뜀: 호수 " + lake);
+            return;
+        }
+        Transform bones = new GameObject("BigAnimalBones_" + (lake + 1)).transform;
+        bones.SetParent(group, false);
+        bones.position = WideRegionKit.Ground(at);
+        bones.rotation = Quaternion.Euler(0f, yaw, 0f);
+        string tag = "SaltBone_" + lake;
+        float peak = 0.95f * size;
+        // 등뼈: 가운데가 높고 끝은 땅으로 내려앉는다
+        const int spineCount = 9;
+        Vector3[] spine = new Vector3[spineCount];
+        for (int i = 0; i < spineCount; i++)
+        {
+            float u = (i / (spineCount - 1f) * 2f - 1f) * 1.5f * size;
+            spine[i] = new Vector3(0f, 0.12f + (peak - 0.12f) * Mathf.Max(0f, 1f - (u / (1.5f * size)) * (u / (1.5f * size))), u);
+        }
+        Transform spineObject = NatureDecorator.CreateMeshObject("Spine", bones, ThemeMeshKit.Tube(tag + "_Spine", spine, 0.05f * size, 6), boneMaterial,
+            bones.position, bones.rotation, Vector3.one).transform;
+        spineObject.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        // 갈비뼈: 등뼈에서 시작해 바깥으로 둥글게 내려가 땅에 닿는다
+        for (int rib = 0; rib < 8; rib++)
+        {
+            float u = (rib / 7f * 2f - 1f) * 1.2f * size;
+            float top = 0.12f + (peak - 0.12f) * Mathf.Max(0f, 1f - (u / (1.5f * size)) * (u / (1.5f * size)));
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Vector3[] arc = new Vector3[7];
+                for (int k = 0; k < arc.Length; k++)
+                {
+                    float theta = k / (arc.Length - 1f) * 1.35f; // 0 ~ 77도
+                    arc[k] = new Vector3(side * Mathf.Sin(theta) * 0.55f * size * (top / peak + 0.3f), 0.04f + (top - 0.04f) * Mathf.Cos(theta), u);
+                }
+                GameObject o = NatureDecorator.CreateMeshObject("Rib", bones, ThemeMeshKit.Tube(tag + "_Rib_" + rib + "_" + side, arc, 0.035f * size, 5),
+                    boneMaterial, bones.position, bones.rotation, Vector3.one);
+                o.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+        }
+        // 머리뼈 (길쭉한 덩어리, 땅에 얹힘) + 엄니 한 쌍
+        Mesh lump = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_C", 1, 1f, 23);
+        Vector3 skullAt = bones.position + bones.rotation * new Vector3(0f, 0.2f * size, 1.9f * size);
+        NatureDecorator.CreateMeshObject("Skull", bones, lump, boneMaterial, skullAt, bones.rotation, new Vector3(0.28f, 0.2f, 0.42f) * size)
+            .GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        for (int side = -1; side <= 1; side += 2)
+        {
+            Vector3[] tusk = new Vector3[5];
+            for (int k = 0; k < tusk.Length; k++)
+            {
+                float t = k / 4f;
+                tusk[k] = new Vector3(side * (0.18f + 0.25f * Mathf.Sin(t * 1.4f)) * size, 0.08f * size + 0.35f * t * size * (1f - 0.5f * t), (2.15f + 0.6f * t) * size);
+            }
+            NatureDecorator.CreateMeshObject("Tusk", bones, ThemeMeshKit.Tube(tag + "_Tusk_" + side, tusk, 0.045f * size, 6), boneMaterial,
+                bones.position, bones.rotation, Vector3.one).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+    }
+
+    // 소금 결정 무리: 여섯 모서리 뾰족 기둥 아홉 개가 제각각 기울어 모여 있다. 키 큰 것만 충돌체.
+    private static void BuildCrystalCluster(Transform group, Vector2 at, System.Random random)
+    {
+        if (WideSaltFlatsLayout.DistanceFromPaths(at.x, at.y) < WideRegionKit.PathHalfWidth + 2.5f || WideSaltFlatsLayout.IsOnIsland(at.x, at.y, 1.5f))
+        {
+            return;
+        }
+        Transform cluster = new GameObject("SaltCrystals").transform;
+        cluster.SetParent(group, false);
+        Mesh crystal = RegionMeshKit.Cylinder(1f, 0.12f, 1f, 6); // 단위 메시 (밑 반지름 1, 높이 1)를 늘려 쓴다
         for (int k = 0; k < 9; k++)
         {
-            float angle = Mathf.Lerp(150f, 290f, k / 8f) * Mathf.Deg2Rad;
-            Vector2 at = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * 5.6f;
-            int rows = k % 3 == 0 ? 2 : 3;
-            Vector3 ground = WideRegionKit.LocalGround(camp, at);
-            for (int r = 0; r < rows; r++)
+            Vector2 p = at + Random2(random, 0.9f);
+            float height = WideRegionKit.Range(random, 0.25f, 1.1f);
+            float radius = Mathf.Max(0.07f, height * 0.16f);
+            GameObject o = NatureDecorator.CreateMeshObject("Crystal", cluster, crystal, crystalMaterial, WideRegionKit.Ground(p) - Vector3.up * 0.05f,
+                Quaternion.Euler(WideRegionKit.Range(random, -22f, 22f), WideRegionKit.Range(random, 0f, 360f), WideRegionKit.Range(random, -22f, 22f)),
+                new Vector3(radius, height, radius));
+            o.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            if (height > 0.6f)
             {
-                GameObject piece = NatureDecorator.CreateMeshObject("Cairn_SaltBlock", wall, block, saltPillar,
-                    ground + Vector3.up * (0.14f + r * 0.32f), Quaternion.Euler(0f, -angle * Mathf.Rad2Deg + 90f + (r % 2) * 6f, 0f),
-                    Vector3.one, local: true);
-                piece.AddComponent<BoxCollider>();
+                NatureDecorator.AddSolidCollider(o);
             }
+        }
+    }
+
+    // 갈대 포기: 물가 둘레에 드문드문 (길·섬은 피한다). 같은 메시 세 종류를 돌려 쓴다.
+    private static void BuildReeds(Transform group, Vector2 center, float radius, int count, System.Random random)
+    {
+        Mesh[] tufts = { ThemeMeshKit.ReedTuft(910), ThemeMeshKit.ReedTuft(911), ThemeMeshKit.ReedTuft(912) };
+        Transform reeds = new GameObject("Reeds").transform;
+        reeds.SetParent(group, false);
+        for (int k = 0; k < count; k++)
+        {
+            float a = (k / (float)count + WideRegionKit.Range(random, -0.04f, 0.04f)) * Mathf.PI * 2f;
+            Vector2 p = center + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * radius * WideRegionKit.Range(random, 1.0f, 1.3f);
+            if (WideSaltFlatsLayout.DistanceFromPaths(p.x, p.y) < WideRegionKit.PathHalfWidth + 1.5f || WideSaltFlatsLayout.IsOnIsland(p.x, p.y, 0.5f))
+            {
+                continue;
+            }
+            float size = WideRegionKit.Range(random, 0.8f, 1.2f);
+            GameObject o = NatureDecorator.CreateMeshObject("ReedTuft", reeds, tufts[k % 3], reedMaterial, WideRegionKit.Ground(p),
+                Quaternion.Euler(0f, WideRegionKit.Range(random, 0f, 360f), 0f), new Vector3(size, size, size));
+            o.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+    }
+
+    // 쉼터 바람막이: 소금 껍질이 부풀어 오른 낮은 둔덕 반원 (무릎~허리 높이). 소금 사막 쉼터임을 알게 한다.
+    // 예전 네모 소금 블록 담은 "사각형 덩어리 구조물"이라 없앴다 (2026-12-13 사용자 지적).
+    private static void BuildSaltMoundWindbreak(Transform camp)
+    {
+        Transform wall = new GameObject("SaltMound_Windbreak").transform;
+        wall.SetParent(camp, false);
+        Mesh lump = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_C", 1, 1f, 23);
+        for (int k = 0; k < 7; k++)
+        {
+            float angle = Mathf.Lerp(160f, 290f, k / 6f) * Mathf.Deg2Rad;
+            Vector2 at = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * 5.8f;
+            float radius = 1.5f + 0.3f * (k % 2);
+            // 낮고 펑퍼짐하게 (높이 0.55m), 땅에 반쯤 묻힌다
+            GameObject mound = NatureDecorator.CreateMeshObject("SaltMound", wall, lump, saltPillar,
+                WideRegionKit.LocalGround(camp, at) + Vector3.up * 0.08f, Quaternion.Euler(0f, k * 47f, 0f),
+                new Vector3(radius, 0.55f, radius * (0.75f + 0.1f * (k % 3))), local: true);
+            NatureDecorator.AddSolidCollider(mound);
         }
         NatureDecorator.MarkStatic(wall.gameObject);
     }
 
-    // 버려진 소금 광부 야영지: 꺼진 모닥불, 잘라 쌓은 소금 벽돌 더미(천을 덮음), 썰매, 상자, 쓰러진 깃대.
-    // 왜 버려졌나 보이게: 불 꺼진 재, 반쯤 무너진 벽돌 더미, 넘어진 상자.
+    // 버려진 소금 광부 야영지: 꺼진 모닥불, 캐다 만 소금 덩이(천을 덮음), 썰매, 상자.
+    // 왜 버려졌나 보이게: 불 꺼진 재, 캐다 만 덩이, 넘어진 상자. (깃발은 없다: 깃발은 시작·쉼터·출구에만)
     private static void BuildMinerCamp(Transform places)
     {
         Transform camp = WideRegionKit.CreatePlace(places, "SaltMinerCamp", WideSaltFlatsLayout.MinerCamp + new Vector2(1.5f, 0f));
@@ -401,50 +613,25 @@ public static class WideSaltFlatsRegionBuilder
         WideRegionKit.BuildSeatLogs(camp, 2, 2.2f, 40);
         Mesh block = RegionMeshKit.Box(new Vector3(0.7f, 0.32f, 0.42f));
 
-        // 소금 벽돌 더미 둘: 하나는 반듯, 하나는 무너져 몇 개가 바닥에 흩어졌다
+        // 소금 덩이 둘: 캐다 만 소금 껍질 더미. 하나에는 바람에 날리지 않게 천을 덮었다 (사각 블록 더미는 없앴다).
+        Mesh lump = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_C", 1, 1f, 23);
         for (int stack = 0; stack < 2; stack++)
         {
-            Transform pile = new GameObject("SaltBlockCairn_" + (stack + 1)).transform;
-            pile.SetParent(camp, false);
             Vector2 at = stack == 0 ? new Vector2(4.2f, 2.6f) : new Vector2(-3.8f, 3.4f);
-            pile.localPosition = WideRegionKit.LocalGround(camp, at);
-            pile.localRotation = Quaternion.Euler(0f, stack * 35f + 10f, 0f);
-            int layers = stack == 0 ? 3 : 2;
-            for (int layer = 0; layer < layers; layer++)
-            {
-                for (int row = 0; row < 2; row++)
-                {
-                    for (int col = 0; col < 2; col++)
-                    {
-                        // 층마다 90도 돌려 쌓는다 (실제로 벽돌을 이렇게 엇갈려 쌓아야 무너지지 않는다)
-                        bool turned = layer % 2 == 1;
-                        Vector3 local = turned
-                            ? new Vector3(-0.22f + row * 0.44f, 0.16f + layer * 0.32f, -0.36f + col * 0.72f)
-                            : new Vector3(-0.36f + col * 0.72f, 0.16f + layer * 0.32f, -0.22f + row * 0.44f);
-                        GameObject piece = NatureDecorator.CreateMeshObject("Cairn_SaltBlock", pile, block, saltPillar, local,
-                            Quaternion.Euler(0f, turned ? 90f : 0f, 0f), Vector3.one, local: true);
-                        piece.AddComponent<BoxCollider>();
-                    }
-                }
-            }
+            float radius = stack == 0 ? 1.1f : 0.85f;
+            float height = stack == 0 ? 0.75f : 0.5f;
+            Vector3 ground = WideRegionKit.LocalGround(camp, at);
+            GameObject mound = NatureDecorator.CreateMeshObject("SaltMound_" + (stack + 1), camp, lump, saltPillar, ground + Vector3.up * (height * 0.2f),
+                Quaternion.Euler(0f, stack * 35f + 10f, 0f), new Vector3(radius, height, radius * 0.85f), local: true);
+            NatureDecorator.AddSolidCollider(mound);
             if (stack == 0)
             {
-                // 반듯한 더미에는 바람에 날리지 않게 덮은 천 (가장자리가 처진다)
-                CampPropBuilder.BuildClothSheet(pile, "Tarp", new Vector3(0f, 0.98f, 0f), Quaternion.identity, 1.7f, 1.3f, 0.25f, m.tentCanvas, 151);
+                CampPropBuilder.BuildClothSheet(camp, "Tarp", ground + Vector3.up * (height * 1.05f), Quaternion.Euler(0f, 10f, 0f), 1.9f, 1.5f, 0.12f, m.tentCanvas, 151);
             }
-        }
-        // 무너진 더미에서 굴러 나온 벽돌 셋 (땅에 비스듬히)
-        for (int k = 0; k < 3; k++)
-        {
-            Vector2 at = new Vector2(-3.8f, 3.4f) + new Vector2(Mathf.Cos(k * 2.1f + 0.5f), Mathf.Sin(k * 2.1f + 0.5f)) * 1.5f;
-            GameObject fallen = NatureDecorator.CreateMeshObject("SaltBlockStone", camp, block, saltPillar,
-                WideRegionKit.LocalGround(camp, at) + Vector3.up * 0.13f, Quaternion.Euler(k * 9f - 6f, k * 70f, 8f - k * 5f), Vector3.one, local: true);
-            fallen.AddComponent<BoxCollider>();
         }
         BuildSledge(camp, new Vector2(1.2f, -3.6f), 25f);
         CampPropBuilder.BuildCrate(camp, camp.position + WideRegionKit.LocalGround(camp, new Vector2(-2.6f, -2.2f)), 0.6f, 50f, m);
         CampPropBuilder.BuildCrate(camp, camp.position + WideRegionKit.LocalGround(camp, new Vector2(2.9f, 4.6f)), 0.45f, -30f, m);
-        WideRegionKit.BuildFlagPole(camp, new Vector2(-5.2f, -0.6f), 3.2f, 152);
         NatureDecorator.MarkStatic(camp.gameObject);
     }
 
@@ -536,54 +723,6 @@ public static class WideSaltFlatsRegionBuilder
         return new Vector2(local.x * Mathf.Cos(r) + local.y * Mathf.Sin(r), -local.x * Mathf.Sin(r) + local.y * Mathf.Cos(r));
     }
 
-    // 소금 돌탑: 본길 옆 약 40m마다 소금 벽돌 넷을 줄어들게 쌓은 표지 (확실한 안내, CLAUDE.md 11번).
-    // 평평해서 길이 잘 안 보이는 소금 바닥에서 "이쪽이 본길"을 알려 준다. 갈림길에는 두지 않는다 (탐험).
-    private static void BuildSaltCairns(Transform places)
-    {
-        Transform group = new GameObject("RouteCairns").transform;
-        group.SetParent(places, false);
-        Vector2[] main = WideSaltFlatsLayout.MainPath;
-        float walked = 0f, nextAt = 30f;
-        int count = 0;
-        for (int i = 0; i < main.Length - 2; i++)
-        {
-            float length = (main[i + 1] - main[i]).magnitude;
-            while (nextAt < walked + length)
-            {
-                float t = (nextAt - walked) / length;
-                float side = count % 2 == 0 ? 3.2f : -3.2f;
-                Vector2 spot = WideRegionKit.BesidePath(main, i, t, side);
-                if (WideSaltFlatsLayout.DistanceFromPaths(spot.x, spot.y) > WideRegionKit.PathHalfWidth + 1.2f
-                    && WideSaltFlatsLayout.NearestPoolDistance(spot.x, spot.y) > 2f)
-                {
-                    BuildCairn(group, spot, count);
-                    count++;
-                }
-                nextAt += 40f;
-            }
-            walked += length;
-        }
-        NatureDecorator.MarkStatic(group.gameObject);
-    }
-
-    private static void BuildCairn(Transform group, Vector2 spot, int index)
-    {
-        Transform cairn = new GameObject("SaltCairn_" + (index + 1)).transform;
-        cairn.SetParent(group, false);
-        cairn.position = WideRegionKit.Ground(spot);
-        float y = -0.08f; // 맨 아래 벽돌은 땅에 8cm 묻는다
-        for (int k = 0; k < 4; k++)
-        {
-            float shrink = 1f - k * 0.17f;
-            Vector3 size = new Vector3(0.62f * shrink, 0.34f, 0.5f * shrink);
-            Mesh block = RegionMeshKit.Box(size);
-            GameObject piece = NatureDecorator.CreateMeshObject("Cairn_Block", cairn, block, saltPillar,
-                new Vector3(0.03f * Mathf.Sin(k * 2f), y + size.y * 0.5f, 0.03f * Mathf.Cos(k * 3f)), Quaternion.Euler(0f, k * 23f + index * 40f, 0f), Vector3.one, local: true);
-            piece.AddComponent<BoxCollider>();
-            y += size.y;
-        }
-    }
-
     // ------------------------------------------------------------------ 자연
 
     // 바위섬 둘레(발치 자갈 띠)에만 바위 무더기·마른 덤불·풀. 소금 바닥 한가운데는 비워 둔다 (지형 논리).
@@ -633,64 +772,66 @@ public static class WideSaltFlatsRegionBuilder
         decorator.BuildCustom(nature, groves.ToArray(), 4f, new Vector2Int(2, 3), 0f, rocks.ToArray(), new Vector2[0]);
     }
 
-    // 소금 기둥: 북서쪽 숲에 빽빽하게 (시야를 끊는 미로), 나머지 바닥에는 작은 결정 무리가 드문드문.
-    // 기둥 사이 간격은 2.4m 이상 (사람이 지나갈 틈), 길·보물 자리·물은 비운다.
+    // 소금 첨탑: 북서쪽 숲에 빽빽하게 (시야를 끊는 미로), 나머지 바닥에는 낮은 소금 덩이 무리가 드문드문.
+    // 첨탑 사이 간격은 2m 이상 (사람이 지나갈 틈), 길·보물 자리·물은 비운다.
+    // 2026-12-13: 가로 띠가 반복되는 원통 기둥 → 바람에 깎인 첨탑(세로 홈, 기울기, 부러진 꼭대기). 키 1.4~6.4m를 고르게 섞는다.
     private static void BuildSaltPillars(Transform nature, List<NatureDecorator.ClearSpot> clear, System.Random random)
     {
         Transform group = new GameObject("SaltPillars").transform;
         group.SetParent(nature, false);
-        Mesh[] shapes = new Mesh[6];
-        for (int i = 0; i < shapes.Length; i++)
+        Mesh[] spires = new Mesh[9];
+        for (int i = 0; i < spires.Length; i++)
         {
-            shapes[i] = ThemeMeshKit.SaltPillar(500 + i);
+            spires[i] = ThemeMeshKit.SaltSpire(500 + i, i >= 6); // 뒤 셋은 머리가 굵은 모양
         }
-        List<Vector3> placed = new List<Vector3>(); // (x, z, 반지름)
+        Mesh lump = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_C", 1, 1f, 23);
+        float[] heightChoices = { 1.4f, 2.2f, 3f, 4.2f, 5.6f };
+        List<Vector3> placed = new List<Vector3>(); // (x, z, 발치 반지름)
         int field = 0, scattered = 0;
-        for (int attempt = 0; attempt < 900 && field < 110; attempt++)
+        for (int attempt = 0; attempt < 1200 && field < 75; attempt++)
         {
             Vector2 offset = Random2(random, WideSaltFlatsLayout.PillarFieldRadius);
             Vector2 p = WideSaltFlatsLayout.PillarFieldCenter + offset;
             // 숲 가장자리로 갈수록 낮고 듬성듬성
             float edge = offset.magnitude / WideSaltFlatsLayout.PillarFieldRadius;
-            if (random.NextDouble() < edge * 0.6f)
+            if (random.NextDouble() < edge * 0.55f)
             {
                 continue;
             }
-            float height = Mathf.Lerp(5.5f, 1.6f, edge) * WideRegionKit.Range(random, 0.7f, 1.15f);
-            float radius = Mathf.Lerp(0.55f, 1.4f, height / 6f) * WideRegionKit.Range(random, 0.85f, 1.15f);
-            if (TryPlacePillar(group, shapes, clear, placed, random, p, radius, height))
+            float height = heightChoices[random.Next(heightChoices.Length)] * (1f - 0.5f * edge) + (float)random.NextDouble() * 0.8f;
+            float radius = 0.38f + height * 0.13f * WideRegionKit.Range(random, 0.8f, 1.3f); // 밑동 반지름 배율 (실제 발치는 약 1.8배)
+            if (TryPlaceSpire(group, spires[random.Next(spires.Length)], clear, placed, random, p, radius, height))
             {
                 field++;
             }
         }
-        // 흩어진 결정: 가늘고 낮은 기둥을 하나씩 두면 멀리서 그루터기·말뚝처럼 보인다.
-        // 그래서 낮고 펑퍼짐한 소금 둔덕(높이 ≤ 지름)을 3~5개씩 무리로 둔다.
-        for (int cluster = 0; cluster < 40 && scattered < 45; cluster++)
+        // 바닥의 낮은 소금 덩이: 높이가 지름의 절반도 안 되는 둔덕을 무리로 (가늘고 낮은 기둥은 그루터기·말뚝처럼 보인다)
+        for (int cluster = 0; cluster < 60 && scattered < 70; cluster++)
         {
             Vector2 center = new Vector2(WideRegionKit.Range(random, -118f, 118f), WideRegionKit.Range(random, -118f, 118f));
-            int count = 3 + random.Next(3);
+            int count = 3 + random.Next(4);
             for (int k = 0; k < count; k++)
             {
-                Vector2 p = center + Random2(random, 6f);
-                float radius = WideRegionKit.Range(random, 0.55f, 1.1f);
-                float height = radius * WideRegionKit.Range(random, 0.6f, 1.2f);
-                if (TryPlacePillar(group, shapes, clear, placed, random, p, radius, height))
+                Vector2 p = center + Random2(random, 5f);
+                float radius = WideRegionKit.Range(random, 0.45f, 1.3f);
+                float height = radius * WideRegionKit.Range(random, 0.25f, 0.45f);
+                if (TryPlaceMound(group, lump, clear, placed, random, p, radius, height))
                 {
                     scattered++;
                 }
             }
         }
         NatureDecorator.MarkStatic(group.gameObject);
-        Debug.Log(Label + " 소금 기둥 숲 " + field + "개, 흩어진 결정 " + scattered + "개");
+        Debug.Log(Label + " 소금 첨탑 숲 " + field + "개, 낮은 소금 덩이 " + scattered + "개");
     }
 
-    private static bool TryPlacePillar(Transform group, Mesh[] shapes, List<NatureDecorator.ClearSpot> clear, List<Vector3> placed,
-        System.Random random, Vector2 p, float radius, float height)
+    // 첨탑·덩이를 놓아도 되는 자리인지 (길·보물 자리·물·바위섬·가장자리·비탈·다른 것과의 간격). footprint = 발치 반지름.
+    private static bool CanPlaceSalt(List<NatureDecorator.ClearSpot> clear, List<Vector3> placed, Vector2 p, float footprint, float gap)
     {
-        if (WideSaltFlatsLayout.DistanceFromPaths(p.x, p.y) < WideRegionKit.PathHalfWidth + radius + 1.2f
-            || NearClearSpot(clear, p, radius + 0.5f)
-            || WideSaltFlatsLayout.NearestPoolDistance(p.x, p.y) < radius + 1.5f
-            || WideSaltFlatsLayout.IsOnIsland(p.x, p.y, radius)
+        if (WideSaltFlatsLayout.DistanceFromPaths(p.x, p.y) < WideRegionKit.PathHalfWidth + footprint + 1.2f
+            || NearClearSpot(clear, p, footprint + 0.5f)
+            || WideSaltFlatsLayout.NearestPoolDistance(p.x, p.y) < footprint + 1.5f
+            || WideSaltFlatsLayout.IsOnIsland(p.x, p.y, footprint)
             || Mathf.Max(Mathf.Abs(p.x), Mathf.Abs(p.y)) > WideSaltFlatsLayout.BorderStart - 3f
             || WideRegionKit.Slope(p) > 0.25f)
         {
@@ -698,22 +839,47 @@ public static class WideSaltFlatsRegionBuilder
         }
         for (int i = 0; i < placed.Count; i++)
         {
-            // 기둥과 기둥 사이 2.4m 틈 (대원 몸 폭 1m + 여유): 숲 속을 실제로 걸어 다닐 수 있게
-            if (new Vector2(placed[i].x - p.x, placed[i].y - p.y).magnitude < placed[i].z + radius + 2.4f)
+            if (new Vector2(placed[i].x - p.x, placed[i].y - p.y).magnitude < placed[i].z + footprint + gap)
             {
                 return false;
             }
         }
-        placed.Add(new Vector3(p.x, p.y, radius));
-        // 밑동은 0.25m 묻는다 (비탈이 거의 없어 이 정도로 뜨지 않는다)
-        Vector3 foot = WideRegionKit.Ground(p) - Vector3.up * 0.25f;
-        GameObject pillar = NatureDecorator.CreateMeshObject("SaltPillarRock", group, shapes[random.Next(shapes.Length)], saltPillar,
-            foot, Quaternion.Euler(0f, WideRegionKit.Range(random, 0f, 360f), 0f), new Vector3(radius, height + 0.25f, radius));
-        if (height < 1f)
+        return true;
+    }
+
+    private static bool TryPlaceSpire(Transform group, Mesh shape, List<NatureDecorator.ClearSpot> clear, List<Vector3> placed,
+        System.Random random, Vector2 p, float radius, float height)
+    {
+        float footprint = radius * 1.5f;
+        if (!CanPlaceSalt(clear, placed, p, footprint, 2f)) // 첨탑 사이 2m 틈 (대원 몸 폭 1m + 여유): 숲 속을 실제로 걸어 다닐 수 있게
         {
-            pillar.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; // 작은 결정은 그림자 끔
+            return false;
         }
-        NatureDecorator.AddSolidCollider(pillar);
+        placed.Add(new Vector3(p.x, p.y, footprint));
+        // 밑동은 0.3m 묻는다 (비탈이 거의 없어 이 정도로 뜨지 않는다)
+        Vector3 foot = WideRegionKit.Ground(p) - Vector3.up * 0.3f;
+        GameObject spire = NatureDecorator.CreateMeshObject("SaltSpire", group, shape, saltPillar,
+            foot, Quaternion.Euler(0f, WideRegionKit.Range(random, 0f, 360f), 0f), new Vector3(radius, height + 0.3f, radius));
+        NatureDecorator.AddSolidCollider(spire);
+        return true;
+    }
+
+    private static bool TryPlaceMound(Transform group, Mesh lump, List<NatureDecorator.ClearSpot> clear, List<Vector3> placed,
+        System.Random random, Vector2 p, float radius, float height)
+    {
+        if (!CanPlaceSalt(clear, placed, p, radius, 1.2f))
+        {
+            return false;
+        }
+        placed.Add(new Vector3(p.x, p.y, radius));
+        GameObject mound = NatureDecorator.CreateMeshObject("SaltMound", group, lump, saltPillar,
+            WideRegionKit.Ground(p) + Vector3.up * (height * 0.15f), Quaternion.Euler(0f, WideRegionKit.Range(random, 0f, 360f), 0f),
+            new Vector3(radius, height, radius * WideRegionKit.Range(random, 0.7f, 1.1f)));
+        mound.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; // 낮은 덩이는 그림자를 끈다
+        if (height > 0.3f) // 무릎(0.25m) 넘는 것만 막는다
+        {
+            NatureDecorator.AddSolidCollider(mound);
+        }
         return true;
     }
 
