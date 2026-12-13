@@ -63,7 +63,10 @@ public class PickpocketAuthority : MonoBehaviour
         exileVote = FindAnyObjectByType<ExileVoteAuthority>(); // 없으면 추방 없음
         PlayerMovement movement = FindAnyObjectByType<PlayerMovement>(); // 씬의 내 캐릭터 (하나)
         localPlayer = movement != null ? movement.transform : null;
-        ResetAll();
+        // 여기서 ResetAll()을 부르지 않는다: ResetAll은 RewardAuthority의 슬롯 표(ServerActiveSlots)를 읽는데,
+        // 스크립트 Awake 순서는 정해져 있지 않아서 RewardAuthority.Awake가 아직 안 돌았으면 슬롯 표가 비어 NullReferenceException이 났다
+        // (넓은 협곡 테스트 맵, 2026-12-13). 장갑 개수 배열은 새로 만들면 모두 0이라 따로 0으로 맞출 필요가 없다.
+        // 처음부터 다시 하기(ServerLedgerReset)와 새 대원 입장(ServerSlotJoined) 때는 슬롯 표가 준비된 뒤라 그때 맞춘다.
     }
 
     private void OnEnable()
