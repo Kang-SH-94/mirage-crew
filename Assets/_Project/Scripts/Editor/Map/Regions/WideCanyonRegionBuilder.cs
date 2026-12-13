@@ -112,6 +112,7 @@ public static class WideCanyonRegionBuilder
         List<Vector3> treasurePositions = new List<Vector3>();
         List<LootKind> treasureKindList = new List<LootKind>();
         List<int> remainsTreasureNumbers = new List<int>(); // treasures 목록에서 유품 자리인 보물 번호
+        List<int> gemTreasureNumbers = new List<int>();     // 곁에 바위를 둘 원석 번호
         for (int i = 0; i < lootSpots.Length; i++)
         {
             LootKind kind = LootKindAt(i);
@@ -123,6 +124,10 @@ public static class WideCanyonRegionBuilder
             {
                 remainsTreasureNumbers.Add(treasurePositions.Count);
             }
+            else
+            {
+                gemTreasureNumbers.Add(treasurePositions.Count);
+            }
             treasurePositions.Add(Ground(lootSpots[i]));
             treasureKindList.Add(kind);
         }
@@ -130,7 +135,7 @@ public static class WideCanyonRegionBuilder
         treasureKindList.Add(LootKind.RoughGem);
         region.treasureKinds = treasureKindList.ToArray();
         region.treasures = RegionContentBuilder.BuildTreasures(root, materials, treasurePositions.ToArray(), region.treasureKinds);
-        BuildRemainsSites(root, region.treasures, remainsTreasureNumbers);
+        BuildRemainsSites(root, region.treasures, remainsTreasureNumbers, gemTreasureNumbers);
 
         region.traps = WideTrapMix.Build(root, m, trapPlans, false, WideCanyonLayout.DistanceFromPaths);
         region.fakeTrapSpots = RegionContentBuilder.CreateSpots(root, "FakeTrapSpot", new[]
@@ -345,7 +350,7 @@ public static class WideCanyonRegionBuilder
     }
 
     // 유품 자리마다 보물을 길 쪽으로 돌리고, 뒤쪽에 바위를 기대어 놓는다 (FallenExplorerRemainsBuilder).
-    private static void BuildRemainsSites(Transform root, TreasurePickup[] treasures, List<int> remainsTreasureNumbers)
+    private static void BuildRemainsSites(Transform root, TreasurePickup[] treasures, List<int> remainsTreasureNumbers, List<int> gemTreasureNumbers)
     {
         Transform sites = new GameObject("RemainsSites").transform;
         sites.SetParent(root, false);
@@ -356,6 +361,13 @@ public static class WideCanyonRegionBuilder
             float yaw = WideCanyonLayout.YawTowardPath(new Vector2(position.x, position.z));
             treasure.rotation = Quaternion.Euler(0f, yaw, 0f);
             FallenExplorerRemainsBuilder.BuildShelter(sites, position, yaw, p => Ground(p).y, m);
+        }
+        // 원석도 길 한가운데 홀로 두지 않고 바위 곁에 둔다
+        for (int i = 0; i < gemTreasureNumbers.Count; i++)
+        {
+            Vector3 position = treasures[gemTreasureNumbers[i]].transform.position;
+            float yaw = WideCanyonLayout.YawTowardPath(new Vector2(position.x, position.z));
+            FallenExplorerRemainsBuilder.BuildRockBeside(sites, position, yaw, p => Ground(p).y, m);
         }
     }
 

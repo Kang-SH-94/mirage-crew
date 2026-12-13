@@ -72,7 +72,8 @@ public static class DungeonRegionBuilder
             new[] { Floor(0.4f, 22f), Floor(0.6f, 38.2f), Floor(10.2f, 33f) },
             new[] { 0f, 0f, 90f }, true); // 실내: 바닥 돌판 덮개
         // 막다른 창고 방 상자 뒤 보물이 가장 비싸다. 무너진 복도 끝에도 하나 (숨을 곳).
-        result.treasureKinds = new[] { LootKind.OldCoins, LootKind.RoughGem, LootKind.IdolFragment, LootKind.ExplorerPouch, LootKind.OldCoins };
+        // 땅에 놓이는 보물은 여행 중 떨어뜨렸을 법한 것(동전, 주머니, 원석)만 둔다. 우상 조각은 유적 신전에서만 (2026-12-13 테스트 지적).
+        result.treasureKinds = new[] { LootKind.OldCoins, LootKind.RoughGem, LootKind.RoughGem, LootKind.ExplorerPouch, LootKind.OldCoins };
         result.treasures = RegionContentBuilder.BuildTreasures(root, materials,
             new[] { Floor(3.5f, 8f), Floor(-5.8f, 38.6f), Floor(15f, 37f), Floor(2.8f, 52f), Floor(-12f, 33.6f) },
             result.treasureKinds);

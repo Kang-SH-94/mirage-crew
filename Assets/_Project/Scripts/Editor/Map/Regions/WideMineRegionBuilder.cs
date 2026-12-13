@@ -105,7 +105,8 @@ public static class WideMineRegionBuilder
             treasurePositions[i] = WideRegionKit.Ground(lootSpots[i]);
         }
         // 광산에는 원석 결정과 광부가 흘린 동전·주머니가 많다
-        LootKind[] kindCycle = { LootKind.RoughGem, LootKind.OldCoins, LootKind.RoughGem, LootKind.ExplorerPouch, LootKind.IdolFragment };
+        // 땅에 놓이는 보물은 여행 중 떨어뜨렸을 법한 것(동전, 주머니, 원석)만 둔다. 우상 조각은 유적 신전에서만 (2026-12-13 테스트 지적).
+        LootKind[] kindCycle = { LootKind.RoughGem, LootKind.OldCoins, LootKind.RoughGem, LootKind.ExplorerPouch, LootKind.RoughGem };
         region.treasureKinds = new LootKind[treasurePositions.Length];
         for (int i = 0; i < region.treasureKinds.Length; i++)
         {

@@ -117,7 +117,8 @@ public static class WideRuinsRegionBuilder
             treasurePositions.Add(Ground(lootSpots[i]));
         }
         treasurePositions.Add(towerTop); // 망루 꼭대기 (사다리를 올라야 한다)
-        LootKind[] kindCycle = { LootKind.OldCoins, LootKind.IdolFragment, LootKind.ExplorerPouch, LootKind.RoughGem, LootKind.OldCoins };
+        // 땅에 놓이는 보물은 여행 중 떨어뜨렸을 법한 것(동전, 주머니, 원석)만 둔다. 우상 조각은 유적 신전에서만 (2026-12-13 테스트 지적).
+        LootKind[] kindCycle = { LootKind.OldCoins, LootKind.RoughGem, LootKind.ExplorerPouch, LootKind.RoughGem, LootKind.OldCoins };
         LootKind[] outerKinds = new LootKind[treasurePositions.Count];
         for (int i = 0; i < outerKinds.Length; i++)
         {
