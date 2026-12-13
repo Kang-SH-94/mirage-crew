@@ -105,7 +105,6 @@ public static class MonsterShapeBuilder
     private static void BuildFox(GameObject root, Transform visual)
     {
         Mesh lump = NatureMeshLibrary.GetLumpySphere("Lumpy_Smooth", 2, 0.03f, 41);
-        Mesh cone = ProceduralMeshLibrary.GetCone("Cone_Ear", 1f, 1f, 12);
         Material[] furSet = { fur, furLight, furDark };
 
         // 몸통: 가슴 → 갈비 → 엉덩이가 이어진 날씬한 몸, 아래쪽과 가슴은 흰 털, 앞으로 솟은 목
@@ -121,32 +120,34 @@ public static class MonsterShapeBuilder
 
         // 머리: 둥근 머리통 + 흰 볼 털뭉치(옆으로 뻗친 술) + 길고 가는 주둥이. 목 뿌리가 몸통 목 속으로 들어간다.
         Transform head = Group("Head", body, new Vector3(0f, 0.27f, 0.36f));
-        MonsterBlobMesh skull = new MonsterBlobMesh(0.009f, 0.035f);
-        skull.Ellipsoid(Vector3.zero, new Vector3(0.095f, 0.082f, 0.092f), Vector3.zero, 0);
+        MonsterBlobMesh skull = new MonsterBlobMesh(0.008f, 0.03f);
+        skull.Ellipsoid(Vector3.zero, new Vector3(0.1f, 0.082f, 0.092f), Vector3.zero, 0);
         skull.Capsule(new Vector3(0f, -0.03f, -0.02f), new Vector3(0f, -0.09f, -0.1f), 0.058f, 0.06f, 0);
         for (int side = -1; side <= 1; side += 2)
         {
-            skull.Ellipsoid(new Vector3(0.052f * side, -0.032f, 0.03f), new Vector3(0.05f, 0.042f, 0.055f), Vector3.zero, 1);
-            // 볼 털술: 뒤·바깥으로 뾰족하게 뻗친다 (여우 얼굴 윤곽의 핵심)
-            skull.Capsule(new Vector3(0.07f * side, -0.04f, 0.01f), new Vector3(0.125f * side, -0.065f, -0.035f), 0.026f, 0.004f, 1);
+            skull.Ellipsoid(new Vector3(0.055f * side, -0.032f, 0.03f), new Vector3(0.052f, 0.042f, 0.055f), Vector3.zero, 1);
+            // 볼 털술: 옆·아래로 뾰족하게 뻗친 흰 털. 정면에서 얼굴이 "역삼각형 + 양옆 흰 갈기"로 읽히는 핵심이라
+            // 앞에서도 보이게 바깥으로 넉넉히 뻗친다 (테스트 지적: 정면 디자인이 별로 — 얼굴이 좁고 밋밋했다)
+            skull.Capsule(new Vector3(0.075f * side, -0.04f, 0.015f), new Vector3(0.15f * side, -0.08f, -0.02f), 0.03f, 0.004f, 1);
+            skull.Capsule(new Vector3(0.07f * side, -0.06f, 0.0f), new Vector3(0.12f * side, -0.11f, -0.03f), 0.022f, 0.004f, 1);
+            // 귀: 머리와 한 덩어리로 녹여 붙인 넓은 세모 귀 (예전 원뿔 조각은 정면에서 가는 선처럼 보였다).
+            // 앞을 향해 벌어진 귀 안쪽(밝은 털)이 정면에서 보이고, 끝은 검정.
+            Vector3 earBase = new Vector3(0.058f * side, 0.06f, -0.01f);
+            Vector3 earUp = new Vector3(0.32f * side, 0.95f, -0.05f).normalized;
+            Vector3 earTurn = new Vector3(-8f, 0f, -18f * side);
+            skull.Ellipsoid(earBase + earUp * 0.055f, new Vector3(0.055f, 0.072f, 0.02f), earTurn, 0);
+            skull.Ellipsoid(earBase + earUp * 0.11f, new Vector3(0.033f, 0.05f, 0.016f), earTurn, 0);
+            skull.Ellipsoid(earBase + earUp * 0.068f + new Vector3(0f, 0f, 0.011f), new Vector3(0.038f, 0.058f, 0.012f), earTurn, 1); // 귀 안쪽 털
+            skull.Ellipsoid(earBase + earUp * 0.16f, new Vector3(0.018f, 0.03f, 0.012f), earTurn, 2);                           // 검은 귀 끝
         }
-        skull.Capsule(new Vector3(0f, -0.002f, 0.05f), new Vector3(0f, -0.016f, 0.195f), 0.04f, 0.015f, 0);  // 주둥이 위 (주황)
-        skull.Capsule(new Vector3(0f, -0.03f, 0.05f), new Vector3(0f, -0.03f, 0.19f), 0.038f, 0.014f, 1);    // 주둥이 아래·턱 (흰색)
-        skull.Ellipsoid(new Vector3(0f, 0.05f, 0.04f), new Vector3(0.06f, 0.035f, 0.06f), Vector3.zero, 0);   // 이마 골
-        BlobPart("Skull", head, skull.Build("Blob_FoxHead", 2, Vector3.forward, 10f), new[] { fur, furLight });
-        Part("Nose", head, lump, furDark, new Vector3(0f, -0.018f, 0.207f), Vector3.zero, new Vector3(0.019f, 0.016f, 0.016f));
+        skull.Capsule(new Vector3(0f, -0.002f, 0.05f), new Vector3(0f, -0.016f, 0.195f), 0.042f, 0.015f, 0);  // 주둥이 위 (주황)
+        skull.Capsule(new Vector3(0f, -0.03f, 0.05f), new Vector3(0f, -0.03f, 0.19f), 0.04f, 0.014f, 1);      // 주둥이 아래·턱 (흰색)
+        skull.Ellipsoid(new Vector3(0f, 0.05f, 0.04f), new Vector3(0.062f, 0.035f, 0.06f), Vector3.zero, 0);  // 이마 골
+        BlobPart("Skull", head, skull.Build("Blob_FoxHead", 3, Vector3.forward, 10f), new[] { fur, furLight, furDark });
+        Part("Nose", head, lump, furDark, new Vector3(0f, -0.018f, 0.207f), Vector3.zero, new Vector3(0.021f, 0.017f, 0.016f));
         Part("Mouth", head, lump, furDark, new Vector3(0f, -0.044f, 0.15f), new Vector3(0f, 0f, 0f), new Vector3(0.022f, 0.004f, 0.035f));
-        BuildEye(head, lump, new Vector3(-0.05f, 0.018f, 0.076f), 0.026f, true, eyeAmber);
-        BuildEye(head, lump, new Vector3(0.05f, 0.018f, 0.076f), 0.026f, true, eyeAmber);
-        for (int side = -1; side <= 1; side += 2)
-        {
-            // 귀: 바깥 털, 안쪽 밝은 털, 끝은 검정. 뿌리는 머리 속에 묻히고 바깥으로 조금 벌어진다.
-            Transform ear = Group(side < 0 ? "EarL" : "EarR", head, new Vector3(0.055f * side, 0.05f, -0.015f));
-            ear.localRotation = Quaternion.Euler(-10f, 0f, -18f * side);
-            Part("Outer", ear, cone, fur, new Vector3(0f, 0.01f, 0f), Vector3.zero, new Vector3(0.062f, 0.17f, 0.03f));
-            Part("Inner", ear, cone, furLight, new Vector3(0f, 0.02f, 0.012f), Vector3.zero, new Vector3(0.04f, 0.125f, 0.01f));
-            Part("Tip", ear, cone, furDark, new Vector3(0f, 0.07f, 0f), Vector3.zero, new Vector3(0.021f, 0.052f, 0.012f)); // 바깥 귀 끝을 그대로 감싸는 크기
-        }
+        BuildEye(head, lump, new Vector3(-0.052f, 0.02f, 0.076f), 0.029f, true, eyeAmber);
+        BuildEye(head, lump, new Vector3(0.052f, 0.02f, 0.076f), 0.029f, true, eyeAmber);
 
         // 입에 문 돈 주머니 (도망칠 때만 보인다): 끈을 물고, 졸라맨 주름 입구 + 불룩한 가죽 자루 + 삐져나온 금화
         GameObject pouch = Group("Pouch", head, new Vector3(0.04f, -0.05f, 0.16f)).gameObject;
@@ -199,8 +200,9 @@ public static class MonsterShapeBuilder
         MonsterBlobMesh leg = new MonsterBlobMesh(0.011f, 0.03f);
         float hock = hindLeg ? -0.035f : 0.005f; // 뒷다리 발목은 뒤로
         leg.Ellipsoid(new Vector3(0f, 0.01f, hindLeg ? -0.01f : 0.005f), hindLeg ? new Vector3(0.05f, 0.1f, 0.08f) : new Vector3(0.042f, 0.085f, 0.06f), Vector3.zero, 0);
-        leg.Capsule(new Vector3(0f, -0.03f, 0f), new Vector3(0f, -0.22f, hock), 0.04f, 0.027f, 0);
-        leg.Capsule(new Vector3(0f, -0.22f, hock), new Vector3(0f, -0.41f, 0.008f), 0.026f, 0.022f, 2);
+        // 굵기: 정면에서 막대처럼 가늘어 보이지 않게 허벅지·종아리를 조금 굵게 (테스트 지적: 정면 디자인)
+        leg.Capsule(new Vector3(0f, -0.03f, 0f), new Vector3(0f, -0.22f, hock), 0.046f, 0.031f, 0);
+        leg.Capsule(new Vector3(0f, -0.22f, hock), new Vector3(0f, -0.41f, 0.008f), 0.029f, 0.024f, 2);
         leg.Ellipsoid(new Vector3(0f, -0.423f, 0.024f), new Vector3(0.03f, 0.018f, 0.043f), Vector3.zero, 2);
         return leg.Build(name, 3, Vector3.up, 10f);
     }

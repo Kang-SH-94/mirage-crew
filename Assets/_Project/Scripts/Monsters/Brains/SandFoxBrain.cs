@@ -8,6 +8,8 @@
 //        → 굴로 숨기(Gone, 돈도 사라짐) → 잠시 뒤 집 근처 다른 자리에서 다시 나타남
 //        어떤 상태도 멍하니 멈춰 있지 않는다: 도망길이 막혀 1초 넘게 못 움직이면 그 자리에서 땅을 파고 숨는다.
 //        도망·헐떡임 중 돌에 맞거나 붙잡히면 → 주머니 떨어뜨림 → 어지러움(Stunned) → 굴로 돌아감(Return)
+//        털기 전에 누가 맨손으로 뛰어들면(shooRadius 안에서 빠르게 움직임) 놀라서 집으로 물러난다(Return)
+//        빈 주머니(골드 0)인 사람은 노리지 않는다
 // 도망은 달리기(7)보다 조금 빠르고, 헐떡일 때 따라잡을 수 있다. 끝까지 쫓으면 되찾는 재미, 놓치면 돈이 사라진다.
 // =============================================================================
 using UnityEngine;
@@ -57,10 +59,16 @@ public class SandFoxBrain : MonsterBrain
                 }
                 break;
             case MonsterState.Act:
-                SneakToTarget(deltaTime);
+                if (!ScaredOffByRusher())
+                {
+                    SneakToTarget(deltaTime);
+                }
                 break;
             case MonsterState.Alert:
-                Pounce(deltaTime);
+                if (!ScaredOffByRusher())
+                {
+                    Pounce(deltaTime);
+                }
                 break;
             case MonsterState.Flee:
                 // 전력 질주 중에는 잡을 수 없다. 털린 사람이 바로 옆에 있어서, 예전에는 털자마자 "잡힘"이 되어
@@ -131,7 +139,8 @@ public class SandFoxBrain : MonsterBrain
         {
             MonsterCrewMember member = crew[i];
             // 느린 채로 몇 초 있었던 사람만 노린다 (뛰어다니는 사람은 안 건드린다)
-            if (!CanTarget(member) || member.slowSinceTime < 0f || world.Now - member.slowSinceTime < Rules.targetSlowSeconds)
+            // 빈 주머니는 노리지 않는다. 신기루 여우도 같은 규칙을 따른다 (다르면 "빈 주머니인데 다가오는 여우 = 가짜"라는 단서가 된다)
+            if (!CanTarget(member) || !world.HasPocketMoney(member) || member.slowSinceTime < 0f || world.Now - member.slowSinceTime < Rules.targetSlowSeconds)
             {
                 continue;
             }
@@ -152,7 +161,8 @@ public class SandFoxBrain : MonsterBrain
     {
         // 놓쳤다: 쓰러졌거나, 나갔거나, 멀리 걸어갔다 (살금살금은 걷기보다 느려서 걸어서 떨칠 수 있다)
         float giveUp = Rules.noticeRadius * 1.3f;
-        if (target == null || !CanTarget(target) || FlatSqrDistance(position, target.Position) > giveUp * giveUp)
+        // 다가가는 사이 그 사람이 돈을 다 써 버렸으면 그만둔다
+        if (target == null || !CanTarget(target) || !world.HasPocketMoney(target) || FlatSqrDistance(position, target.Position) > giveUp * giveUp)
         {
             target = null;
             SetState(MonsterState.Return);
@@ -175,7 +185,7 @@ public class SandFoxBrain : MonsterBrain
     // 예고(몸 낮추기) → 덮치기. 덮치는 동안 닿으면 털고, 못 닿으면 놓치고 돌아간다.
     private void Pounce(float deltaTime)
     {
-        if (target == null || !CanTarget(target))
+        if (target == null || !CanTarget(target) || !world.HasPocketMoney(target))
         {
             target = null;
             SetState(MonsterState.Return);
@@ -260,6 +270,28 @@ public class SandFoxBrain : MonsterBrain
             }
         }
         return home;
+    }
+
+    // 맨손으로 쫓기 (테스트 지적: 돌이 없으면 가까이 가도 할 수 있는 게 없다).
+    // 털기 전(살금살금·덮칠 준비)에 누군가 여우 쪽으로 뛰어들면(빠르게 움직이며 shooRadius 안) 여우가 놀라 그만두고 집으로 물러난다.
+    // 여우는 원래 겁이 많다: 느린 사람만 노리는 것과 같은 이유로, 달려드는 사람은 피한다. 돈은 털리지 않는다.
+    private bool ScaredOffByRusher()
+    {
+        MonsterCrewRoster crew = world.Crew;
+        for (int i = 0; i < crew.Count; i++)
+        {
+            MonsterCrewMember member = crew[i];
+            if (CanTarget(member)
+                && MonsterRuleMath.FoxScaredByRusher(member.Speed, Rules.targetSlowSpeed, Mathf.Sqrt(FlatSqrDistance(position, member.FeetPosition)), Rules.shooRadius))
+            {
+                target = null;
+                cooldownUntil = world.Now + Rules.cooldownSeconds;
+                // 어지러움(Stunned)이 아니라 바로 집으로 물러난다 (Stunned는 "돌에 맞았다" 소리가 나서 헷갈린다)
+                SetState(MonsterState.Return);
+                return true;
+            }
+        }
+        return false;
     }
 
     private void CheckCaught()

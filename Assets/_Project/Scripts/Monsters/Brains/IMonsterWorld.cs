@@ -34,6 +34,12 @@ public interface IMonsterWorld
     void HurtPlayer(MonsterCrewMember victim, MonsterKind attacker, int damage, Vector3 source, HitStyle style, Vector3 impulse);
 
     /// <summary>
+    /// 그 사람 주머니에 훔칠 골드가 있는지 (서버만 안다). 빈 주머니인 사람은 여우가 노리지 않는다
+    /// (테스트 지적: 골드가 없는데 자꾸 훔쳐 가는 동작과 소리가 났다).
+    /// </summary>
+    bool HasPocketMoney(MonsterCrewMember member);
+
+    /// <summary>
     /// 주머니를 턴다. 얼마를 가져갈지는 서버 역할이 규칙(MonsterRuleMath.StealAmount)과 그 사람 잔액으로 정한다.
     /// 실제로 가져간 금액을 돌려준다. 금액은 털린 사람에게만 알린다.
     /// </summary>

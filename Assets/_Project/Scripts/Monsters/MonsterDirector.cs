@@ -529,6 +529,12 @@ public class MonsterDirector : MonoBehaviour, IMonsterWorld
         }
     }
 
+    public bool HasPocketMoney(MonsterCrewMember member)
+    {
+        // 돈 체계가 없는 맵이면 훔칠 것도 없다
+        return rewards != null && MonsterRuleMath.FoxMayTarget(rewards.ServerGetPocket(member.clientId));
+    }
+
     public int StealFrom(MonsterCrewMember victim)
     {
         if (rewards == null)

@@ -14,6 +14,24 @@ using UnityEngine;
 
 public static class MonsterRuleMath
 {
+
+    /// <summary>
+    /// 여우가 이 사람을 노려도 되는지: 주머니에 골드가 있어야 한다 (테스트 지적: 골드 0인데 훔치는 동작·소리가 났다).
+    /// </summary>
+    public static bool FoxMayTarget(int pocket)
+    {
+        return pocket > 0;
+    }
+
+    /// <summary>
+    /// 맨손으로 쫓기: 털기 전 여우에게 빠르게 움직이는 사람이 shooRadius 안으로 뛰어들었는지.
+    /// speed = 그 사람 수평 속도, slowSpeed = 여우가 "느리다"고 보는 속도, flatDistance = 여우와의 수평 거리.
+    /// </summary>
+    public static bool FoxScaredByRusher(float speed, float slowSpeed, float flatDistance, float shooRadius)
+    {
+        return speed > slowSpeed && flatDistance <= shooRadius;
+    }
+
     /// <summary>
     /// 여우가 가져가는 금액. 주머니의 일정 비율을 가져가되 최소·최대 사이로 맞춘다.
     /// 주머니에 최소 금액보다 적게 있으면 있는 만큼만. 빈 주머니면 0.
