@@ -165,6 +165,14 @@ public abstract class MonsterBrain
     protected bool StepInDirection(Vector3 direction, float step)
     {
         Vector3 next = position + direction * step;
+        // 벽·기둥·큰 바위 옆구리에 막히면 가지 않는다. 땅 찾기(아래로 쏘는 광선)만으로는 얇은 벽을 못 막는다:
+        // 벽 속에서 아래로 쏜 광선은 벽을 무시하고 벽 밑 땅을 맞혀서, 몬스터가 유적 벽을 뚫고 지나갔다
+        // (테스트 지적: "수호 석상이 벽을 뚫고 공격해"). 턱(0.5m)보다 높은 무릎 높이에서 앞으로 쏜다.
+        // 사람·몬스터 몸은 Ignore Raycast 레이어라 여기에 걸리지 않는다 (사람에게 다가가는 것은 막지 않는다).
+        if (world.IsBlocked(position + new Vector3(0f, WallProbeHeight, 0f), direction, step + WallProbeReach, WallProbeRadius))
+        {
+            return false;
+        }
         // 플레이어와 같은 규칙: 0.5m 넘는 턱, 50도 넘는 비탈(벽)은 못 오르고, 1m 넘는 낭떠러지로는 내려가지 않는다.
         // (예전에는 한 걸음마다 1.2m까지 허용해서, 작은 걸음을 여러 번 하면 벽을 타고 올라갔다)
         if (!world.TryGetWalkableGround(next, out float groundY) || position.y - groundY > 1f)
@@ -183,6 +191,25 @@ public abstract class MonsterBrain
         position = next;
         return true;
     }
+
+    /// <summary>
+    /// 이 사람에게 손(뿔·이빨)이 닿는지: 거리 안이고 둘 사이에 벽이 없어야 한다 (MonsterRuleMath.CanStrike).
+    /// 거리가 먼저 맞을 때만 시선 광선을 쏘아서 물리 검사를 아낀다.
+    /// 시선은 사람 눈에서 몬스터 몸 쪽으로 쏜다 (사람 몸 안에서 시작한 광선은 자기 몸을 무시한다).
+    /// </summary>
+    protected bool CanReach(MonsterCrewMember member, Vector3 reachFrom, float radius)
+    {
+        float sqr = FlatSqrDistance(reachFrom, member.FeetPosition);
+        if (sqr > radius * radius)
+        {
+            return false;
+        }
+        return MonsterRuleMath.CanStrike(Mathf.Sqrt(sqr), radius, world.HasLineOfSight(member.EyePosition, BodyCenter));
+    }
+
+    private const float WallProbeHeight = 0.7f;  // 벽 검사 높이: 오를 수 있는 턱(0.5m)보다 위
+    private const float WallProbeReach = 0.3f;   // 걸음 앞으로 더 볼 거리 (몸이 벽에 파묻히지 않게)
+    private const float WallProbeRadius = 0.2f;  // 벽 검사 구 반지름 (좁은 틈의 작은 돌에는 걸리지 않게 작게)
 
     /// <summary>50도 비탈의 기울기 (높이 / 수평 거리). 플레이어 CharacterController의 slopeLimit와 같다.</summary>
     protected const float MaxSlopeTan = 1.19f;

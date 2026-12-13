@@ -246,6 +246,15 @@ public class MonsterRuleTests
     }
 
     [Test]
+    public void Statue_DoesNotStrikeThroughWalls()
+    {
+        // 테스트 지적: "수호 석상이 벽을 뚫고 공격해" — 닿는 거리여도 벽이 사이에 있으면 못 친다
+        Assert.IsFalse(MonsterRuleMath.CanStrike(1.0f, 1.3f, false), "벽 너머");
+        Assert.IsTrue(MonsterRuleMath.CanStrike(1.0f, 1.3f, true));
+        Assert.IsFalse(MonsterRuleMath.CanStrike(2.0f, 1.3f, true), "너무 멀다");
+    }
+
+    [Test]
     public void LightEaters_HuntOnlyWhenNotGlowing()
     {
         // 사용자 결정: "빛이 안 날 때만 달려드는 걸로 하자"

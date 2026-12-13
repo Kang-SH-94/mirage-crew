@@ -102,7 +102,8 @@ public static class WideCanyonRegionBuilder
         nature.SetParent(root, false);
         BuildNature(nature, clear, mapSeed);
         // 가장자리 능선 발치의 무너진 돌무더기 (BorderRidgeShape 시안: 곧은 벽 대신 자연 능선)
-        BorderRidgeShape.BuildFootScree(nature, WideCanyonLayout.Height, WideCanyonLayout.BorderStart, WideCanyonLayout.HalfSize - 3f, m.boulder, mapSeed.Stream("canyon/borderScree"));
+        BorderRidgeShape.BuildFootScree(nature, WideCanyonLayout.Height, WideCanyonLayout.BorderStart, WideCanyonLayout.HalfSize - 3f, m.boulder, mapSeed.Stream("canyon/borderScree"),
+            (x, z) => WideRegionKit.NearExitTunnel(x, z, WideCanyonLayout.ExitMouth, WideCanyonLayout.ExitTunnelDepth));
         BuildWashPebbles(nature, mapSeed.Stream("canyon/wash"), clear);
 
         // ---- 보물·함정·환각 자리 ----
@@ -433,6 +434,8 @@ public static class WideCanyonRegionBuilder
     {
         List<Vector2> main = new List<Vector2>(WideCanyonLayout.MainPath);
         main.Add(WideCanyonLayout.ExitMouth + Vector2.up * (WideCanyonLayout.ExitTunnelDepth - 1.5f));
+        // 굴 안(곧은 굴 끝 → 꺾인 굴 끝)까지 사람 몸으로 걸어 보고, 그 안의 장식을 치운다 (2026-12-13 테스트: 굴 깊숙이 돌덩이)
+        WideRegionKit.AddExitTunnelRoute(main, WideCanyonLayout.ExitMouth, WideCanyonLayout.ExitTunnelDepth);
         List<ProtectedZoneCheck.Route> routes = new List<ProtectedZoneCheck.Route>
         {
             new ProtectedZoneCheck.Route { name = "넓은 협곡 본길", points = main.ToArray(), halfWidth = WideCanyonLayout.PathHalfWidth + 0.2f },

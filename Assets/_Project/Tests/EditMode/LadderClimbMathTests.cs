@@ -75,4 +75,20 @@ public class LadderClimbMathTests
         Assert.AreEqual(0f, x, 0.0001f);
         Assert.AreEqual(0f, z, 0.0001f);
     }
+
+    [Test]
+    public void LateralHalfWidth_UsesNarrowerOfZoneAndLadder()
+    {
+        // 구역 상자가 사다리보다 넓어도 사다리 폭을 따른다 (옆 허공에서 오르던 버그)
+        Assert.AreEqual(0.45f, LadderClimbMath.LateralHalfWidth(1.5f, 0.45f), 0.0001f);
+        Assert.AreEqual(0.3f, LadderClimbMath.LateralHalfWidth(0.3f, 0.45f), 0.0001f);
+    }
+
+    [Test]
+    public void IsBesideLadder_OnlyPastWidthPlusTolerance()
+    {
+        Assert.IsFalse(LadderClimbMath.IsBesideLadder(0.5f, 0.45f, 0.3f));
+        Assert.IsTrue(LadderClimbMath.IsBesideLadder(0.8f, 0.45f, 0.3f));
+        Assert.IsTrue(LadderClimbMath.IsBesideLadder(-0.8f, 0.45f, 0.3f));
+    }
 }

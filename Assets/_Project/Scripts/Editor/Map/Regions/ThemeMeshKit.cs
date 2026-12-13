@@ -25,8 +25,10 @@ public static class ThemeMeshKit
     /// 돌림 모양(도자기 물레처럼 옆모습 하나를 한 바퀴 돌린 모양). profile = (반지름, 높이) 점들,
     /// 첫 점과 마지막 점은 반지름 0 (아래 꼭지, 위 꼭지)이어야 닫힌 모양이 된다. 아래 꼭지 → 바깥 → 위 꼭지 순서.
     /// shape(고리 번호, 각도) → (반지름 배율, 높이 더하기): 울퉁불퉁함·주름을 넣는다.
+    /// shift(고리 번호) → (x, z) 옆으로 밀기: 기울어진 기둥처럼 고리 가운데를 옆으로 옮길 때 쓴다 (없으면 가운데 정렬).
     /// </summary>
-    public static Mesh Revolve(string name, List<Vector2> profile, int sides, System.Func<int, float, Vector2> shape)
+    public static Mesh Revolve(string name, List<Vector2> profile, int sides, System.Func<int, float, Vector2> shape,
+        System.Func<int, Vector2> shift = null)
     {
         if (cache.TryGetValue(name, out Mesh cached))
         {
@@ -56,7 +58,8 @@ public static class ThemeMeshKit
                 float angle = (i % sides) / (float)sides * Mathf.PI * 2f;
                 Vector2 extra = shape != null ? shape(r, angle) : new Vector2(1f, 0f);
                 float radius = profile[r].x * extra.x;
-                vertices.Add(new Vector3(Mathf.Cos(angle) * radius, profile[r].y + extra.y, Mathf.Sin(angle) * radius));
+                Vector2 offset = shift != null ? shift(r) : Vector2.zero;
+                vertices.Add(new Vector3(Mathf.Cos(angle) * radius + offset.x, profile[r].y + extra.y, Mathf.Sin(angle) * radius + offset.y));
                 uvs.Add(new Vector2(i / (float)sides * perimeter * 0.5f, along[r] * 0.5f));
             }
         }
@@ -141,6 +144,273 @@ public static class ThemeMeshKit
             float height = ring / (float)(body + 2);
             return new Vector2(bump * (1f + lean * height * Mathf.Cos(angle - leanAngle)), 0f);
         });
+    }
+
+    /// <summary>
+    /// 소금 첨탑 (2026-12-13 새 모양): 발치가 넓게 퍼지고 위로 갈수록 좁아지며, 바람에 깎인 세로 홈과 불규칙한 단면, 기울기, 살짝 부러진 꼭대기.
+    /// 예전 소금 기둥은 가로 띠가 반복되는 원통이라 어색했다. knob = true면 목이 가늘고 머리가 굵은 모양 (침식된 소금 버섯 바위).
+    /// 높이 1, 밑동 반지름 1 기준. 쓸 때: localScale = (밑동 반지름, 높이, 밑동 반지름). 닫힌 모양. 기준점 = 밑면 가운데.
+    /// </summary>
+    public static Mesh SaltSpire(int seed, bool knob)
+    {
+        System.Random random = new System.Random(seed * 151 + 5);
+        float[] phase = new float[6];
+        for (int i = 0; i < phase.Length; i++)
+        {
+            phase[i] = (float)random.NextDouble() * 6.28f;
+        }
+        float lean = 0.15f + (float)random.NextDouble() * 0.55f;          // 꼭대기가 밑동 반지름의 몇 배만큼 옆으로 기우는지
+        float leanAngle = (float)random.NextDouble() * Mathf.PI * 2f;
+        float topAngle = (float)random.NextDouble() * Mathf.PI * 2f;
+        float cut = 0.03f + (float)random.NextDouble() * 0.07f;           // 꼭대기가 부러져 낮아지는 정도 (높이 대비)
+        const int rings = 24;
+        List<Vector2> profile = new List<Vector2> { new Vector2(0f, 0f) };
+        for (int r = 0; r <= rings; r++)
+        {
+            float t = r / (float)rings;
+            float radius = 0.24f + 0.76f * Mathf.Pow(1f - t, 0.9f) + 0.8f * Mathf.Exp(-t * 8f); // 발치 퍼짐 + 위로 좁아짐
+            if (knob)
+            {
+                radius = 0.30f + 0.45f * (1f - t) + 0.8f * Mathf.Exp(-t * 8f) + 0.38f * Mathf.Exp(-Mathf.Pow((t - 0.8f) / 0.12f, 2f));
+            }
+            if (t > 0.9f)
+            {
+                radius *= 1f - 0.6f * Mathf.Pow((t - 0.9f) / 0.1f, 2f); // 꼭대기는 둥글게 오므린다
+            }
+            profile.Add(new Vector2(radius, t));
+        }
+        profile.Add(new Vector2(0f, 1f));
+        string name = "SaltSpire_" + seed + (knob ? "_knob" : "");
+        return Revolve(name, profile, 20, (ring, angle) =>
+        {
+            float t = Mathf.Clamp01((ring - 1) / (float)rings);
+            // 세로 홈(바람 깎임) 세 겹 + 층 따라 조금씩 달라지는 단면 + 작은 요철
+            float flute = 1f + 0.14f * Mathf.Sin(angle * 5f + phase[0] + t * 2.5f) + 0.09f * Mathf.Sin(angle * 9f + phase[1] - t * 3f)
+                + 0.10f * Mathf.Sin(angle * 3f + phase[2] + t * 4f);
+            float ledge = 1f + 0.06f * Mathf.Sin(t * 9f + phase[3] + angle * 1.5f);
+            float drop = 0f;
+            if (t > 0.8f)
+            {
+                drop = -cut * Mathf.Pow((t - 0.8f) / 0.2f, 1.5f) * (0.5f + 0.5f * Mathf.Cos(angle - topAngle)); // 한쪽이 부러진 꼭대기
+            }
+            return new Vector2(flute * ledge, drop);
+        }, ring =>
+        {
+            float t = Mathf.Clamp01((ring - 1) / (float)rings);
+            float push = lean * Mathf.Pow(t, 1.6f);
+            return new Vector2(Mathf.Cos(leanAngle) * push, Mathf.Sin(leanAngle) * push);
+        });
+    }
+
+    /// <summary>
+    /// 제비꼬리 깃발 천 (양면). 기준점 = 장대에 닿는 윗모서리 가운데(위로 폭의 절반까지), +X로 length만큼 늘어진다.
+    /// 끝으로 갈수록 폭이 좁아지고 끝은 제비꼬리처럼 파이며, 바람에 물결치고 조금 처진다. 천은 뚫림(충돌체 없음).
+    /// 앞면과 뒷면 점을 따로 둔다 (같은 점을 쓰면 법선이 0이 되어 이상하게 빛난다 — CLAUDE.md 11번).
+    /// </summary>
+    public static Mesh Pennant(string name, float length, float width, int seed)
+    {
+        if (cache.TryGetValue(name, out Mesh cached))
+        {
+            return cached;
+        }
+        const int columns = 18;
+        const int rows = 4;
+        float wavePhase = seed * 1.7f % 6.28f;
+        List<Vector3> vertices = new List<Vector3>();
+        List<Vector2> uvs = new List<Vector2>();
+        List<int> triangles = new List<int>();
+        for (int side = 0; side < 2; side++)
+        {
+            int start = vertices.Count;
+            for (int x = 0; x <= columns; x++)
+            {
+                float u = x / (float)columns;
+                for (int y = 0; y <= rows; y++)
+                {
+                    float v = y / (float)rows - 0.5f;                       // -0.5(아래) ~ 0.5(위)
+                    float half = width * (1f - 0.55f * u);                  // 끝으로 갈수록 좁아진다
+                    float notch = 0f;
+                    if (u > 0.82f)
+                    {
+                        notch = (u - 0.82f) / 0.18f * 0.28f * length * (1f - Mathf.Abs(v) * 2f); // 제비꼬리 홈: 가운데가 안으로 파인다
+                    }
+                    float px = u * length - notch;
+                    float py = v * half - u * 0.1f;                         // 끝으로 갈수록 조금 처진다
+                    float pz = Mathf.Sin(u * 6f + wavePhase) * 0.09f * u;  // 바람 물결 (장대 쪽은 고정)
+                    vertices.Add(new Vector3(px, py, pz));
+                    uvs.Add(new Vector2(u, v + 0.5f));
+                }
+            }
+            for (int x = 0; x < columns; x++)
+            {
+                for (int y = 0; y < rows; y++)
+                {
+                    int a = start + x * (rows + 1) + y, b = a + rows + 1;
+                    if (side == 0)
+                    {
+                        triangles.Add(a); triangles.Add(b); triangles.Add(a + 1);
+                        triangles.Add(b); triangles.Add(b + 1); triangles.Add(a + 1);
+                    }
+                    else
+                    {
+                        triangles.Add(a); triangles.Add(a + 1); triangles.Add(b);
+                        triangles.Add(b); triangles.Add(a + 1); triangles.Add(b + 1);
+                    }
+                }
+            }
+        }
+        Mesh mesh = new Mesh { name = name };
+        mesh.SetVertices(vertices);
+        mesh.SetUVs(0, uvs);
+        mesh.SetTriangles(triangles, 0);
+        mesh.RecalculateNormals();
+        mesh.RecalculateTangents();
+        mesh.RecalculateBounds();
+        mesh = RegionMeshKit.SaveMesh(mesh);
+        cache[name] = mesh;
+        return mesh;
+    }
+
+    /// <summary>
+    /// 갈대 한 포기: 가늘고 뾰족한 잎 9장이 바깥으로 살짝 기울어 퍼진다. 잎 하나는 밑이 막힌 4면 뿔이라 어느 쪽에서 봐도 구멍이 없다.
+    /// 왜 한 메시인가: 포기 수십 개를 같은 메시로 찍어 메시 수와 드로우콜을 아낀다. 기준점은 밑동 가운데.
+    /// </summary>
+    public static Mesh ReedTuft(int seed)
+    {
+        string name = "ReedTuft_" + seed;
+        if (cache.TryGetValue(name, out Mesh cached))
+        {
+            return cached;
+        }
+        System.Random random = new System.Random(seed);
+        List<Vector3> vertices = new List<Vector3>();
+        List<Vector2> uvs = new List<Vector2>();
+        List<int> triangles = new List<int>();
+        for (int blade = 0; blade < 9; blade++)
+        {
+            float angle = (blade / 9f + (float)random.NextDouble() * 0.08f) * Mathf.PI * 2f;
+            Vector3 outward = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+            float baseRadius = 0.04f + (float)random.NextDouble() * 0.05f;
+            float height = 0.9f + (float)random.NextDouble() * 0.7f;
+            float lean = 0.18f + (float)random.NextDouble() * 0.25f; // 바깥으로 기우는 정도
+            Vector3 root = outward * baseRadius;
+            Vector3 side = Vector3.Cross(Vector3.up, outward) * 0.022f;
+            Vector3 thick = outward * 0.016f;
+            Vector3 tip = root + outward * (height * lean) + Vector3.up * height;
+            int start = vertices.Count;
+            vertices.Add(root - side - thick - Vector3.up * 0.04f); // 땅에 조금 묻힌다
+            vertices.Add(root + side - thick - Vector3.up * 0.04f);
+            vertices.Add(root + side + thick - Vector3.up * 0.04f);
+            vertices.Add(root - side + thick - Vector3.up * 0.04f);
+            vertices.Add(tip);
+            for (int v = 0; v < 5; v++)
+            {
+                uvs.Add(new Vector2(v % 2, v == 4 ? 1f : 0f));
+            }
+            Vector3 inside = root + Vector3.up * (height * 0.3f);
+            for (int k = 0; k < 4; k++)
+            {
+                AddOutwardTriangle(vertices, triangles, start + k, start + (k + 1) % 4, start + 4, inside);
+            }
+            AddOutwardTriangle(vertices, triangles, start, start + 1, start + 2, inside);
+            AddOutwardTriangle(vertices, triangles, start, start + 2, start + 3, inside);
+        }
+        Mesh mesh = new Mesh { name = name };
+        mesh.SetVertices(vertices);
+        mesh.SetUVs(0, uvs);
+        mesh.SetTriangles(triangles, 0);
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        cache[name] = mesh;
+        return mesh;
+    }
+
+    // 삼각형의 앞면이 inside(속 점) 반대쪽을 보도록 감는 방향을 맞춘다.
+    private static void AddOutwardTriangle(List<Vector3> vertices, List<int> triangles, int a, int b, int c, Vector3 inside)
+    {
+        Vector3 normal = Vector3.Cross(vertices[b] - vertices[a], vertices[c] - vertices[a]);
+        Vector3 center = (vertices[a] + vertices[b] + vertices[c]) / 3f;
+        if (Vector3.Dot(normal, center - inside) < 0f)
+        {
+            triangles.Add(a); triangles.Add(c); triangles.Add(b);
+        }
+        else
+        {
+            triangles.Add(a); triangles.Add(b); triangles.Add(c);
+        }
+    }
+
+    /// <summary>
+    /// 굽은 뼈 한 줄 (갈비뼈, 척추): 점들을 따라 가는 관. 양 끝은 막혀 있다 (닫힌 모양). 기준점 = 첫 점이 아니라 (0,0,0) 로컬 좌표 그대로.
+    /// points는 메시 로컬 좌표다. radius는 굵기 (끝으로 갈수록 20% 가늘어진다).
+    /// </summary>
+    public static Mesh Tube(string name, Vector3[] points, float radius, int sides)
+    {
+        if (cache.TryGetValue(name, out Mesh cached))
+        {
+            return cached;
+        }
+        List<Vector3> vertices = new List<Vector3>();
+        List<Vector2> uvs = new List<Vector2>();
+        List<int> triangles = new List<int>();
+        int count = points.Length;
+        float along = 0f;
+        for (int i = 0; i < count; i++)
+        {
+            Vector3 forward = (points[Mathf.Min(i + 1, count - 1)] - points[Mathf.Max(i - 1, 0)]).normalized;
+            Vector3 side = Vector3.Cross(forward, Vector3.up);
+            if (side.sqrMagnitude < 0.001f)
+            {
+                side = Vector3.Cross(forward, Vector3.right);
+            }
+            side.Normalize();
+            Vector3 up = Vector3.Cross(side, forward).normalized;
+            float r = radius * Mathf.Lerp(1f, 0.8f, i / (float)(count - 1));
+            if (i > 0)
+            {
+                along += Vector3.Distance(points[i], points[i - 1]);
+            }
+            for (int k = 0; k <= sides; k++)
+            {
+                float angle = (k % sides) / (float)sides * Mathf.PI * 2f;
+                vertices.Add(points[i] + (side * Mathf.Cos(angle) + up * Mathf.Sin(angle)) * r);
+                uvs.Add(new Vector2(k / (float)sides, along * 2f));
+            }
+        }
+        int row = sides + 1;
+        for (int i = 0; i < count - 1; i++)
+        {
+            for (int k = 0; k < sides; k++)
+            {
+                int a = i * row + k, b = a + 1, c = a + row, d = c + 1;
+                // 고리를 따라 도는 방향이 (옆 → 위)라서 바깥이 앞면이 되려면 이 순서여야 한다
+                triangles.Add(a); triangles.Add(c); triangles.Add(b);
+                triangles.Add(b); triangles.Add(c); triangles.Add(d);
+            }
+        }
+        // 양 끝 뚜껑 (부채꼴): 속이 비어 보이지 않게
+        int startCenter = vertices.Count;
+        vertices.Add(points[0]);
+        uvs.Add(Vector2.zero);
+        int endCenter = vertices.Count;
+        vertices.Add(points[count - 1]);
+        uvs.Add(Vector2.zero);
+        for (int k = 0; k < sides; k++)
+        {
+            triangles.Add(startCenter); triangles.Add(k); triangles.Add(k + 1);
+            int last = (count - 1) * row;
+            triangles.Add(endCenter); triangles.Add(last + k + 1); triangles.Add(last + k);
+        }
+        Mesh mesh = new Mesh { name = name };
+        mesh.SetVertices(vertices);
+        mesh.SetUVs(0, uvs);
+        mesh.SetTriangles(triangles, 0);
+        mesh.RecalculateNormals();
+        mesh.RecalculateTangents();
+        mesh.RecalculateBounds();
+        mesh = RegionMeshKit.SaveMesh(mesh);
+        cache[name] = mesh;
+        return mesh;
     }
 
     // ------------------------------------------------------------------ 포자 버섯 늪

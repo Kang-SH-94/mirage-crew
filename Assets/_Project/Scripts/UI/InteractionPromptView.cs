@@ -43,6 +43,12 @@ public class InteractionPromptView : MonoBehaviour
     [SerializeField, Tooltip("(예전 값, 쓰지 않음) 처음 돌을 주운 뒤 던지기 칸을 보여 주던 시간. 이제 돌이 있는 동안 늘 보인다")]
     private float stoneHintSeconds = 5f;
 
+    [SerializeField, Tooltip("돌 던지기 칸 옆의 낮은 호 그림 (만들기 도구가 채움)")]
+    private Sprite nearArcSprite;
+
+    [SerializeField, Tooltip("멀리 던지기 칸 옆의 높고 긴 호 그림 (만들기 도구가 채움)")]
+    private Sprite farArcSprite;
+
     [SerializeField, Tooltip("켜면 돌을 가지고 있는 동안 다른 안내가 없을 때 던지기 칸을 늘 띄운다 (기능 스위치). 끄면 처음 주웠을 때만 잠깐")]
     private bool alwaysShowStoneThrow = true;
 
@@ -150,7 +156,8 @@ public class InteractionPromptView : MonoBehaviour
         }
         else if (active != null && progress >= 0f && UsesChips)
         {
-            key = shownKey; // 누르기 시작할 때 보이던 칸을 유지
+            // 행동 중인 물체의 안내 키를 먼저 쓴다 (달리다 누르면 보이던 칸이 없거나 달라 고리가 사라지던 버그)
+            key = HoldPromptKeyRule.Choose(active.GetPromptKey(interactor), shownKey);
         }
         // 보물을 손에 들고 있으면 조작 안내를 항상 보여 준다 (E 가방에 넣기 / 클릭 던지기 / Q 내려놓기)
         if (active == null && interactor.HeldLoot != null && interactor.HeldLoot.IsHolding)
@@ -219,6 +226,7 @@ public class InteractionPromptView : MonoBehaviour
         for (int i = 0; i < chips.Length; i++)
         {
             chips[i].Hide();
+            chips[i].SetThrowArc(null); // 던지기 호 그림은 돌 던지기 안내에서만 켠다
         }
         if (key == null)
         {
@@ -238,6 +246,9 @@ public class InteractionPromptView : MonoBehaviour
             chips[0].Show(null, true, false, Localization.Get("interact.stone.throw"));
             // 길게 누르면 멀리 던진다 (StoneThrower 힘 모으기). 누르는 동안 고리가 찬다.
             chips[1].Show(null, true, true, Localization.Get("interact.stone.throwFar"));
+            // 테스트 지적: "멀리 던지기와 그냥 던지기의 아이콘이 여전히 똑같아" — 낮은 호와 높고 긴 호로 그림 자체를 다르게
+            chips[0].SetThrowArc(nearArcSprite);
+            chips[1].SetThrowArc(farArcSprite);
             return;
         }
         PromptTextParts.Split(Localization.Get(key), out bool hasKey, out bool isHold, out string verb);

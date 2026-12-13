@@ -9,7 +9,7 @@
 // 좌표: 시안(Blender)은 앞 = -Y, 위 = +Z. 여기서는 B(x, y, z) = (x, z, -y)로 옮겨 앞 = +Z(모닥불 쪽), 위 = +Y로 쓴다.
 // 묶음 (TraderNpc가 움직인다):
 //   - 뿌리: 겉옷·장화·허리띠·지팡이·지게 (땅에 닿는 것은 움직이지 않는다: 숨 쉴 때 옷자락이 땅에서 뜨지 않게)
-//   - UpperBody: 숄·팔·장부·목·두건 자락 (숨쉬기로 1cm 남짓 오르내린다. 숄이 허리띠를 덮어 틈이 안 보인다)
+//   - UpperBody: 숄·팔·장부·목·두건 자락·지게 어깨끈 (숨쉬기로 1cm 남짓 오르내린다. 숄이 허리띠를 덮어 틈이 안 보인다)
 //   - Head: 두건·가면·삿갓·방울 (가까운 대원 쪽으로 돈다, 기준점 = 목 위)
 //   - Scale: 지팡이 가지 끝에 매단 저울 (기준점 = 매단 점, 흔들린다)
 // 성능: 작은 부품(방울, 술, 리벳, 사슬)은 그림자를 끈다. 같은 모양은 메시 하나를 같이 쓴다.
@@ -24,7 +24,7 @@ public static class TraderNpcBuilder
 {
     private const string MaterialFolder = "Assets/_Project/Art/Materials/Map/Props";
     private const string MeshFolder = "Assets/_Project/Art/Meshes/Generated/Camp";
-    private const float PackY = 0.37f; // 지게 틀이 등 뒤로 떨어진 거리 (시안 FY)
+    private const float PackY = TraderBodyLayout.PackBack; // 지게 틀이 등 뒤로 떨어진 거리 (시안 FY)
 
     private struct Palette
     {
@@ -49,14 +49,15 @@ public static class TraderNpcBuilder
 
         Transform rootT = root.transform;
         Transform upper = Group("UpperBody", rootT, new Vector3(0f, 1.1f, 0f));
-        Transform head = Group("Head", upper, B(0f, -0.05f, 1.8f));
+        // 고개 기준점 = 목 꼭대기 (TraderBodyLayout). Group이 뿌리 기준 자리를 묶음 안 자리로 바꿔 둔다.
+        Transform head = Group("Head", upper, new Vector3(0f, TraderBodyLayout.HeadPivotHeight, TraderBodyLayout.HeadPivotForward));
 
         BuildRobe(rootT);
         BuildBelt(rootT);
         BuildShawlAndArms(upper);
         BuildHead(head);
         Transform scale = BuildStaffAndScale(rootT);
-        BuildPack(rootT);
+        BuildPack(rootT, upper);
 
         // ---- 충돌체: 몸(캡슐), 지게(상자), 지팡이(가는 캡슐). 대원이 몸을 뚫고 지나가지 않게 ----
         CapsuleCollider bodyCollider = root.AddComponent<CapsuleCollider>();
@@ -64,10 +65,10 @@ public static class TraderNpcBuilder
         bodyCollider.height = 2.4f;
         bodyCollider.radius = 0.45f;
         BoxCollider packCollider = root.AddComponent<BoxCollider>();
-        packCollider.center = new Vector3(0f, 1.3f, -0.55f);
-        packCollider.size = new Vector3(0.72f, 1.7f, 0.42f);
+        packCollider.center = new Vector3(0f, 1.2f, -0.55f);
+        packCollider.size = new Vector3(0.72f, 1.55f, 0.42f);
         CapsuleCollider staffCollider = root.AddComponent<CapsuleCollider>();
-        staffCollider.center = new Vector3(0.42f, 1.18f, 0.36f);
+        staffCollider.center = new Vector3(TraderBodyLayout.StaffSide, 1.18f, TraderBodyLayout.StaffForward);
         staffCollider.height = 2.36f;
         staffCollider.radius = 0.05f;
 
@@ -146,7 +147,7 @@ public static class TraderNpcBuilder
     {
         Mesh belt = Lathe("Trader_Belt", new[] { 0.385f, 1.08f, 0.392f, 1.12f, 0.39f, 1.17f }, 40, 0.82f, 0f, 1, 0f);
         Part("Belt", root, belt, p.leather, B(0f, 0.02f, 0f), Quaternion.identity, Vector3.one, true);
-        Ellipsoid("Pouch", root, B(0.3f, -0.18f, 1.0f), new Vector3(0.09f, 0.11f, 0.06f), p.leather, false);
+        Ellipsoid("Pouch", root, B(0.3f, -0.18f, 0.97f), new Vector3(0.09f, 0.11f, 0.06f), p.leather, false);
         Ellipsoid("Pouch", root, B(-0.33f, -0.08f, 0.98f), new Vector3(0.07f, 0.09f, 0.06f), p.sack, false);
         Mesh tie = NatureMeshLibrary.GetTaperedCylinder("Trader_PouchTie", 0.035f, 0.032f, 0.03f, 10);
         Part("PouchTie", root, tie, p.rope, B(-0.33f, -0.08f, 1.055f), Quaternion.identity, Vector3.one, false);
@@ -164,8 +165,9 @@ public static class TraderNpcBuilder
     // 숄(어깨를 덮고 술이 늘어진 두꺼운 천) + 목 + 두건 자락 + 넓은 소매 두 팔 + 왼손 장부
     private static void BuildShawlAndArms(Transform upper)
     {
-        Mesh shawl = Lathe("Trader_Shawl", new[] { 0.43f, 1.22f, 0.42f, 1.3f, 0.38f, 1.44f, 0.3f, 1.56f, 0.2f, 1.65f, 0.11f, 1.69f }, 40, 0.8f, 0.07f, 6, 0f);
-        Part("Shawl", upper, shawl, p.shawl, B(0f, 0.03f, 0f), Quaternion.identity, Vector3.one, true);
+        // 숄 모양은 TraderBodyLayout과 같이 쓴다 (인사할 때 가면이 숄에 닿는지 자동 테스트가 이 값으로 잰다)
+        Mesh shawl = Lathe("Trader_Shawl", TraderBodyLayout.ShawlProfile, 40, TraderBodyLayout.ShawlDepth, 0.07f, 6, 0f);
+        Part("Shawl", upper, shawl, p.shawl, B(0f, TraderBodyLayout.ShawlBack, 0f), Quaternion.identity, Vector3.one, true);
         // 술: 같은 모양 셋(길이만 다름)을 숄 아랫단을 따라 돌려 쓴다
         Mesh[] fringe = new Mesh[3];
         for (int k = 0; k < 3; k++)
@@ -185,12 +187,15 @@ public static class TraderNpcBuilder
         Mesh neck = Lathe("Trader_Neck", new[] { 0.11f, 1.6f, 0.1f, 1.75f, 0.1f, 1.82f }, 16, 1f, 0f, 1, 0f);
         Part("Neck", upper, neck, p.hood, B(0f, -0.05f, 0f), Quaternion.identity, Vector3.one, false);
         // 두건 뒤로 늘어진 자락 (머리가 돌아도 숄을 뚫지 않게 몸 쪽 묶음에 둔다)
+        // 등에 붙여 늘어뜨린다: 더 뒤로 나오면 지게 가로대·깔개 꾸러미를 뚫는다
         Tube("Trader_HoodTail", upper, p.hood, true,
-            new[] { B(0f, 0.15f, 1.95f), B(0f, 0.27f, 1.8f), B(0f, 0.3f, 1.62f), B(0f, 0.29f, 1.48f) },
-            new[] { 0.13f, 0.11f, 0.08f, 0.05f });
+            new[] { B(0f, 0.15f, 1.95f), B(0f, 0.24f, 1.8f), B(0f, 0.26f, 1.62f), B(0f, 0.25f, 1.48f) },
+            new[] { 0.13f, 0.09f, 0.07f, 0.045f });
 
         // 팔: 넓은 소매 → 숄 색 소맷부리 → 장갑 팔 → 손. 오른손은 지팡이, 왼손은 허리 앞 장부
-        Arm(upper, "R", B(0.36f, 0f, 1.55f), B(0.45f, -0.06f, 1.3f), B(0.44f, -0.2f, 1.12f), B(0.42f, -0.36f, 1.18f));
+        // 오른손은 지팡이를 쥔다: 손 = 지팡이 자리 (TraderBodyLayout.StaffSide/StaffForward)
+        Arm(upper, "R", B(0.36f, 0f, 1.55f), B(0.48f, -0.06f, 1.3f), B(0.51f, -0.23f, 1.14f),
+            B(TraderBodyLayout.StaffSide, -TraderBodyLayout.StaffForward, 1.18f));
         Arm(upper, "L", B(-0.36f, 0f, 1.55f), B(-0.42f, -0.1f, 1.32f), B(-0.28f, -0.3f, 1.15f), B(-0.1f, -0.42f, 1.18f));
 
         // 장부: 끈으로 묶은 나무판 + 종이. 저울지기 쪽으로 위가 기울어 있다 (읽는 사람 쪽)
@@ -248,13 +253,14 @@ public static class TraderNpcBuilder
         Part("Hat", head, hat, p.hat, B(0f, -0.07f, 0f), Quaternion.identity, Vector3.one, true);
         Mesh band = Lathe("Trader_HatBand", new[] { 0.2f, 2.19f, 0.205f, 2.215f, 0.19f, 2.235f }, 32, 1f, 0f, 1, 0f);
         Part("HatBand", head, band, p.stripe, B(0f, -0.07f, 0f), Quaternion.identity, Vector3.one, false);
-        // 방울: 가면 앞을 가리지 않게 옆·뒤 가장자리에만 단다
-        float[] charmDegrees = { -20f, 10f, 40f, 70f, 110f, 140f, 170f, 200f };
+        // 방울: 가면 앞을 가리지 않게 옆·옆앞 가장자리에만 단다. 뒤쪽은 비운다:
+        // 고개를 돌리면 방울도 같이 돌아서, 뒤쪽 방울은 등 뒤 지게를 뚫고 지나간다 (2026-12-13 테스트 지적, TraderBodyLayoutTests)
+        float[] charmDegrees = TraderBodyLayout.CharmDegrees;
         for (int k = 0; k < charmDegrees.Length; k++)
         {
             float a = charmDegrees[k] * Mathf.Deg2Rad;
-            float x = Mathf.Cos(a) * 0.53f;
-            float y = Mathf.Sin(a) * 0.53f - 0.07f;
+            float x = Mathf.Cos(a) * TraderBodyLayout.CharmRadius;
+            float y = Mathf.Sin(a) * TraderBodyLayout.CharmRadius - TraderBodyLayout.HatCenterForward;
             float drop = (k % 2) * 0.04f;
             Tube("Trader_CharmCord" + k, head, p.rope, 0.004f, false, B(x, y, 2.02f), B(x, y, 1.94f - drop));
             Ellipsoid("Charm", head, B(x, y, 1.93f - drop), new Vector3(0.022f, 0.026f, 0.022f), p.brass, false);
@@ -354,7 +360,8 @@ public static class TraderNpcBuilder
     // 오른손 지팡이 (가죽 감김, 놋쇠 꼭지) + 꼭대기 옆 가지에 매단 천칭. 돌려주는 값: 흔들리는 저울 묶음
     private static Transform BuildStaffAndScale(Transform root)
     {
-        Vector3 foot = B(0.42f, -0.36f, 0f);
+        // 지팡이는 삿갓 챙 밖에 세운다 (예전 자리는 챙을 뚫었다. TraderBodyLayoutTests가 확인)
+        Vector3 foot = B(TraderBodyLayout.StaffSide, -TraderBodyLayout.StaffForward, 0f);
         Tube("Trader_Staff", root, p.wood, true, new[] { foot, foot + B(0f, 0f, 1.2f), foot + B(0.01f, 0f, 2.35f) }, new[] { 0.032f, 0.03f, 0.026f });
         Ellipsoid("StaffKnob", root, foot + B(0.01f, 0f, 2.37f), new Vector3(0.045f, 0.05f, 0.045f), p.brass, false);
         Mesh wrap = Lathe("Trader_StaffWrap", new[] { 0.034f, 0f, 0.036f, 0.03f, 0.034f, 0.06f }, 12, 1f, 0f, 1, 0f);
@@ -399,37 +406,43 @@ public static class TraderNpcBuilder
     // ---------------------------------------------------------------- 등짐
 
     // 나무 지게 틀(기둥 둘, 가로대 넷) + 어깨끈 + 말아 묶은 깔개 + 쇠띠 상자 + 항아리 + 자루 + 매단 작은 등
-    private static void BuildPack(Transform root)
+    // 높이는 TraderBodyLayout과 같이 쓴다: 지게 꼭대기·깔개 꾸러미가 삿갓 챙 밑에 들어가야 한다 (예전 2.05m 기둥이 챙을 뚫었다)
+    private static void BuildPack(Transform root, Transform upper)
     {
         float fy = PackY;
+        float postTop = TraderBodyLayout.FramePostTop;
         for (int s = -1; s <= 1; s += 2)
         {
             float sx = s * 0.26f;
             Tube("Trader_FramePost" + (s < 0 ? "L" : "R"), root, p.wood, 0.028f, false,
-                B(sx, fy, 0.45f), B(sx * 0.95f, fy + 0.03f, 1.4f), B(sx * 0.9f, fy + 0.02f, 2.05f));
+                B(sx, fy, 0.45f), B(sx * 0.95f, fy + 0.03f, 1.35f), B(sx * 0.9f, fy + 0.02f, postTop));
         }
-        float[] barHeights = { 0.62f, 1.15f, 1.7f, 2.0f };
+        // 1.05m: 숄 술 끝(1.11m)보다 아래. 1.6m: 상자 바로 위. 맨 위: 깔개 꾸러미 앞
+        float[] barHeights = { 0.62f, 1.05f, 1.6f, TraderBodyLayout.FrameTopBarHeight };
         for (int i = 0; i < barHeights.Length; i++)
         {
             Tube("Trader_FrameBar" + i, root, p.wood, 0.022f, false, B(-0.27f, fy + 0.01f, barHeights[i]), B(0.27f, fy + 0.01f, barHeights[i]));
         }
-        // 어깨끈: 지게 위 → 어깨 너머 → 가슴 앞 → 옆구리 → 지게 아래 (숄 위로 지나간다)
+        // 어깨끈: 지게 위 → 어깨 너머 → 가슴 앞 → 옆구리 → 지게 아래 (숄 위로 지나간다).
+        // 숄과 같이 숨쉬기로 오르내려야 숄이 끈을 뚫지 않는다: 상체 묶음(upper)에 넣는다 (지게 쪽 끝 1cm 차이는 안 보인다)
         for (int s = -1; s <= 1; s += 2)
         {
             float sx = s * 0.18f;
-            Tube("Trader_Strap" + (s < 0 ? "L" : "R"), root, p.leather, 0.02f, false,
-                B(sx, fy - 0.02f, 1.65f), B(sx * 1.2f, 0.1f, 1.72f), B(sx * 1.5f, -0.2f, 1.5f), B(sx * 1.6f, -0.25f, 1.15f),
-                B(sx * 1.2f, 0.2f, 1.05f), B(sx, fy - 0.02f, 1.0f));
+            Tube("Trader_Strap" + (s < 0 ? "L" : "R"), upper, p.leather, 0.02f, false,
+                B(sx, fy - 0.02f, 1.65f), B(sx * 1.2f, 0.1f, 1.72f), B(sx * 1.5f, -0.2f, 1.5f), B(sx * 1.6f, -0.27f, 1.2f),
+                B(s * 0.45f, 0f, 1.1f), B(s * 0.33f, 0.28f, 1.04f), B(sx, fy - 0.02f, 1.0f)); // 옆구리는 허리띠 바깥으로 돌아간다 (몸통을 뚫지 않게)
         }
-        // 깔개 꾸러미: 눕힌 원통 + 묶은 끈 셋
+        // 깔개 꾸러미: 눕힌 원통 + 묶은 끈 셋. 상자 바로 위, 삿갓 챙 밑에 얹는다
+        float bh = TraderBodyLayout.BundleHeight;
+        float bo = TraderBodyLayout.BundleOut;
         Mesh bundle = Lathe("Trader_Bundle", new[] { 0.17f, -0.3f, 0.19f, 0f, 0.17f, 0.3f }, 20, 1f, 0f, 1, 0f, 1f, -0.33f, 0.33f);
-        Part("Bundle", root, bundle, p.rug, B(0f, fy + 0.18f, 1.88f), Quaternion.Euler(0f, 0f, 90f), Vector3.one, true);
+        Part("Bundle", root, bundle, p.rug, B(0f, fy + bo, bh), Quaternion.Euler(0f, 0f, 90f), Vector3.one, true);
         float[] tieX = { -0.2f, 0f, 0.2f };
         for (int k = 0; k < tieX.Length; k++)
         {
             float x = tieX[k];
             Tube("Trader_BundleTie" + k, root, p.rope, 0.012f, false,
-                B(x, fy + 0.18f, 1.685f), B(x, fy + 0.385f, 1.88f), B(x, fy + 0.18f, 2.075f), B(x, fy - 0.025f, 1.88f), B(x, fy + 0.17f, 1.685f));
+                B(x, fy + bo, bh - 0.195f), B(x, fy + bo + 0.205f, bh), B(x, fy + bo, bh + 0.195f), B(x, fy + bo - 0.205f, bh), B(x, fy + bo - 0.01f, bh - 0.195f));
         }
         // 상자 + 쇠띠 둘
         Mesh crate = ProceduralMeshLibrary.GetRoundedBox("Trader_Crate", new Vector3(0.5f, 0.38f, 0.34f), 0.03f, 2);
@@ -471,11 +484,14 @@ public static class TraderNpcBuilder
 
     // ---------------------------------------------------------------- 도움 함수
 
+    // 묶음 하나. pivot은 저울지기 뿌리 기준 자리라서, 묶음 안 묶음(Head는 UpperBody 안)이면 부모 기준 자리로 바꿔 둔다.
+    // (예전에는 뿌리 기준 값을 그대로 localPosition에 넣어 고개 기준점이 목이 아니라 머리 위 1.1m 허공에 잡혔다.
+    //  그래서 인사로 고개를 숙이면 머리가 통째로 가슴 속으로 밀려 들어갔다: 2026-12-13 테스트 지적)
     private static Transform Group(string name, Transform parent, Vector3 pivot)
     {
         Transform group = new GameObject(name).transform;
         group.SetParent(parent, false);
-        group.localPosition = pivot;
+        group.localPosition = parent.InverseTransformPoint(RootOf(parent).TransformPoint(pivot));
         return group;
     }
 

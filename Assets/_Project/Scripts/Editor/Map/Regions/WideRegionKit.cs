@@ -64,6 +64,27 @@ public static class WideRegionKit
 
     // ------------------------------------------------------------------ 길
 
+    /// <summary>
+    /// 꺾인 선을 부드러운 곡선으로 다듬은 점들 (Catmull-Rom 곡선: 원래 점을 모두 지나고 모서리만 둥글어진다).
+    /// 구간마다 perSegment개로 쪼갠다. 길이 각진 다각형처럼 보이지 않게 하려고 쓴다.
+    /// </summary>
+    public static Vector2[] SmoothLine(Vector2[] points, int perSegment)
+    {
+        List<Vector2> result = new List<Vector2>();
+        for (int i = 0; i < points.Length - 1; i++)
+        {
+            // 양 끝 구간은 바깥 이웃이 없으니 끝점을 되풀이해서 쓴다
+            Vector2 p0 = points[Mathf.Max(i - 1, 0)], p1 = points[i], p2 = points[i + 1], p3 = points[Mathf.Min(i + 2, points.Length - 1)];
+            for (int k = 0; k < perSegment; k++)
+            {
+                float t = k / (float)perSegment;
+                result.Add(0.5f * ((2f * p1) + (-p0 + p2) * t + (2f * p0 - 5f * p1 + 4f * p2 - p3) * t * t + (-p0 + 3f * p1 - 3f * p2 + p3) * t * t * t));
+            }
+        }
+        result.Add(points[points.Length - 1]);
+        return result.ToArray();
+    }
+
     /// <summary>가장 가까운 길까지 거리와 그 점 (out = 함수가 값을 하나 더 돌려주는 칸)</summary>
     public static float DistanceFromPaths(Vector2[][] paths, float x, float z, out Vector2 nearest)
     {
@@ -149,13 +170,6 @@ public static class WideRegionKit
         return new Vector3(-dx, 2f * d, -dz).normalized;
     }
 
-    /// <summary>세모 면의 위쪽 법선 (점 순서와 상관없이 y가 양수가 되게 뒤집는다).</summary>
-    static Vector3 FaceNormal(Vector3 a, Vector3 b, Vector3 c)
-    {
-        Vector3 n = Vector3.Cross(b - a, c - a).normalized;
-        return n.y < 0f ? -n : n;
-    }
-
     /// <summary>기울기 (1 = 45도). 바위·소품을 비탈 한가운데 두지 않으려고 잰다.</summary>
     public static float Slope(Vector2 p)
     {
@@ -164,11 +178,12 @@ public static class WideRegionKit
     }
 
     /// <summary>
-    /// 땅을 50m 조각 36개로 만든다. surfaceKind(x, z, 법선)가 칸마다 재질 번호(materials 순서)를 고른다.
-    /// 법선은 높이 공식에서 바로 계산해서 조각 경계에 이음매가 생기지 않는다.
+    /// 땅을 50m 조각 36개로 만든다. 재질 경계는 1m 칸 모양이 아니라 구불구불한 선으로 자른다(GroundSurfaceClip,
+    /// 2026-12-13 테스트 지적: "너무 직사각형 형태의 마감"). layers = 재질별 경계 함수(앞의 것이 먼저 이긴다, 어디에도 안 들면 재질 0),
+    /// steepKind = 세모 면이 가파르면 그 재질 번호(아니면 -1). 법선은 높이 공식에서 바로 계산해서 조각 경계에 이음매가 생기지 않는다.
     /// </summary>
     public static void BuildGround(Transform root, string meshPrefix, Material[] materials,
-        System.Func<float, float, Vector3, int> surfaceKind)
+        GroundSurfaceClip.Layer[] layers, System.Func<float, float, Vector3, int> steepKind)
     {
         Transform ground = new GameObject("Ground").transform;
         ground.SetParent(root, false);
@@ -180,73 +195,10 @@ public static class WideRegionKit
             for (int cx = 0; cx < chunks; cx++)
             {
                 float startX = -HalfSize + cx * ChunkSize, startZ = -HalfSize + cz * ChunkSize;
-                List<Vector3> vertices = new List<Vector3>();
-                List<Vector3> normals = new List<Vector3>();
-                List<Vector2> uvs = new List<Vector2>();
-                for (int iz = 0; iz <= cells; iz++)
-                {
-                    for (int ix = 0; ix <= cells; ix++)
-                    {
-                        float x = startX + ix * GridStep, z = startZ + iz * GridStep;
-                        vertices.Add(new Vector3(x - startX, heightAt(x, z), z - startZ));
-                        normals.Add(NormalAt(x, z));
-                        uvs.Add(new Vector2(x, z) * 0.25f); // 4m에 한 번 (월드 기준이라 조각끼리 무늬가 이어진다)
-                    }
-                }
-                List<int>[] triangles = new List<int>[materials.Length];
-                for (int s = 0; s < materials.Length; s++)
-                {
-                    triangles[s] = new List<int>();
-                }
-                for (int iz = 0; iz < cells; iz++)
-                {
-                    for (int ix = 0; ix < cells; ix++)
-                    {
-                        int i00 = iz * (cells + 1) + ix, i10 = i00 + 1, i01 = i00 + cells + 1, i11 = i01 + 1;
-                        float x = startX + ix * GridStep, z = startZ + iz * GridStep;
-                        // 칸을 세모 둘로 나눌 대각선은 두 끝 높이 차가 작은 쪽으로 고른다.
-                        // 가파른 벽(광산 계단 벽, 절벽) 가장자리가 1m 격자를 비스듬히 지날 때
-                        // 한쪽 대각선만 쓰면 가장자리가 톱니처럼 들쭉날쭉해 보인다 (시안 렌더로 확인).
-                        bool splitOtherWay = Mathf.Abs(vertices[i10].y - vertices[i01].y)
-                                           < Mathf.Abs(vertices[i00].y - vertices[i11].y);
-                        // 재질은 칸(사각형)이 아니라 세모마다 정한다: 길 가장자리가 1m 계단 모양 대신
-                        // 대각선이 섞인 모양이 되어 덜 각져 보인다. 판정점 = 세모의 무게중심.
-                        float ax, az, bx, bz;
-                        if (splitOtherWay)
-                        {
-                            ax = x + GridStep * 0.333f; az = z + GridStep * 0.333f;
-                            bx = x + GridStep * 0.667f; bz = z + GridStep * 0.667f;
-                        }
-                        else
-                        {
-                            ax = x + GridStep * 0.667f; az = z + GridStep * 0.333f;
-                            bx = x + GridStep * 0.333f; bz = z + GridStep * 0.667f;
-                        }
-                        // 위에서 봤을 때 시계 방향 = 앞면이 위를 본다
-                        int f0 = i00, f1 = splitOtherWay ? i01 : i11, f2 = i10;
-                        int s0 = splitOtherWay ? i10 : i00, s1 = i01, s2 = i11;
-                        // 가파름은 세모 면 자체의 법선으로 잰다. 높이 공식의 법선(0.5m 차분)은 벽 위 가장자리에서
-                        // 평평하게 읽혀, 벽 면 세모에 길 자갈 재질이 톱니처럼 박혀 보였다.
-                        Vector3 firstNormal = FaceNormal(vertices[f0], vertices[f1], vertices[f2]);
-                        Vector3 secondNormal = FaceNormal(vertices[s0], vertices[s1], vertices[s2]);
-                        List<int> first = triangles[Mathf.Clamp(surfaceKind(ax, az, firstNormal), 0, materials.Length - 1)];
-                        List<int> second = triangles[Mathf.Clamp(surfaceKind(bx, bz, secondNormal), 0, materials.Length - 1)];
-                        first.Add(f0); first.Add(f1); first.Add(f2);
-                        second.Add(s0); second.Add(s1); second.Add(s2);
-                    }
-                }
-                Mesh mesh = new Mesh { name = meshPrefix + "_Ground_" + cx + "_" + cz };
-                mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-                mesh.SetVertices(vertices);
-                mesh.SetNormals(normals);
-                mesh.SetUVs(0, uvs);
-                mesh.subMeshCount = materials.Length;
-                for (int s = 0; s < materials.Length; s++)
-                {
-                    mesh.SetTriangles(triangles[s], s);
-                }
-                mesh.RecalculateTangents();
-                mesh.RecalculateBounds();
+                // 대각선은 높이 차가 작은 쪽으로 고른다(flatDiagonal): 가파른 벽(광산 계단 벽, 절벽) 가장자리가
+                // 1m 격자를 비스듬히 지날 때 한쪽 대각선만 쓰면 가장자리가 톱니처럼 보인다 (시안 렌더로 확인).
+                Mesh mesh = GroundSurfaceClip.BuildChunk(meshPrefix + "_Ground_" + cx + "_" + cz, startX, startZ, cells, GridStep,
+                    materials.Length, heightAt, NormalAt, layers, 0.25f, null, steepKind, true); // UV: 4m에 한 번
                 mesh = RegionMeshKit.SaveMesh(mesh);
 
                 GameObject chunk = RegionMeshKit.Place("Chunk_" + cx + "_" + cz, ground, mesh, materials[0],
@@ -255,6 +207,18 @@ public static class WideRegionKit
                 NatureDecorator.MarkStatic(chunk);
             }
         }
+    }
+
+    /// <summary>테마 맵 공통: 세모 면이 약 44도(법선 y 0.72)보다 가파르면 바위(재질 2), 아니면 -1 (경계 함수로 고른다)</summary>
+    public static int SteepRock(float x, float z, Vector3 faceNormal)
+    {
+        return faceNormal.y < 0.72f ? 2 : -1;
+    }
+
+    /// <summary>테마 맵 공통 흙길 경계: 칠하는 폭(이미 잡음이 들어 있다) - 길까지 거리 + 작은 굽이 잡음</summary>
+    public static float PathField(float distanceFromPaths, float x, float z)
+    {
+        return PathPaintHalfWidth(x, z) - distanceFromPaths + GroundSurfaceClip.EdgeNoise(x, z, 7.9f) * 0.4f;
     }
 
     /// <summary>가장자리: 능선이 막지만, 능선 꼭대기를 넘어가지 못하게 보이지 않는 벽도 둔다</summary>
@@ -354,22 +318,41 @@ public static class WideRegionKit
         }
     }
 
-    /// <summary>땅에 0.4m 박힌 깃대 + 천 + 밑동 괴임돌 (CLAUDE.md 11번: 기둥은 땅에 박힌다)</summary>
+    /// <summary>
+    /// 깃발 (2026-12-13 새 디자인): 땅에 0.4m 박힌 가는 장대 + 끝 장식 + 길쭉한 제비꼬리 깃발(바람에 물결) + 밑동 돌무더기.
+    /// 예전 네모 천 깃발은 멀리서 "빨래"처럼 보였다. 제비꼬리는 실루엣만으로 깃발로 읽힌다.
+    /// 깃발은 의미 있는 자리(시작 캠프, 쉼터, 출구)에만 둔다 (여기저기 많으면 뜻이 흐려진다).
+    /// </summary>
     public static void BuildFlagPole(Transform camp, Vector2 at, float height, int seed)
     {
         Vector3 foot = LocalGround(camp, at) - Vector3.up * 0.4f;
-        Mesh poleMesh = RegionMeshKit.Cylinder(0.06f, 0.045f, height + 0.4f, 8);
+        float poleLength = height + 0.4f;
+        Mesh poleMesh = RegionMeshKit.Cylinder(0.055f, 0.035f, poleLength, 8);
         GameObject pole = NatureDecorator.CreateMeshObject("FlagPole", camp, poleMesh, m.plankDark, foot, Quaternion.identity, Vector3.one, local: true);
         CapsuleCollider collider = pole.AddComponent<CapsuleCollider>();
         collider.radius = 0.08f;
-        collider.height = height + 0.4f;
-        collider.center = new Vector3(0f, (height + 0.4f) * 0.5f, 0f);
-        CampPropBuilder.BuildBanner(pole.transform, "Cloth", new Vector3(0.05f, height + 0.3f, 0f), 0.95f, 0.6f, m.flagCloth, seed);
+        collider.height = poleLength;
+        collider.center = new Vector3(0f, poleLength * 0.5f, 0f);
+        // 장대 끝 장식: 작은 둥근 매듭 (장대와 한 몸으로 붙는다)
+        Mesh finial = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_C", 1, 0.07f, 23);
+        NatureDecorator.CreateMeshObject("FlagFinial", pole.transform, finial, m.plankDark, new Vector3(0f, poleLength, 0f), Quaternion.identity,
+            new Vector3(1f, 1.3f, 1f), local: true);
+        // 깃발: 장대 윗부분에 달린다. 장대에서 +X 방향으로 길게 늘어진다 (메시 기준점 = 장대에 닿는 가운데)
+        Mesh pennant = ThemeMeshKit.Pennant("Pennant_" + seed, 1.9f, 0.72f, seed);
+        GameObject cloth = NatureDecorator.CreateMeshObject("FlagCloth", pole.transform, pennant, m.flagCloth,
+            new Vector3(0.05f, poleLength - 0.65f, 0f), Quaternion.identity, Vector3.one, local: true);
+        cloth.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; // 천 그림자는 얇은 줄이라 끈다
+        // 밑동 돌무더기: 바람에 쓰러지지 않게 괴어 놓은 돌 (땅에 닿는 곳 접지 표시)
         Mesh stone = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_C", 1, 0.16f, 23);
-        NatureDecorator.CreateMeshObject("PoleStone", camp, stone, m.boulder, foot + new Vector3(0.18f, 0.45f, 0.05f), Quaternion.identity,
-            new Vector3(0.16f, 0.1f, 0.14f), local: true);
-        NatureDecorator.CreateMeshObject("PoleStone", camp, stone, m.boulder, foot + new Vector3(-0.14f, 0.44f, -0.12f), Quaternion.Euler(0f, 70f, 0f),
-            new Vector3(0.13f, 0.09f, 0.12f), local: true);
+        for (int k = 0; k < 6; k++)
+        {
+            float angle = k / 6f * Mathf.PI * 2f + seed;
+            float distance = 0.26f + 0.06f * (k % 2);
+            float size = 0.11f + 0.04f * ((k * 7 + seed) % 3);
+            NatureDecorator.CreateMeshObject("PoleStone", camp, stone, m.boulder,
+                foot + new Vector3(Mathf.Cos(angle) * distance, 0.43f, Mathf.Sin(angle) * distance), Quaternion.Euler(0f, k * 50f, 0f),
+                new Vector3(size * 1.2f, size * 0.8f, size), local: true);
+        }
     }
 
     /// <summary>시작 캠프: 불 피운 모닥불, 통나무 의자 셋, 짐 상자 둘, 깃발.</summary>
@@ -384,7 +367,7 @@ public static class WideRegionKit
     }
 
     /// <summary>중간 쉼터: 모닥불, 의자 넷, 깔개, 상자, 깃발 둘 (멀리서도 "쉬는 곳"으로 보이게). 유물을 가져다 놓는 곳.</summary>
-    public static Transform BuildRestCamp(Transform places, Vector2 center)
+    public static Transform BuildRestCamp(Transform places, Vector2 center, int flagCount = 2)
     {
         Transform camp = CreatePlace(places, "RestCamp", center);
         BuildFirePit(camp, 1.2f, true);
@@ -393,7 +376,10 @@ public static class WideRegionKit
             Quaternion.Euler(0f, 25f, 0f), 0.9f, 2f, 0f, m.tentCanvas, 81);
         CampPropBuilder.BuildCrate(camp, camp.position + LocalGround(camp, new Vector2(3.4f, 2.4f)), 0.65f, 35f, m);
         BuildFlagPole(camp, new Vector2(4.2f, -2.8f), 4f, 83);
-        BuildFlagPole(camp, new Vector2(4.6f, 2.8f), 3.6f, 84);
+        if (flagCount > 1)
+        {
+            BuildFlagPole(camp, new Vector2(4.6f, 2.8f), 3.6f, 84);
+        }
         return camp;
     }
 
@@ -410,6 +396,25 @@ public static class WideRegionKit
         FireBuilder.BuildBrazier(marker, LocalGround(marker, new Vector2(4.2f, 0f)), m, 1.4f, 7f);
         BuildFlagPole(marker, new Vector2(-5.6f, 1.2f), 5f, seed + 1);
         BuildFlagPole(marker, new Vector2(5.6f, 1.2f), 5f, seed + 2);
+    }
+
+    /// <summary>
+    /// 출구 굴(정북으로 뚫린 곧은 굴 + 왼쪽으로 꺾인 굴) 안이나 바로 옆인지. 장식(발치 돌무더기)을 두지 않는 자리.
+    /// margin 2m: 큰 돌(지름 약 2m)이 자리만 바깥이고 몸은 굴 안으로 들어오지 않게.
+    /// </summary>
+    public static bool NearExitTunnel(float x, float z, Vector2 mouth, float tunnelDepth)
+    {
+        return PassageMouthDeepBend.IsInsideTunnelSpace(x - mouth.x, z - mouth.y, tunnelDepth, -1f, 2f);
+    }
+
+    /// <summary>본길 끝에 출구 굴 안 길(곧은 굴 끝 → 꺾인 굴 끝)을 붙인다: 보호 구역 검사가 굴 끝까지 걸어 본다.</summary>
+    public static void AddExitTunnelRoute(List<Vector2> route, Vector2 mouth, float tunnelDepth)
+    {
+        List<Vector2> bend = PassageMouthDeepBend.RoutePoints(tunnelDepth, -1f);
+        for (int i = 0; i < bend.Count; i++)
+        {
+            route.Add(mouth + bend[i]);
+        }
     }
 
     /// <summary>
@@ -480,6 +485,45 @@ public static class WideRegionKit
             vertices.Add(new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r));
             normals.Add(Vector3.up);
             uvs.Add(new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 0.5f + new Vector2(0.5f, 0.5f));
+        }
+        for (int i = 0; i < sides; i++)
+        {
+            // 위에서 봤을 때 시계 방향 = 위가 앞면
+            triangles.Add(0);
+            triangles.Add(1 + (i + 1) % sides);
+            triangles.Add(1 + i);
+        }
+        Mesh mesh = new Mesh { name = name };
+        mesh.SetVertices(vertices);
+        mesh.SetNormals(normals);
+        mesh.SetUVs(0, uvs);
+        mesh.SetTriangles(triangles, 0);
+        mesh.RecalculateBounds();
+        return RegionMeshKit.SaveMesh(mesh);
+    }
+
+    /// <summary>
+    /// 길쭉한 호수 물 판 (위만 보는 판). radiusX = 긴 반지름, radiusZ = 짧은 반지름, yawDegrees = 누운 방향.
+    /// 가장자리는 큰 굽이와 작은 굽이로 울퉁불퉁하다. 둘레 점이 많아(48) 타원이 각져 보이지 않는다.
+    /// </summary>
+    public static Mesh WaterEllipse(string name, float radiusX, float radiusZ, float yawDegrees, int seed)
+    {
+        const int sides = 48;
+        System.Random random = new System.Random(seed);
+        float phase = (float)random.NextDouble() * 6f;
+        float yaw = yawDegrees * Mathf.Deg2Rad;
+        List<Vector3> vertices = new List<Vector3> { Vector3.zero };
+        List<Vector3> normals = new List<Vector3> { Vector3.up };
+        List<Vector2> uvs = new List<Vector2> { new Vector2(0.5f, 0.5f) };
+        List<int> triangles = new List<int>();
+        for (int i = 0; i < sides; i++)
+        {
+            float a = i / (float)sides * Mathf.PI * 2f;
+            float wobble = 1f + 0.10f * Mathf.Sin(a * 3f + phase) + 0.06f * Mathf.Sin(a * 5f + phase * 2f) + 0.03f * Mathf.Sin(a * 9f + phase * 3f);
+            float px = Mathf.Cos(a) * radiusX * wobble, pz = Mathf.Sin(a) * radiusZ * wobble;
+            vertices.Add(new Vector3(px * Mathf.Cos(yaw) - pz * Mathf.Sin(yaw), 0f, px * Mathf.Sin(yaw) + pz * Mathf.Cos(yaw)));
+            normals.Add(Vector3.up);
+            uvs.Add(new Vector2(px / radiusX, pz / radiusZ) * 0.5f + new Vector2(0.5f, 0.5f));
         }
         for (int i = 0; i < sides; i++)
         {

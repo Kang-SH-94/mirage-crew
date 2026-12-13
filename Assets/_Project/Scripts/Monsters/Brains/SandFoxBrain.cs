@@ -210,7 +210,7 @@ public class SandFoxBrain : MonsterBrain
             return;
         }
         MoveToward(feet, Rules.pounceSpeed, deltaTime);
-        if (FlatSqrDistance(position, feet) <= Rules.stealReach * Rules.stealReach)
+        if (CanReach(target, position, Rules.stealReach)) // 벽 너머 사람 주머니는 털지 못한다
         {
             Steal();
         }

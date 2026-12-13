@@ -258,6 +258,12 @@ public static class ExpeditionMapBuilder
             ConnectPassage(CreateExitTrigger(cave.root, "CaveReturnPassage", cave.returnExit), camp1.ReturnPoint, LookCanyon, lookSwitcher, fader);
         }
         ConnectPassage(CreateExitTrigger(cave.root, "CaveExitPassage", cave.exit), dungeonArrival, LookDungeon, lookSwitcher, fader);
+        // 던전 → 동굴 되돌아가기: 도착 구멍의 사다리를 끝까지 내려가면 동굴 나가는 구멍 아래로 돌아간다 (2026-12-13 테스트: 이유 없이 길이 막히면 안 된다).
+        if (dungeon.hasReturn && cave.hasArrivalFromNext)
+        {
+            Transform caveReturnArrival = CreateArrival(world, "CaveReturnArrival", cave.arrivalFromNext, cave.exit);
+            ConnectPassage(CreateExitTrigger(dungeon.root, "DungeonReturnPassage", dungeon.returnExit, 1.4f, 1.2f), caveReturnArrival, LookCave, lookSwitcher, fader);
+        }
         // 던전 출구: 햇빛이 드는 짧은 통로 안쪽까지 걸어 들어가야 넘어간다. 상자 깊이 1m (z 58.8~59.8).
         // (예전엔 2.4m 상자라 계단 꼭대기(z 57.5)에 발을 올리자마자 넘어갔다)
         ConnectPassage(CreateExitTrigger(dungeon.root, "DungeonExitPassage", dungeon.exit + new Vector3(0f, 0f, 0.7f), 1f), camp2.ArrivalPoint, LookRuins, lookSwitcher, fader);
@@ -657,14 +663,14 @@ public static class ExpeditionMapBuilder
     }
 
     // 지역 출구(동굴 사다리 밑, 던전 위 계단)에 세우는 통로 상자. 지역 아래에 두어 지역과 같이 꺼진다.
-    internal static Transform CreateExitTrigger(Transform regionRoot, string name, Vector3 exitPoint, float depth = 2.4f)
+    internal static Transform CreateExitTrigger(Transform regionRoot, string name, Vector3 exitPoint, float depth = 2.4f, float height = 2.4f)
     {
         GameObject trigger = new GameObject(name);
         trigger.transform.SetParent(regionRoot, false);
-        trigger.transform.position = exitPoint + Vector3.up * 1.2f;
+        trigger.transform.position = exitPoint + Vector3.up * (height * 0.5f);
         BoxCollider box = trigger.AddComponent<BoxCollider>();
         box.isTrigger = true;
-        box.size = new Vector3(2.4f, 2.4f, depth);
+        box.size = new Vector3(2.4f, height, depth);
         return trigger.transform;
     }
 

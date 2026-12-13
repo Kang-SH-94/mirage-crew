@@ -16,11 +16,14 @@ public class LadderZone : MonoBehaviour
     // 구역 깊이의 절반 (월드 미터). 사다리에서 앞뒤로 빠지지 않게 PlayerMovement에 넘긴다.
     // 시작할 때 한 번 잰다 (구역은 움직이지 않는다).
     private float halfDepth = 0.5f;
+    // 구역 폭의 절반 (옆으로 비껴 나가면 사다리에서 떨어지게 PlayerMovement에 넘긴다)
+    private float halfWidth = 0.5f;
 
     private void Awake()
     {
         BoxCollider box = GetComponent<BoxCollider>();
         halfDepth = box.size.z * Mathf.Abs(transform.lossyScale.z) * 0.5f;
+        halfWidth = box.size.x * Mathf.Abs(transform.lossyScale.x) * 0.5f;
         // 구역 가운데가 상자 가운데와 다르면(center 값) 그만큼 기준점이 틀어지니 경고한다
         if (box.center.sqrMagnitude > 0.0001f)
         {
@@ -41,7 +44,7 @@ public class LadderZone : MonoBehaviour
     {
         if (other.TryGetComponent(out PlayerMovement movement))
         {
-            movement.TouchLadder(transform, halfDepth);
+            movement.TouchLadder(transform, halfDepth, halfWidth);
         }
     }
 }

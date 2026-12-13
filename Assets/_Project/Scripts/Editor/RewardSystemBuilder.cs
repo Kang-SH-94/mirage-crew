@@ -811,6 +811,14 @@ public static class RewardSystemBuilder
             holdMarkImage.sprite = HudSprites.Get(HudSprites.Bar);
             holdMarkImage.type = Image.Type.Sliced;
 
+            // 던지는 호 그림 (돌 던지기 안내에서만 켠다): 마우스 그림 오른쪽, 동작 글 앞
+            RectTransform arcRect = CreatePanel("ThrowArc", chip, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(46f, 46f), new Color(1f, 1f, 1f, 1f));
+            arcRect.gameObject.AddComponent<LayoutElement>().preferredWidth = 46f;
+            arcRect.gameObject.GetComponent<LayoutElement>().preferredHeight = 46f;
+            arcRect.gameObject.SetActive(false);
+            Image arcImage = arcRect.GetComponent<Image>();
+            arcImage.raycastTarget = false;
+
             Text verb = CreateText("Verb", chip, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(150f, 44f), 28, TextAnchor.MiddleLeft);
             verb.horizontalOverflow = HorizontalWrapMode.Overflow;
 
@@ -821,10 +829,13 @@ public static class RewardSystemBuilder
             EditorAssetUtility.SetReference(component, "mouseHoldMark", holdMark.gameObject);
             EditorAssetUtility.SetReference(component, "holdRing", ringImage);
             EditorAssetUtility.SetReference(component, "verbText", verb);
+            EditorAssetUtility.SetReference(component, "throwArc", arcImage);
             chip.gameObject.SetActive(false);
             chips[i] = component;
         }
         EditorAssetUtility.SetReferenceArray(promptView, "chips", chips);
+        EditorAssetUtility.SetReference(promptView, "nearArcSprite", HudSprites.Get(HudSprites.ArcNear));
+        EditorAssetUtility.SetReference(promptView, "farArcSprite", HudSprites.Get(HudSprites.ArcFar));
     }
 
     // 화면 한가운데 조준점: 평소 작은 점, 손이 닿는 물건을 보면 손 모양 (AimHandIcon).
