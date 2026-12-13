@@ -13,11 +13,15 @@ public class CampRestSession
     private readonly float boostMultiplier;
     private readonly float boostSecondsPerWood;
 
+    private readonly float bonusHealPerWood; // 나무 조각 하나가 더해 주는 '덤' 체력의 한계 (0 이하면 한계 없음)
+
     private float boostRemaining;
+    private float bonusRemaining; // 센 불로 앞으로 더 얻을 수 있는 덤 체력
     private float fraction;
 
-    public CampRestSession(float baseHealPerSecond, float boostMultiplier, float boostSecondsPerWood)
+    public CampRestSession(float baseHealPerSecond, float boostMultiplier, float boostSecondsPerWood, float bonusHealPerWood = 0f)
     {
+        this.bonusHealPerWood = bonusHealPerWood;
         this.baseHealPerSecond = baseHealPerSecond < 0f ? 0f : baseHealPerSecond;
         this.boostMultiplier = boostMultiplier < 1f ? 1f : boostMultiplier;
         this.boostSecondsPerWood = boostSecondsPerWood < 0f ? 0f : boostSecondsPerWood;
@@ -32,6 +36,7 @@ public class CampRestSession
     public void Reset()
     {
         boostRemaining = 0f;
+        bonusRemaining = 0f;
         fraction = 0f;
     }
 
@@ -39,6 +44,7 @@ public class CampRestSession
     public void AddWood()
     {
         boostRemaining += boostSecondsPerWood;
+        bonusRemaining += bonusHealPerWood;
     }
 
     /// <summary>deltaTime만큼 지났다. 이번에 실제로 채울 체력(정수, 0 이상)을 돌려준다.</summary>
@@ -62,7 +68,19 @@ public class CampRestSession
         }
 
         float normalTime = deltaTime - boostedTime;
-        fraction += baseHealPerSecond * (normalTime + boostedTime * boostMultiplier);
+        float baseAmount = baseHealPerSecond * deltaTime;
+        float bonusAmount = baseHealPerSecond * (boostMultiplier - 1f) * boostedTime; // 센 불이 더해 주는 덤
+        if (bonusHealPerWood > 0f)
+        {
+            // 나무 조각 하나로 얻는 덤 체력에는 한계가 있다: 한계를 다 쓰면 시간이 남아도 센 불이 꺼진다.
+            if (bonusAmount > bonusRemaining)
+            {
+                bonusAmount = bonusRemaining;
+                boostRemaining = 0f;
+            }
+            bonusRemaining -= bonusAmount;
+        }
+        fraction += baseAmount + bonusAmount;
 
         int whole = (int)fraction; // 소수점 아래를 버린다
         fraction -= whole;

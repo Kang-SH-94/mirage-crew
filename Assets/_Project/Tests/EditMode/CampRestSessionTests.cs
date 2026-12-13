@@ -95,4 +95,16 @@ public class CampRestSessionTests
         Assert.IsFalse(session.IsBoosted);
         Assert.AreEqual(0, session.Tick(0.2f), "남은 소수점도 지워진다 (0.4)");
     }
+
+    [Test]
+    public void Wood_BonusHealIsCapped()
+    {
+        // 기본 2/초, 3배, 10초, 나무 조각 하나의 덤 한계 12: 10초 동안 덤은 최대 12 (제한 없으면 40)
+        CampRestSession session = new CampRestSession(2f, 3f, 10f, 12f);
+        session.AddWood();
+        int healed = RunFor(session, 10f, 0.02f);
+        Assert.LessOrEqual(healed, 20 + 12 + 1); // 기본 20 + 덤 12
+        Assert.GreaterOrEqual(healed, 20 + 12 - 1);
+        Assert.IsFalse(session.IsBoosted);
+    }
 }
