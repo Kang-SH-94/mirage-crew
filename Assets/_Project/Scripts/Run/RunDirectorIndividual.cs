@@ -70,6 +70,26 @@ public partial class RunDirector
         return waypoints != null && waypoints.Length > 0 && waypoints[waypoints.Length - 1].Contains(position);
     }
 
+    /// <summary>지역 수 (사람마다 따로 가는 원정에서 오래 머문 지역 압박이 지역마다 시계를 두려고 쓴다).</summary>
+    public int IndividualRegionCount => RegionCount;
+
+    /// <summary>
+    /// 방장·혼자 PC: 이 지역에 들어가 있는 대원들의 위치를 buffer에 채우고 개수를 돌려준다 (방금 0.25초 안에 모은 값).
+    /// 유령도 센다: 그 사람이 있는 지역의 보물이 가라앉을 수 있어야 한다.
+    /// </summary>
+    public int ServerFillPositionsInRegion(int region, Vector3[] buffer)
+    {
+        int count = 0;
+        for (int i = 0; i < snapCount && count < buffer.Length; i++)
+        {
+            if (snapProgress[i] == region)
+            {
+                buffer[count++] = snapPosition[i];
+            }
+        }
+        return count;
+    }
+
     /// <summary>판이 아직 시작 캠프를 떠나기 전인지. 판을 다시 시작했을 때 투표·추방을 처음으로 되돌리는 기준이다.</summary>
     public bool IsRunAtStart => individualRegionMovement ? runStartTime < 0f : TargetWaypoint == 0;
 
