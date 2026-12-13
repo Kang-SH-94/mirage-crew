@@ -634,6 +634,7 @@ public static class MonsterShapeBuilder
         root.transform.SetPositionAndRotation(groundPosition, Quaternion.Euler(0f, yaw, 0f));
         root.transform.localScale = Vector3.one * size;
         BlobPart("Mound", root.transform, mound, new[] { materials.path });
+        root.AddComponent<FoxDen>(); // 여우가 숨었다 다시 나올 수 있는 굴로 표시 (MonsterDirector가 모은다)
         // 굴 속 어둠: 파낸 굴 맨 안쪽에 깊은 그늘 (안을 들여다보면 맨흙 대신 어두운 굴이 보인다)
         Part("BurrowDark", root.transform, lump, materials.trapHole, new Vector3(0f, -0.1f, 0.05f), Vector3.zero, new Vector3(0.14f, 0.13f, 0.1f));
     }

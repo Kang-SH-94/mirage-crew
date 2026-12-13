@@ -51,7 +51,7 @@ public class FoxRules
     public int stealMin = 5;
     [Tooltip("한 번에 가져가는 최대 금액")]
     public int stealMax = 40;
-    [Tooltip("훔친 뒤 전속력으로 달리는 시간. 달리기(7)보다 조금 빠르다")]
+    [Tooltip("훔친 직후 전속력으로 달리는 시간. 이 한 번만 빠르고, 그 뒤로는 trotSpeed로 느려진다")]
     public float fleeBurstSeconds = 2.5f;
     [Tooltip("전속력 달리기 속도")]
     public float fleeSpeed = 7.6f;
@@ -67,10 +67,20 @@ public class FoxRules
     public float stunSeconds = 1.5f;
     [Tooltip("한 번 털고(또는 놓치고) 난 뒤 다시 노리기까지 쉬는 시간")]
     public float cooldownSeconds = 30f;
-    [Tooltip("굴로 숨은 뒤 굴 앞에 다시 나타나기까지 시간")]
-    public float respawnSeconds = 40f;
+    [Tooltip("굴로 숨은 뒤 다시 나타나기까지 최소 시간. 여기에 0~respawnSpreadSeconds초가 무작위로 더해진다")]
+    public float respawnSeconds = 90f;
     [Tooltip("돈을 되찾게 해 준 사람(돌로 맞히거나 붙잡은 사람)의 기여도")]
     public int recoverContribution = 5;
+    [Tooltip("첫 전속력 뒤 도망 속도. 달리기(7)보다 느려서 쫓으면 따라잡을 수 있다")]
+    public float trotSpeed = 4.6f;
+    [Tooltip("전속력에서 trotSpeed로 줄어드는 데 걸리는 시간 (초)")]
+    public float slowdownSeconds = 1f;
+    [Tooltip("도망 방향을 다시 고르는 간격 (초). 짧을수록 벽을 잘 피하지만 광선 검사가 늘어난다")]
+    public float fleeReplanSeconds = 0.25f;
+    [Tooltip("도망 방향 후보마다 앞쪽 몇 m까지 걸을 수 있는 땅인지 본다")]
+    public float fleeProbeDistance = 4.5f;
+    [Tooltip("다시 나타나기까지 더해지는 무작위 시간 (초)")]
+    public float respawnSpreadSeconds = 60f;
 }
 
 [Serializable]

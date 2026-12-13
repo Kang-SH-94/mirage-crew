@@ -59,4 +59,10 @@ public interface IMonsterWorld
 
     /// <summary>기여도를 준다 (여우 잡기, 동료 구하기).</summary>
     void AddContribution(ulong clientId, int points);
+
+    /// <summary>맵에 있는 여우 굴 수 (FoxDen). 0이면 여우는 집 둘레에서 다시 나타난다.</summary>
+    int FoxDenCount { get; }
+
+    /// <summary>index번 여우 굴 입구 앞 자리.</summary>
+    Vector3 GetFoxDen(int index);
 }
