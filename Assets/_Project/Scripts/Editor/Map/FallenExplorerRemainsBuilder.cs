@@ -129,12 +129,16 @@ public static class FallenExplorerRemainsBuilder
         Vector2 forward = new Vector2(Mathf.Sin(yawRad), Mathf.Cos(yawRad));
         Vector2 right = new Vector2(forward.y, -forward.x);
         Vector2 origin = new Vector2(center.x, center.z);
-        Mesh rock = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_A", 1, 0.16f, 21);
+        // 바위 셋은 모양이 다 다르다 (2026-12-13 사용자: "구조물이 너무 일정한 것도 이상해"). 울퉁불퉁한 정도와 씨앗을 달리한
+        // 세 메시(큰 둥근 것, 각진 것, 납작한 것)를 쓰고, 크기·기울기도 제각각이다. 메시는 이름으로 캐싱되어 한 번만 만든다.
+        Mesh rockRound = NatureMeshLibrary.GetLumpySphere("Lumpy_RemainsRockRound", 1, 0.12f, 21);
+        Mesh rockAngular = NatureMeshLibrary.GetLumpySphere("Lumpy_RemainsRockAngular", 1, 0.3f, 47);
+        Mesh rockFlat = NatureMeshLibrary.GetLumpySphere("Lumpy_RemainsRockFlat", 1, 0.2f, 83);
 
         // 큰 바위(등 뒤), 왼쪽 중간 바위, 오른쪽 낮은 바위. 호를 그려 유품을 반쯤 감싼다 (정면은 열려 있다)
-        AddShelterRock(site, rock, m, origin, groundAt, -forward * 1.75f, new Vector3(1.2f, 0.95f, 1.0f), 10f);
-        AddShelterRock(site, rock, m, origin, groundAt, -forward * 1.0f - right * 1.75f, new Vector3(0.85f, 0.7f, 0.8f), 75f);
-        AddShelterRock(site, rock, m, origin, groundAt, -forward * 0.85f + right * 1.7f, new Vector3(0.65f, 0.5f, 0.6f), 140f);
+        AddShelterRock(site, rockRound, m, origin, groundAt, -forward * 1.75f, new Vector3(1.2f, 0.95f, 1.0f), 10f);
+        AddShelterRock(site, rockAngular, m, origin, groundAt, -forward * 1.0f - right * 1.75f, new Vector3(0.8f, 0.78f, 0.7f), 75f);
+        AddShelterRock(site, rockFlat, m, origin, groundAt, -forward * 0.85f + right * 1.7f, new Vector3(0.85f, 0.4f, 0.55f), 140f);
 
         // 바람이 바위 밑에 쌓은 모래 한 무더기 (유품의 뒤쪽 가장자리를 덮는다). 납작해서 걸려 넘어지지 않는다.
         Mesh drift = NatureMeshLibrary.GetLumpySphere("Lumpy_RemainsWindDrift", 1, 0.08f, 12);
