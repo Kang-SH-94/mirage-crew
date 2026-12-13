@@ -189,7 +189,7 @@ public static class ExpeditionMapBuilder
         CampActivityBuilder.Build(world, new[] { camp1, camp2 }, new[] { "Camp1", "Camp2" }, new[] { canyonMaterials, ruinsMaterials },
             player, hud, Object.FindFirstObjectByType<RewardAuthority>());
 
-        // 8-3) 몬스터: 협곡 = 여우·산양, 지하 = 빛먹이 떼, 유적 = 수호 석상·흉내 상자. 랜턴 들기·돌 던지기 도구도 같이 붙는다
+        // 8-3) 몬스터: 협곡 = 여우·산양, 지하 = 빛먹이 무리, 유적 = 수호 석상·흉내 상자. 랜턴 들기·돌 던지기 도구도 같이 붙는다
         MonsterSystemBuilder.BuildForExpedition(canyonMaterials, world, player, hud,
             new[] { canyonRoot, undergroundRoot, ruinsRoot }, CaveOrigin, RuinsOrigin);
 

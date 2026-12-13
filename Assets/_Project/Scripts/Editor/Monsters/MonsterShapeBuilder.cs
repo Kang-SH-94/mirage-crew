@@ -3,7 +3,7 @@
 // 역할: 몬스터 다섯 종의 모양을 코드로 만든다 (뼈대 없이 조각을 이어 붙이고, 자세 스크립트가 조각을 돌린다).
 //         모래 도둑 여우  : 어깨높이 45cm, 모래빛 털, 흰 꼬리 끝. 도망칠 때 입에 가죽 돈 주머니
 //         뿔바위 산양    : 어깨높이 85cm, 회갈색, 뒤로 휜 굵은 뿔과 턱수염
-//         빛먹이 떼      : 손바닥만 한 먼지빛 나방 14마리. 은은하게 빛나서 어둠 속에서 보인다 (번쩍임 없음)
+//         빛먹이 무리    : 손바닥만 한 먼지빛 나방 10마리. 은은하게 빛나서 어둠 속에서 보이고, 빛을 먹으면 더 밝게 빛난다 (번쩍임 없음)
 //         수호 석상      : 키 2.2m, 깎은 돌. 받침돌은 제자리에 남고 석상만 움직인다
 //         흉내 상자      : 진짜 상자와 같은 모양·같은 재질 (구별되면 안 된다). 열면 이빨과 혀
 // 붙이는 곳: 어디에도 붙이지 않는다. MonsterSystemBuilder가 불러 쓴다.
@@ -12,6 +12,7 @@
 // 그래픽 규칙 (CLAUDE.md 11번): 땅에 발이 닿는다, 크기는 2m 대원에 맞춘다, 채도 낮은 흙빛, 무기 없음.
 // 충돌체: 흉내 상자만 있다 (진짜 상자와 같게). 움직이는 몬스터는 충돌체가 없다 — 판정은 서버 두뇌가 거리로 한다.
 // =============================================================================
+using System.Collections.Generic;
 using UnityEngine;
 
 public static class MonsterShapeBuilder
@@ -87,6 +88,11 @@ public static class MonsterShapeBuilder
         SetEnum(view, "kind", (int)kind);
         EditorAssetUtility.SetReference(view, "visual", visual);
         EditorAssetUtility.SetReference(view, "pose", root.GetComponent<MonsterPose>());
+        if (kind == MonsterKind.LightEaters)
+        {
+            Transform sparks = root.transform.Find("BurnSparks");
+            EditorAssetUtility.SetReference(view, "burnEffect", sparks != null ? sparks.GetComponent<ParticleSystem>() : null);
+        }
         SetLayerRecursively(root, IgnoreRaycastLayer);
         if (kind == MonsterKind.MimicChest)
         {
@@ -330,7 +336,7 @@ public static class MonsterShapeBuilder
         return leg.Build(name, 3, Vector3.up, 6f);
     }
 
-    // ---------------------------------------------------------------- 빛먹이 떼
+    // ---------------------------------------------------------------- 빛먹이 무리
 
     // 특징: 손바닥만 한 먼지빛 나방 떼. 한 마리마다 털 많은 통통한 몸(가슴·배 마디가 이어진 한 덩어리), 넓게 펼친 두 쌍의 날개
     //       (살짝 빛나고, 날개마다 어두운 눈무늬), 빛나는 두 눈, 깃털 더듬이.
@@ -351,8 +357,10 @@ public static class MonsterShapeBuilder
             bodyBlob.Ellipsoid(new Vector3(0f, -0.003f, -0.025f - ring * 0.012f), new Vector3(0.016f - ring * 0.003f, 0.015f - ring * 0.003f, 0.005f), Vector3.zero, 0);
         }
         Mesh mothBodyMesh = bodyBlob.Build("Blob_MothBody", 1, Vector3.forward, 30f);
-        const int count = 14;
+        // 10마리: 예전 14마리 + 넓은 궤도는 길목을 꽉 막아 보였다 (테스트 지적: "덩치가 너무 커서 길목을 틀어막는 수준")
+        const int count = 10;
         Transform[] critters = new Transform[count];
+        List<Renderer> wings = new List<Renderer>(count * 4);
         for (int i = 0; i < count; i++)
         {
             // 한 마리 = 빈 부모 하나. 자세 스크립트가 부모의 자리·방향·폭(날갯짓)을 바꾼다.
@@ -364,8 +372,10 @@ public static class MonsterShapeBuilder
             Part("EyeR", critter, lump, mothEye, new Vector3(0.01f, 0.007f, 0.047f), Vector3.zero, Vector3.one * 0.0075f);
             for (int side = -1; side <= 1; side += 2)
             {
-                Part("WingFront", critter, wingMesh, mothWing, new Vector3(0.058f * side, 0.006f, 0.012f), new Vector3(0f, -20f * side, 8f * side), new Vector3(0.062f, 0.004f, 0.038f));
-                Part("WingBack", critter, wingMesh, mothWing, new Vector3(0.042f * side, 0.003f, -0.03f), new Vector3(0f, 25f * side, 8f * side), new Vector3(0.042f, 0.004f, 0.028f));
+                GameObject front = Part("WingFront", critter, wingMesh, mothWing, new Vector3(0.058f * side, 0.006f, 0.012f), new Vector3(0f, -20f * side, 8f * side), new Vector3(0.062f, 0.004f, 0.038f));
+                GameObject back = Part("WingBack", critter, wingMesh, mothWing, new Vector3(0.042f * side, 0.003f, -0.03f), new Vector3(0f, 25f * side, 8f * side), new Vector3(0.042f, 0.004f, 0.028f));
+                wings.Add(front.GetComponent<Renderer>()); // 빛을 먹은 뒤 날개가 빛난다 (LightEatersPose)
+                wings.Add(back.GetComponent<Renderer>());
                 // 날개 눈무늬: 앞날개 위의 어두운 점 (날개 면 바로 위에 얹는다)
                 Part("WingSpot", critter, lump, mothBody, new Vector3(0.068f * side, 0.0115f, 0.012f), new Vector3(0f, -20f * side, 8f * side), new Vector3(0.016f, 0.0015f, 0.012f));
                 Part("Antenna", critter, antenna, mothBody, new Vector3(0.005f * side, 0.012f, 0.046f), new Vector3(55f, 0f, -25f * side), Vector3.one);
@@ -377,8 +387,64 @@ public static class MonsterShapeBuilder
             }
             critters[i] = critter;
         }
+        // 빛을 먹은 뒤 켜는 작은 불빛 (무리 가운데, 그림자 없음). 평소엔 꺼져 있다.
+        GameObject glowObject = new GameObject("FedGlow");
+        glowObject.transform.SetParent(visual, false);
+        glowObject.transform.localPosition = new Vector3(0f, 1.3f, 0f);
+        Light glow = glowObject.AddComponent<Light>();
+        glow.type = LightType.Point;
+        glow.color = TestMapMaterials.HexColor("#F2A85A");
+        glow.range = 3.5f;
+        glow.intensity = 0f;
+        glow.shadows = LightShadows.None;
+        glow.enabled = false;
+
+        BuildSwarmBurnSparks(root.transform);
+
         LightEatersPose pose = root.AddComponent<LightEatersPose>();
         EditorAssetUtility.SetReferenceArray(pose, "critters", critters);
+        EditorAssetUtility.SetReferenceArray(pose, "glowRenderers", wings.ToArray());
+        EditorAssetUtility.SetReference(pose, "glowLight", glow);
+    }
+
+    // 무리가 화로 불에 날아들어 탈 때 한 번 터지는 불티: 작은 주황 불똥이 위로 흩날리다 사그라든다.
+    // 몸(visual) 밖 루트에 둬서 몸이 줄어 사라져도 불티는 끝까지 보인다. 번쩍이지 않게 보통 색(HDR 아님), 개수는 적게.
+    private static void BuildSwarmBurnSparks(Transform root)
+    {
+        GameObject go = new GameObject("BurnSparks");
+        go.transform.SetParent(root, false);
+        go.transform.localPosition = new Vector3(0f, 1.3f, 0f);
+        ParticleSystem particles = go.AddComponent<ParticleSystem>();
+        particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        ParticleSystem.MainModule main = particles.main;
+        main.loop = false;
+        main.playOnAwake = false;
+        main.duration = 0.6f;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 1.3f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(0.4f, 1.4f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.03f, 0.07f);
+        main.startColor = new ParticleSystem.MinMaxGradient(TestMapMaterials.HexColor("#FFC27A"), TestMapMaterials.HexColor("#E8783E"));
+        main.gravityModifier = -0.15f; // 뜨거운 불똥이라 살짝 떠오른다
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.maxParticles = 40;
+        ParticleSystem.EmissionModule emission = particles.emission;
+        emission.rateOverTime = 0f;
+        emission.SetBursts(new[] { new ParticleSystem.Burst(0f, 28), new ParticleSystem.Burst(0.2f, 10) });
+        ParticleSystem.ShapeModule shape = particles.shape;
+        shape.shapeType = ParticleSystemShapeType.Sphere;
+        shape.radius = 0.35f;
+        ParticleSystem.ColorOverLifetimeModule color = particles.colorOverLifetime;
+        color.enabled = true;
+        Gradient fade = new Gradient();
+        fade.SetKeys(
+            new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(TestMapMaterials.HexColor("#8A5A3A"), 1f) },
+            new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.8f, 0.5f), new GradientAlphaKey(0f, 1f) });
+        color.color = fade;
+        ParticleSystemRenderer renderer = go.GetComponent<ParticleSystemRenderer>();
+        renderer.sharedMaterial = TrapEffectsSetup.CreateOrLoadParticleMaterial();
+        renderer.renderMode = ParticleSystemRenderMode.Billboard;
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
     }
 
     // ---------------------------------------------------------------- 석상

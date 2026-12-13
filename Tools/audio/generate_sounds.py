@@ -307,6 +307,19 @@ def make_monster_sfx():
     # 돌 던지기 휙 / 몬스터에 맞음 딱
     s["stone_throw"] = fade(norm(band(noise(0.3), 400, 2500) * env_swell(0.3, 0.3), 0.3), 10)
     s["stone_hit"] = fade(norm(thud(180, 0.25, 0.03) + band(noise(0.25), 800, 4000) * env_exp(0.25, 0.02) * 0.5, 0.45))
+    # 화로에 불 붙음: 낮게 "훅" 번지는 불길 + 숯 톡톡 (2026-12-13 추가: 위의 소리가 바뀌지 않게 맨 끝에 둔다)
+    whoomp = band(noise(1.2), 70, 700) * env_swell(1.2, 0.18) * 0.8
+    place(whoomp, thud(70, 0.8, 0.2), 0.05, 0.5)
+    for k in range(5):
+        place(whoomp, band(noise(0.03), 900, 3500) * env_exp(0.03, 0.006), 0.35 + k * 0.15 + r.uniform(0, 0.06), 0.35)
+    s["brazier_light"] = fade(norm(whoomp, 0.45), 40)
+    # 빛먹이 무리가 불에 타 버림: 날개 붕붕이 잦아들며 타닥타닥 튀는 소리 + 낮은 "화르륵"
+    t = t_axis(1.4)
+    burn = np.sin(2 * np.pi * (200 - 70 * t) * t) * env_exp(1.4, 0.35) * 0.25
+    burn += band(noise(1.4), 120, 900) * env_swell(1.4, 0.25) * 0.6
+    for k in range(9):
+        place(burn, band(noise(0.025), 1000, 4000) * env_exp(0.025, 0.005), 0.1 + k * 0.12 + r.uniform(0, 0.05), 0.5 - k * 0.04)
+    s["monster_swarm_burn"] = fade(norm(burn, 0.45), 40)
     return s
 
 
