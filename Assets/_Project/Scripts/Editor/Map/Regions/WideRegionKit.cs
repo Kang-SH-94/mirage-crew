@@ -149,13 +149,6 @@ public static class WideRegionKit
         return new Vector3(-dx, 2f * d, -dz).normalized;
     }
 
-    /// <summary>세모 면의 위쪽 법선 (점 순서와 상관없이 y가 양수가 되게 뒤집는다).</summary>
-    static Vector3 FaceNormal(Vector3 a, Vector3 b, Vector3 c)
-    {
-        Vector3 n = Vector3.Cross(b - a, c - a).normalized;
-        return n.y < 0f ? -n : n;
-    }
-
     /// <summary>기울기 (1 = 45도). 바위·소품을 비탈 한가운데 두지 않으려고 잰다.</summary>
     public static float Slope(Vector2 p)
     {
@@ -164,11 +157,12 @@ public static class WideRegionKit
     }
 
     /// <summary>
-    /// 땅을 50m 조각 36개로 만든다. surfaceKind(x, z, 법선)가 칸마다 재질 번호(materials 순서)를 고른다.
-    /// 법선은 높이 공식에서 바로 계산해서 조각 경계에 이음매가 생기지 않는다.
+    /// 땅을 50m 조각 36개로 만든다. 재질 경계는 1m 칸 모양이 아니라 구불구불한 선으로 자른다(GroundSurfaceClip,
+    /// 2026-12-13 테스트 지적: "너무 직사각형 형태의 마감"). layers = 재질별 경계 함수(앞의 것이 먼저 이긴다, 어디에도 안 들면 재질 0),
+    /// steepKind = 세모 면이 가파르면 그 재질 번호(아니면 -1). 법선은 높이 공식에서 바로 계산해서 조각 경계에 이음매가 생기지 않는다.
     /// </summary>
     public static void BuildGround(Transform root, string meshPrefix, Material[] materials,
-        System.Func<float, float, Vector3, int> surfaceKind)
+        GroundSurfaceClip.Layer[] layers, System.Func<float, float, Vector3, int> steepKind)
     {
         Transform ground = new GameObject("Ground").transform;
         ground.SetParent(root, false);
@@ -180,73 +174,10 @@ public static class WideRegionKit
             for (int cx = 0; cx < chunks; cx++)
             {
                 float startX = -HalfSize + cx * ChunkSize, startZ = -HalfSize + cz * ChunkSize;
-                List<Vector3> vertices = new List<Vector3>();
-                List<Vector3> normals = new List<Vector3>();
-                List<Vector2> uvs = new List<Vector2>();
-                for (int iz = 0; iz <= cells; iz++)
-                {
-                    for (int ix = 0; ix <= cells; ix++)
-                    {
-                        float x = startX + ix * GridStep, z = startZ + iz * GridStep;
-                        vertices.Add(new Vector3(x - startX, heightAt(x, z), z - startZ));
-                        normals.Add(NormalAt(x, z));
-                        uvs.Add(new Vector2(x, z) * 0.25f); // 4m에 한 번 (월드 기준이라 조각끼리 무늬가 이어진다)
-                    }
-                }
-                List<int>[] triangles = new List<int>[materials.Length];
-                for (int s = 0; s < materials.Length; s++)
-                {
-                    triangles[s] = new List<int>();
-                }
-                for (int iz = 0; iz < cells; iz++)
-                {
-                    for (int ix = 0; ix < cells; ix++)
-                    {
-                        int i00 = iz * (cells + 1) + ix, i10 = i00 + 1, i01 = i00 + cells + 1, i11 = i01 + 1;
-                        float x = startX + ix * GridStep, z = startZ + iz * GridStep;
-                        // 칸을 세모 둘로 나눌 대각선은 두 끝 높이 차가 작은 쪽으로 고른다.
-                        // 가파른 벽(광산 계단 벽, 절벽) 가장자리가 1m 격자를 비스듬히 지날 때
-                        // 한쪽 대각선만 쓰면 가장자리가 톱니처럼 들쭉날쭉해 보인다 (시안 렌더로 확인).
-                        bool splitOtherWay = Mathf.Abs(vertices[i10].y - vertices[i01].y)
-                                           < Mathf.Abs(vertices[i00].y - vertices[i11].y);
-                        // 재질은 칸(사각형)이 아니라 세모마다 정한다: 길 가장자리가 1m 계단 모양 대신
-                        // 대각선이 섞인 모양이 되어 덜 각져 보인다. 판정점 = 세모의 무게중심.
-                        float ax, az, bx, bz;
-                        if (splitOtherWay)
-                        {
-                            ax = x + GridStep * 0.333f; az = z + GridStep * 0.333f;
-                            bx = x + GridStep * 0.667f; bz = z + GridStep * 0.667f;
-                        }
-                        else
-                        {
-                            ax = x + GridStep * 0.667f; az = z + GridStep * 0.333f;
-                            bx = x + GridStep * 0.333f; bz = z + GridStep * 0.667f;
-                        }
-                        // 위에서 봤을 때 시계 방향 = 앞면이 위를 본다
-                        int f0 = i00, f1 = splitOtherWay ? i01 : i11, f2 = i10;
-                        int s0 = splitOtherWay ? i10 : i00, s1 = i01, s2 = i11;
-                        // 가파름은 세모 면 자체의 법선으로 잰다. 높이 공식의 법선(0.5m 차분)은 벽 위 가장자리에서
-                        // 평평하게 읽혀, 벽 면 세모에 길 자갈 재질이 톱니처럼 박혀 보였다.
-                        Vector3 firstNormal = FaceNormal(vertices[f0], vertices[f1], vertices[f2]);
-                        Vector3 secondNormal = FaceNormal(vertices[s0], vertices[s1], vertices[s2]);
-                        List<int> first = triangles[Mathf.Clamp(surfaceKind(ax, az, firstNormal), 0, materials.Length - 1)];
-                        List<int> second = triangles[Mathf.Clamp(surfaceKind(bx, bz, secondNormal), 0, materials.Length - 1)];
-                        first.Add(f0); first.Add(f1); first.Add(f2);
-                        second.Add(s0); second.Add(s1); second.Add(s2);
-                    }
-                }
-                Mesh mesh = new Mesh { name = meshPrefix + "_Ground_" + cx + "_" + cz };
-                mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-                mesh.SetVertices(vertices);
-                mesh.SetNormals(normals);
-                mesh.SetUVs(0, uvs);
-                mesh.subMeshCount = materials.Length;
-                for (int s = 0; s < materials.Length; s++)
-                {
-                    mesh.SetTriangles(triangles[s], s);
-                }
-                mesh.RecalculateTangents();
-                mesh.RecalculateBounds();
+                // 대각선은 높이 차가 작은 쪽으로 고른다(flatDiagonal): 가파른 벽(광산 계단 벽, 절벽) 가장자리가
+                // 1m 격자를 비스듬히 지날 때 한쪽 대각선만 쓰면 가장자리가 톱니처럼 보인다 (시안 렌더로 확인).
+                Mesh mesh = GroundSurfaceClip.BuildChunk(meshPrefix + "_Ground_" + cx + "_" + cz, startX, startZ, cells, GridStep,
+                    materials.Length, heightAt, NormalAt, layers, 0.25f, null, steepKind, true); // UV: 4m에 한 번
                 mesh = RegionMeshKit.SaveMesh(mesh);
 
                 GameObject chunk = RegionMeshKit.Place("Chunk_" + cx + "_" + cz, ground, mesh, materials[0],
@@ -255,6 +186,18 @@ public static class WideRegionKit
                 NatureDecorator.MarkStatic(chunk);
             }
         }
+    }
+
+    /// <summary>테마 맵 공통: 세모 면이 약 44도(법선 y 0.72)보다 가파르면 바위(재질 2), 아니면 -1 (경계 함수로 고른다)</summary>
+    public static int SteepRock(float x, float z, Vector3 faceNormal)
+    {
+        return faceNormal.y < 0.72f ? 2 : -1;
+    }
+
+    /// <summary>테마 맵 공통 흙길 경계: 칠하는 폭(이미 잡음이 들어 있다) - 길까지 거리 + 작은 굽이 잡음</summary>
+    public static float PathField(float distanceFromPaths, float x, float z)
+    {
+        return PathPaintHalfWidth(x, z) - distanceFromPaths + GroundSurfaceClip.EdgeNoise(x, z, 7.9f) * 0.4f;
     }
 
     /// <summary>가장자리: 능선이 막지만, 능선 꼭대기를 넘어가지 못하게 보이지 않는 벽도 둔다</summary>
