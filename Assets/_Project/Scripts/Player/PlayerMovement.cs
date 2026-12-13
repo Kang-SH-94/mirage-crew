@@ -47,6 +47,12 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
     [SerializeField, Tooltip("사다리에 붙어 있을 때 앞뒤좌우로 움직이는 속도 배율. 꼭대기에서 발판으로 넘어가거나 옆으로 내릴 때 쓴다")]
     private float climbHorizontalMultiplier = 0.5f;
 
+    [SerializeField, Tooltip("사다리 구역 앞뒤 가장자리에서 이 거리(미터) 안으로 들어가면 가운데 쪽으로 몸을 되돌린다. 사다리에서 뒤로 빠져 떨어지지 않게")]
+    private float ladderEdgeMargin = 0.3f;
+
+    [SerializeField, Tooltip("사다리 구역 밖으로 빠지려 할 때 되돌리는 최대 빠르기 (미터/초)")]
+    private float ladderPullSpeed = 2f;
+
     [Header("가파른 비탈 (각도 기준은 GroundSlopeSensor)")]
     [SerializeField, Tooltip("벽 직전(50도 근처) 비탈을 오를 때 속도 배율. 35도부터 점점 이 값까지 느려진다")]
     private float steepUphillSpeedMultiplier = 0.45f;
@@ -132,6 +138,8 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
     private float lastLadderTouchTime = -10f;
     // 뛰어내린 직후 잠깐은 다시 붙지 않는다 (구역 안에서 점프하자마자 다시 달라붙지 않게)
     private float ladderReleaseUntilTime;
+    private Transform currentLadder;      // 지금 붙은 사다리 구역 (앞뒤 = 구역의 z축)
+    private float currentLadderHalfDepth; // 구역 깊이의 절반 (미터)
     private const float LadderTouchGrace = 0.15f; // 물리 틱 몇 번 사이의 틈은 "아직 붙어 있음"으로 본다
 
     // ---- 애니메이션 등 다른 스크립트가 "읽기만" 하는 현재 상태 ----
@@ -227,6 +235,11 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
         // 발이 묶였을 때(올가미)도 같은 방식으로 제자리에 선다.
         bool canMove = controlEnabled && !IsImmobilized && !actionLocked;
         Vector2 input = canMove ? moveAction.ReadValue<Vector2>() : Vector2.zero;
+        if (IsClimbing)
+        {
+            // 사다리에서 S(뒤)는 "내려가기"다. 뒤로 걷기로도 읽으면 몸이 사다리에서 빠져 떨어진다 (테스트 지적).
+            input.y = LadderClimbMath.WalkForwardInputOnLadder(input.y);
+        }
         Vector3 moveDirection = GetCameraRelativeDirection(input);
 
         float targetSpeed = canMove && sprintAction.IsPressed() ? sprintSpeed : walkSpeed;
@@ -252,6 +265,21 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
 
         // MoveTowards: 현재 값에서 목표 값으로 "최대 이만큼씩만" 다가간다. 갑자기 튀지 않게 해 준다.
         horizontalVelocity = Vector3.MoveTowards(horizontalVelocity, targetVelocity, acceleration * deltaTime);
+        if (IsClimbing && currentLadder != null && input.y <= 0f)
+        {
+            // 내려가거나 매달려 있을 때만: 사다리 구역 앞뒤 가장자리 가까이 가면 가운데 쪽으로 되돌린다
+            // (기운 사다리를 곧게 내려갈 때 밀려 나가는 것도 막는다). W로 오를 때는 꼭대기에서 앞으로 걸어
+            // 발판으로 넘어가야 하니 붙잡지 않는다.
+            Vector3 depthAxis = currentLadder.forward;
+            depthAxis.y = 0f;
+            if (depthAxis.sqrMagnitude > 0.0001f)
+            {
+                depthAxis.Normalize();
+                float offset = Vector3.Dot(transform.position - currentLadder.position, depthAxis);
+                float pull = LadderClimbMath.KeepInsideVelocity(offset, currentLadderHalfDepth, ladderEdgeMargin, ladderPullSpeed);
+                horizontalVelocity += depthAxis * (pull - Vector3.Dot(horizontalVelocity, depthAxis) * (pull != 0f ? 1f : 0f));
+            }
+        }
 
         if (faceCameraDirection)
         {
@@ -433,6 +461,14 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
     public void TouchLadder()
     {
         lastLadderTouchTime = Time.time;
+    }
+
+    /// <summary>사다리 구역 안에 있다. 구역 모양을 같이 받아 몸이 앞뒤로 빠지지 않게 붙잡는다 (LadderZone이 부른다).</summary>
+    public void TouchLadder(Transform ladderZone, float halfDepth)
+    {
+        lastLadderTouchTime = Time.time;
+        currentLadder = ladderZone;
+        currentLadderHalfDepth = halfDepth;
     }
 
     /// <summary>
