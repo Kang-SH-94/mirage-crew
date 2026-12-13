@@ -112,34 +112,61 @@ def soft_env(sec, attack, decay):
     return np.sin(np.minimum(t / attack, 1) * np.pi / 2) ** 2 * np.exp(-t / decay)
 
 
-def footfall(sec, lo, hi, attack, decay, gain):
-    return band(noise(sec), lo, hi) * soft_env(sec, attack, decay) * gain
+def grains(sec, count, lo, hi, spread, decay=0.004, jitter=0.5):
+    """작은 알갱이 소리(자갈·흙이 으스러지는 소리)를 여러 개 흩뿌린다.
+    매끈한 잡음 덩어리는 '슈~' 하는 바람 소리처럼 들려서, 짧은 알갱이 여러 개로 바꿨다.
+    알갱이마다 시각·크기가 무작위라 걸음마다 소리가 조금씩 다르다."""
+    out = np.zeros(int(SR * sec))
+    for _ in range(count):
+        at = abs(rng.normal(0, spread))
+        at = min(at, sec * 0.8)
+        g = band(noise(0.03), lo * rng.uniform(1 - jitter / 2, 1 + jitter / 2), hi) * env_exp(0.03, decay * rng.uniform(0.6, 1.4), 0.0008)
+        place(out, g, at, rng.uniform(0.3, 1.0))
+    return out
+
+
+def body(sec, freq, decay, attack=0.012):
+    """발이 땅을 누르는 낮고 둔한 울림. 소리 높이가 급히 변하지 않아 '쿵' 하고 때리는 느낌이 없다."""
+    return sine(freq, sec) * soft_env(sec, attack, decay)
+
+
+def mix2(a, b):
+    """길이가 다른 두 소리를 더한다 (짧은 쪽 뒤를 0으로 채운다)."""
+    n = max(len(a), len(b))
+    out = np.zeros(n)
+    out[:len(a)] += a
+    out[:len(b)] += b
+    return out
 
 
 def step(kind, i):
-    """발걸음: 뒤꿈치가 먼저 닿고 곧이어 앞꿈치가 닿는 두 번의 얕은 '사삭'.
-    이전에는 낮은 북소리(thud)를 섞어서 '쿵/탁' 때리는 소리로 들렸다. 이제 북소리는 빼고
-    부드러운 잡음만 쓴다. 변형(i)마다 길이·밝기가 조금씩 달라 반복이 티 나지 않는다."""
-    sec = 0.26
-    v = (i - 1) / 4.0                      # 0~1: 변형 번호에 따른 미세 차이
+    """발걸음: 뒤꿈치(무게 실림) → 앞꿈치(굴러감)의 두 번 작은 소리.
+    '슈슈' 하는 바람 같은 소리를 피하려고 매끈한 잡음 대신 짧은 알갱이 + 둔한 낮은 울림을 쓴다."""
+    sec = 0.22
     x = np.zeros(int(SR * sec))
-    if kind == "dirt":     # 마른 흙: 낮고 포근한 잡음 + 아주 약한 모래알
-        heel = footfall(0.16, 90, 900 + 250 * v, 0.016, 0.045, 1.0)
-        toe = footfall(0.14, 150, 1500, 0.014, 0.035, 0.55)
-        grit = footfall(0.14, 1800, 4200, 0.012, 0.03, 0.10)
-    elif kind == "stone":  # 돌바닥/자갈: 조금 더 밝고 자갈 구르는 소리, 그래도 딱딱하게 치지 않음
-        heel = footfall(0.14, 200, 2200 + 400 * v, 0.010, 0.030, 1.0)
-        toe = footfall(0.12, 300, 2800, 0.009, 0.026, 0.6)
-        grit = footfall(0.16, 2500, 5500, 0.008, 0.035, 0.22)
-    else:                  # 젖은 바닥: 둔하고 질척한 소리
-        heel = footfall(0.18, 100, 800, 0.020, 0.060, 1.0)
-        toe = footfall(0.16, 150, 1100, 0.018, 0.050, 0.5)
-        grit = footfall(0.14, 1500, 3000, 0.015, 0.040, 0.08)
-    gap = 0.055 + 0.012 * v
+    gap = 0.06 + 0.01 * i
+    if kind == "dirt":     # 마른 흙: 낮고 둔함, 알갱이는 적고 부드럽다
+        heel = mix2(body(0.12, 78 + 6 * i, 0.03) * 0.9, band(noise(0.1), 80, 700) * soft_env(0.1, 0.012, 0.025) * 0.5)
+        toe = mix2(body(0.1, 95 + 5 * i, 0.02) * 0.4, band(noise(0.08), 100, 900) * soft_env(0.08, 0.010, 0.02) * 0.3)
+        g1 = grains(0.1, 7, 500, 2200, 0.02)
+        g2 = grains(0.1, 4, 600, 2400, 0.02)
+        gg = 0.28
+    elif kind == "stone":  # 돌바닥/자갈: 알갱이가 많고 조금 밝다 (그래도 낮은 쪽)
+        heel = mix2(body(0.1, 105 + 6 * i, 0.022) * 0.6, band(noise(0.08), 150, 1400) * soft_env(0.08, 0.006, 0.018) * 0.5)
+        toe = body(0.08, 130, 0.015) * 0.25
+        g1 = grains(0.12, 14, 900, 3800, 0.025)
+        g2 = grains(0.1, 8, 1000, 4000, 0.02)
+        gg = 0.45
+    else:                  # 젖은 바닥: 둔하고 질척
+        heel = mix2(body(0.14, 70 + 5 * i, 0.04, 0.016) * 0.8, band(noise(0.12), 80, 600) * soft_env(0.12, 0.016, 0.04) * 0.55)
+        toe = band(noise(0.1), 100, 800) * soft_env(0.1, 0.014, 0.03) * 0.3
+        g1 = grains(0.1, 4, 500, 1800, 0.02)
+        g2 = grains(0.08, 3, 500, 1800, 0.02)
+        gg = 0.15
     place(x, heel, 0.0)
-    place(x, grit, 0.0)
+    place(x, g1, 0.004, gg)
     place(x, toe, gap)
-    place(x, grit, gap, 0.6)
+    place(x, g2, gap + 0.003, gg * 0.7)
     return fade(norm(x, 0.30), 10)
 
 
@@ -156,7 +183,7 @@ def make_sfx():
         for i in range(1, 6):
             s["step_%s_%d" % (kind, i)] = step(kind, i)
         s["land_" + kind] = land(kind)
-    s["jump"] = fade(norm(band(noise(0.18), 300, 2200) * env_swell(0.18, 0.4), 0.18))
+    s["jump"] = fade(norm(mix2(body(0.12, 90, 0.035) * 0.7, grains(0.12, 5, 400, 1800, 0.02) * 0.4), 0.18), 8)  # 점프: 바람 소리 대신 발로 땅을 미는 낮은 소리
 
     # 함정
     spike = band(noise(0.45), 1500, 7000) * env_exp(0.45, 0.025) * 0.4

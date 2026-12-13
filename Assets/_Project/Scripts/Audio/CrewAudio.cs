@@ -33,11 +33,11 @@ public class CrewAudio : MonoBehaviour
     [SerializeField, Tooltip("이 속도(미터/초)보다 느리면 걷는 것으로 치지 않는다 (제자리에서 서성일 때 소리 방지)")]
     private float minWalkSpeed = 0.6f;
 
-    [SerializeField, Tooltip("공중에 이 시간(초) 이상 떠 있었을 때만 착지 소리를 낸다 (작은 턱을 내려올 때 쿵쿵거림 방지)")]
-    private float minAirTimeForLanding = 0.18f;
+    [SerializeField, Tooltip("공중에 이 시간(초) 이상 떠 있었을 때만 착지 소리를 낸다 (계단·작은 턱을 내려올 때 쿵쿵거림 방지)")]
+    private float minAirTimeForLanding = 0.3f;
 
-    [SerializeField, Tooltip("땅을 떠난 뒤 이 시간(초)이 지나야 점프 소리를 낸다 (경사에서 땅 판정이 깜빡일 때 소리 방지)")]
-    private float jumpSoundDelay = 0.06f;
+    [SerializeField, Tooltip("땅을 떠난 뒤 이 시간(초)이 지나야 점프 소리를 낸다 (계단·경사에서 땅 판정이 깜빡일 때 "슈슉" 소리가 나는 것 방지. 계단 내려갈 때 공중 시간은 0.2초 안쪽이다)")]
+    private float jumpSoundDelay = 0.22f;
 
     [SerializeField, Range(0f, 1f), Tooltip("맞는 소리, 쓰러지는 소리, 일어나는 소리 크기")]
     private float healthSoundVolume = 0.8f;
