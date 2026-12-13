@@ -159,6 +159,66 @@ public static class NatureMeshLibrary
         return SaveMesh(name, vertices, normals, triangles);
     }
 
+    // ------------------------------------------------------------------ 눕힌 마른 풀줄기 덮개
+
+    /// <summary>
+    /// 땅에 눕힌 마른 풀줄기 수백 가닥을 "메시 하나"로 합친 덮개 (함정 숨기기용).
+    /// 왜 하나로 합치나: 줄기마다 오브젝트를 만들면 함정 하나에 수백 개가 생겨 저사양에서 느려진다.
+    /// 줄기 하나 = 끝이 뾰족하고 살짝 휜 얇은 띠 (양면으로 그리는 풀 머티리얼에 맞춘다).
+    /// radius: 덮는 반지름(m). clearX: 이 값보다 +X 쪽은 줄기를 75% 빼서 말뚝·사슬이 살짝 비치게 한다 (단서).
+    /// 줄기는 중심에 몰려 있고 가장자리로 갈수록 옅다 (CLAUDE.md 11번: 고르게 뿌리지 않는다).
+    /// </summary>
+    public static Mesh GetLyingStalkPatch(string name, int stalkCount, float radius, float clearX, int seed)
+    {
+        List<Vector3> vertices = new List<Vector3>();
+        List<Vector3> normals = new List<Vector3>();
+        List<int> triangles = new List<int>();
+        System.Random random = new System.Random(seed);
+        const int Segments = 4;
+
+        for (int i = 0; i < stalkCount; i++)
+        {
+            // 중심 쪽에 더 모이게: 난수를 0.8제곱 (작은 값이 더 자주 나온다)
+            float distance = radius * Mathf.Pow((float)random.NextDouble(), 0.8f);
+            float angle = (float)random.NextDouble() * Mathf.PI * 2f;
+            float x = Mathf.Cos(angle) * distance;
+            float z = Mathf.Sin(angle) * distance * 0.95f;
+            if (x > clearX && random.NextDouble() < 0.75)
+            {
+                continue; // 단서 쪽은 얇게
+            }
+
+            // 줄기 방향은 완전 무작위가 아니라 한쪽(바람 방향) 둘레로 쏠리게 한다
+            float yaw = (25f + (float)(random.NextDouble() + random.NextDouble() + random.NextDouble() - 1.5) * 110f) * Mathf.Deg2Rad;
+            Vector3 along = new Vector3(Mathf.Cos(yaw), 0f, Mathf.Sin(yaw));
+            Vector3 side = new Vector3(-along.z, 0f, along.x);
+            float length = 0.18f + (float)random.NextDouble() * 0.16f;
+            float width = 0.011f;
+            float baseHeight = 0.008f + (float)random.NextDouble() * 0.03f; // 겹겹이 쌓이는 높이 (최대 약 4cm)
+            float rise = (float)random.NextDouble() * 0.05f;                 // 끝이 살짝 들리는 정도
+
+            int start = vertices.Count;
+            for (int k = 0; k <= Segments; k++)
+            {
+                float t = k / (float)Segments;
+                float halfWidth = width * 0.5f * (1f - t * 0.85f); // 끝으로 갈수록 뾰족
+                Vector3 center = new Vector3(x, baseHeight + rise * t * t, z) + along * (length * t);
+                vertices.Add(center - side * halfWidth);
+                vertices.Add(center + side * halfWidth);
+                normals.Add(Vector3.up);
+                normals.Add(Vector3.up);
+            }
+            for (int k = 0; k < Segments; k++)
+            {
+                int a = start + k * 2;
+                triangles.Add(a); triangles.Add(a + 2); triangles.Add(a + 1);
+                triangles.Add(a + 1); triangles.Add(a + 2); triangles.Add(a + 3);
+            }
+        }
+
+        return SaveMesh(name, vertices, normals, triangles);
+    }
+
     // ------------------------------------------------------------------ 도움 함수
 
     // 정이십면체: 점 12개, 면 20개. 모든 점이 반지름 1인 구 위에 있다.
