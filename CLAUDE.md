@@ -173,7 +173,8 @@ PR을 올리거나 합치기 전에 확인한다.
   - 유물 들기·안고 걷기(`HeavyRelic`): `TwoHandGrip` → `TwoHandCarry` 두 팔로 품고 허리를 젖혀 무게를 받친다
   - 두 손 자리의 왼쪽·오른쪽은 캐릭터 기준으로 정한다 (물건 기준 좌우를 쓰면 마주 보고 설 때 팔이 X자로 엇갈려 몸을 뚫는다). 큰 물건은 손 간격도 크기에 맞춰 넓힌다.
   - 들고 다니는 물건은 두 손바닥이 물건 면에 실제로 닿아야 한다. 손 간격은 고정값이 아니라 물건 크기(충돌체 폭)에서 계산하고, 1인칭 손도 물건의 실제 잡는 점을 따라간다 (`SetPose(..., sideGrip: true)`)
-  - 매듭 울타리(`KnotFence`): `UntieKnot` 두 손으로 매듭을 잡고 번갈아 비틀며 당긴다
+  - 매듭 울타리(`KnotFence`): `UntieKnot` 두 손으로 매듭을 잡고 번갈아 비틀며 당긴다 (푸는 동안 시선을 매듭 쪽으로 모은다: `FenceGimmick.FocusViewWhileHolding` → `PlayerCameraController.BeginActionFocus`)
+  - 1인칭 손이 제자리의 대상을 붙잡고 오래 하는 행동은 행동 중 시선을 대상으로 모은다. 손 자세는 "대상을 보고 있다"고 가정하고 만들어서, 딴 곳을 보면 손이 허공을 비튼다 (테스트 지적: "시점에 따라 팔 위치가 이상해").
   - 무거운 울타리(`HeavyFence`): `LiftHeavy` 발을 앞뒤로 벌려 버티고 두 손으로 받쳐 힘주어 밀어 올린다
   - 썩은 울타리(`BreakableFence`): `KickBreak` 팔을 벌려 균형을 잡고 발로 걷어찬다
   - 가면 원판(`MaskDial`): `TurnDial` 한 손으로 잡고 손목을 비틀어 돌린다

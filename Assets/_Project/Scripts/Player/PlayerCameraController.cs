@@ -66,6 +66,10 @@ public class PlayerCameraController : MonoBehaviour
     [SerializeField, Tooltip("내려다볼 수 있는 최대 각도")]
     private float maxPitch = 80f;
 
+    [Header("행동 중 시선 모으기")]
+    [SerializeField, Tooltip("행동(매듭 풀기 등) 중 시선을 대상 쪽으로 돌리는 빠르기. 클수록 빨리 돈다 (너무 크면 화면이 휙 돌아 어지럽다)")]
+    private float focusTurnSpeed = 6f;
+
     [Header("개발용 3인칭 보기 (F1)")]
     [SerializeField, Tooltip("3인칭 보기에서 카메라가 캐릭터 뒤로 떨어지는 거리 (미터)")]
     private float debugThirdPersonDistance = 3.5f;
@@ -97,6 +101,10 @@ public class PlayerCameraController : MonoBehaviour
 
     // 0 = 평소 눈 위치, 1 = 실제 머리 위치. 쓰러짐·매달림 때 0 → 1로 천천히 바뀐다.
     private float headFollowWeight;
+
+    // 행동 중 시선을 모을 곳 (BeginActionFocus ~ EndActionFocus). 그동안 마우스로 시점을 돌리지 않는다.
+    private bool hasActionFocus;
+    private Vector3 actionFocusPoint;
 
     // 0 = 똑바로, 1 = 화면이 거꾸로. 올가미에 매달린 정도(HeldUpsideDown)를 천천히 따라간다.
     private float hangRoll01;
@@ -138,6 +146,22 @@ public class PlayerCameraController : MonoBehaviour
     {
         yaw = Mathf.Repeat(newYaw + 180f, 360f) - 180f;
         pitch = 0f;
+    }
+
+    /// <summary>
+    /// 행동하는 동안 시선을 worldPoint 쪽으로 부드럽게 모으고, 마우스 시점 돌리기를 멈춘다 (매듭 풀기 등).
+    /// 1인칭 손 자세는 "대상을 보고 있다"고 가정하고 만들어서, 딴 곳을 보면 손이 허공을 비튼다 (테스트 지적).
+    /// </summary>
+    public void BeginActionFocus(Vector3 worldPoint)
+    {
+        hasActionFocus = true;
+        actionFocusPoint = worldPoint;
+    }
+
+    /// <summary>행동이 끝났다: 다시 마우스로 돌린다 (지금 보는 방향에서 이어서, 화면이 튀지 않는다).</summary>
+    public void EndActionFocus()
+    {
+        hasActionFocus = false;
     }
 
     private void Start()
@@ -199,8 +223,19 @@ public class PlayerCameraController : MonoBehaviour
             return;
         }
 
+        // 행동 중에는 시선을 대상 쪽으로 모은다 (마우스는 읽지 않는다).
+        if (hasActionFocus)
+        {
+            Vector3 eye = target.position + Vector3.up * eyeHeight;
+            Vector3 toFocus = actionFocusPoint - eye;
+            ActionFocusMath.LookAngles(toFocus.x, toFocus.y, toFocus.z, out float focusYaw, out float focusPitch);
+            // 1 - e^(-빠르기×시간): 프레임 수와 상관없이 같은 빠르기로 따라간다
+            float blend = 1f - Mathf.Exp(-focusTurnSpeed * Time.deltaTime);
+            yaw = ActionFocusMath.TurnToward(yaw, focusYaw, blend);
+            pitch = Mathf.Clamp(Mathf.Lerp(pitch, focusPitch, blend), minPitch, maxPitch);
+        }
         // 커서가 풀려 있을 때(메뉴를 보거나 창 밖을 클릭할 때)는 시점을 돌리지 않는다.
-        if (Cursor.lockState == CursorLockMode.Locked)
+        else if (Cursor.lockState == CursorLockMode.Locked)
         {
             Vector2 lookDelta = lookAction.ReadValue<Vector2>();
             // 옵션 메뉴의 마우스 감도(배율)와 Y축 반전을 함께 쓴다. 설정 값 읽기는 이미 불러온 상자를 보는 것이라 가볍다.
