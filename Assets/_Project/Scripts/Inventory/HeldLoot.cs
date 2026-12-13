@@ -305,6 +305,10 @@ public class HeldLoot : MonoBehaviour
             return;
         }
         ItemKind itemKind = LootKindInfo.ToItemKind(heldKind);
+        // 가방에서 빼기 전에 가방 변경 알림부터 끊는다. 안 끊으면 TryRemove가 부른 OnInventoryChanged가
+        // "가방에 0개 = 팔렸다"로 보고 손의 모양을 지워 버려서, 내려놓은(Q) 보물이 사라졌다
+        // (줍고 3초 유예가 지난 뒤에만 생겨서 던지기는 되는 것처럼 보였다).
+        UnsubscribeInventory();
         if (inventory != null && inventory.Data != null && !inventory.Data.TryRemove(itemKind, 1))
         {
             // 가방에 없다 (이미 팔았다 등): 손의 모양만 치운다
@@ -316,6 +320,10 @@ public class HeldLoot : MonoBehaviour
         LootKind kind = heldKind;
         float scaleBack = 1f / LootHoldInfo.GetHeldScale(kind);
         ClearHeldState();
+        if (visual == null)
+        {
+            return; // 모양이 이미 없어졌다 (씬 정리 중 등): 날릴 것이 없다
+        }
 
         // 손에서 쓰던 축소를 되돌려 맵 크기로 날아가게 한다
         visual.SetParent(null, true);
