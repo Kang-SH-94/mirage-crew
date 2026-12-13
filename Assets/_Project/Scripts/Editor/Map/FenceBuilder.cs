@@ -18,6 +18,9 @@ public static class FenceBuilder
 {
     private const float PostSink = 0.35f;     // 기둥이 땅에 박히는 깊이
     private const float BlockHeight = 2.0f;   // 막는 충돌체 높이 (점프 1.2m로 못 넘는다)
+    private const float OpenSwing = 75f;      // 매듭 문이 열릴 때 젖히는 각도. 90도 넘으면 문 끝이 옆 벽에 박힌다 (GateSwingMath 테스트)
+    private const float KnotInset = 0.12f;    // 매듭 가운데를 오른쪽 기둥에서 길 안쪽으로 옮기는 거리 (진짜·가짜 같게)
+    private const float SideStopLength = 1.2f; // 기둥 바깥 틈 막이 길이 (벽 비탈 속까지)
 
     // ---------------------------------------------------------------- 매듭 울타리
 
@@ -34,19 +37,33 @@ public static class FenceBuilder
         Post(root, new Vector3(-half, 0f, 0f), 1.55f, 0.11f, m, random);
         Post(root, new Vector3(half, 0f, 0f), 1.55f, 0.11f, m, random);
 
-        // 문짝: 왼쪽 기둥에 경첩. 닫힘 = 길을 가로지름, 열림 = 안쪽(-Z)으로 100도 젖혀짐
-        Transform closedPanel = GatePanel(closed.transform, "GatePanel", new Vector3(-half + 0.12f, 0f, 0f), 0f, width - 0.24f, m, random);
-        GatePanel(open.transform, "GatePanelOpen", new Vector3(-half + 0.12f, 0f, 0f), 100f, width - 0.24f, m, random);
+        // 문짝: 왼쪽 기둥에 경첩. 닫힘 = 길을 가로지름, 열림 = 안쪽(-Z)으로 OpenSwing만큼 젖혀짐.
+        // 예전엔 100도까지 젖혀 문 끝이 기둥 바깥으로 넘어가 옆 암벽 속에 박혔다 (2026-12-13 테스트 지적: "열고 난 뒤 나무가 벽에 들어가").
+        // 90도보다 덜 열면 문 끝이 경첩보다 길 안쪽에 남아 벽에 닿지 않는다. 벽에 안 닿는지와 지나갈 틈은 GateSwingMath(엔진 없는 계산 + 테스트)로 잰다.
+        Vector3 hinge = new Vector3(-half + 0.12f, 0f, 0f);
+        float panelLength = width - 0.24f;
+        Transform closedPanel = GatePanel(closed.transform, "GatePanel", hinge, 0f, panelLength, m, random);
+        Transform openPanel = GatePanel(open.transform, "GatePanelOpen", hinge, OpenSwing, panelLength, m, random);
+        // 열린 문짝도 단단한 나무라 몸이 뚫고 지나가면 안 된다 → 얇은 충돌 상자 (열림 묶음과 함께 켜진다)
+        BoxCollider openBox = openPanel.gameObject.AddComponent<BoxCollider>();
+        openBox.center = new Vector3(panelLength * 0.5f, 0.8f, 0f);
+        openBox.size = new Vector3(panelLength, 1.0f, 0.12f);
         // 문 끝 세로 살과 오른쪽 기둥을 함께 감아 묶은 굵은 밧줄 + 앞쪽의 큰 매듭 (닫힘).
         // 예전 매듭은 주먹보다 작아 "매듭 풀기" 안내만 뜨고 매듭이 안 보였다 (테스트 지적).
         // 지금은 손 높이(1.05m)에 굵은 감김 다섯 바퀴 + 머리만 한 매듭 + 늘어진 끈 두 가닥이라 멀리서도 "묶여 있다"가 보인다.
-        Vector3 knotCenter = new Vector3(half - 0.08f, 1.05f, 0f); // 감김이 기둥(반지름 0.11)과 세로 살 바깥을 둘러 뚫지 않는 자리
+        // 감김이 기둥(반지름 0.11)과 문 끝 세로 살을 함께 두르는 자리: 둘의 가운데보다 조금 문 쪽(길 안쪽).
+        // 기둥 바깥쪽으로 감김이 나가면 옆 암벽에 붙어 "벽과 겹친다"로 보인다 (2026-12-13 테스트 지적).
+        Vector3 knotCenter = new Vector3(half - KnotInset, 1.05f, 0f);
         Transform knot = BigKnot(closed.transform, knotCenter, m);
         // 열림: 풀린 밧줄이 기둥에 느슨하게 감겨 늘어진 모양
         RopeCoil(open.transform, new Vector3(half, 1.0f, 0f), m, 0.13f);
         Hanging(open.transform, new Vector3(half + 0.05f, 0.98f, 0.12f), 0.7f, m);
         Hanging(open.transform, new Vector3(half - 0.04f, 0.96f, 0.14f), 0.55f, m);
         BlockCollider(closed, width);
+        // 기둥과 암벽 사이 틈 막이: 울타리를 길보다 좁게 세워 기둥이 벽에서 떨어져 있으므로,
+        // 그 틈(몸보다 좁다)과 벽 비탈로 비집고 지나가지 못하게 기둥 바깥으로 보이지 않는 막이를 둔다 (벽 비탈 속에 묻힌다).
+        SideStop(root, -half, -1f);
+        SideStop(root, half, 1f);
 
         // 손잡이(안내·손 위치)는 매듭 바로 앞: 안내가 뜨는 자리와 매듭이 같은 곳에 보인다
         KnotFence fence = CreateHandle<KnotFence>(root, closedPanel, knotCenter + new Vector3(0f, 0f, 0.3f));
@@ -265,7 +282,7 @@ public static class FenceBuilder
         Post(visual, new Vector3(-half, 0f, 0f), 1.55f, 0.11f, m, random);
         Post(visual, new Vector3(half, 0f, 0f), 1.55f, 0.11f, m, random);
         GatePanel(visual, "GatePanel", new Vector3(-half + 0.12f, 0f, 0f), 0f, width - 0.24f, m, random);
-        BigKnot(visual, new Vector3(half - 0.08f, 1.05f, 0f), m); // 진짜와 같은 큰 매듭
+        BigKnot(visual, new Vector3(half - KnotInset, 1.05f, 0f), m); // 진짜와 같은 자리·크기의 큰 매듭 (겉모습이 단서가 되지 않게)
         return root;
     }
 
@@ -313,6 +330,16 @@ public static class FenceBuilder
         EditorAssetUtility.SetReference(fence, "closedParts", closed);
         EditorAssetUtility.SetReference(fence, "openParts", open);
         open.SetActive(false);
+    }
+
+    // 기둥 바깥 틈 막이 (늘 켜져 있다). side = -1 왼쪽, +1 오른쪽
+    private static void SideStop(Transform root, float postX, float side)
+    {
+        GameObject stop = new GameObject("GapStop");
+        stop.transform.SetParent(root, false);
+        BoxCollider box = stop.AddComponent<BoxCollider>();
+        box.center = new Vector3(postX + side * (SideStopLength * 0.5f + 0.1f), BlockHeight * 0.5f, 0f);
+        box.size = new Vector3(SideStopLength, BlockHeight, 0.35f);
     }
 
     // 길을 막는 상자 (닫힘 묶음 안). 울타리 폭 + 양끝 0.2m, 높이 2m.
