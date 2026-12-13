@@ -166,32 +166,59 @@ public static class InventoryUiBuilder
         EditorAssetUtility.SetReference(view, "noticeText", notice);
     }
 
-    // 획득 카드: 화면 아래 가운데, 한 줄 알림(ItemNotice) 바로 위. 왼쪽 색 칸 + 이름 + 한 줄 설명.
-    // 칸 크기 760x110. 이름은 글자가 길면 자동으로 줄고, 설명은 두 줄까지 들어가며 넘치면 줄어든다 (잘리지 않게).
+    // 획득 카드: 화면 아래 가운데, 한 줄 알림(ItemNotice) 바로 위. 가방 창과 같은 천 판 + 가죽 테두리 + 바늘땀,
+    // 왼쪽 주머니 칸에 물건 그림, 이름 + 한 줄 설명, 아래 색 띠. 칸 크기 760x110.
+    // 이름은 글자가 길면 자동으로 줄고, 설명은 두 줄까지 들어가며 넘치면 줄어든다 (잘리지 않게).
     private static void BuildPickupCard(Transform hud, PlayerInventory inventory)
     {
-        GameObject card = MakeImage("PickupCard", hud, new Color(0.07f, 0.06f, 0.05f, 0.82f), false);
+        GameObject card = new GameObject("PickupCard", typeof(RectTransform), typeof(CanvasGroup));
+        card.transform.SetParent(hud, false);
         RectTransform cardRect = card.GetComponent<RectTransform>();
         cardRect.anchorMin = new Vector2(0.5f, 0f);
         cardRect.anchorMax = new Vector2(0.5f, 0f);
         cardRect.pivot = new Vector2(0.5f, 0f);
         cardRect.anchoredPosition = new Vector2(0f, 390f);
         cardRect.sizeDelta = new Vector2(760f, 110f);
+        CanvasGroup group = card.GetComponent<CanvasGroup>();
+        group.interactable = false;
+        group.blocksRaycasts = false;
 
-        GameObject icon = MakeImage("Icon", card.transform, Color.white, false);
-        RectTransform iconRect = icon.GetComponent<RectTransform>();
-        iconRect.anchorMin = new Vector2(0f, 0.5f);
-        iconRect.anchorMax = new Vector2(0f, 0.5f);
-        iconRect.pivot = new Vector2(0f, 0.5f);
-        iconRect.anchoredPosition = new Vector2(14f, 0f);
-        iconRect.sizeDelta = new Vector2(82f, 82f);
+        GameObject edge = BagWindowBuilder.MakeSliced("Edge", card.transform, HudSprites.BagPanel, BagWindowBuilder.LeatherDark, false);
+        Stretch(edge.GetComponent<RectTransform>());
+        GameObject body = BagWindowBuilder.MakeSliced("Body", card.transform, HudSprites.BagPanel, BagWindowBuilder.ClothColor, false);
+        BagWindowBuilder.Inset(body, 4f);
+        GameObject stitch = BagWindowBuilder.MakeStitch("Stitch", body.transform, BagWindowBuilder.StitchLight);
+        BagWindowBuilder.Inset(stitch, 5f);
 
-        Text title = MakeText("Title", card.transform, new Vector2(0f, 1f), new Vector2(112f, -8f), new Vector2(630f, 44f), 34,
+        // 아래 색 띠: 물건 종류 색 (카드가 무엇인지 색으로도 읽힌다)
+        GameObject band = BagWindowBuilder.MakeSliced("Band", body.transform, HudSprites.Panel, Color.white, false);
+        RectTransform bandRect = band.GetComponent<RectTransform>();
+        bandRect.anchorMin = new Vector2(0f, 0f);
+        bandRect.anchorMax = new Vector2(1f, 0f);
+        bandRect.pivot = new Vector2(0.5f, 0f);
+        bandRect.offsetMin = new Vector2(14f, 8f);
+        bandRect.offsetMax = new Vector2(-14f, 14f);
+
+        // 물건 그림 칸: 가방 주머니 칸과 같은 어두운 판 + 안쪽 그늘
+        GameObject pocket = BagWindowBuilder.MakeSliced("Pocket", body.transform, HudSprites.Panel, BagWindowBuilder.PocketColor, false);
+        RectTransform pocketRect = pocket.GetComponent<RectTransform>();
+        pocketRect.anchorMin = new Vector2(0f, 0.5f);
+        pocketRect.anchorMax = new Vector2(0f, 0.5f);
+        pocketRect.pivot = new Vector2(0f, 0.5f);
+        pocketRect.anchoredPosition = new Vector2(16f, 3f);
+        pocketRect.sizeDelta = new Vector2(78f, 78f);
+        GameObject shade = BagWindowBuilder.MakeSliced("Shade", pocket.transform, HudSprites.BagSlotShade, Color.white, false);
+        Stretch(shade.GetComponent<RectTransform>());
+        GameObject icon = MakeImage("Icon", pocket.transform, Color.white, false);
+        icon.GetComponent<Image>().preserveAspect = true;
+        BagWindowBuilder.Inset(icon, 8f);
+
+        Text title = MakeText("Title", body.transform, new Vector2(0f, 1f), new Vector2(112f, -10f), new Vector2(630f, 42f), 34,
             TextAnchor.MiddleLeft, TextColor, new Vector2(0f, 1f), false);
         title.resizeTextForBestFit = true;
         title.resizeTextMinSize = 20;
         title.resizeTextMaxSize = 34;
-        Text description = MakeText("Description", card.transform, new Vector2(0f, 1f), new Vector2(112f, -54f), new Vector2(630f, 52f), 22,
+        Text description = MakeText("Description", body.transform, new Vector2(0f, 1f), new Vector2(112f, -54f), new Vector2(630f, 44f), 22,
             TextAnchor.UpperLeft, SubTextColor, new Vector2(0f, 1f), false);
         description.resizeTextForBestFit = true;
         description.resizeTextMinSize = 14;
@@ -200,8 +227,9 @@ public static class InventoryUiBuilder
         PickupCardView view = hud.gameObject.AddComponent<PickupCardView>();
         EditorAssetUtility.SetReference(view, "inventory", inventory);
         EditorAssetUtility.SetReference(view, "cardRoot", card);
-        EditorAssetUtility.SetReference(view, "backgroundImage", card.GetComponent<Image>());
+        EditorAssetUtility.SetReference(view, "canvasGroup", group);
         EditorAssetUtility.SetReference(view, "iconImage", icon.GetComponent<Image>());
+        EditorAssetUtility.SetReference(view, "colorBand", band.GetComponent<Image>());
         EditorAssetUtility.SetReference(view, "titleText", title);
         EditorAssetUtility.SetReference(view, "descriptionText", description);
     }
