@@ -3,9 +3,10 @@
 // 역할: 플레이어가 이번 판에서 모은 돈(재화)을 보관한다.
 // 붙이는 곳: 플레이어 오브젝트.
 //
-// 지금은 혼자 하는 프로토타입이라 단순히 더하기만 한다.
-// 멀티플레이를 붙일 때는 잔액을 서버가 계산하고 본인에게만 보내야 한다 (기획: 잔액은 남에게 비공개).
-// 그때 이 스크립트를 서버 기준으로 바꾸고 자동 테스트를 붙인다.
+// 이 지갑은 "보여 주기용 숫자"다. 진짜 잔액은 보상 서버 역할(RewardAuthority)의 장부에 있다.
+//   - 혼자 하기·방장: 서버 역할이 같은 PC에 있어서 AddMoney로 바로 더해 준다.
+//   - 참가자: 방장 PC가 "네 잔액은 얼마"를 나에게만 보내 주고, SetMoneyFromServer로 받는다.
+// 남의 잔액은 어느 PC에도 오지 않는다 (기획: 잔액은 남에게 비공개, 판 끝 결과에서만 공개).
 // =============================================================================
 using System;
 using UnityEngine;
@@ -29,6 +30,20 @@ public class PlayerWallet : MonoBehaviour
             return;
         }
         money += amount;
+        MoneyChanged?.Invoke(money);
+    }
+
+    /// <summary>
+    /// 멀티플레이 참가자 PC: 방장 PC(서버 역할)가 알려 준 "내 잔액"으로 바꾼다.
+    /// 참가자는 돈을 직접 계산하지 않고, 서버가 정한 숫자만 받아서 보여 준다 (CLAUDE.md 7번).
+    /// </summary>
+    public void SetMoneyFromServer(int total)
+    {
+        if (total < 0 || total == money)
+        {
+            return;
+        }
+        money = total;
         MoneyChanged?.Invoke(money);
     }
 }
