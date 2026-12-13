@@ -21,6 +21,7 @@ public enum RemainsItem
 {
     Hat, Canteen, BedrollRolled, BedrollOpen, RopeCoil, MapTube, Journal, IceAxe, Pickaxe,
     Cloak, Boot, StaffPieces, TinCup, TorchStub, KeyRing, OilFlask, CrackedLantern, Trowel,
+    BrokenPickaxe = 18, // 끝에 추가 (숫자 직접 적기: 12번 규칙)
 }
 
 public static class RemainsItemLibrary
@@ -31,7 +32,7 @@ public static class RemainsItemLibrary
         switch (style)
         {
             case RegionStyle.Cave:
-                return new[] { RemainsItem.CrackedLantern, RemainsItem.Pickaxe, RemainsItem.RopeCoil, RemainsItem.TorchStub,
+                return new[] { RemainsItem.CrackedLantern, RemainsItem.Pickaxe, RemainsItem.BrokenPickaxe, RemainsItem.RopeCoil, RemainsItem.TorchStub,
                     RemainsItem.Canteen, RemainsItem.Cloak, RemainsItem.BedrollRolled, RemainsItem.Journal, RemainsItem.Boot, RemainsItem.TinCup };
             case RegionStyle.Dungeon:
                 return new[] { RemainsItem.TorchStub, RemainsItem.MapTube, RemainsItem.Journal, RemainsItem.KeyRing, RemainsItem.OilFlask,
@@ -40,7 +41,7 @@ public static class RemainsItemLibrary
                 return new[] { RemainsItem.Trowel, RemainsItem.Journal, RemainsItem.MapTube, RemainsItem.Hat, RemainsItem.Canteen,
                     RemainsItem.RopeCoil, RemainsItem.Cloak, RemainsItem.BedrollRolled, RemainsItem.Boot };
             case RegionStyle.Mine:
-                return new[] { RemainsItem.Pickaxe, RemainsItem.CrackedLantern, RemainsItem.RopeCoil, RemainsItem.Canteen, RemainsItem.Hat,
+                return new[] { RemainsItem.Pickaxe, RemainsItem.BrokenPickaxe, RemainsItem.CrackedLantern, RemainsItem.RopeCoil, RemainsItem.Canteen, RemainsItem.Hat,
                     RemainsItem.Boot, RemainsItem.Journal, RemainsItem.TinCup, RemainsItem.TorchStub, RemainsItem.Cloak };
             case RegionStyle.SporeBog:
                 return new[] { RemainsItem.Hat, RemainsItem.Boot, RemainsItem.Cloak, RemainsItem.Journal, RemainsItem.StaffPieces,
@@ -48,7 +49,7 @@ public static class RemainsItemLibrary
             default: // 협곡, 소금 평원, 고원, 산악: 마른 야외
                 return new[] { RemainsItem.Hat, RemainsItem.Canteen, RemainsItem.BedrollRolled, RemainsItem.BedrollOpen, RemainsItem.RopeCoil,
                     RemainsItem.MapTube, RemainsItem.Journal, RemainsItem.IceAxe, RemainsItem.Cloak, RemainsItem.Boot,
-                    RemainsItem.StaffPieces, RemainsItem.TinCup, RemainsItem.CrackedLantern };
+                    RemainsItem.StaffPieces, RemainsItem.TinCup, RemainsItem.CrackedLantern, RemainsItem.BrokenPickaxe };
         }
     }
 
@@ -73,6 +74,7 @@ public static class RemainsItemLibrary
             case RemainsItem.Journal: Journal(group, m); break;
             case RemainsItem.IceAxe: Axe(group, m, false); break;
             case RemainsItem.Pickaxe: Axe(group, m, true); break;
+            case RemainsItem.BrokenPickaxe: BrokenPickaxe(group, m); break;
             case RemainsItem.Cloak: Cloak(group, m); break;
             case RemainsItem.Boot: Boot(group, m); break;
             case RemainsItem.StaffPieces: StaffPieces(group, m); break;
@@ -98,6 +100,7 @@ public static class RemainsItemLibrary
         Buckle(group, new Vector3(-0.02f, 0.06f, 0.2f), new Vector3(24f, 0f, 30f));
         Buckle(group, new Vector3(0.07f, 0.075f, 0.2f), new Vector3(24f, 0f, 30f));
         Stitches(group, new Vector3(-0.07f, 0.1f, 0.1f), new Vector3(1f, 0f, -0.2f), 7, 0.02f, new Vector3(24f, 0f, 30f));
+        Gash(group, m, new Vector3(-0.05f, 0.108f, 0.06f), new Vector3(24f, 20f, 30f));
         Mesh strap = ProceduralMeshLibrary.GetRoundedBox("RBox_RemainsStrapB", new Vector3(0.022f, 0.008f, 0.3f), 0.003f, 1);
         Put(group, "RemainsStrap", strap, Leather(), new Vector3(-0.1f, 0.006f, -0.26f), new Vector3(0f, -18f, 0f));
         Put(group, "RemainsStrap", strap, Leather(), new Vector3(-0.2f, 0.006f, -0.5f), new Vector3(0f, 30f, 0f), Vector3.one * 0.6f);
@@ -116,6 +119,7 @@ public static class RemainsItemLibrary
         Put(group, "RemainsFlap", flap, Canvas(), new Vector3(0.02f, 0.03f, 0.13f), new Vector3(-12f, 8f, 10f));
         Mesh strap = ProceduralMeshLibrary.GetRoundedBox("RBox_RemainsSatchelStrapB", new Vector3(0.02f, 0.008f, 0.42f), 0.003f, 1);
         Put(group, "RemainsStrap", strap, Leather(), new Vector3(-0.12f, 0.006f, -0.2f), new Vector3(0f, 25f, 0f));
+        Gash(group, m, new Vector3(0.0f, 0.094f, -0.02f), new Vector3(10f, 15f, 20f));
         Buckle(group, new Vector3(0f, 0.05f, 0.1f), new Vector3(70f, 0f, 0f));
         Put(group, "StrapRing", ProceduralMeshLibrary.GetTorus("Torus_RemainsSatchelRing", 0.016f, 0.004f, 10, 4), Metal(), new Vector3(-0.1f, 0.03f, 0.0f), new Vector3(60f, 0f, 20f));
         Mesh corner = ProceduralMeshLibrary.GetRoundedBox("RBox_RemainsSatchelCorner", new Vector3(0.03f, 0.006f, 0.03f), 0.004f, 1);
@@ -138,6 +142,17 @@ public static class RemainsItemLibrary
     private static Vector3 Mid(Vector3 center, float length, Vector3 euler)
     {
         return center - Quaternion.Euler(euler) * Vector3.up * (length * 0.5f);
+    }
+
+    // 찢어진 자리: 어두운 속이 보이는 틈과 너덜한 가장자리 (유품이라 가방이 멀쩡하지 않다)
+    private static void Gash(Transform g, TestMapMaterials m, Vector3 position, Vector3 euler)
+    {
+        Put(g, "Gash", ProceduralMeshLibrary.GetRoundedBox("RBox_RemainsGash", new Vector3(0.07f, 0.004f, 0.026f), 0.001f, 1), m.trapHole, position, euler);
+        Mesh frill = ProceduralMeshLibrary.GetRoundedBox("RBox_RemainsFrill", new Vector3(0.03f, 0.004f, 0.006f), 0.001f, 1);
+        Quaternion q = Quaternion.Euler(euler);
+        Put(g, "Frill", frill, Canvas(), position + q * new Vector3(-0.03f, 0.003f, 0.02f), euler + new Vector3(0f, 25f, 0f));
+        Put(g, "Frill", frill, Canvas(), position + q * new Vector3(0.025f, 0.003f, -0.02f), euler + new Vector3(0f, -30f, 0f));
+        Put(g, "Frill", frill, Canvas(), position + q * new Vector3(0.0f, 0.003f, 0.024f), euler + new Vector3(0f, 8f, 0f));
     }
 
     // 박음질: 가죽·천 솔기를 따라 작은 점을 count개 찍는다 (start에서 dir 방향, 간격 spacing). 점 메시는 모두 같은 것.
@@ -170,15 +185,32 @@ public static class RemainsItemLibrary
 
     private static void Canteen(Transform g, TestMapMaterials m)
     {
-        // 천 입힌 물통: 몸통 + 가장자리 고리 + 목·코르크 뚜껑 + 가죽 끈과 박음질
-        Quaternion lie = Quaternion.Euler(70f, 0f, 0f);
-        Put(g, "Body", NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsCanteenV", 0.06f, 0.055f, 0.045f, 14), Canvas(), new Vector3(0f, 0.06f, 0f), lie.eulerAngles);
-        Put(g, "Rim", ProceduralMeshLibrary.GetTorus("Torus_RemainsCanteenRim", 0.057f, 0.006f, 16, 4), Metal(), new Vector3(0f, 0.06f, 0f), lie.eulerAngles);
-        Put(g, "Neck", NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsCanteenNeck", 0.016f, 0.014f, 0.035f, 8), Metal(), Mid(new Vector3(0.1f, 0.05f, 0.02f), 0.035f, new Vector3(0f, 0f, 80f)), new Vector3(0f, 0f, 80f));
-        Put(g, "Cork", NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsCanteenCork", 0.014f, 0.012f, 0.02f, 8), Wood(), Mid(new Vector3(0.14f, 0.045f, 0.02f), 0.02f, new Vector3(0f, 0f, 80f)), new Vector3(0f, 0f, 80f));
-        Put(g, "Strap", ProceduralMeshLibrary.GetTorus("Torus_RemainsCanteenStrap", 0.05f, 0.005f, 14, 4), Leather(), new Vector3(0f, 0.06f, 0f), lie.eulerAngles);
-        Buckle(g, new Vector3(-0.045f, 0.08f, 0.02f), new Vector3(70f, 0f, 20f));
-        Stitches(g, new Vector3(-0.04f, 0.06f, -0.05f), new Vector3(0.02f, 0f, 0.04f), 6, 0.016f, new Vector3(0f, 30f, 0f));
+        // 실제 군용 물통(2026-12-13 사용자: "물병은 물병처럼 안 보여"): 납작하고 둥근 몸통 + 천 덮개 + 테두리 박음질 + 가장자리 목 + 쇠사슬 달린 마개 + 가죽 끈.
+        // 눕혀 놓으면 둥근 방석처럼 보이므로 살짝 기울이고, 목과 마개를 가장자리로 확 내밀어 "물통"으로 읽히게 한다.
+        Vector3 tilt = new Vector3(6f, 0f, 4f);
+        Put(g, "Body", NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsCanteenDisc", 0.07f, 0.068f, 0.034f, 18), Canvas(), Mid(new Vector3(0f, 0.022f, 0f), 0.034f, tilt), tilt);
+        Mesh rim = ProceduralMeshLibrary.GetTorus("Torus_RemainsCanteenDiscRim", 0.068f, 0.005f, 18, 4);
+        Put(g, "Rim", rim, Metal(), new Vector3(0f, 0.04f, 0f), new Vector3(90f + tilt.x, 0f, tilt.z));
+        Put(g, "Rim", rim, Metal(), new Vector3(0f, 0.004f, 0f), new Vector3(90f + tilt.x, 0f, tilt.z));
+        // 가운데 덧댄 가죽 원판: 위에서 보면 납작한 물통 몸통임을 알려 준다 (그릇처럼 보이지 않게)
+        Put(g, "Panel", NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsCanteenPanel", 0.044f, 0.042f, 0.006f, 14), Leather(), Mid(new Vector3(0f, 0.04f, 0f), 0.006f, tilt), tilt);
+        Mesh dot = ProceduralMeshLibrary.GetRoundedBox("RBox_RemainsStitch", new Vector3(0.01f, 0.004f, 0.004f), 0.0012f, 1);
+        for (int i = 0; i < 14; i++)
+        {
+            float a = i * Mathf.PI * 2f / 14f;
+            Put(g, "Stitch", dot, Cloth(), new Vector3(Mathf.Cos(a) * 0.056f, 0.043f, Mathf.Sin(a) * 0.056f), new Vector3(0f, -a * Mathf.Rad2Deg + 90f, 0f));
+        }
+        // 목과 마개: 가장자리(+x)에서 밖으로 튀어나온다
+        Put(g, "Neck", NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsCanteenNeckV", 0.022f, 0.018f, 0.03f, 10), Metal(), Mid(new Vector3(0.088f, 0.022f, 0f), 0.03f, new Vector3(0f, 0f, -90f)), new Vector3(0f, 0f, -90f));
+        Put(g, "Cap", NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsCanteenCapV", 0.026f, 0.02f, 0.024f, 10), Metal(), Mid(new Vector3(0.115f, 0.022f, 0f), 0.024f, new Vector3(0f, 0f, -90f)), new Vector3(0f, 0f, -90f));
+        // 마개 쇠사슬: 마개에서 몸통 위로 늘어진 작은 고리 셋
+        Mesh link = ProceduralMeshLibrary.GetTorus("Torus_RemainsCanteenLink", 0.008f, 0.0018f, 8, 4);
+        Put(g, "Chain", link, Metal(), new Vector3(0.1f, 0.046f, 0.016f), new Vector3(0f, 20f, 0f));
+        Put(g, "Chain", link, Metal(), new Vector3(0.088f, 0.048f, 0.026f), new Vector3(90f, 20f, 0f));
+        Put(g, "Chain", link, Metal(), new Vector3(0.076f, 0.046f, 0.034f), new Vector3(0f, 20f, 0f));
+        // 가죽 끈: 몸통 옆으로 길게 끌려 나갔고, 끝에 버클
+        Put(g, "Strap", ProceduralMeshLibrary.GetRoundedBox("RBox_RemainsCanteenStrapV", new Vector3(0.2f, 0.006f, 0.02f), 0.002f, 1), Leather(), new Vector3(-0.17f, 0.006f, 0.03f), new Vector3(0f, 14f, 0f));
+        Buckle(g, new Vector3(-0.07f, 0.034f, 0.02f), new Vector3(90f, 14f, 0f));
     }
 
     private static void BedrollRolled(Transform g, TestMapMaterials m)
@@ -250,15 +282,13 @@ public static class RemainsItemLibrary
         Material metal = Metal();
         if (pick)
         {
-            // 양쪽 뾰족이: 가운데(굵은 밑)에서 바깥(뾰족한 끝)으로, 하나는 조금 더 길다
-            Put(g, "HeadA", NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsPickSpikeA", 0.02f, 0.004f, 0.1f, 6), metal, new Vector3(hx, 0.016f, 0f), new Vector3(90f, 0f, 0f));
-            Put(g, "HeadB", NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsPickSpikeB", 0.02f, 0.004f, 0.08f, 6), metal, new Vector3(hx, 0.016f, 0f), new Vector3(-90f, 0f, 0f));
+            PickHead(g, hx, metal);
         }
         else
         {
             // 피크(뾰족) 한쪽, 아즈(납작한 날) 반대쪽, 자루 끝 스파이크
-            Put(g, "Pick", NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsIcePick", 0.016f, 0.003f, 0.075f, 6), metal, new Vector3(hx, 0.016f, 0f), new Vector3(90f, 0f, 0f));
-            Put(g, "Adze", ProceduralMeshLibrary.GetRoundedBox("RBox_RemainsIceAdze", new Vector3(0.02f, 0.006f, 0.05f), 0.002f, 1), metal, new Vector3(hx, 0.016f, -0.03f), Vector3.zero);
+            Put(g, "Pick", NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsIcePick", 0.02f, 0.003f, 0.1f, 6), metal, new Vector3(hx, 0.016f, 0f), new Vector3(90f, 0f, 0f));
+            Put(g, "Adze", ProceduralMeshLibrary.GetRoundedBox("RBox_RemainsIceAdze", new Vector3(0.03f, 0.006f, 0.07f), 0.002f, 1), metal, new Vector3(hx, 0.016f, -0.04f), Vector3.zero);
             Put(g, "Spike", NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsIceSpike", 0.012f, 0.002f, 0.04f, 6), metal, new Vector3(-length * 0.5f, 0.016f, 0f), new Vector3(0f, 0f, 90f));
         }
         // 머리를 자루에 물린 쇠 고리와 쐐기, 손잡이 쪽 가죽 감개
@@ -269,6 +299,25 @@ public static class RemainsItemLibrary
         {
             Put(g, "Wrap", wrap, Leather(), new Vector3(-length * 0.5f + 0.05f + i * 0.012f, 0.016f, 0f), new Vector3(0f, 90f, 0f));
         }
+    }
+
+    // 곡괭이 머리: 가운데 눈에서 양쪽으로 뻗는 뾰족이 둘 (사용자: "곡괭이는 머리가 너무 작아" → 멀리서도 읽히게 크게, 실제보다 조금 과장)
+    private static void PickHead(Transform g, float hx, Material metal)
+    {
+        Put(g, "HeadA", NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsPickSpikeA2", 0.03f, 0.004f, 0.15f, 6), metal, new Vector3(hx, 0.016f, 0f), new Vector3(90f, 0f, 0f));
+        Put(g, "HeadB", NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsPickSpikeB2", 0.03f, 0.004f, 0.12f, 6), metal, new Vector3(hx, 0.016f, 0f), new Vector3(-90f, 0f, 0f));
+        Put(g, "HeadEye", NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsPickEye", 0.034f, 0.03f, 0.05f, 8), metal, Mid(new Vector3(hx, 0.016f, 0f), 0.05f, new Vector3(0f, 0f, 90f)), new Vector3(0f, 0f, 90f));
+    }
+
+    // 부러진 곡괭이: 머리에 자루 그루터기만 남고, 부러진 자루 윗동강은 조금 떨어져 있다 (유품이라 멀쩡하지 않다)
+    private static void BrokenPickaxe(Transform g, TestMapMaterials m)
+    {
+        float hx = 0.18f;
+        PickHead(g, hx, Metal());
+        Put(g, "Stub", NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsPickStub", 0.016f, 0.014f, 0.12f, 7), Wood(), Mid(new Vector3(hx - 0.07f, 0.016f, 0f), 0.12f, new Vector3(0f, 0f, 90f)), new Vector3(0f, 0f, 90f));
+        Put(g, "StubSplinter", NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsPickSplinter", 0.012f, 0.001f, 0.04f, 5), Wood(), Mid(new Vector3(hx - 0.14f, 0.018f, 0.004f), 0.04f, new Vector3(0f, 15f, 90f)), new Vector3(0f, 15f, 90f));
+        Put(g, "Handle", NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsPickBrokenHandle", 0.014f, 0.012f, 0.24f, 7), Wood(), Mid(new Vector3(-0.12f, 0.014f, 0.16f), 0.24f, new Vector3(0f, 28f, 90f)), new Vector3(0f, 28f, 90f));
+        Put(g, "HandleSplinter", NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsPickSplinter", 0.012f, 0.001f, 0.04f, 5), Wood(), Mid(new Vector3(-0.015f, 0.016f, 0.115f), 0.04f, new Vector3(0f, 28f, -90f)), new Vector3(0f, 28f, -90f));
     }
 
     // 찢어진 망토: 큰 천 둘이 겹쳐 구겨져 있고, 어깨 고정 끈과 쇠 걸쇠가 남아 있다
@@ -352,19 +401,35 @@ public static class RemainsItemLibrary
         Put(g, "Stain", NatureMeshLibrary.GetLumpySphere("Lumpy_RemainsOilStain", 1, 0.1f, 5), m.trapHole, new Vector3(0.08f, 0.0f, 0.03f), new Vector3(0f, 0f, 0f), new Vector3(0.05f, 0.004f, 0.035f));
     }
 
-    // 금 간 등불: 찌그러진 통 + 뚜껑·바닥판 + 살 세 개 + 떨어져 나간 손잡이 고리
+    // 금 간 등불 (사용자: "랜턴이 랜턴처럼 안 보여, 깨진 걸로 표현해도 돼"): 옆으로 쓰러진 모습.
+    // 넓은 바닥판 + 유리가 빠진 살대 우리(하나는 휘고 하나는 빠졌다) + 뚜껑 원뿔 + 떨어져 구부러진 손잡이 고리 + 바닥에 흩어진 유리 조각.
     private static void CrackedLantern(Transform g, TestMapMaterials m)
     {
-        Put(g, "Body", NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsLanternV", 0.036f, 0.032f, 0.11f, 10), Metal(), Mid(new Vector3(0f, 0.032f, 0f), 0.11f, new Vector3(0f, 0f, 78f)), new Vector3(0f, 0f, 78f), new Vector3(1f, 1f, 0.7f));
-        Mesh plate = NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsLanternPlate", 0.042f, 0.042f, 0.012f, 10);
-        Put(g, "Base", plate, Metal(), Mid(new Vector3(-0.058f, 0.032f, 0f), 0.012f, new Vector3(0f, 0f, 78f)), new Vector3(0f, 0f, 78f), new Vector3(1f, 1f, 0.75f));
-        Put(g, "Cap", plate, Metal(), Mid(new Vector3(0.062f, 0.036f, 0f), 0.012f, new Vector3(0f, 0f, 78f)), new Vector3(0f, 0f, 78f), new Vector3(0.9f, 1f, 0.7f));
-        Mesh bar = NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsLanternBar", 0.003f, 0.003f, 0.11f, 5);
+        float axisY = 0.05f;
+        Vector3 along = new Vector3(0f, 0f, 90f);
+        Put(g, "BaseFlare", NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsLanternFlare", 0.052f, 0.04f, 0.02f, 12), Metal(), Mid(new Vector3(-0.07f, axisY, 0f), 0.02f, along), along);
+        Put(g, "BasePlate", NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsLanternPlate2", 0.056f, 0.056f, 0.01f, 12), Metal(), Mid(new Vector3(-0.088f, axisY, 0f), 0.01f, along), along);
+        Put(g, "Cap", NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsLanternCap", 0.048f, 0.014f, 0.05f, 12), Metal(), Mid(new Vector3(0.09f, axisY, 0f), 0.05f, new Vector3(0f, 0f, -90f)), new Vector3(0f, 0f, -90f));
+        Put(g, "CapRing", ProceduralMeshLibrary.GetTorus("Torus_RemainsLanternCapRing", 0.05f, 0.004f, 12, 4), Metal(), new Vector3(0.066f, axisY, 0f), new Vector3(0f, 90f, 0f));
+        // 살대: 바닥판과 뚜껑을 잇는 네 개 중 하나는 빠지고 하나는 휘었다
+        Mesh bar = NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsLanternBar2", 0.004f, 0.004f, 0.16f, 5);
         for (int i = 0; i < 3; i++)
         {
-            Put(g, "Bar", bar, Metal(), Mid(new Vector3(0f, 0.032f + 0.026f * Mathf.Cos(i * 2.1f), 0.022f * Mathf.Sin(i * 2.1f)), 0.11f, new Vector3(0f, 0f, 78f)), new Vector3(0f, 0f, 78f));
+            float a = i * Mathf.PI * 0.5f;
+            Vector3 center = new Vector3(0f, axisY + 0.04f * Mathf.Cos(a), 0.04f * Mathf.Sin(a));
+            Vector3 euler = along;
+            if (i == 2) { euler = new Vector3(0f, 10f, 90f); center.z += 0.01f; } // 휜 살대
+            Put(g, "Bar", bar, Metal(), Mid(center, 0.16f, euler), euler);
         }
-        Put(g, "Ring", ProceduralMeshLibrary.GetTorus("Torus_RemainsLanternRing", 0.03f, 0.004f, 12, 4), Metal(), new Vector3(0.14f, 0.012f, 0.06f), new Vector3(75f, 25f, 20f));
+        // 안쪽 남은 유리 테두리: 깨져서 톱니 모양인 짧은 유리 통
+        Put(g, "GlassStump", NatureMeshLibrary.GetTaperedCylinder("Taper_RemainsLanternGlass", 0.036f, 0.034f, 0.035f, 12), Canvas(), Mid(new Vector3(-0.06f, axisY, 0f), 0.035f, along), along, new Vector3(1f, 1f, 1f));
+        // 유리 조각: 바닥에 흩어졌다
+        Mesh shard = ProceduralMeshLibrary.GetRoundedBox("RBox_RemainsGlassShard", new Vector3(0.026f, 0.003f, 0.016f), 0.001f, 1);
+        Put(g, "Shard", shard, Canvas(), new Vector3(0.0f, 0.004f, 0.09f), new Vector3(0f, 25f, 6f));
+        Put(g, "Shard", shard, Canvas(), new Vector3(0.05f, 0.004f, -0.09f), new Vector3(0f, -40f, 0f));
+        Put(g, "Shard", shard, Canvas(), new Vector3(-0.04f, 0.004f, 0.13f), new Vector3(0f, 70f, -5f));
+        // 떨어져 구부러진 손잡이 고리
+        Put(g, "Ring", ProceduralMeshLibrary.GetTorus("Torus_RemainsLanternRing", 0.03f, 0.004f, 12, 4), Metal(), new Vector3(0.17f, 0.012f, 0.07f), new Vector3(75f, 25f, 20f));
     }
 
     // 작은 모종삽(유적 발굴 도구): 나무 손잡이 + 쇠 이음관 + 가운데 능선이 있는 날
