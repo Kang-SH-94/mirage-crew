@@ -13,7 +13,8 @@
 //
 // 흐름: 떠돌기(Wander) → 불빛으로 몰려가기(Act) → 닿으면 랜턴 덮음 → 배불러 쉬기(Tired, 빛남) → 떠돌기
 //       쫓던 불빛이 꺼지면 → 마지막 불빛 자리 맴돌기(Alert) → 다시 켜지면 덮치고, 아니면 떠돌기
-//       어느 상태든 켜진 화로가 가까우면 → 불로 날아들기(Return) → 닿으면 타 버림(Gone)
+//       다시 노릴 때 켜진 화로와 랜턴 중 가까운 쪽으로 (거리 차이가 크지 않으면 화로 우선) → 화로면 날아들기(Return) → 닿으면 타 버림(Gone)
+//       빛을 먹고 쉬는 중(Tired)에는 화로로도 가지 않는다
 //       돌에 맞으면 → 잠깐 흩어짐(Flee)
 // 심리전: 랜턴을 넣으면 숨을 수 있지만 벽화를 못 본다. 동료가 랜턴을 들고 있으면 그쪽으로 몰려간다.
 //         일부러 랜턴을 켜고 동료 곁으로 달려가 무리를 끌고 가는 방해도 된다.
@@ -53,11 +54,11 @@ public class LightEatersBrain : MonsterBrain
             return; // 불에 타 버렸다. 다시 나타나지 않는다.
         }
 
-        // 어느 상태든 켜진 화로 불이 가까우면 무엇보다 먼저 날아든다 (불을 보면 달려들어 죽는다).
-        if (State != MonsterState.Return && world.TryFindLitFire(position, Rules.fireLureRadius, out Vector3 fire))
+        // 이미 빛을 먹은(Tired) 무리와 흩어진(Flee) 무리는 화로로 가지 않는다 (사용자 지적: 빛을 먹은 애들은 화로에 안 간다).
+        // 다시 노릴 때(떠돌기·맴돌기·랜턴 쫓기)만 화로와 랜턴 중 어디로 갈지 고른다 (ChooseFireOrLantern).
+        if (State == MonsterState.Wander || State == MonsterState.Alert || State == MonsterState.Act)
         {
-            firePoint = fire;
-            SetState(MonsterState.Return);
+            ChooseFireOrLantern();
         }
 
         switch (State)
@@ -97,6 +98,23 @@ public class LightEatersBrain : MonsterBrain
             case MonsterState.Return:
                 FlyIntoFire(deltaTime);
                 break;
+        }
+    }
+
+    // 화로가 가까운지 랜턴이 가까운지 보고 간다. 거리 차이가 크지 않으면 화로를 우선한다 (Rules.fireFavorMargin, 난이도 조절).
+    private void ChooseFireOrLantern()
+    {
+        if (!world.TryFindLitFire(position, Rules.fireLureRadius, out Vector3 fire))
+        {
+            return; // 켜진 화로가 없으면 랜턴 쪽 흐름 그대로
+        }
+        MonsterCrewMember light = FindNearestLight();
+        float lanternDistance = light != null ? Mathf.Sqrt(FlatSqrDistance(position, light.Position)) : -1f;
+        float fireDistance = Mathf.Sqrt(FlatSqrDistance(position, fire));
+        if (MonsterRuleMath.LightEatersPrefersFire(fireDistance, lanternDistance, Rules.fireFavorMargin))
+        {
+            firePoint = fire;
+            SetState(MonsterState.Return);
         }
     }
 

@@ -143,6 +143,8 @@ public class LightEaterRules
     public float searchSeconds = 6f;
     [Tooltip("켜진 화로 불이 이 거리 안에 있으면 무엇보다 먼저 불로 날아든다")]
     public float fireLureRadius = 22f;
+    [Tooltip("다시 노릴 때 화로 쪽을 우선하는 여유 거리 (미터). 랜턴이 화로보다 이만큼 넘게 더 가까울 때만 랜턴으로 간다. 클수록 화로를 더 자주 고른다 (난이도 조절)")]
+    public float fireFavorMargin = 6f;
     [Tooltip("불로 날아드는 속도 (불에는 더 세게 끌린다)")]
     public float fireLureSpeed = 4.2f;
     [Tooltip("불꽃에 이 거리까지 닿으면 타 버린다 (영원히 사라짐)")]

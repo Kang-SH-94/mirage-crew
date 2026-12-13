@@ -73,6 +73,24 @@ public static class MonsterRuleMath
     }
 
     /// <summary>
+    /// 다시 노릴 때 불(화로)로 갈지 랜턴으로 갈지. 기본은 화로 쪽이고, 랜턴이 화로보다 margin(미터)보다 더 가까울 때만 랜턴으로 간다.
+    /// 사용자 결정 (2026-12-13): "가까운 곳으로 가되, 거리 차이가 크지 않으면 화로로 우선" (난이도 조절용 여유값).
+    /// 화로나 랜턴 중 하나만 있으면 있는 쪽으로 간다 (없는 쪽은 음수 거리로 넘긴다).
+    /// </summary>
+    public static bool LightEatersPrefersFire(float fireDistance, float lanternDistance, float margin)
+    {
+        if (fireDistance < 0f)
+        {
+            return false; // 켜진 화로가 없다
+        }
+        if (lanternDistance < 0f)
+        {
+            return true; // 노릴 랜턴이 없다
+        }
+        return !(lanternDistance + margin < fireDistance);
+    }
+
+    /// <summary>
     /// 여우가 이 사람을 노려도 되는지: 주머니에 골드가 있어야 한다 (테스트 지적: 골드 0인데 훔치는 동작·소리가 났다).
     /// </summary>
     public static bool FoxMayTarget(int pocket)
