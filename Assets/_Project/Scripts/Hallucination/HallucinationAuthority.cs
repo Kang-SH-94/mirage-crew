@@ -133,6 +133,10 @@ public class HallucinationAuthority : MonoBehaviour
         // 진짜 숨은 보물: 번호 → 위치. 화면에는 가짜 보물과 똑같은 "보물"로 보낸다 (그 사람도 진짜인지 모른다).
         // 가짜 목록(phantoms)과 따로 두는 이유: 지도 탁자·속삭임은 "가짜"만 세고 알려 줘야 하기 때문이다.
         public readonly Dictionary<int, Vector3> secrets = new Dictionary<int, Vector3>(2);
+        // 이 사람이 지금 있는 지역과 그 지역의 환각 씨앗. 사람마다 따로 지역을 넘나드는 원정에서 사람마다 다르다.
+        // 한 방향 진행(모두 같은 지역)에서는 StartRegion이 모두 같은 값으로 채운다.
+        public int regionIndex;
+        public int seed;
     }
 
     // 섞어 둔 신기루 정보. kind는 HiddenValueMask로 섞은 값이다.
@@ -145,12 +149,15 @@ public class HallucinationAuthority : MonoBehaviour
     // 플레이어 번호 → 그 사람의 환각 상태. 최대 8명이라 처음부터 8칸.
     private readonly Dictionary<ulong, PlayerHallucination> players = new Dictionary<ulong, PlayerHallucination>(8);
     private int currentSeed;
+    // 지역마다 한 번 정한 씨앗. 같은 지역에 늦게 들어온 사람도 같은 씨앗에서 (자기 번호로) 배정받는다.
+    private readonly RegionSeedTable regionSeeds = new RegionSeedTable();
     private int nextSightingId = 1;
     private HiddenValueMask kindMask = new HiddenValueMask(1);
     // 지역마다 새로 만들지 않고 재사용하는 보낼 목록 (한 사람씩 채워서 보내고 비운다)
     private readonly HallucinationViewData viewData = new HallucinationViewData();
     // 숨길 수 있는 진짜 함정의 id(realTraps 순서 번호) 목록. 지역을 시작할 때마다 다시 채운다.
     private readonly List<int> hideableTrapIds = new List<int>(16);
+    private readonly List<int> localHideableTrapIds = new List<int>(16); // 내(이 PC 플레이어) 몫의 목록 (디버그 도구용)
 
     // 네트워크 상태를 알려 주는 연결 관리자 (씬에 없으면 혼자 하기만)
     private NetworkSessionLauncher launcher;
@@ -162,9 +169,15 @@ public class HallucinationAuthority : MonoBehaviour
     private bool HasRegions => regionSpots != null && regionSpots.Length > 0;
 
     // 지금 지역의 후보 자리. 여러 지역 맵이 아니면 위의 한 지역 목록.
-    private Transform[] CurrentFakeTrapSpots => HasRegions ? regionSpots[currentRegionIndex].fakeTrapSpots : fakeTrapSpots;
-    private Transform[] CurrentFakeTreasureSpots => HasRegions ? regionSpots[currentRegionIndex].fakeTreasureSpots : fakeTreasureSpots;
-    private Transform[] CurrentFakeFenceSpots => HasRegions ? regionSpots[currentRegionIndex].fakeFenceSpots : null;
+    // 그 지역의 후보 자리 (사람마다 지역이 다를 수 있어서 지역 번호를 받는다)
+    private Transform[] FakeTrapSpotsOf(int region) => HasRegions ? regionSpots[ClampRegion(region)].fakeTrapSpots : fakeTrapSpots;
+    private Transform[] FakeTreasureSpotsOf(int region) => HasRegions ? regionSpots[ClampRegion(region)].fakeTreasureSpots : fakeTreasureSpots;
+    private Transform[] FakeFenceSpotsOf(int region) => HasRegions ? regionSpots[ClampRegion(region)].fakeFenceSpots : null;
+
+    private int ClampRegion(int region)
+    {
+        return Mathf.Clamp(region, 0, regionSpots.Length - 1);
+    }
 
     /// <summary>참가자 PC면 true. 이때는 이 스크립트가 정답을 만들지 않는다 (방장 PC가 만든다).</summary>
     public bool IsClientOnly => launcher != null
@@ -242,13 +255,16 @@ public class HallucinationAuthority : MonoBehaviour
             return; // 참가자 PC는 정답을 만들지 않는다
         }
         currentSeed = seed;
+        regionSeeds.Clear(); // 새 판 또는 모두가 같이 새 지역에 들어갔다: 지역별 씨앗표를 비운다
+        regionSeeds.Set(currentRegionIndex, seed);
         kindMask.Reseed(NewRandomSeed()); // 지역마다 섞는 열쇠도 바꾼다
         lingerRandom = new System.Random(unchecked(seed * 31 + 977)); // 지역에 한 번 만든다 (같은 씨앗이면 같은 결과)
-        CollectHideableTraps();
 
         // foreach는 Dictionary를 돌 때 쓴다. 지역 시작 때 한 번이라 비용 문제는 없다.
         foreach (KeyValuePair<ulong, PlayerHallucination> pair in players)
         {
+            pair.Value.regionIndex = currentRegionIndex;
+            pair.Value.seed = seed;
             PlanAndSend(pair.Key, pair.Value);
         }
         RegionStarted?.Invoke();
@@ -269,6 +285,28 @@ public class HallucinationAuthority : MonoBehaviour
         StartRegion(seed);
     }
 
+    /// <summary>
+    /// 사람마다 따로 지역을 넘나드는 원정: 이 사람이 새 지역에 들어갔다. 그 사람 몫의 환각만 그 지역 기준으로 다시 정한다.
+    /// 지역의 씨앗은 그 지역에 처음 들어간 사람이 정하고, 늦게 들어온 사람도 같은 씨앗을 쓴다
+    /// (같은 지역의 함정·가짜 후보 자리는 같고, 누가 환각에 걸릴지는 사람마다 따로 정해진다).
+    /// 다른 사람의 환각과 전역 이벤트(RegionStarted)는 건드리지 않는다. 서버(방장·혼자) PC에서만 부른다.
+    /// </summary>
+    public void SetPlayerRegion(ulong playerKey, int region)
+    {
+        if (IsClientOnly || !HasRegions || !players.TryGetValue(playerKey, out PlayerHallucination player))
+        {
+            return;
+        }
+        region = ClampRegion(region);
+        if (player.regionIndex == region)
+        {
+            return;
+        }
+        player.regionIndex = region;
+        player.seed = regionSeeds.GetOrCreate(region, fixedSeed != 0 ? fixedSeed : NewRandomSeed());
+        PlanAndSend(playerKey, player);
+    }
+
     /// <summary>여러 지역 맵에서 지금 환각을 정한 지역 번호. 한 지역 맵이면 0.</summary>
     public int CurrentRegionIndex => currentRegionIndex;
 
@@ -281,13 +319,20 @@ public class HallucinationAuthority : MonoBehaviour
         {
             return;
         }
+        bool isNewPlayer = false;
         if (!players.TryGetValue(playerKey, out PlayerHallucination player))
         {
             player = new PlayerHallucination();
             players.Add(playerKey, player);
+            isNewPlayer = true;
         }
         player.sender = sender;
-        CollectHideableTraps();
+        if (isNewPlayer)
+        {
+            // 새로 들어온 사람은 지금 지역의 씨앗으로 시작한다 (사람마다 따로 넘나드는 원정에서는 시작 지역 0)
+            player.regionIndex = currentRegionIndex;
+            player.seed = currentSeed;
+        }
         PlanAndSend(playerKey, player);
     }
 
@@ -511,9 +556,17 @@ public class HallucinationAuthority : MonoBehaviour
     // 한 사람의 정답표를 만들고, 그 사람에게만 "보여 줄 목록"을 보낸다.
     private void PlanAndSend(ulong playerKey, PlayerHallucination player)
     {
+        // 이 사람이 있는 지역의 후보 자리와 숨길 수 있는 함정 (사람마다 지역이 다를 수 있다)
+        int region = player.regionIndex;
+        int seed = player.seed;
+        Transform[] fakeTrapSpotsHere = FakeTrapSpotsOf(region);
+        Transform[] fakeTreasureSpotsHere = FakeTreasureSpotsOf(region);
+        Transform[] fakeFenceSpotsHere = FakeFenceSpotsOf(region);
+        CollectHideableTraps(region);
+
         // 배정 계산에는 "숨길 수 있는 함정" 수만 넘긴다. 결과 번호는 hideableTrapIds의 몇 번째인지를 뜻한다.
-        HallucinationPlan plan = HallucinationPlanner.CreatePlan(HallucinationSeeds.ForPlayer(currentSeed, playerKey),
-            rules, forceMode, hideableTrapIds.Count, Count(CurrentFakeTrapSpots), Count(CurrentFakeTreasureSpots));
+        HallucinationPlan plan = HallucinationPlanner.CreatePlan(HallucinationSeeds.ForPlayer(seed, playerKey),
+            rules, forceMode, hideableTrapIds.Count, Count(fakeTrapSpotsHere), Count(fakeTreasureSpotsHere));
 
         player.phantoms.Clear();
         player.secrets.Clear();
@@ -525,37 +578,43 @@ public class HallucinationAuthority : MonoBehaviour
             // 몇 번째 "숨길 수 있는 함정"인지 → 진짜 함정 id로 바꿔서 보낸다
             viewData.hiddenTrapIds.Add(hideableTrapIds[plan.HiddenRealTrapIndices[i]]);
         }
-        AddSightings(player, plan.FakeTrapSpotIndices, CurrentFakeTrapSpots, SightingKind.Trap);
-        AddSightings(player, plan.FakeTreasureSpotIndices, CurrentFakeTreasureSpots, SightingKind.Treasure);
+        AddSightings(player, plan.FakeTrapSpotIndices, fakeTrapSpotsHere, SightingKind.Trap);
+        AddSightings(player, plan.FakeTreasureSpotIndices, fakeTreasureSpotsHere, SightingKind.Treasure);
         if (plan.IsHallucinating)
         {
             // 가짜 울타리: 환각자 눈에만 길을 막는다. 다른 사람은 그냥 지나간다 (그걸 보고 눈치챌 수 있다).
-            int[] fences = HallucinationPlanner.PickFakeFenceSpots(HallucinationSeeds.ForPlayer(currentSeed, playerKey),
-                Count(CurrentFakeFenceSpots), fakeFenceChance);
-            AddSightings(player, fences, CurrentFakeFenceSpots, SightingKind.Fence);
+            int[] fences = HallucinationPlanner.PickFakeFenceSpots(HallucinationSeeds.ForPlayer(seed, playerKey),
+                Count(fakeFenceSpotsHere), fakeFenceChance);
+            AddSightings(player, fences, fakeFenceSpotsHere, SightingKind.Fence);
 
             // 환각자가 쓸모 있다: 가짜 보물 사이에 진짜 숨은 보물이 섞일 때가 있다
-            int secretSpot = HallucinationPlanner.PickSecretTreasureSpot(HallucinationSeeds.ForPlayer(currentSeed, playerKey),
-                Count(CurrentFakeTreasureSpots), plan.FakeTreasureSpotIndices, secretTreasureChance);
+            int secretSpot = HallucinationPlanner.PickSecretTreasureSpot(HallucinationSeeds.ForPlayer(seed, playerKey),
+                Count(fakeTreasureSpotsHere), plan.FakeTreasureSpotIndices, secretTreasureChance);
             if (secretSpot >= 0)
             {
-                AddSecretTreasure(player, CurrentFakeTreasureSpots[secretSpot]);
+                AddSecretTreasure(player, fakeTreasureSpotsHere[secretSpot]);
             }
         }
         else
         {
             // 정상인의 착시: 가끔 무해한 가짜 함정 하나 (지역에 한 번이라 작은 배열을 만들어도 괜찮다)
-            int misSpot = HallucinationPlanner.PickMisperceptionSpot(HallucinationSeeds.ForPlayer(currentSeed, playerKey),
-                Count(CurrentFakeTrapSpots), normalMisperceptionChance);
+            int misSpot = HallucinationPlanner.PickMisperceptionSpot(HallucinationSeeds.ForPlayer(seed, playerKey),
+                Count(fakeTrapSpotsHere), normalMisperceptionChance);
             if (misSpot >= 0)
             {
-                AddSightings(player, new[] { misSpot }, CurrentFakeTrapSpots, SightingKind.Trap);
+                AddSightings(player, new[] { misSpot }, fakeTrapSpotsHere, SightingKind.Trap);
             }
         }
 
         bool isLocal = player.sender == null;
         // 남의 정답표는 보내고 나면 들고 있지 않는다. 내 몫만 디버그용으로 남긴다.
         player.plan = isLocal ? plan : HallucinationPlan.None;
+        if (isLocal)
+        {
+            // 디버그 도구는 내 몫의 "숨길 수 있는 함정" 목록을 읽는다. 남의 몫을 배정하면서 덮어쓰지 않게 따로 복사해 둔다.
+            localHideableTrapIds.Clear();
+            localHideableTrapIds.AddRange(hideableTrapIds);
+        }
 
         if (isLocal)
         {
@@ -697,7 +756,7 @@ public class HallucinationAuthority : MonoBehaviour
     // 후보 자리 중 그 사람에게서 멀고, 이미 무언가 보이는 자리가 아닌 곳에 가짜 하나를 더한다.
     private bool TryAddFarSighting(PlayerHallucination player, bool treasure, bool hasPosition, Vector3 position)
     {
-        Transform[] spots = treasure ? CurrentFakeTreasureSpots : CurrentFakeTrapSpots;
+        Transform[] spots = treasure ? FakeTreasureSpotsOf(player.regionIndex) : FakeTrapSpotsOf(player.regionIndex);
         if (spots == null || spots.Length == 0)
         {
             return false;
@@ -809,7 +868,7 @@ public class HallucinationAuthority : MonoBehaviour
         viewData.sightings.Add(new Sighting(id, SightingKind.Treasure, spot.position, spot.eulerAngles.y));
     }
 
-    private void CollectHideableTraps()
+    private void CollectHideableTraps(int region)
     {
         hideableTrapIds.Clear();
         if (realTraps == null)
@@ -819,21 +878,21 @@ public class HallucinationAuthority : MonoBehaviour
         for (int i = 0; i < realTraps.Length; i++)
         {
             if (realTraps[i] != null && System.Array.IndexOf(unhideableKinds, realTraps[i].Kind) < 0
-                && IsTrapInCurrentRegion(i))
+                && IsTrapInRegion(i, region))
             {
                 hideableTrapIds.Add(i);
             }
         }
     }
 
-    // 여러 지역 맵이면 이 함정이 지금 지역에 있는지. 한 지역 맵이면 언제나 true.
-    private bool IsTrapInCurrentRegion(int trapId)
+    // 여러 지역 맵이면 이 함정이 그 지역에 있는지. 한 지역 맵이면 언제나 true.
+    private bool IsTrapInRegion(int trapId, int region)
     {
         if (!HasRegions || trapRegionIndices == null || trapId >= trapRegionIndices.Length)
         {
             return true;
         }
-        return trapRegionIndices[trapId] == currentRegionIndex;
+        return trapRegionIndices[trapId] == region;
     }
 
     private static int Count<T>(T[] array)
@@ -869,7 +928,7 @@ public class HallucinationAuthority : MonoBehaviour
     /// <summary>정답표의 "숨긴 함정" 번호(숨길 수 있는 함정 중 몇 번째)를 진짜 함정 id로 바꾼다.</summary>
     public int DebugHiddenTrapId(int planIndex)
     {
-        return hideableTrapIds[planIndex];
+        return localHideableTrapIds[planIndex];
     }
     public int DebugCurrentSeed => currentSeed;
 
