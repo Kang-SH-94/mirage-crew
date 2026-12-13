@@ -149,6 +149,9 @@ public static class RewardSystemBuilder
         // 누구나 쓰는 방해 행동 "몰래 배낭 뒤지기" (2명 이상 판에서만 생긴다: 남의 대원이 있어야 한다)
         PickpocketAuthority pickpocket = systemObject.AddComponent<PickpocketAuthority>();
         EditorAssetUtility.SetReference(pickpocket, "rewards", authority);
+        // 멀티에서 죽어도 끝이 아니다: 쓰러진 대원의 배낭을 뒤질 수 있다 (시체 뒤지기 서버 역할)
+        CorpseLootAuthority corpseLoot = systemObject.AddComponent<CorpseLootAuthority>();
+        EditorAssetUtility.SetReference(corpseLoot, "rewards", authority);
         // 오래 머물면 손해: 짙어지는 신기루 + 가라앉는 보물 (시간 제한·피해 없는 약한 압박)
         RegionLingerPressure linger = systemObject.AddComponent<RegionLingerPressure>();
         EditorAssetUtility.SetReference(linger, "rewards", authority);

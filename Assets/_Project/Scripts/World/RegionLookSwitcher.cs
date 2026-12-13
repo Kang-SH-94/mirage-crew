@@ -25,6 +25,8 @@ public class RegionLookSwitcher : MonoBehaviour
     {
         [Tooltip("개발용 표시 이름 (화면 왼쪽 위 상태 글자에만 쓰인다)")]
         public string debugName;
+        [Tooltip("이 지역에서 틀 배경음악 테마 이름 (menu/camp 제외: canyon, cave, dungeon, ruins, salt, bog, mine). 비워 두면 지역 번호로 정한다 (옛 씬 호환)")]
+        public string musicTheme;
         [Tooltip("TestMapMaterials.AllSlots 순서의 머티리얼 목록")]
         public Material[] slotMaterials;
         [Tooltip("하늘 머티리얼")]
@@ -72,6 +74,9 @@ public class RegionLookSwitcher : MonoBehaviour
     /// <summary>지역 분위기가 바뀔 때 새 지역 번호를 알린다. 음악·환경음·발소리 바닥이 따라 바뀐다.</summary>
     public static event Action<int> RegionChanged;
 
+    /// <summary>지금 입혀진 지역의 배경음악 테마 이름 (static). 지역 번호는 씬마다 달라서, 소리 담당은 번호 대신 이 이름을 본다. 없으면 빈 글자.</summary>
+    public static string ActiveTheme { get; private set; } = "";
+
     // Play를 다시 누를 때 지난 판의 값과 등록 목록을 비운다. (에디터에서 "도메인 다시 불러오기"를 끈 경우에도 안전하게)
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatics()
@@ -79,6 +84,7 @@ public class RegionLookSwitcher : MonoBehaviour
         LanternNeeded = false;
         LanternNeedChanged = null;
         ActiveRegion = -1;
+        ActiveTheme = "";
         RegionChanged = null;
     }
 
@@ -176,6 +182,7 @@ public class RegionLookSwitcher : MonoBehaviour
         RegionLook look = regions[regionIndex];
         currentRegion = regionIndex;
         ActiveRegion = regionIndex;
+        ActiveTheme = look.musicTheme ?? ""; // 알림보다 먼저 넣는다: 받는 쪽이 바로 읽는다
         RegionChanged?.Invoke(regionIndex);
 
         SwapMaterials(look.slotMaterials);

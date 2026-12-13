@@ -226,7 +226,9 @@ public class InteractionPromptView : MonoBehaviour
         }
         if (key == HeldKey)
         {
-            chips[0].Show(interactKeyName, false, true, Localization.Get("interact.held.bag"));
+            // 가방에 넣기는 E를 한 번 누르면 바로 된다 (HeldLoot). 고리(hold=true)를 켜면 "길게 눌러야 하나" 싶은데 진행이 없어 보인다
+            // (테스트 지적 2026-12-13: "게이지 표시가 있는데 진행은 없고 바로 넣어져"). 그래서 고리 없이 보여 준다.
+            chips[0].Show(interactKeyName, false, false, Localization.Get("interact.held.bag"));
             chips[1].Show(null, true, false, Localization.Get("interact.held.throw"));
             chips[2].Show("Q", false, false, Localization.Get("interact.held.drop"));
             return;

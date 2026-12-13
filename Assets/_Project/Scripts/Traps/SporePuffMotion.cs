@@ -42,6 +42,10 @@ public class SporePuffMotion : TrapMotion
 
     public override bool UsesStrikeZone => true;
 
+    // 구름이 짙은 동안(머무는 시간의 절반 남짓)은 나중에 걸어 들어온 사람도 느려진다. 처음 터질 때 한 번만 검사하면
+    // 구름 속으로 들어가도 아무 일이 없어서, 눈에 보이는 구름과 효과가 어긋났다 (테스트 지적: 포자 효과를 알 수 없음).
+    public override float StrikeWindow => flatTime * 0.55f;
+
     private Vector3 puffballRestScale;
 
     protected override void Awake()

@@ -236,7 +236,7 @@ public static class WideCaveRegionBuilder
     // 종류를 섞는다 (전부 가시 발판이면 "덮개만 보면 된다"로 외운다):
     //   - 이빨 덫: 막다른 굴 상자 앞 두 곳. 욕심내 상자로 달려간 사람이 묶여 있는 동안 다른 사람이 상자를 연다.
     //   - 포자 버섯: 긴 굴 가운데 두 곳. 터지면 굴이 연기로 막혀, 앞사람이 무엇을 줍는지 뒷사람이 못 본다.
-    //     같은 모양의 안 터지는 버섯 무리(PuffballPatch)를 근처와 다른 굴에도 둬서 "버섯 = 함정"으로 외울 수 없게 한다.
+    //     (안 터지는 가짜 버섯 무리는 없앴다: 테스트 후 사용자 결정. 모든 포자 버섯은 진짜 함정이다)
     //   - 굴러오는 바위·벽 창은 넓은 둔덕·돌벽이 필요해 좁은 굴에는 두지 않는다.
     private static Trap[] BuildTraps(Transform root, CaveTunnelKit kit, TestMapMaterials materials, CaveTunnelKit.Tunnel main,
         CaveTunnelKit.Tunnel crystal, CaveTunnelKit.Tunnel west, CaveTunnelKit.Tunnel loop, CaveTunnelKit.Tunnel deep)
@@ -256,15 +256,6 @@ public static class WideCaveRegionBuilder
         AddTrap(plans, kit, deep, 28f, 0.2f, TrapKind.SpikePlate);
         Trap[] traps = WideTrapMix.Build(root, materials, plans, true);
 
-        // 안 터지는 버섯 무리: 진짜 포자 버섯 3~4m 곁에 하나씩 + 다른 굴 셋 (보물·가짜 함정 자리와 2m 넘게 떨어진 곳)
-        Transform decoys = new GameObject("PuffballPatches").transform;
-        decoys.SetParent(root, false);
-        AddDecoy(decoys, materials, kit, main, 86f, 1.0f);
-        AddDecoy(decoys, materials, kit, main, 178.5f, -1.0f);
-        AddDecoy(decoys, materials, kit, main, 120f, -1.0f);
-        AddDecoy(decoys, materials, kit, loop, 30f, 0.9f);
-        AddDecoy(decoys, materials, kit, deep, 16f, -0.9f);
-        NatureDecorator.MarkStatic(decoys.gameObject);
         return traps;
     }
 
@@ -283,12 +274,6 @@ public static class WideCaveRegionBuilder
             yaw = WideTrapMix.YawToward(new Vector2(here.x, here.z), new Vector2(ahead.x, ahead.z));
         }
         plans.Add(new WideTrapMix.Plan(kind, here, yaw));
-    }
-
-    private static void AddDecoy(Transform parent, TestMapMaterials materials, CaveTunnelKit kit, CaveTunnelKit.Tunnel tunnel, float distance, float lateral)
-    {
-        Vector3 spot = kit.PointAt(tunnel, distance, lateral);
-        ExtraTrapShapes.BuildDecoyPuffballs(parent, materials, spot, distance * 23f, true);
     }
 
     // 벽 밑 석순·바위 덩어리: 굴마다 약 11m 간격으로 양쪽 벽을 번갈아. 보물·상자 자리 4m 안은 비운다.

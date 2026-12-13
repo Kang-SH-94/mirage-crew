@@ -73,6 +73,9 @@ public class DamageVignette : MonoBehaviour
     private float hitTime = -100f;  // 마지막으로 맞은 시각
     private bool isLowHealth;
     private bool isDowned;
+    [SerializeField, Range(1f, 2f), Tooltip("유령일 때 가장자리 효과를 화면 밖으로 밀어내는 배율. 클수록 효과가 바깥 테두리에만 남는다 (화면을 덜 가린다)")]
+    private float ghostEdgeScale = 1.45f;
+
     private bool isGhost; // 쓰러진 뒤 몸을 떠나 유령으로 돌아다니는 중
     private float currentAlpha;
     private Color currentColor;
@@ -140,12 +143,14 @@ public class DamageVignette : MonoBehaviour
     private void OnBecameGhost()
     {
         isGhost = true;
+        image.rectTransform.localScale = Vector3.one * ghostEdgeScale; // 이미지를 키우면 투명한 가운데가 넓어진다
     }
 
     private void OnRespawned()
     {
         isDowned = false;
         isGhost = false;
+        image.rectTransform.localScale = Vector3.one;
         hitTime = -100f;
     }
 

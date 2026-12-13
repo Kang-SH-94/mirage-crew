@@ -63,6 +63,7 @@ public class ItemUser : MonoBehaviour
     // 다음에 심리전 도구를 쓸 수 있는 시각 (화면 쪽 대기)
     private float nextSignalTime;
 
+    private LanternRaise heldLantern; // 손에 든 랜턴 (빛먹이에게 꺼졌는지 보고 다시 켠다)
     private InputAction lanternAction; // 랜턴 키 (Update에서 처음 한 번 찾는다)
     private InputAction hotbarLanternAction; // 단축키 칸 1번 (Update에서 처음 한 번 찾는다)
 
@@ -70,6 +71,7 @@ public class ItemUser : MonoBehaviour
     // Awake/OnDestroy에서 등록·해제한다 (지역 분위기가 바뀔 때만 불리므로 매 프레임 비용이 없다).
     private void Awake()
     {
+        heldLantern = GetComponentInChildren<LanternRaise>(true); // 한 번만 찾는다 (없으면 null: 다시 켜기만 빠진다)
         RegionLookSwitcher.LanternNeedChanged += OnLanternNeedChanged;
     }
 
@@ -222,6 +224,12 @@ public class ItemUser : MonoBehaviour
         CrewLantern lantern = lanternFuel != null ? lanternFuel.Lantern : null;
         if (lantern == null || (health != null && health.IsDead))
         {
+            return;
+        }
+        // 빛먹이에게 불을 먹혀 꺼진 랜턴은 키를 누르면 넣는 게 아니라 다시 켠다 (사용자 요청: 다시 켜는 동작)
+        if (lantern.IsPlayerOn && heldLantern != null && heldLantern.IsDarkFromSwarm && heldLantern.Relight())
+        {
+            inventory.ShowNotice("lantern.relit");
             return;
         }
         lantern.SetPlayerOn(!lantern.IsPlayerOn);
