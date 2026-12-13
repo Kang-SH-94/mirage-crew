@@ -26,6 +26,8 @@ public static class HudSprites
     public const string Stone = "hud_stone";
     public const string Wood = "hud_wood";
     public const string Gem = "hud_gem";
+    public const string MouseLeft = "hud_mouse_left"; // 마우스 (왼쪽 버튼이 밝다) = "클릭"
+    public const string Ring = "hud_ring";            // 길게 누르기 고리 (Image Filled 원형으로 채운다)
 
     // 코드로 그리는 결과물이라 git에 올리지 않는 Textures/Generated 아래에 둔다 (.gitignore).
     // 예전 Art/UI/Hud는 .gitignore에 없어 Build 뒤 GitHub Desktop 변경 목록에 그림 파일이 떴다 (2026-12-13 테스트).
@@ -95,6 +97,10 @@ public static class HudSprites
                 return Render(IconSize, IconSize, (x, y) => WoodShape(x, y));
             case Gem:
                 return Render(IconSize, IconSize, (x, y) => GemShape(x, y));
+            case MouseLeft:
+                return Render(IconSize, IconSize, (x, y) => MouseShape(x, y));
+            case Ring:
+                return Render(IconSize, IconSize, (x, y) => RingShape(x, y));
         }
         throw new ArgumentException("[HudSprites] 알 수 없는 그림 이름: " + name);
     }
@@ -159,6 +165,32 @@ public static class HudSprites
     private static readonly Color GemShade = new Color(0.40f, 0.58f, 0.62f);
     private static readonly Color FlagColor = new Color(0.86f, 0.58f, 0.44f);
     private static readonly Color PoleColor = new Color(0.82f, 0.76f, 0.66f);
+
+    private static readonly Color MouseBody = new Color(0.30f, 0.25f, 0.21f);
+    private static readonly Color MouseLine = new Color(0.93f, 0.88f, 0.78f);
+    private static readonly Color MouseButton = new Color(0.95f, 0.82f, 0.50f);
+
+    // 마우스: 세로로 긴 둥근 몸 + 위쪽 가운데 가르는 선 + 왼쪽 버튼만 밝은 색 ("왼쪽을 누른다")
+    private static Color MouseShape(float x, float y)
+    {
+        float u = (x - 0.5f) / 0.30f;
+        float v = (y - 0.48f) / 0.42f;
+        float d = u * u + v * v;
+        if (d > 1f) return Color.clear;
+        if (d > 0.78f) return MouseLine;                               // 테두리
+        bool upper = y > 0.55f;
+        if (upper && Mathf.Abs(x - 0.5f) < 0.025f) return MouseLine;     // 버튼 가르는 선
+        if (upper && y < 0.57f) return MouseLine;                       // 버튼 아래 가로선
+        if (upper && x < 0.5f) return MouseButton;                      // 왼쪽 버튼
+        return MouseBody;
+    }
+
+    // 고리: 가운데가 빈 원. Image Filled(원형)로 진행만큼만 보이게 한다
+    private static Color RingShape(float x, float y)
+    {
+        float d = Vector2.Distance(new Vector2(x, y), new Vector2(0.5f, 0.5f));
+        return d < 0.48f && d > 0.40f ? Color.white : Color.clear;
+    }
 
     private static Color HeartShape(float x, float y)
     {
