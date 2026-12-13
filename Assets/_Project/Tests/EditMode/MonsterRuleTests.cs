@@ -264,4 +264,13 @@ public class MonsterRuleTests
         Assert.AreEqual(0f, MonsterRuleMath.CrouchLegSplayDegrees(0f, legLength));
         Assert.AreEqual(90f, MonsterRuleMath.CrouchLegSplayDegrees(1f, legLength), 0.001f); // 다리보다 더 낮추면 바닥에 눕는 각도까지만
     }
+
+    [Test]
+    public void StoneRestsOnlyOnGroundLikeSurface()
+    {
+        Assert.IsTrue(MonsterRuleMath.StoneCanRest(true, 1f, 0.4f), "땅에 떨어진 돌은 남는다");
+        Assert.IsFalse(MonsterRuleMath.StoneCanRest(true, 0f, 0.4f), "수직 벽에 맞은 돌은 사라진다");
+        Assert.IsFalse(MonsterRuleMath.StoneCanRest(true, -1f, 0.4f), "천장에 맞은 돌은 사라진다");
+        Assert.IsFalse(MonsterRuleMath.StoneCanRest(false, 1f, 0.4f), "어디에도 안 닿고 시간이 다 된 돌은 사라진다");
+    }
 }
