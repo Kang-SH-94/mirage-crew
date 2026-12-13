@@ -253,9 +253,31 @@ public class ItemUser : MonoBehaviour
             case ItemKind.WoodPiece:
                 inventory.ShowNotice("item.woodHint");
                 return false;
+            case ItemKind.RelicMask:
+            case ItemKind.RelicStarDisc:
+                return UseRelic(kind);
             default:
                 return false;
         }
+    }
+
+    // 가방의 작은 유물을 꺼내 바친다. 야영지 안에서만 된다 (캠프 위치는 공개 정보라 이유를 알려 줘도 된다).
+    private bool UseRelic(ItemKind kind)
+    {
+        PlayerInteractor interactor = GetComponent<PlayerInteractor>(); // 가방 창의 [사용]을 누를 때만 불린다 (매 프레임 아님)
+        if (interactor == null || inventory.Data.GetCount(kind) <= 0)
+        {
+            return false;
+        }
+        if (HeavyRelic.TryDeliverStashed(interactor, kind, out string failNoticeKey))
+        {
+            return true;
+        }
+        if (failNoticeKey != null)
+        {
+            inventory.ShowNotice(failNoticeKey);
+        }
+        return false;
     }
 
     private bool UseLanternOil()

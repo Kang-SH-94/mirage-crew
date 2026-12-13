@@ -18,8 +18,13 @@ public static class BagLootSlots
     {
         int slot = 0;
         int hidden = 0;
-        for (int value = ItemKindInfo.FirstLoot; value <= ItemKindInfo.LastLoot; value++)
+        // 보물(4~7) 다음에 작은 유물(14~15)을 이어 채운다. 유물도 보물 칸을 차지하지만 팔 수는 없다
+        for (int value = ItemKindInfo.FirstLoot; value <= ItemKindInfo.LastRelic; value++)
         {
+            if (value > ItemKindInfo.LastLoot && value < ItemKindInfo.FirstRelic)
+            {
+                value = ItemKindInfo.FirstRelic; // 8~13은 도구라 건너뛴다
+            }
             ItemKind kind = (ItemKind)value;
             int count = data.GetCount(kind);
             for (int i = 0; i < count; i++)

@@ -110,7 +110,7 @@ public class InventoryStripView : MonoBehaviour
         // 보물은 종류와 상관없이 합쳐서 센다 (자세한 목록은 가방 창)
         if (lootText != null)
         {
-            lootText.text = string.Format(Localization.Get("hud.lootLine"), inventory.Data.GetLootTotal(), inventory.Data.LootCapacity);
+            lootText.text = string.Format(Localization.Get("hud.lootLine"), inventory.Data.GetSackTotal(), inventory.Data.LootCapacity);
         }
         ShowFuel();
         if (hintText != null)
