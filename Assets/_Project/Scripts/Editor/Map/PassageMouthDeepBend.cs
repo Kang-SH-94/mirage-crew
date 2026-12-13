@@ -10,7 +10,7 @@
 //
 // 모양 (좌표 = 굴 입구 바닥 가운데 기준, +Z = 굴 안쪽, 왼쪽 = -X):
 //   곧은 굴 끝(z = depth, 바닥 -DescentDepth)에서 같은 단면(PassageMouthBuilder.InnerOutline)으로 이어
-//   반지름 TurnRadius로 TurnDegrees만큼 왼쪽으로 돌고, TailLength만큼 곧게 간 뒤 어둠 판으로 끝난다.
+//   반지름 TurnRadius로 TurnDegrees만큼 왼쪽으로 돌고, TailLength만큼 곧게 간 뒤 바위로 닫힌다 (끝은 주변광이 거의 안 들어 어둡다).
 //   그동안 바닥은 ExtraDrop만큼 더 내려간다. 바깥 껍질도 닫아서 어느 쪽에서 봐도 구멍이 없다 (CLAUDE.md 11번: 닫힌 메시).
 //   원정 맵은 통로 상자(굴 안 0.6 지점)에서 넘어가지만, 넓은 테스트 맵에서는 사람이 꺾인 굴 끝까지 걸어 들어온다.
 //   그래서 메시 충돌체를 둔다: 벽을 뚫고 나가 굴 바깥 빈 곳(검은 틈)으로 빠지지 않고, 바닥을 밟고 걷는다 (2026-12-13 테스트).
@@ -31,9 +31,11 @@ public static class PassageMouthDeepBend
     private const float OuterScaleY = 1.3f;
     private const float OuterFloorDepth = 1.2f; // 바깥 껍질 바닥은 굴 바닥보다 이만큼 아래 (밑이 비어 보이지 않게)
     private const float RopeBelowCeiling = 0.06f;
+    // 칸마다 받는 주변광 비율: 바깥 껍질 1, 안쪽 벽 = 곧은 굴 안쪽 두 번째 단계와 같게(이음매에서 밝기가 안 끊기게), 끝 = 거의 0
+    private static readonly float[] BendAmbientFractions = { 1f, 0.45f, 0.05f };
 
     /// <param name="turn">-1 = 왼쪽으로 꺾임(기본), +1 = 오른쪽. 굴 옆에 다른 지형(구덩이 등)이 붙은 쪽은 피한다.</param>
-    public static void Build(Transform root, string name, TestMapMaterials materials, Material rock, Material darkness, float depth, int seed, float turn = -1f)
+    public static void Build(Transform root, string name, TestMapMaterials materials, Material rock, float depth, int seed, float turn = -1f)
     {
         List<Vector3> centers = new List<Vector3>();
         List<Vector3> forwards = new List<Vector3>();
@@ -42,12 +44,9 @@ public static class PassageMouthDeepBend
         Mesh mesh = BuildMesh(name + (turn > 0f ? "_R" : ""), centers, forwards, seed);
         GameObject body = new GameObject("DeepBend");
         body.transform.SetParent(root, false);
-        body.AddComponent<MeshFilter>().sharedMesh = mesh;
-        // 칸 0 = 바깥 바위, 1 = 안쪽 어두운 바위 (등불 빛만 받아 보인다), 2 = 끝의 어둠
-        body.AddComponent<MeshRenderer>().sharedMaterials = new[]
-        {
-            rock, PassageMouthBuilder.GetShadedRock(rock, PassageMouthBuilder.ShadeBrightness[0]), darkness,
-        };
+        // 칸 0 = 바깥 바위, 1 = 안쪽 벽 (등불 빛을 받고 주변광은 조금만), 2 = 끝 (주변광이 거의 안 듦).
+        // 모두 같은 바위 재질이다. 어둠은 빛으로 만든다 (CLAUDE.md 11번, AmbientShade).
+        AmbientShadeParts.Build(body.transform, mesh, rock, BendAmbientFractions);
         body.AddComponent<MeshCollider>().sharedMesh = mesh;
 
         BuildTimberFrames(root, materials, depth);
@@ -253,7 +252,7 @@ public static class PassageMouthDeepBend
                 outerRing[k, 0], outerRing[k, count - 1], outerRing[k + 1, count - 1], outerRing[k + 1, 0], Vector3.down);
         }
 
-        // 끝: 안쪽은 어둠 판(굴 안을 본다), 바깥은 바위 부채꼴(밖을 본다). 둘 다 바닥 조각까지 빠짐없이 닫는다.
+        // 끝: 안쪽은 바위 면(굴 안을 본다, 주변광이 거의 안 드는 칸), 바깥은 바위 부채꼴(밖을 본다). 둘 다 바닥 조각까지 빠짐없이 닫는다.
         int last = rings - 1;
         Vector3 forwardEnd = forwards[last];
         Vector3 innerCenter = centers[last] + Vector3.up * ((PassageMouthBuilder.InnerWallHeight + PassageMouthBuilder.InnerArchHeight) * 0.5f);
