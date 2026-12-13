@@ -336,7 +336,7 @@ public static class WideSporeBogRegionBuilder
         for (int i = 0; i < spots.Count; i++)
         {
             result[i] = TrapPlacer.Place(kinds[i], "Trap_" + (i + 1) + "_" + kinds[i], traps, supports, m,
-                WideRegionKit.Ground(spots[i]), yaws[i]);
+                WideRegionKit.Ground(spots[i]), yaws[i], pathDistance: (x, z) => WideRegionKit.DistanceFromPaths(paths, x, z, out _));
         }
 
         // 그냥 버섯 무리 10곳: 포자 함정 근처 셋, 길가 일곱 (버섯 = 함정으로 외울 수 없게)

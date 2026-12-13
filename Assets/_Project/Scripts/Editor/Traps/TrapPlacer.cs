@@ -12,6 +12,7 @@
 //   - 이빨 덫: 보물·상자 바로 앞, 좁은 길목. 욕심낸 사람이 묶인다.
 //   - 굴러오는 바위: 한 줄로 걷게 되는 길. 줄(루트)에서 앞쪽 3.5m가 맞는 띠. 왼쪽(-X) 6m에 둔덕이 들어갈 빈 땅이 필요하다.
 //   - 벽 창: 길 오른쪽(+X)에 벽이 설 자리. 발판에서 앞쪽 3.2m가 맞는 띠.
+//   종류별 놓는 자리 규칙은 TrapPlacementRules(숫자)와 TrapGate(적용)에 있다 (CLAUDE.md 11번 "함정 배치").
 //   - 포자 버섯: 시야가 가려지는 굽은 길, 갈림길. 함정 아닌 버섯 무리도 근처에 같이 두면 외워서 피할 수 없다.
 // =============================================================================
 using UnityEngine;
@@ -21,9 +22,12 @@ public static class TrapPlacer
     /// <summary>
     /// 진짜 함정을 worldPosition(땅 위 점)에 yaw(도) 방향으로 놓는다. 앞(+Z) = 길이 이어지는 방향.
     /// traps: 함정 루트를 넣을 부모 (환각이 숨기는 쪽). supports: 받침을 넣을 부모 (늘 보이는 쪽).
+    /// bait: 미끼(보물·상자) 자리. pathDistance: 레이아웃의 "길까지 거리" 함수. 둘 다 배치 규칙(TrapGate)이 쓴다.
+    /// applyPlacementRules: false면 규칙을 건너뛴다 (함정 전시장처럼 일부러 한가운데 놓는 곳).
     /// </summary>
     public static Trap Place(TrapKind kind, string name, Transform traps, Transform supports, TestMapMaterials materials,
-        Vector3 worldPosition, float yaw, bool indoor = false)
+        Vector3 worldPosition, float yaw, bool indoor = false, Vector2? bait = null,
+        System.Func<float, float, float> pathDistance = null, bool applyPlacementRules = true)
     {
         if (DependsOnTestMapLayout(kind))
         {
@@ -41,6 +45,11 @@ public static class TrapPlacer
         Transform support = TrapShapeBuilder.CreateSupport(kind, shape, supports, materials);
         Trap trap = TrapShapeBuilder.AddRealTrap(shape, kind);
         TrapShapeBuilder.LinkSupport(trap, support);
+        if (applyPlacementRules)
+        {
+            // 종류별 배치 규칙: 열린 땅이면 바위로 길목·둥지를 만든다 (함정 전시장은 끈다)
+            TrapGate.Apply(kind, name, shape.transform.position, yaw, bait, pathDistance, indoor, shape.transform, supports, materials);
+        }
         return trap;
     }
 
