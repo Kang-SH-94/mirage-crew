@@ -1558,15 +1558,22 @@ public class RewardAuthority : MonoBehaviour
     /// 원정 실패 뒤 처음부터 다시 할 때: 혼자 하기면 돈·상자·유물을 처음 상태로 되돌린다.
     /// 방 안(방장·참가자)에서는 아무것도 하지 않는다. 모두에게 맞춰 보낼 방법은 아직 없다 (LATER.md "로비 → 새 판 시작 흐름").
     /// </summary>
-    public void RestartSoloRun()
+    public bool RestartSoloRun()
     {
         if (clientMode || remoteChannels.Count > 0)
         {
-            return;
+            return false;
         }
         CreateLedger();
         world.ResetAll();
         SetLocalMoney(0);
+        // 장부(서버 역할)가 새로 만들어졌으니 내 가방도 같이 비운다.
+        // 안 비우면 가방엔 원석이 남는데 장부엔 없어서, 저울지기가 "팔 보물이 없다"며 사 주지 않는다 (나무 조각·돌도 그대로 남던 버그).
+        if (PlayerInventory.Local != null)
+        {
+            PlayerInventory.Local.ResetForNewRun();
+        }
+        return true;
     }
 
     /// <summary>

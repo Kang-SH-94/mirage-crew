@@ -200,6 +200,7 @@ public static class WideInteriorSceneBuilder
                 MirageHeatBuilder.Build(wide.heatRoute, player, hud, null);
             }
         }
+        WideSceneSetup.AddSoloRestart(player); // 혼자 하기에서 유령이 되면 처음부터 다시 시작
         HudStyle.ApplyFontToAll(hud);
 
         // 8) 자동 검사 (넓은 협곡과 같은 순서): 겹침 → 보호 구역·길 걷기 → 메시 구멍 → 보물 자리 → 지역 점검
@@ -229,6 +230,7 @@ public static class WideInteriorSceneBuilder
         AssetDatabase.SaveAssets();
         TestMapBuilder.EnsureSceneMetaWithFixedGuid(scenePath, sceneGuid);
         EditorSceneManager.SaveScene(scene, scenePath);
+        WideSceneSetup.RegisterInBuildSettings(scenePath);
         Debug.Log("[넓은 지역] 씬을 만들었습니다 (씨앗 " + seed + "): " + scenePath + "  Play 버튼을 눌러 보세요.");
     }
 
