@@ -35,6 +35,9 @@ public class MonsterView : MonoBehaviour
     [SerializeField, Tooltip("사라질 때(굴로 숨기, 신기루 흩어짐) 걸리는 시간 (초). 번쩍이지 않고 천천히 줄어든다")]
     private float vanishSeconds = 0.6f;
 
+    [SerializeField, Tooltip("빛먹이 무리만: 화로 불에 타 사라질 때 튀는 불티 (몸 부모 밖에 있어 몸이 사라져도 남는다). 다른 몬스터는 비워 둔다")]
+    private ParticleSystem burnEffect;
+
     [SerializeField, Tooltip("자세 계산에 쓰는 빠르기 상한 (m/s). 순간이동한 프레임에 다리가 미친 듯이 도는 것을 막는다")]
     private float maxAnimatedSpeed = 14f;
 
@@ -57,6 +60,12 @@ public class MonsterView : MonoBehaviour
     /// 상태가 바뀔 때만 불려 매 프레임 비용은 없다.
     /// </summary>
     public static event System.Action<MonsterKind, Vector3> LocalActStarted;
+
+    /// <summary>
+    /// 내 화면의 빛먹이 무리가 화로 불에 날아들어 타 버렸다 (위치). 안내 글(MonsterNoticeView)이 듣는다.
+    /// 화면에 보이는 일만 알리므로 숨은 정보가 새지 않는다. 무리가 사라지는 순간 한 번만 불린다.
+    /// </summary>
+    public static event System.Action<Vector3> LocalSwarmBurned;
 
     /// <summary>가짜 풀에서 빌려 쓰는 중이면 그 번호. 진짜 몬스터나 빈 몸이면 -1.</summary>
     public int FakeId { get; set; } = -1;
@@ -109,6 +118,10 @@ public class MonsterView : MonoBehaviour
         if (newState == MonsterState.Gone)
         {
             vanishTimer = vanishSeconds; // 천천히 줄어들며 사라진다
+            if (!hidden && kind == MonsterKind.LightEaters && FireBrazier.AnyLitNear(position + Vector3.up, BurnCheckRadius))
+            {
+                PlayBurn(position); // 불에 날아들어 탔다 (화로 곁에서 사라졌다). 상태가 바뀔 때 한 번만 찾는다
+            }
         }
         else if (hidden || vanishTimer > 0f)
         {
@@ -145,6 +158,19 @@ public class MonsterView : MonoBehaviour
         if (sound != null)
         {
             AudioDirector.PlaySfx(sound, position, 0.9f);
+        }
+    }
+
+    // 화로 불꽃에서 이 거리 안에서 사라졌으면 "불에 탔다"로 본다 (무리는 불꽃 둘레 2m 안에서 탄다)
+    private const float BurnCheckRadius = 3f;
+
+    private void PlayBurn(Vector3 position)
+    {
+        AudioDirector.PlaySfx(SfxNames.SwarmBurn, position, 0.9f);
+        LocalSwarmBurned?.Invoke(position);
+        if (burnEffect != null)
+        {
+            burnEffect.Play(); // 한 번 터지는 불티 (반복 없음)
         }
     }
 

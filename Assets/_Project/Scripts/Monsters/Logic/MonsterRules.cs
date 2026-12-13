@@ -117,23 +117,37 @@ public class GoatRules
 [Serializable]
 public class LightEaterRules
 {
-    [Tooltip("이 거리 안의 랜턴 불빛을 느끼고 몰려온다")]
+    [Tooltip("이 거리 안의 켜진 랜턴 불빛을 느끼고 몰려온다. 맨손(불빛 없음)은 느끼지 못한다")]
     public float senseRadius = 12f;
-    [Tooltip("몰려가는 속도")]
+    [Tooltip("랜턴을 들어 올리면 빛이 넓게 퍼져 이 배수만큼 더 멀리서 알아챈다 (1.6 = 12m → 19m)")]
+    public float raisedSenseMultiplier = 1.6f;
+    [Tooltip("몰려가는 속도. 걷기(4)보다 느려서 랜턴을 넣고 걸어가면 떨칠 수 있다")]
     public float swarmSpeed = 3.2f;
-    [Tooltip("들어 올린 랜턴이 이 거리 안에 있으면 물러난다")]
+    [Tooltip("(예전 값, 쓰지 않음) 들어 올린 랜턴에 물러나던 거리. 이제 들어 올리면 오히려 더 끌린다")]
     public float repelRadius = 6f;
-    [Tooltip("물러나는 속도")]
+    [Tooltip("배불러 흩어질 때·돌에 맞아 흩어질 때 속도")]
     public float fleeSpeed = 4.5f;
     [Tooltip("이 거리 안에 닿으면 랜턴 유리에 달라붙어 불을 덮는다 (맨손이면 문다)")]
-    public float contactRadius = 1.4f;
+    public float contactRadius = 1.1f;
     [Tooltip("랜턴이 꺼져 있는 시간")]
     public float snuffSeconds = 8f;
     [Tooltip("맨손일 때 닿으면 무는 피해 (작게). 랜턴을 들었으면 피해 없이 불만 덮는다")]
     public int damage = 5;
-    [Tooltip("랜턴을 꺼뜨린 뒤, 또는 돌에 맞은 뒤 흩어져 있는 시간")]
+    [Tooltip("돌에 맞은 뒤 흩어져 있는 시간")]
     public float scatterSeconds = 5f;
-    [Tooltip("집에서 이만큼까지만 따라온다")]
+    [Tooltip("빛을 먹은 뒤 배불러 쉬는 시간 (초). 이 동안은 불빛이 있어도 오지 않는다. 길게 둬서 자꾸 다시 덮치지 않게 한다")]
+    public float restAfterFeedSeconds = 25f;
+    [Tooltip("빛을 먹은 뒤 몸이 빛나는 시간 (초). 서서히 어두워진다")]
+    public float glowSeconds = 20f;
+    [Tooltip("쫓던 불빛이 꺼지면(랜턴을 넣으면) 마지막 불빛 자리를 맴도는 시간 (초). 그 사이 다시 켜면 바로 덮친다")]
+    public float searchSeconds = 6f;
+    [Tooltip("켜진 화로 불이 이 거리 안에 있으면 무엇보다 먼저 불로 날아든다")]
+    public float fireLureRadius = 22f;
+    [Tooltip("불로 날아드는 속도 (불에는 더 세게 끌린다)")]
+    public float fireLureSpeed = 4.2f;
+    [Tooltip("불꽃에 이 거리까지 닿으면 타 버린다 (영원히 사라짐)")]
+    public float burnRadius = 0.9f;
+    [Tooltip("집에서 이만큼까지만 따라온다 (불로 날아들 때는 상관없다)")]
     public float leashRadius = 18f;
     [Tooltip("집 근처를 떠도는 반지름")]
     public float wanderRadius = 3f;

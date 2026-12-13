@@ -66,6 +66,8 @@ public static class SfxNames
     public const string GoatStomp = "monster_goat_stomp";
     public const string GoatRam = "monster_goat_ram";
     public const string SwarmSnuff = "monster_swarm_snuff";
+    public const string SwarmBurn = "monster_swarm_burn";   // 빛먹이 무리가 화로 불에 타 버림
+    public const string BrazierLight = "brazier_light";     // 꺼진 화로에 불이 붙음
     public const string StatueGrind = "monster_statue_grind";
     public const string MimicChomp = "monster_mimic_chomp";
     public const string StoneThrow = "stone_throw";

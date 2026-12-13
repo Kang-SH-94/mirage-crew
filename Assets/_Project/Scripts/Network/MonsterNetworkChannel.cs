@@ -1,10 +1,10 @@
 // =============================================================================
 // MonsterNetworkChannel.cs
 // 역할: 몬스터와 도구(돌, 랜턴)를 네트워크로 주고받는 "한 사람 전용 통로".
-//   그 사람 → 방장: "돌을 여기서 이렇게 던졌어요", "흉내 상자 열어요", "비틀어 여는 중/손 뗐어요", "돈 주머니 주워요"
+//   그 사람 → 방장: "돌을 여기서 이렇게 던졌어요", "흉내 상자 열어요", "비틀어 여는 중/손 뗐어요", "돈 주머니 주워요", "화로에 불 붙였어요"
 //                    랜턴을 들어 올렸는지·손에 들었는지(장비)는 변수(NetworkVariable)로 모두에게 (숨길 정보가 아니다)
 //   방장 → 그 사람만: 들이받힘·붙잡힘·풀려남·랜턴 꺼짐, 털린 금액·되찾은 금액, 그 사람 눈에만 보이는 몬스터(환각)
-//   방장 → 모두: 진짜 몬스터의 위치·방향·상태, 누가 돌을 던졌다, 돈 주머니가 떨어졌다/주워졌다 (금액 없음)
+//   방장 → 모두: 진짜 몬스터의 위치·방향·상태, 누가 돌을 던졌다, 돈 주머니가 떨어졌다/주워졌다 (금액 없음), 화로에 불이 붙었다
 // 붙이는 곳: 네트워크 대원 프리팹 NetworkCrewAvatar (만들기 도구가 붙인다). 대원마다 하나 = 사람마다 하나.
 //
 // 판정은 하지 않는다. 받은 요청을 MonsterDirector(방장 PC의 서버 역할)에 넘기고, 결과를 전해 줄 뿐이다.
@@ -134,6 +134,17 @@ public class MonsterNetworkChannel : NetworkBehaviour
         }
     }
 
+    public void RequestLightBrazier(int brazierIndex) => LightBrazierRpc(brazierIndex);
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void LightBrazierRpc(int brazierIndex)
+    {
+        if (director != null && !IsSenderDowned)
+        {
+            director.ServerLightBrazier(brazierIndex);
+        }
+    }
+
     public void RequestOpenMimic(int monsterId) => OpenMimicRpc(monsterId);
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
@@ -254,6 +265,17 @@ public class MonsterNetworkChannel : NetworkBehaviour
         }
     }
 
+    public void SendBrazierSnapshot(int brazierIndex) => BrazierSnapshotRpc(brazierIndex);
+
+    [Rpc(SendTo.Owner)]
+    private void BrazierSnapshotRpc(int brazierIndex)
+    {
+        if (director != null)
+        {
+            director.ClientBrazierLit(brazierIndex);
+        }
+    }
+
     public void SendDropSnapshot(int dropId, Vector3 position) => DropSnapshotRpc(dropId, position);
 
     [Rpc(SendTo.Owner)]
@@ -318,6 +340,17 @@ public class MonsterNetworkChannel : NetworkBehaviour
         if (director != null)
         {
             director.ClientStonePicked(position);
+        }
+    }
+
+    public void BroadcastBrazierLit(int brazierIndex) => BrazierLitRpc(brazierIndex);
+
+    [Rpc(SendTo.NotServer)]
+    private void BrazierLitRpc(int brazierIndex)
+    {
+        if (director != null)
+        {
+            director.ClientBrazierLit(brazierIndex);
         }
     }
 

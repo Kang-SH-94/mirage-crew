@@ -65,4 +65,10 @@ public interface IMonsterWorld
 
     /// <summary>index번 여우 굴 입구 앞 자리.</summary>
     Vector3 GetFoxDen(int index);
+
+    /// <summary>
+    /// from에서 radius 안의 불붙은 화로(FireBrazier) 중 가장 가까운 불꽃 자리. 없으면 false.
+    /// 빛먹이 무리는 이 불로 날아들어 타 버린다.
+    /// </summary>
+    bool TryFindLitFire(Vector3 from, float radius, out Vector3 firePosition);
 }

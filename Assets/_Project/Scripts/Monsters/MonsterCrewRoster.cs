@@ -79,6 +79,14 @@ public class MonsterCrewMember
         ? localLantern != null && localLantern.IsEquipped
         : remoteChannel != null && remoteChannel.IsLanternHeld;
 
+    /// <summary>
+    /// 랜턴 불빛이 보이는지 (빛먹이 무리가 노리는 빛). 내 PC는 실제 불꽃(덮여 꺼짐·연료 포함), 남은 "들었는지"로 본다.
+    /// 남의 덮임 상태는 방장이 직접 정한 결과라 따로 알 필요가 없다 (덮은 무리는 한동안 쉰다).
+    /// </summary>
+    public bool IsLanternLit => isLocal
+        ? localLantern != null && localLantern.HasFlame
+        : remoteChannel != null && remoteChannel.IsLanternHeld;
+
     /// <summary>대원 Transform이 사라졌는지 (나간 직후 한 프레임 등). 사라졌으면 몬스터가 건너뛴다.</summary>
     public bool IsValid => body != null;
 }

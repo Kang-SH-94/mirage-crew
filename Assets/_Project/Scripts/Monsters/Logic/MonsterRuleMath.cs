@@ -16,19 +16,56 @@ public static class MonsterRuleMath
 {
 
     /// <summary>
-    /// 여우가 이 사람을 노려도 되는지: 주머니에 골드가 있어야 한다 (테스트 지적: 골드 0인데 훔치는 동작·소리가 났다).
-    /// </summary>
-    /// <summary>
-    /// 빛먹이 떼가 대원에게 닿았을 때: 손에 랜턴을 들었으면 유리에 달라붙어 불을 덮고(피해 없음),
-    /// 맨손이면 노릴 불빛이 없어 몸을 문다(작은 피해, 랜턴은 그대로).
-    /// 테스트 지적 (2026-12-13): "문다고 꺼진다니 좀 이상한데". 예전에는 닿으면 물기와 불 끄기가 한꺼번에 일어나
-    /// "물어서 꺼졌다"로 읽혔다. 두 결과를 나눠서 왜 꺼졌는지(덮어서) 눈으로 알게 한다.
+    /// 빛먹이 무리가 대원에게 닿았을 때: 손에 켜진 랜턴이 있으면 유리에 달라붙어 불을 덮고(피해 없음),
+    /// 없으면 몸을 문다(작은 피해). 테스트 지적 (2026-12-13): "문다고 꺼진다니 좀 이상한데".
+    /// 두 결과를 나눠서 왜 꺼졌는지(덮어서) 눈으로 알게 한다.
     /// </summary>
     public static bool LightEatersSmotherLantern(bool lanternHeld)
     {
         return lanternHeld;
     }
 
+    /// <summary>
+    /// 빛먹이 무리가 이 대원의 불빛을 느끼는 거리. 켜진 랜턴이 없으면 0 (어둠 속 맨손은 보이지 않는다).
+    /// 랜턴을 들어 올리면 빛이 더 넓게 퍼져 더 멀리서 알아챈다 (raisedMultiplier배).
+    /// 테스트 지적 (2026-12-13): "랜턴을 보고 달려드는 애들인데 랜턴을 들면 쫓아낸다는 게 이상해" → 들어 올리면 오히려 더 끌린다.
+    /// </summary>
+    public static float LightEatersSenseRadius(bool lanternLit, bool lanternRaised, float senseRadius, float raisedMultiplier)
+    {
+        if (!lanternLit)
+        {
+            return 0f;
+        }
+        return lanternRaised ? senseRadius * Mathf.Max(1f, raisedMultiplier) : senseRadius;
+    }
+
+    /// <summary>
+    /// 무리가 불(화로)에 닿아 타 버렸는지. 무리 가운데와 불꽃의 수평 거리 기준.
+    /// 테스트 요청 (2026-12-13): "불을 보면 달려들어서 죽는다" → 영원히 없애는 방법.
+    /// </summary>
+    public static bool LightEatersBurnedByFire(float flatDistanceToFire, float burnRadius)
+    {
+        return flatDistanceToFire <= burnRadius;
+    }
+
+    /// <summary>
+    /// 빛을 먹은 뒤 몸이 빛나는 정도 (0~1). 먹은 직후 가장 밝고 glowSeconds 동안 서서히 어두워진다.
+    /// 테스트 요청 (2026-12-13): "빛먹이라는 이름이 있으니까 빛을 먹고 나면 빛나는 것도 괜찮겠어".
+    /// 먹은 무리가 빛나면 "방금 누구 랜턴을 덮었구나"를 멀리서도 알 수 있다.
+    /// </summary>
+    public static float LightEatersGlow(float secondsSinceFed, float glowSeconds)
+    {
+        if (glowSeconds <= 0f || secondsSinceFed < 0f || secondsSinceFed >= glowSeconds)
+        {
+            return 0f;
+        }
+        float t = secondsSinceFed / glowSeconds;
+        return 1f - t * t; // 처음엔 천천히, 끝에 빨리 어두워진다 (빛이 오래 남아 보이게)
+    }
+
+    /// <summary>
+    /// 여우가 이 사람을 노려도 되는지: 주머니에 골드가 있어야 한다 (테스트 지적: 골드 0인데 훔치는 동작·소리가 났다).
+    /// </summary>
     public static bool FoxMayTarget(int pocket)
     {
         return pocket > 0;

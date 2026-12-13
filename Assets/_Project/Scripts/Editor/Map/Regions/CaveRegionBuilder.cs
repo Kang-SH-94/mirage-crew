@@ -195,6 +195,20 @@ public static class CaveRegionBuilder
         return 0.5f * (2f * p1 + (p2 - p0) * t + (2f * p0 - 5f * p1 + 4f * p2 - p3) * t2 + (3f * p1 - p0 - 3f * p2 + p3) * t3);
     }
 
+    /// <summary>
+    /// 빛먹이 무리를 태울 꺼진 화로 자리 둘 (바닥 위 점, 월드 좌표). Build 뒤에 MonsterSystemBuilder가 부른다.
+    /// 하나는 큰 방으로 올라오는 길 오른쪽(무리를 만나기 전, 쉽게 붙일 수 있게), 하나는 큰 방 서쪽 끝.
+    /// 보물(26, -3)·숨을 바위(20.5, -3.6 / 25, 3.6)·돌탑(23.5, -2.6)·곁굴 입구(동쪽 27m쯤)와 2m 넘게 떨어진 벽 쪽 자리다.
+    /// </summary>
+    public static Vector3[] GetBrazierSpots()
+    {
+        if (main == null)
+        {
+            return new Vector3[0];
+        }
+        return new[] { PointAt(main, 20f, 2.2f), PointAt(main, 29.5f, -2.8f) };
+    }
+
     // 중심선을 따라 distance미터 간 곳에서 오른쪽으로 lateral미터 떨어진 바닥 위 점.
     private static Vector3 PointAt(Tunnel tunnel, float distance, float lateral)
     {
