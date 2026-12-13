@@ -107,7 +107,7 @@ public static class TrapGate
     // BaitSearchRadius 안의 가장 가까운 보물·상자 (위에서 본 좌표). 없으면 null.
     private const float BaitSearchRadius = 4.5f;
 
-    private static Vector2? FindNearestPickup(Vector3 position)
+    public static Vector2? FindNearestPickup(Vector3 position)
     {
         Vector2 here = new Vector2(position.x, position.z);
         float best = BaitSearchRadius;
