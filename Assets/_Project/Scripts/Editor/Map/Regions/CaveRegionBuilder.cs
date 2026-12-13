@@ -148,6 +148,9 @@ public static class CaveRegionBuilder
             exit = new Vector3(exitHole.x, exitCeiling - 0.3f, exitHole.z),
             // 되돌아가기 = 들어온 구멍 바로 아래, 천장 근처 (나가는 구멍과 같은 방식: 사다리를 다 올라가야 닿는다)
             hasReturn = true,
+            // 던전에서 되돌아오면 나가는 구멍 사다리 아래, 사다리 구역(구멍 앞뒤 1.6m)을 벗어난 3m 앞에 선다
+            hasArrivalFromNext = true,
+            arrivalFromNext = PointAt(main, ExitHoleDistance - 4f - 3f, 0f),
             returnExit = new Vector3(entranceHole.x, entranceCeiling - 0.3f, entranceHole.z),
             groundHeight = GroundHeight,
             look = RegionLightingSetup.CreateLook(RegionStyle.Cave, materials),
