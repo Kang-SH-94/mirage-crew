@@ -17,6 +17,9 @@ public class MonsterLootDrop : Interactable
     /// <summary>풀 안 번호. 만들기 도구가 순서대로 붙인다.</summary>
     public int DropId { get; set; }
 
+    [SerializeField, Tooltip("떨어뜨릴 때 땅까지 떨어지게 하는 중력 부품 (맵 빌더가 연결한다)")]
+    private GravityDrop gravityDrop;
+
     public override string GetPromptKey(PlayerInteractor who)
     {
         return "interact.pickup";
@@ -40,6 +43,12 @@ public class MonsterLootDrop : Interactable
     {
         transform.position = position;
         gameObject.SetActive(true);
+        if (gravityDrop != null)
+        {
+            // 여우 입에서 살짝 튀어 떨어진다. 방향은 자리에서 정해서(무작위 아님) 모든 PC에서 같은 모양으로 놓인다.
+            float yaw = Mathf.Repeat(position.x * 37f + position.z * 53f, 360f);
+            gravityDrop.Launch(position + Vector3.up * 0.3f, Vector3.up * 1.5f, yaw, 0f);
+        }
     }
 
     /// <summary>서버 소식: 누가 주워 갔다.</summary>

@@ -671,7 +671,7 @@ public class CaveTunnelKit
                 float height = 0.5f + (float)random.NextDouble() * 1.3f;
                 float thickness = height * 0.18f + 0.08f;
                 GameObject spike = RegionMeshKit.Place("Stalagmite", group, OrganicMeshKit.Dripstone(random.Next(8), false), DripstoneMaterial(),
-                    floorHit.point - Vector3.up * 0.1f, Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f), RegionMeshKit.ColliderKind.None);
+                    StalagmiteBase(floorHit.point, thickness), Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f), RegionMeshKit.ColliderKind.None);
                 spike.transform.localScale = new Vector3(thickness, height + 0.1f, thickness);
                 CapsuleCollider capsule = spike.AddComponent<CapsuleCollider>();
                 capsule.radius = 0.7f;
@@ -681,7 +681,7 @@ public class CaveTunnelKit
             else
             {
                 float size = 0.35f + (float)random.NextDouble() * 0.5f;
-                GameObject boulder = RegionMeshKit.Place("FallenRock", group, rock, m.boulder, floorHit.point + Vector3.up * (size * 0.3f),
+                GameObject boulder = RegionMeshKit.Place("FallenRock", group, rock, m.boulder, LowestBase(floorHit.point, size * 0.7f) + Vector3.up * (size * 0.3f),
                     Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f), RegionMeshKit.ColliderKind.None);
                 boulder.transform.localScale = new Vector3(size, size * 0.75f, size * 0.9f);
                 boulder.AddComponent<SphereCollider>().radius = 0.8f;
@@ -852,5 +852,21 @@ public class CaveTunnelKit
             }
         }
         return openings;
+    }
+
+    // 석순 밑동 자리: 밑면 둘레에서 가장 낮은 바닥보다 0.1m 아래 (비탈에서도 밑동이 뜨지 않게, RegionMeshKit.LowestFloorUnder)
+    private static Vector3 StalagmiteBase(Vector3 floorPoint, float thickness)
+    {
+        return LowestBase(floorPoint, thickness) - Vector3.up * 0.1f;
+    }
+
+    // floorPoint 둘레 radius 안에서 가장 낮은 바닥 높이로 내린 자리
+    private static Vector3 LowestBase(Vector3 floorPoint, float radius)
+    {
+        if (RegionMeshKit.LowestFloorUnder(floorPoint, radius, out float lowest))
+        {
+            floorPoint.y = Mathf.Min(floorPoint.y, lowest);
+        }
+        return floorPoint;
     }
 }

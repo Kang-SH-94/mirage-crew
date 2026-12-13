@@ -9,7 +9,7 @@
 // 키 그림 안내 (2026-12-13 테스트 지적: "조작에 대해서도 너무 텍스트 기반이야"):
 //   글 한 줄 대신 키 모양 그림 + 짧은 동작 글 칸(KeyPromptChip)으로 보여 준다. 번역표 글의 대괄호 부분이 키 그림이 되고
 //   (PromptTextParts), 길게 누르는 행동은 키 둘레 고리가 누르는 동안 찬다. 보물을 들었을 때는 세 칸
-//   ([E] 가방에 넣기 / 마우스 던지기 / [Q] 내려놓기), 처음 돌을 주웠을 때는 잠깐 "마우스 던지기" 칸을 띄운다.
+//   ([E] 가방에 넣기 / 마우스 던지기 / [Q] 내려놓기), 돌을 가지고 있으면 다른 안내가 없을 때 "마우스 던지기·길게 멀리" 칸을 띄운다.
 //   기능 스위치 useKeyIcons를 끄면 예전 글 한 줄로 돌아간다.
 // =============================================================================
 using UnityEngine;
@@ -37,11 +37,14 @@ public class InteractionPromptView : MonoBehaviour
     [SerializeField, Tooltip("키 그림 칸들 (최대 3칸, 왼쪽부터)")]
     private KeyPromptChip[] chips = new KeyPromptChip[0];
 
-    [SerializeField, Tooltip("돌 던지기 (처음 돌을 주웠을 때 '마우스 = 던지기' 칸을 잠깐 띄운다). 없으면 플레이어에서 찾는다")]
+    [SerializeField, Tooltip("돌 던지기 (돌을 가지고 있는 동안 '마우스 = 던지기' 칸을 띄운다). 없으면 플레이어에서 찾는다")]
     private StoneThrower thrower;
 
-    [SerializeField, Tooltip("처음 돌을 주운 뒤 던지기 칸을 보여 주는 시간 (초)")]
+    [SerializeField, Tooltip("(예전 값, 쓰지 않음) 처음 돌을 주운 뒤 던지기 칸을 보여 주던 시간. 이제 돌이 있는 동안 늘 보인다")]
     private float stoneHintSeconds = 5f;
+
+    [SerializeField, Tooltip("켜면 돌을 가지고 있는 동안 다른 안내가 없을 때 던지기 칸을 늘 띄운다 (기능 스위치). 끄면 처음 주웠을 때만 잠깐")]
+    private bool alwaysShowStoneThrow = true;
 
     private const string HeldKey = "interact.held";
     private const string StoneHintKey = "hint.stoneThrow";  // 화면 상태 이름 (번역표 키가 아니다)
@@ -83,6 +86,7 @@ public class InteractionPromptView : MonoBehaviour
 
     // 돌이 0개에서 처음 생긴 순간 (판 전체에서 한 번): 클릭하면 던진다는 것을 그림 칸으로 잠깐 알린다.
     // 글로 "왼쪽 클릭으로 던져요"를 적지 않고 마우스 그림만 보여 준다 (해 보며 알게).
+    // alwaysShowStoneThrow가 켜져 있으면 이 한 번짜리 안내 대신 돌이 있는 동안 늘 보인다 (Update).
     private void OnStonesChanged(int count, int max)
     {
         if (lastStoneCount <= 0 && count > 0)
@@ -153,8 +157,11 @@ public class InteractionPromptView : MonoBehaviour
         {
             key = HeldKey;
         }
-        // 처음 돌을 주운 직후: 다른 안내가 없을 때만 "마우스 = 던지기" 칸
-        if (key == null && active == null && Time.time < stoneHintUntil && UsesChips)
+        // 돌을 가지고 있으면(또는 처음 주운 직후): 다른 안내가 없을 때만 "마우스 = 던지기" 칸.
+        // 테스트 지적 (2026-12-13): "한 번 던진 이후에 창이 표시가 안 돼" — 예전에는 판 전체에서 처음 한 번만 떴다.
+        bool hasStones = thrower != null && (thrower.StoneCount > 0 || thrower.IsCharging);
+        bool stoneHint = alwaysShowStoneThrow ? hasStones : Time.time < stoneHintUntil;
+        if (key == null && active == null && stoneHint && UsesChips)
         {
             key = StoneHintKey;
         }
@@ -163,6 +170,11 @@ public class InteractionPromptView : MonoBehaviour
         if (UsesChips)
         {
             chips[0].SetHoldProgress(progress);
+            if (shownKey == StoneHintKey && thrower != null)
+            {
+                // "멀리 던지기" 칸의 고리가 힘 모으기만큼 찬다 (누르고 있는 동안)
+                chips[1].SetHoldProgress(thrower.IsCharging ? thrower.Charge01 : 0f);
+            }
         }
         // 고리가 진행을 보여 주면 막대는 숨긴다. 고리가 없는 행동(대괄호에 "길게"가 없는데 진행이 있는 것)은 막대로
         bool showBar = progress >= 0f && !(UsesChips && chips[0].ShowsHoldRing);
@@ -221,7 +233,7 @@ public class InteractionPromptView : MonoBehaviour
         if (key == StoneHintKey)
         {
             chips[0].Show(null, true, false, Localization.Get("interact.stone.throw"));
-            // 길게 누르면 멀리 던진다 (StoneThrower 힘 모으기). 처음 알릴 때 같이 보여 준다.
+            // 길게 누르면 멀리 던진다 (StoneThrower 힘 모으기). 누르는 동안 고리가 찬다.
             chips[1].Show(null, true, true, Localization.Get("interact.stone.throwFar"));
             return;
         }

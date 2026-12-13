@@ -45,6 +45,9 @@ public class MonsterDirector : MonoBehaviour, IMonsterWorld
     [SerializeField, Tooltip("여우가 떨어뜨리는 돈 주머니 풀")]
     private MonsterLootDrop[] dropPool;
 
+    [SerializeField, Tooltip("빛먹이 무리를 태울 꺼진 화로. 순서 번호가 화로 번호다. 모든 PC의 씬에 같은 순서로 있다")]
+    private FireBrazier[] braziers;
+
     [Header("연결")]
     [SerializeField, Tooltip("돈과 기여도를 맡은 보상 서버 역할")]
     private RewardAuthority rewards;
@@ -153,6 +156,13 @@ public class MonsterDirector : MonoBehaviour, IMonsterWorld
                 fakePool[i].ReturnToPool();
             }
         }
+        if (braziers != null)
+        {
+            for (int i = 0; i < braziers.Length; i++)
+            {
+                braziers[i].Setup(this, i); // 처음엔 모두 꺼진 화로
+            }
+        }
         BuildRealBrains();
         AddLocalPlayerToCrew();
     }
@@ -237,6 +247,7 @@ public class MonsterDirector : MonoBehaviour, IMonsterWorld
             localChannel = null;
             ClearLocalFakeViews();
             HideAllDrops();
+            PutOutAllBraziers(); // 혼자 하기로 새로 시작: 무리도 새로 생기니 화로도 꺼진 채로
             BuildRealBrains();
             crew.RemoveAllRemote();
             if (localReceiver != null)
@@ -543,6 +554,36 @@ public class MonsterDirector : MonoBehaviour, IMonsterWorld
         }
     }
 
+    public bool TryFindLitFire(Vector3 from, float radius, out Vector3 firePosition)
+    {
+        firePosition = Vector3.zero;
+        if (braziers == null)
+        {
+            return false;
+        }
+        float bestSqr = radius * radius;
+        bool found = false;
+        for (int i = 0; i < braziers.Length; i++)
+        {
+            FireBrazier brazier = braziers[i];
+            if (brazier == null || !brazier.IsLit)
+            {
+                continue;
+            }
+            Vector3 fire = brazier.FirePosition;
+            float dx = fire.x - from.x;
+            float dz = fire.z - from.z;
+            float sqr = dx * dx + dz * dz;
+            if (sqr <= bestSqr)
+            {
+                bestSqr = sqr;
+                firePosition = fire;
+                found = true;
+            }
+        }
+        return found;
+    }
+
     public int FoxDenCount => foxDenMouths.Length;
 
     public Vector3 GetFoxDen(int index)
@@ -758,6 +799,13 @@ public class MonsterDirector : MonoBehaviour, IMonsterWorld
             if (dropActive[i])
             {
                 channel.SendDropSnapshot(i, dropPool[i].transform.position);
+            }
+        }
+        for (int i = 0; braziers != null && i < braziers.Length; i++)
+        {
+            if (braziers[i].IsLit)
+            {
+                channel.SendBrazierSnapshot(i); // 이미 붙은 화로는 늦게 들어온 사람 화면에도 타고 있어야 한다
             }
         }
         // 이 사람의 가짜 몬스터: 환각이 이미 정해졌으면 다음 프레임부터 보내진다 (everSent = false라서).
@@ -1071,6 +1119,65 @@ public class MonsterDirector : MonoBehaviour, IMonsterWorld
             return; // 내가 던진 돌은 이미 내 화면에서 날아가고 있다
         }
         projectiles.Launch(origin, velocity, rules.stone.gravity, rules.stone.maxFlightSeconds, rules.stone.breakImpactSpeed);
+    }
+
+    // =====================================================================================
+    // 꺼진 화로에 불 붙이기 (FireBrazier가 부른다). 불이 붙었는지는 방장이 정하고 모두에게 맞춘다 (CLAUDE.md 7번).
+    // 숨길 정보가 아니다: 누가 붙였는지는 보내지 않지만, 불은 모두의 눈에 보인다.
+    // =====================================================================================
+
+    /// <summary>내가 index번 화로에 랜턴 불을 옮겨 붙였다.</summary>
+    public void LightBrazier(int index)
+    {
+        if (clientMode)
+        {
+            if (localChannel != null)
+            {
+                localChannel.RequestLightBrazier(index);
+            }
+            return;
+        }
+        ServerLightBrazier(index);
+    }
+
+    /// <summary>방장: 화로에 불을 붙이고 모두에게 알린다. 이미 붙었으면 아무 일도 없다.</summary>
+    public void ServerLightBrazier(int index)
+    {
+        if (clientMode || braziers == null || index < 0 || index >= braziers.Length || braziers[index].IsLit)
+        {
+            return;
+        }
+        ApplyBrazierLit(index);
+        if (Broadcaster != null)
+        {
+            Broadcaster.BroadcastBrazierLit(index);
+        }
+    }
+
+    public void ClientBrazierLit(int index)
+    {
+        if (clientMode && braziers != null && index >= 0 && index < braziers.Length && !braziers[index].IsLit)
+        {
+            ApplyBrazierLit(index);
+        }
+    }
+
+    private void ApplyBrazierLit(int index)
+    {
+        braziers[index].SetLit(true);
+        AudioDirector.PlaySfx(SfxNames.BrazierLight, braziers[index].FirePosition, 0.9f);
+    }
+
+    private void PutOutAllBraziers()
+    {
+        if (braziers == null)
+        {
+            return;
+        }
+        for (int i = 0; i < braziers.Length; i++)
+        {
+            braziers[i].SetLit(false);
+        }
     }
 
     /// <summary>

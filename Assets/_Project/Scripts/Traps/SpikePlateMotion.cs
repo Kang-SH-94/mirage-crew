@@ -47,9 +47,12 @@ public class SpikePlateMotion : TrapMotion
 
     protected override void OnPlay(Vector3 victimPosition)
     {
-        // 덮개가 발에 밟혀 꺼지고 한쪽으로 기운다.
+        // 덮개가 발에 밟혀 꺼지고 한쪽으로 살짝 기운다.
+        // 기우는 각도는 "가장자리가 올라가는 높이 < 꺼지는 깊이"가 되게 작게 둔다. 예전 6도·4도는 판 가장자리가
+        // 바닥보다 약 5cm 위로 들려, 밟은 뒤 판이 떠 있는 것처럼 보였다 (테스트 지적: "함정이 공중에 떠 있어").
+        float maxTilt = Mathf.Asin(Mathf.Clamp01(coverSinkDepth * 0.6f / 0.5f)) * Mathf.Rad2Deg; // 판 반폭 0.5m 기준
         cover.localPosition = coverRestPosition + Vector3.down * coverSinkDepth;
-        cover.localRotation = coverRestRotation * Quaternion.Euler(6f, 0f, -4f);
+        cover.localRotation = coverRestRotation * Quaternion.Euler(maxTilt, 0f, -maxTilt * 0.7f);
     }
 
     protected override bool UpdateMotion(float time)

@@ -235,6 +235,12 @@ public static class FenceBuilder
 
         // 줍기 스크립트. 상호작용 거리는 기본 1.6m (PlayerInteractor가 맵 빌더가 모은 목록에서 찾는다)
         piece.gameObject.AddComponent<WoodPiecePickup>();
+        // 중력: 울타리가 부서지면 BreakableFence가 튀겨 내보내고, 이 부품이 땅까지 떨어뜨려 납작하게 눕힌다.
+        // 시작할 때 저절로 내려앉지는 않는다 (부서지기 전에는 Open 묶음과 같이 꺼져 있다).
+        GravityDrop drop = piece.gameObject.AddComponent<GravityDrop>();
+        SerializedObject dropSettings = new SerializedObject(drop);
+        dropSettings.FindProperty("settleOnStart").boolValue = false;
+        dropSettings.ApplyModifiedPropertiesWithoutUndo();
     }
 
     // ---------------------------------------------------------------- 환각 울타리 (풀에 넣는 모양)

@@ -195,6 +195,20 @@ public static class CaveRegionBuilder
         return 0.5f * (2f * p1 + (p2 - p0) * t + (2f * p0 - 5f * p1 + 4f * p2 - p3) * t2 + (3f * p1 - p0 - 3f * p2 + p3) * t3);
     }
 
+    /// <summary>
+    /// 빛먹이 무리를 태울 꺼진 화로 자리 둘 (바닥 위 점, 월드 좌표). Build 뒤에 MonsterSystemBuilder가 부른다.
+    /// 하나는 큰 방으로 올라오는 길 오른쪽(무리를 만나기 전, 쉽게 붙일 수 있게), 하나는 큰 방 서쪽 끝.
+    /// 보물(26, -3)·숨을 바위(20.5, -3.6 / 25, 3.6)·돌탑(23.5, -2.6)·곁굴 입구(동쪽 27m쯤)와 2m 넘게 떨어진 벽 쪽 자리다.
+    /// </summary>
+    public static Vector3[] GetBrazierSpots()
+    {
+        if (main == null)
+        {
+            return new Vector3[0];
+        }
+        return new[] { PointAt(main, 20f, 2.2f), PointAt(main, 29.5f, -2.8f) };
+    }
+
     // 중심선을 따라 distance미터 간 곳에서 오른쪽으로 lateral미터 떨어진 바닥 위 점.
     private static Vector3 PointAt(Tunnel tunnel, float distance, float lateral)
     {
@@ -775,7 +789,7 @@ public static class CaveRegionBuilder
                     float height = 0.5f + (float)random.NextDouble() * 1.3f;
                     float thickness = height * 0.18f + 0.08f;
                     GameObject spike = RegionMeshKit.Place("Stalagmite", group, OrganicMeshKit.Dripstone(random.Next(8), false), DripstoneMaterial(),
-                        floorHit.point - Vector3.up * 0.1f, Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f), RegionMeshKit.ColliderKind.None);
+                        StalagmiteBase(floorHit.point, thickness), Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f), RegionMeshKit.ColliderKind.None);
                     spike.transform.localScale = new Vector3(thickness, height + 0.1f, thickness);
                     CapsuleCollider capsule = spike.AddComponent<CapsuleCollider>();
                     capsule.radius = 0.7f;            // 메시 기준(배율 전) 값. 굵기 배율이 곱해진다
@@ -790,7 +804,7 @@ public static class CaveRegionBuilder
                     {
                         p = rockFloor.point;
                     }
-                    GameObject boulder = RegionMeshKit.Place("FallenRock", group, rock, materials.boulder, p + Vector3.up * (size * 0.3f),
+                    GameObject boulder = RegionMeshKit.Place("FallenRock", group, rock, materials.boulder, LowestBase(p, size * 0.7f) + Vector3.up * (size * 0.3f),
                         Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f), RegionMeshKit.ColliderKind.None);
                     boulder.transform.localScale = new Vector3(size, size * 0.75f, size * 0.9f);
                     boulder.AddComponent<SphereCollider>().radius = 0.8f;
@@ -1045,5 +1059,21 @@ public static class CaveRegionBuilder
             step.transform.SetPositionAndRotation(new Vector3(p.x, (topY + lowFloor - 0.25f) * 0.5f, p.z), facing);
             step.AddComponent<BoxCollider>().size = new Vector3(halfWidth * 1.7f, topY - (lowFloor - 0.25f), 1.1f);
         }
+    }
+
+    // 석순 밑동 자리: 밑면 둘레에서 가장 낮은 바닥보다 0.1m 아래 (비탈에서도 밑동이 뜨지 않게, RegionMeshKit.LowestFloorUnder)
+    private static Vector3 StalagmiteBase(Vector3 floorPoint, float thickness)
+    {
+        return LowestBase(floorPoint, thickness) - Vector3.up * 0.1f;
+    }
+
+    // floorPoint 둘레 radius 안에서 가장 낮은 바닥 높이로 내린 자리
+    private static Vector3 LowestBase(Vector3 floorPoint, float radius)
+    {
+        if (RegionMeshKit.LowestFloorUnder(floorPoint, radius, out float lowest))
+        {
+            floorPoint.y = Mathf.Min(floorPoint.y, lowest);
+        }
+        return floorPoint;
     }
 }

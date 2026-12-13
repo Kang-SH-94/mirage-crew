@@ -72,7 +72,9 @@ public static class GroundTrapShapes
         const float top = 0.006f;           // 돌판 윗면 높이 (바닥 위 6mm)
         const float thickness = 0.03f;      // 나머지 2.4cm는 바닥 속에 묻혀 옆면이 안 보인다
         Vector3 slabSize = new Vector3(1.0f, thickness, 0.9f);
-        Mesh slabMesh = ProceduralMeshLibrary.GetRoundedBox("Trap_FloorSlab", slabSize, 0.008f, 1);
+        // 상자 메시는 면마다 미터 단위 UV를 깐다 (벽·바닥 상자와 같은 RegionMeshKit.Box). 예전 둥근 상자(GetRoundedBox)는
+        // 윗면 UV가 한 줄로 눌려서 바닥 돌 질감이 나뭇결 같은 줄무늬로 보였다 (테스트 지적: "함정 색이 너무 티나").
+        Mesh slabMesh = RegionMeshKit.Box(slabSize);
         GameObject slab = TrapShapeBuilder.CreatePart("Slab", cover, slabMesh, floor,
             new Vector3(0f, top - thickness * 0.5f, 0f), Quaternion.identity, Vector3.one);
 

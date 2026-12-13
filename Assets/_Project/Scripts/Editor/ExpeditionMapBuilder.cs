@@ -189,7 +189,7 @@ public static class ExpeditionMapBuilder
         CampActivityBuilder.Build(world, new[] { camp1, camp2 }, new[] { "Camp1", "Camp2" }, new[] { canyonMaterials, ruinsMaterials },
             player, hud, Object.FindFirstObjectByType<RewardAuthority>());
 
-        // 8-3) 몬스터: 협곡 = 여우·산양, 지하 = 빛먹이 떼, 유적 = 수호 석상·흉내 상자. 랜턴 들기·돌 던지기 도구도 같이 붙는다
+        // 8-3) 몬스터: 협곡 = 여우·산양, 지하 = 빛먹이 무리, 유적 = 수호 석상·흉내 상자. 랜턴 들기·돌 던지기 도구도 같이 붙는다
         MonsterSystemBuilder.BuildForExpedition(canyonMaterials, world, player, hud,
             new[] { canyonRoot, undergroundRoot, ruinsRoot }, CaveOrigin, RuinsOrigin);
 
@@ -205,15 +205,25 @@ public static class ExpeditionMapBuilder
 
         // 모든 배치가 끝났으니 단단한 물체끼리 겹친 곳을 찾아 장식(바위·나무·통나무)을 치운다 (OverlapCheck).
         // 보물 자리 검사(PlacementCheck)보다 먼저 해야, 치운 바위 자리를 보물이 다시 쓸 수 있다.
+        // 오크통·나무 상자 같은 소품 묶음을 물리로 한 번 떨어뜨려 바닥·이웃에 기대 멈추게 한 뒤 고정한다 (PropPhysicsSettle).
+        // 겹침 검사보다 먼저 돌아야, 겹쳐 놓인 통이 지워지지 않고 서로 밀려나 자리를 잡는다.
+        PropPhysicsSettle.Run(world, "ExpeditionMapBuilder");
         OverlapCheck.Run(world);
         // 길·지역 입구·사다리·기믹 앞은 보호 구역이다. 그 안의 장식(바위·나무)을 치우고,
         // 시작점부터 다음 지역 굴 안까지 사람 몸이 지나가는지 걸어 보며 검사한다 (ProtectedZoneCheck).
         // Console에 "길 막힘 0곳"이 나와야 테스트로 넘긴다.
-        ProtectedZoneCheck.Run(world, BuildProtectedRoutes());
+        // 캠프 두 곳의 남북 굴 길(도착 굴 → 빈터, 매듭 문 뒤 → 떠나는 굴 안 통로)도 같이 걷는다 (지역 이동 길은 막히면 안 된다)
+        List<ProtectedZoneCheck.Route> protectedRoutes = BuildProtectedRoutes();
+        protectedRoutes.AddRange(camp1.ProtectedRoutes("캠프 1"));
+        protectedRoutes.AddRange(camp2.ProtectedRoutes("캠프 2"));
+        ProtectedZoneCheck.Run(world, protectedRoutes);
         // 실내 지역(동굴·던전)에 야외 풀·낙엽 재질이 남았는지 확인하고 장식이면 치운다 (RegionMaterialCheck)
         RegionMaterialCheck.Run(undergroundRoot);
         // 메시 자체에 뚫린 구멍(닫히지 않은 끝, 빠진 면)이 있는지 센다 (MeshHoleCheck). Console에 "구멍 있는 메시 0종"이 나와야 한다
         MeshHoleCheck.Run(world);
+        FloatingObjectCheck.Run(world); // 공중에 뜬 물체 0곳 확인 + 떠 있는 소품 내려 앉히기 (CLAUDE.md 11번)
+        // 기믹을 알려 주는 모양(매듭 울타리의 큰 매듭)이 땅·암벽 속에 묻혔는지 검사한다. "묻힌 매듭 0곳"이 나와야 한다
+        GimmickVisibilityCheck.Run(world);
 
         // 줍는 보물과 환각 보물 자리가 바위·상자·구조물 속에 묻혀 있으면 가까운 빈 땅으로 옮긴다 (PlacementCheck).
         List<Transform> lootSpots = new List<Transform>();
@@ -447,7 +457,8 @@ public static class ExpeditionMapBuilder
         }
         Vector3 mouthPosition = new Vector3(CanyonExitPosition.x, floorY + 0.02f, CanyonExitPosition.y);
         PassageMouthBuilder.Result mouth = PassageMouthBuilder.Build(parent, "CanyonExit", MouthRole.Departure,
-            mouthPosition, yaw, materials, materials.cliffRock, 5.6f, 6.8f, TestMapLayout.CanyonExitTunnelDepth, 21);
+            mouthPosition, yaw, materials, materials.cliffRock, TestMapLayout.CanyonExitHalfWidth, TestMapLayout.CanyonExitHeight,
+            TestMapLayout.CanyonExitTunnelDepth, 21);
         Transform exit = mouth.root;
 
         Mesh stone = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);

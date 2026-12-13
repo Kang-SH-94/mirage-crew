@@ -67,7 +67,7 @@ public static class MonsterSystemBuilder
         new TestSpot(MonsterKind.SandFox, new Vector2(-19f, -3f), 160f),
         // 산양: 다리 건너 숲길 동쪽 비탈. 길을 지나가면 옆에서 돌진한다.
         new TestSpot(MonsterKind.HornGoat, new Vector2(5f, 19f), 250f),
-        // 빛먹이 떼: 다리 건너 북서쪽 숲 그늘 (실제로는 동굴에 둔다. 여기서는 시험용)
+        // 빛먹이 무리: 다리 건너 북서쪽 숲 그늘 (실제로는 동굴에 둔다. 여기서는 시험용)
         new TestSpot(MonsterKind.LightEaters, new Vector2(-15f, 19f), 0f),
         // 수호 석상: 언덕 상자(21.5, -6)를 지킨다. 언덕 아래 남동쪽 받침돌.
         new TestSpot(MonsterKind.WatcherStatue, new Vector2(25f, -13f), 320f),
@@ -101,6 +101,13 @@ public static class MonsterSystemBuilder
         new Vector2(-2.5f, 17f),     // 산양 길 건너편
         new Vector2(16f, -16f),      // 석상 아래
         new Vector2(11f, 21f),       // 흉내 상자와 진짜 상자 사이
+    };
+
+    // 꺼진 옛 화로: 빛먹이 무리(-15, 19) 양옆 4m쯤. 랜턴 불을 옮겨 붙이면 무리가 날아들어 탄다.
+    private static readonly Vector2[] TestMapBraziers =
+    {
+        new Vector2(-12f, 21.5f),
+        new Vector2(-18f, 16.5f),
     };
 
     // 가짜 몬스터(환각)가 나타날 수 있는 자리. 길에서 보이는 풀밭·숲 가장자리.
@@ -139,6 +146,10 @@ public static class MonsterSystemBuilder
         {
             spots.Add(new NatureDecorator.ClearSpot(TestMapFakeSpots[i], 1.2f));
         }
+        for (int i = 0; i < TestMapBraziers.Length; i++)
+        {
+            spots.Add(new NatureDecorator.ClearSpot(TestMapBraziers[i], 1.6f)); // 화로 + 서서 불 붙일 자리
+        }
         return spots;
     }
 
@@ -160,8 +171,13 @@ public static class MonsterSystemBuilder
         {
             fakeSpots[i] = Grounded(TestMapFakeSpots[i]);
         }
+        Vector3[] braziers = new Vector3[TestMapBraziers.Length];
+        for (int i = 0; i < braziers.Length; i++)
+        {
+            braziers[i] = Grounded(TestMapBraziers[i]);
+        }
         BuildCanyonMonsterHomes(materials, world);
-        return Build(materials, world, player, hud, monsters, piles, fakeSpots);
+        return Build(materials, world, player, hud, monsters, piles, fakeSpots, null, null, braziers, null);
     }
 
     // 협곡 몬스터가 사는 자리를 꾸민다: 여우 굴 셋, 수호 석상 양옆의 장식 석상 둘.
@@ -181,7 +197,7 @@ public static class MonsterSystemBuilder
 
     // ---------------------------------------------------------------- 15분 원정 맵 자리
 
-    // 원정 맵: 협곡(지역 0) = 여우·산양, 지하(지역 1) = 동굴 큰 방의 빛먹이 떼, 유적(지역 2) = 수호 석상·흉내 상자.
+    // 원정 맵: 협곡(지역 0) = 여우·산양, 지하(지역 1) = 동굴 큰 방의 빛먹이 무리 + 꺼진 화로 둘, 유적(지역 2) = 수호 석상·흉내 상자.
     // 동굴·유적 자리는 각 지역 기준점(origin)에서 잰 미터. 높이는 위에서 아래로 땅을 쏘아 맞춘다.
     private static readonly Vector3 CaveSwarmOffset = new Vector3(5f, -1.5f, 17.5f);      // 큰 방 남쪽 (CaveRegionBuilder.PathPoints 3번 근처)
     private static readonly Vector3[] CaveFakeOffsets = { new Vector3(0.5f, -3f, 10f), new Vector3(6f, -3.5f, 30f) };
@@ -232,8 +248,15 @@ public static class MonsterSystemBuilder
             fakeRegions.Add(0);
         }
 
-        // 지역 1: 지하 (동굴 큰 방의 빛먹이 떼)
+        // 지역 1: 지하 (동굴 큰 방의 빛먹이 무리). 화로 자리는 동굴을 만든 코드가 굴 중심선으로 정한다 (벽 속에 들어가지 않게).
         monsters.Add(new MonsterPlacement(MonsterKind.LightEaters, GroundedByRay(caveOrigin + CaveSwarmOffset), 0f, 1, regionRoots[1]));
+        Vector3[] caveBraziers = CaveRegionBuilder.GetBrazierSpots();
+        Transform[] caveBrazierParents = new Transform[caveBraziers.Length];
+        for (int i = 0; i < caveBraziers.Length; i++)
+        {
+            caveBraziers[i] = GroundedByRay(caveBraziers[i]);
+            caveBrazierParents[i] = regionRoots[1];
+        }
         piles.Add(GroundedByRay(caveOrigin + CavePileOffset));
         pileParents.Add(regionRoots[1]);
         for (int i = 0; i < CaveFakeOffsets.Length; i++)
@@ -258,7 +281,7 @@ public static class MonsterSystemBuilder
         }
 
         return Build(materials, world, player, hud, monsters.ToArray(), piles.ToArray(), fakes.ToArray(),
-            fakeRegions.ToArray(), pileParents.ToArray());
+            fakeRegions.ToArray(), pileParents.ToArray(), caveBraziers, caveBrazierParents);
     }
 
     // 대략의 점 위 4m에서 아래로 쏘아 맞은 땅 위에 놓는다 (동굴·유적은 높이 공식이 없어서).
@@ -293,10 +316,12 @@ public static class MonsterSystemBuilder
     /// <summary>
     /// 몬스터 시스템을 만든다. 위치는 모두 땅 위 점(월드 좌표). 플레이어·HUD·보상·환각 시스템을 만든 뒤에 부른다.
     /// 여러 지역 맵이면 fakeSpotRegions(가짜 자리마다 지역 번호)와 pileParents(돌무더기마다 지역 부모)를 준다. 한 지역이면 null.
+    /// brazierSpots = 빛먹이 무리를 태울 꺼진 화로 자리 (땅 위 점). 없으면 null.
     /// </summary>
     public static MonsterDirector Build(TestMapMaterials materials, Transform world, GameObject player, Transform hud,
         MonsterPlacement[] monsters, Vector3[] stonePiles, Vector3[] fakeSpotPositions,
-        int[] fakeSpotRegions = null, Transform[] pileParents = null)
+        int[] fakeSpotRegions = null, Transform[] pileParents = null,
+        Vector3[] brazierSpots = null, Transform[] brazierParents = null)
     {
         GameObject systemObject = new GameObject("MonsterSystem");
         MonsterDirector director = systemObject.AddComponent<MonsterDirector>();
@@ -369,6 +394,12 @@ public static class MonsterSystemBuilder
             GameObject pouch = MonsterShapeBuilder.CreateMoneyPouch("MoneyPouch_" + (i + 1), dropRoot, materials);
             drops[i] = pouch.AddComponent<MonsterLootDrop>();
             EditorAssetUtility.SetReference(drops[i], "director", director);
+            // 중력: 여우가 뛰거나 비탈 위에서 떨어뜨려도 땅까지 떨어져 앉는다 (공중에 남지 않게). 떨어뜨릴 때 MonsterLootDrop이 내보낸다.
+            GravityDrop pouchDrop = pouch.AddComponent<GravityDrop>();
+            SerializedObject pouchDropSettings = new SerializedObject(pouchDrop);
+            pouchDropSettings.FindProperty("settleOnStart").boolValue = false;
+            pouchDropSettings.ApplyModifiedPropertiesWithoutUndo();
+            EditorAssetUtility.SetReference(drops[i], "gravityDrop", pouchDrop);
             pouch.SetActive(false);
         }
 
@@ -380,6 +411,16 @@ public static class MonsterSystemBuilder
             GameObject pile = MonsterShapeBuilder.CreateStonePile("StonePile_" + (i + 1), parent, stonePiles[i], materials, 300 + i);
             pile.AddComponent<StonePile>();
         }
+
+        // 5-1) 꺼진 옛 화로 (랜턴 불을 옮겨 붙이면 빛먹이 무리가 날아들어 탄다)
+        int brazierCount = brazierSpots != null ? brazierSpots.Length : 0;
+        FireBrazier[] braziers = new FireBrazier[brazierCount];
+        for (int i = 0; i < brazierCount; i++)
+        {
+            Transform parent = brazierParents != null && i < brazierParents.Length && brazierParents[i] != null ? brazierParents[i] : pileRoot;
+            braziers[i] = CreateFireBrazier("FireBrazier_" + (i + 1), parent, brazierSpots[i], i * 97f + 20f, materials, director);
+        }
+        EditorAssetUtility.SetReferenceArray(director, "braziers", braziers);
 
         // 6) 날아가는 돌 풀
         Transform stoneRoot = Group("StoneProjectiles", system);
@@ -452,6 +493,79 @@ public static class MonsterSystemBuilder
             EditorAssetUtility.SetReferenceArray(interactor, "candidates", all);
         }
         return director;
+    }
+
+    // ---------------------------------------------------------------- 꺼진 옛 화로
+
+    private const float BrazierLightIntensity = 2.2f; // 붙은 불빛 세기 (동굴 큰 방을 은은하게 밝힌다)
+    private const float BrazierLightRange = 9f;
+
+    // 쇠 화로(FireBuilder.BuildBrazier, 봉화와 같은 모양)를 땅에 세우고 FireBrazier를 붙인다.
+    // 꺼진 동안: 검은 숯과 그을린 장작만 보인다 ("불을 붙일 수 있는 화로"로 읽힌다).
+    // 붙은 뒤: 불꽃·불티·연기·불빛과 달아오른 숯이 켜진다.
+    private static FireBrazier CreateFireBrazier(string name, Transform parent, Vector3 groundPoint, float yaw,
+        TestMapMaterials materials, MonsterDirector director)
+    {
+        GameObject root = new GameObject(name);
+        root.transform.SetParent(parent, false);
+        root.transform.SetPositionAndRotation(groundPoint, Quaternion.Euler(0f, yaw, 0f));
+        FireBuilder.BuildBrazier(root.transform, Vector3.zero, materials, BrazierLightIntensity, BrazierLightRange);
+
+        Transform fire = root.transform.Find("Brazier/Fire");
+        List<GameObject> litParts = new List<GameObject>();
+        List<GameObject> coldParts = new List<GameObject>();
+        Material charcoal = EditorAssetUtility.CreateOrLoadLitMaterial("Assets/_Project/Art/Materials/Map/RegionProps", "M_Prop_Charcoal",
+            TestMapMaterials.HexColor("#2A2522"), 0.05f, null);
+        if (fire != null)
+        {
+            // 자식을 먼저 모은다 (돌면서 복사본을 같은 부모에 넣으면 목록이 바뀌어서)
+            Transform[] children = new Transform[fire.childCount];
+            for (int i = 0; i < children.Length; i++)
+            {
+                children[i] = fire.GetChild(i);
+            }
+            for (int i = 0; i < children.Length; i++)
+            {
+                Transform child = children[i];
+                string partName = child.name;
+                if (partName == "Flame" || partName == "FlameWisps" || partName == "Smoke" || partName == "FireLight")
+                {
+                    litParts.Add(child.gameObject);
+                    continue;
+                }
+                MeshRenderer renderer = child.GetComponent<MeshRenderer>();
+                if (partName == "Coal" && renderer != null && renderer.sharedMaterial == materials.ember)
+                {
+                    // 달아오른 숯은 불이 붙었을 때만. 꺼진 동안은 같은 자리에 검은 숯을 둬서 숯 바닥에 빈 곳이 없게 한다.
+                    litParts.Add(child.gameObject);
+                    GameObject cold = Object.Instantiate(child.gameObject, fire);
+                    cold.name = "ColdCoal";
+                    cold.GetComponent<MeshRenderer>().sharedMaterial = charcoal;
+                    coldParts.Add(cold);
+                }
+            }
+        }
+
+        // 불꽃 가운데: 무리가 날아드는 곳, 손을 뻗는 곳
+        Transform firePoint = Group("FirePoint", root.transform);
+        firePoint.localPosition = new Vector3(0f, 0.85f, 0f);
+
+        // 무릎보다 높은 쇠 화로라 사람을 막는다 (CLAUDE.md 11번: 구조물은 안 뚫림)
+        BoxCollider body = root.AddComponent<BoxCollider>();
+        body.center = new Vector3(0f, 0.3f, 0f);
+        body.size = new Vector3(1.2f, 0.6f, 1.2f);
+
+        FireBrazier brazier = root.AddComponent<FireBrazier>();
+        EditorAssetUtility.SetReference(brazier, "director", director);
+        EditorAssetUtility.SetReferenceArray(brazier, "fireParts", litParts.ToArray());
+        EditorAssetUtility.SetReferenceArray(brazier, "coldParts", coldParts.ToArray());
+        EditorAssetUtility.SetReference(brazier, "firePoint", firePoint);
+        SetFloat(brazier, "interactRange", 1.9f); // 화로 지름(1.2m)만큼 넉넉히
+        for (int i = 0; i < litParts.Count; i++)
+        {
+            litParts[i].SetActive(false); // 처음엔 꺼진 화로
+        }
+        return brazier;
     }
 
     // ---------------------------------------------------------------- 손에 든 랜턴

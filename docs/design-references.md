@@ -2,6 +2,12 @@
 
 새 화면·시스템을 만들기 전에 다른 게임과 자료를 조사하고 핵심을 남긴다 (CLAUDE.md 3번). 새 항목은 맨 위에 추가한다.
 
+## 가방(인벤토리) 화면 2차: 칸 격자 + 내 대원 모습 — 2026-12-13
+- 출처: 사용자가 보낸 마인크래프트 인벤토리 화면(왼쪽 캐릭터 모습, 조합 칸, 아래 칸 격자), 위 1차 조사의 원칙들. Valheim 화면 자체 자료는 이번에도 검색에서 모드(InventorySlots: 칸 격자 + 툴팁 고정) 소개만 나왔다([Thunderstore InventorySlots](https://thunderstore.io/c/valheim/p/sighsorry/InventorySlots/v/1.4.1/)).
+- 핵심: ① 칸 격자는 "몇 칸 남았나"가 한눈에 보인다 ② 내 캐릭터 모습이 보이면 "내 짐"이라는 느낌이 산다 ③ 설명은 고른 칸 하나만 크게 보여 주면 목록보다 덜 붐빈다(툴팁 고정과 같은 생각) ④ 한 번 누르면 보기, 두 번 누르면 쓰기.
+- 우리가 따른 것: 마인크래프트 배치(왼쪽 모습, 오른쪽 위 칸, 아래 격자)만 빌리고 겉모습은 우리 배낭(가죽 덮개·버클 끈·천·바늘땀, 해 질 녘 톤)으로. 조합 칸 자리는 설명 쪽지. 도구 9칸(개수/한도 + 단축키 딱지), 보물은 한 칸에 하나(자루가 얼마나 찼는지 보이게). 쓸 수 없는 물건은 [사용] 대신 "어디서 쓰는지" 한 줄.
+- 심리전: 내 가방 창은 나만 본다. 소매치기 장갑·진실의 가루 개수가 남에게 드러나지 않는 것은 그대로다.
+
 ## 가방(인벤토리) 화면 — 2026-12-12
 - 출처: [Video Game Inventory UX Design (Acagamic)](https://acagamic.com/newsletter/2023/03/21/how-to-unlock-the-secrets-of-video-game-inventory-ux-design/), [GamesRadar: 인벤토리 화면 개선](https://www.gamesradar.com/this-is-how-to-improve-video-game-inventory-screens-sort-of), [Unity 인벤토리 개발 가이드(DEV)](https://dev.to/raiden_studio/how-to-create-an-inventory-system-in-unity-a-comprehensive-guide-for-game-developers-adn)
 - 핵심: ① 보기 좋음보다 쓰기 편함이 먼저 (자주 쓰는 물건은 바로 닿게) ② 분류 없는 긴 목록은 나쁜 예 — 칸/분류로 나눈다 ③ 모든 물건에 그림 + 이름 + 설명(툴팁) ④ 소모/사용은 한 번에, 개수 한도가 눈에 보이게 ⑤ 쓴 뒤 즉시 피드백.
@@ -67,3 +73,8 @@
 - 우리가 따른 것: 0.9초 동안 힘이 차고(처음 빠르게), 빠르기 11→22m/s. 손이 화면 오른쪽 위로 당겨지는 만큼이 힘 표시라 HUD 글자를 늘리지 않았다. 깨지지 않은 돌은 E로 다시 줍고, 아주 세게 벽에 맞으면 깨진다. 돌무더기는 길표 돌탑(사람이 쌓은 표시) + 밝은 강돌로 바위와 구분했다.
 
 - 조작 안내 (2026-12-13): 버튼 그림을 상호작용할 물체 가까이에서 그 순간에만 보여 주는 방식이 널리 쓰이고 사람들이 익숙하다. 글 안내는 막혔을 때 읽지 않고 넘기기 쉬워서 눈을 끄는 움직임(채워지는 고리 등)이 낫다. PEAK는 조작을 거의 글로 가르치지 않고 해 보며 배우게 하고, 연습 공간·주운 안내서로 보탠다. 우리는 "[키 그림] 짧은 동작" 칸으로 바꾸고, 길게 누르기는 키 둘레 고리가 차게, 돌은 처음 주울 때만 마우스 그림 칸으로 알렸다. 참고: https://medium.com/the-acagamic-tip-tuesday/the-acagamic-tip-tuesday-17-contextual-prompts-9d9fe0d13b13 , https://gamedev.net/tutorials/game-design/ux-for-games/7-ux-lessons-from-the-trenches-r4969 , https://peak.wiki.gg/wiki/How_to_play
+
+## 빛먹이 무리 (빛에 달려들고 불에 타 죽는 나방 떼) — 2026-12-13
+- 출처: [Why flying insects gather at artificial light (Fabian 외, Nature Communications 2024)](https://pmc.ncbi.nlm.nih.gov/articles/PMC10827719), [Minecraft 제안: 빛에 몰리는 육식 나방](https://feedback.minecraft.net/hc/en-us/community/posts/4409715139213-Deep-Dark-Carnivorous-Moths), [Beacon (나방 떼를 빛으로 이끌고 불에 잃는 퍼즐)](https://pragmatic-lynx.itch.io/beacon), [Mothlight (불을 켜 나방을 꾀어냄)](https://logan-baker.itch.io/mothlight)
+- 핵심: ① 곤충은 불빛을 등지려는 습성 때문에 불빛 둘레를 맴돌다 갇힌다 (실제 습성이라 "빛에 끌리는 무리를 빛으로 쫓는다"는 어색하다) ② Minecraft 제안은 "밝은 곳일수록 나방이 붙는다"로 빛을 약점으로 만들었다 ③ Beacon·Mothlight는 빛으로 떼를 꾀어내고 불에 잃게 한다.
+- 우리가 따른 것: 켜진 랜턴만 노리고(넣으면 숨는다), 들어 올리면 더 멀리서 알아챈다. 한 번 덮은 뒤 25초 쉬며 먹은 빛으로 빛난다. 동굴의 꺼진 화로에 랜턴 불을 1초 옮겨 붙이면 무리가 불로 날아들어 영원히 사라진다. 무리 폭은 지름 약 1m로 줄여 좁은 길에서도 비켜 갈 수 있게 했다.

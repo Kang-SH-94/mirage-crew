@@ -53,4 +53,38 @@ public static class FirstPersonLookMath
         float tangent = (float)System.Math.Tan(pitch * DegreesToRadians);
         return eyeForward + drop / tangent;
     }
+
+    /// <summary>
+    /// 1인칭 화면 세로 중 내 배(몸통 앞면)가 차지하는 몫 (0~1). 0이면 배가 안 보이고, 0.5면 화면 아래 절반이 배다.
+    /// 배 앞면은 bellyFront 앞에 서 있는 세로 면(bellyBottomHeight~bellyTopHeight, 허리띠 포함)으로 본다.
+    /// 앞쪽 아래로 가는 시선은 앞면 위 모서리에, 뒤쪽 아래로 가는 시선(눈이 배보다 앞에 나왔을 때)은 아래 모서리에 먼저 막힌다.
+    /// 두 모서리 중 더 얕은 각도보다 가파른 시선은 모두 배에 막힌다고 본다.
+    /// verticalFov는 카메라 세로 시야각(도). 화면 높이는 시선 각도의 tan에 비례하므로 tan으로 나눈다.
+    /// 2026-12-13 두 번째 지적: "완전 아래를 바라봐야 조금 보일 정도로" → 테스트가 각도별 몫을 지킨다.
+    /// </summary>
+    public static float BellyScreenFraction(float eyeHeight, float eyeForward, float pitch,
+                                            float bellyTopHeight, float bellyBottomHeight, float bellyFront, float verticalFov)
+    {
+        // 수평에서 아래로 잰 각도 (90 넘으면 뒤쪽 아래). atan2라 눈이 배 앞면보다 앞에 있어도 맞게 나온다.
+        float topEdge = DepressionTo(eyeHeight - bellyTopHeight, bellyFront - eyeForward);
+        float bottomEdge = DepressionTo(eyeHeight - bellyBottomHeight, bellyFront - eyeForward);
+        float edgeDepression = topEdge < bottomEdge ? topEdge : bottomEdge;
+        float halfFov = verticalFov * 0.5f;
+        float fromCenter = edgeDepression - pitch; // 화면 가운데에서 배 모서리까지 아래로 몇 도
+        if (fromCenter >= halfFov)
+        {
+            return 0f;
+        }
+        if (fromCenter <= -halfFov)
+        {
+            return 1f;
+        }
+        float screenY = (float)(System.Math.Tan(fromCenter * DegreesToRadians) / System.Math.Tan(halfFov * DegreesToRadians));
+        return (1f - screenY) * 0.5f;
+    }
+
+    private static float DepressionTo(float drop, float forward)
+    {
+        return (float)(System.Math.Atan2(drop, forward) / DegreesToRadians);
+    }
 }
