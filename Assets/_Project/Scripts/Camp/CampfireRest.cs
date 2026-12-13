@@ -35,7 +35,27 @@ public class CampfireRest : Interactable
     [SerializeField, Range(1f, 1.6f), Tooltip("불이 센 동안 모닥불 빛 밝기 배율. 눈이 부시지 않게 낮게 둔다")]
     private float boostedLightScale = 1.3f;
 
+    [Header("나무 조각 넣기 동작")]
+    [SerializeField, Tooltip("손이 불 쪽으로 뻗는 목표 점 (불 위 약 0.5m). 만들기 도구가 채움")]
+    private Transform tossTarget;
+
+    [SerializeField, Tooltip("불에 던져 넣는 나무 조각 모양 (평소엔 꺼져 있다). 만들기 도구가 채움")]
+    private Transform tossedWood;
+
+    [SerializeField, Min(0.1f), Tooltip("손을 뻗어 나무를 쥐고 던지기까지의 시간 (초)")]
+    private float reachSeconds = 0.45f;
+
+    [SerializeField, Min(0.1f), Tooltip("나무 조각이 손에서 불까지 날아가는 시간 (초)")]
+    private float flightSeconds = 0.3f;
+
+    [SerializeField, Min(0f), Tooltip("나무가 불에 들어간 뒤 손을 거두기까지의 시간 (초)")]
+    private float settleSeconds = 0.25f;
+
     private PlayerInteractor user;
+    private enum TossPhase { None, Reach, Flight, Settle }
+    private TossPhase tossPhase;
+    private float tossPhaseStart;
+    private Vector3 tossFrom;
     private PlayerHealth userHealth;
     private CampRestSession session;
     private int startFrame;
@@ -103,7 +123,8 @@ public class CampfireRest : Interactable
         {
             if (inventory.Data.TryRemove(ItemKind.WoodPiece, 1))
             {
-                session.AddWood();
+                // 나무를 불에 던져 넣는 동작을 먼저 보여 주고, 불에 들어간 순간 불이 세진다 (EndToss)
+                BeginToss(who);
                 inventory.ShowNotice("camp.rest.wood");
             }
             else
@@ -114,12 +135,95 @@ public class CampfireRest : Interactable
         enabled = true;
     }
 
+    // 나무 조각 넣기 1단계: 한 손을 불 쪽으로 뻗는다 (몸 CharacterActionPose, 1인칭 손 FirstPersonHands가 같은 자세를 보여 준다)
+    private void BeginToss(PlayerInteractor who)
+    {
+        tossPhase = TossPhase.Reach;
+        tossPhaseStart = Time.time;
+        if (who.Pose != null)
+        {
+            who.Pose.SetPose(ActionPoseKind.OneHandReach, tossTarget != null ? tossTarget : transform);
+        }
+        if (tossedWood != null)
+        {
+            // 손 앞에서 시작 (카메라 기준: 오른쪽 아래 앞). 쓸 때 한 번만 계산한다
+            Camera view = Camera.main;
+            Transform eye = view != null ? view.transform : who.transform;
+            tossFrom = eye.position + eye.forward * 0.45f + eye.right * 0.25f - eye.up * 0.3f;
+            tossedWood.position = tossFrom;
+            tossedWood.gameObject.SetActive(true);
+        }
+    }
+
+    // 나무가 손에서 불로 포물선을 그리며 날아가고, 닿으면 불티가 튀고 불이 세진다
+    private void UpdateToss()
+    {
+        float elapsed = Time.time - tossPhaseStart;
+        if (tossPhase == TossPhase.Reach)
+        {
+            if (tossedWood != null)
+            {
+                tossedWood.position = tossFrom; // 손에 쥔 채 (뻗는 동안 제자리)
+            }
+            if (elapsed >= reachSeconds)
+            {
+                tossPhase = TossPhase.Flight;
+                tossPhaseStart = Time.time;
+            }
+        }
+        else if (tossPhase == TossPhase.Flight)
+        {
+            float t = Mathf.Clamp01(elapsed / flightSeconds);
+            Vector3 end = transform.position + Vector3.up * 0.15f;
+            Vector3 position = Vector3.Lerp(tossFrom, end, t);
+            position.y += Mathf.Sin(t * Mathf.PI) * 0.25f; // 살짝 솟았다 떨어지는 호
+            if (tossedWood != null)
+            {
+                tossedWood.position = position;
+                tossedWood.Rotate(0f, 0f, 540f * Time.deltaTime, Space.Self);
+            }
+            if (t >= 1f)
+            {
+                EndToss(end);
+            }
+        }
+        else if (tossPhase == TossPhase.Settle && elapsed >= settleSeconds)
+        {
+            tossPhase = TossPhase.None;
+            if (user != null && user.Pose != null && user.Pose.CurrentKind == ActionPoseKind.OneHandReach)
+            {
+                user.Pose.ClearPose(false); // 주운 게 아니라 던졌으니 등 뒤 배낭으로 손을 가져가지 않는다
+            }
+        }
+    }
+
+    private void EndToss(Vector3 firePoint)
+    {
+        if (tossedWood != null)
+        {
+            tossedWood.gameObject.SetActive(false);
+        }
+        session.AddWood(); // 불에 들어간 순간부터 센 불
+        if (TrapImpactEffects.Instance != null)
+        {
+            TrapImpactEffects.Instance.PlayDust(firePoint, 0.2f, 4);
+            TrapImpactEffects.Instance.PlayDebris(firePoint, new Color(1f, 0.62f, 0.25f), 6); // 주황 불티
+        }
+        AudioDirector.PlaySfx(SfxNames.Pickup, firePoint, 0.6f);
+        tossPhase = TossPhase.Settle;
+        tossPhaseStart = Time.time;
+    }
+
     private void Update()
     {
         if (user == null)
         {
             Stop();
             return;
+        }
+        if (tossPhase != TossPhase.None)
+        {
+            UpdateToss();
         }
 
         // 시작한 프레임에는 E 누름이 이미 "쉬기 시작"으로 쓰였으니, 다음 프레임부터 "일어나기"로 본다
@@ -155,6 +259,19 @@ public class CampfireRest : Interactable
 
     private void Stop()
     {
+        if (tossPhase != TossPhase.None)
+        {
+            // 나무를 던지는 도중에 끊겼다: 날던 나무는 지우고 자세를 푼다 (불은 세지지 않았지만 나무는 이미 가방에서 나왔다)
+            tossPhase = TossPhase.None;
+            if (tossedWood != null)
+            {
+                tossedWood.gameObject.SetActive(false);
+            }
+            if (user != null && user.Pose != null)
+            {
+                user.Pose.ClearPose(false);
+            }
+        }
         PlayerInteractor finished = user;
         user = null;
         userHealth = null;

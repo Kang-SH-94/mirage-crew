@@ -9,7 +9,7 @@
 //   - 짙은 안개: 30~40m 밖 대원의 행동(함정 밟기, 보물 줍기)은 실루엣만 보인다.
 //   - 이끼 늪: 물풀에 덮인 물이 멀리서는 이끼 땅과 같아 보인다. 늪 건너편에 보물을 둬서 "질러갈까, 돌아갈까"를 고르게 한다.
 //     먼저 빠져 본 사람만 어디가 늪인지 안다.
-//   - 포자 버섯 함정과 그냥 버섯 무리(가짜)가 섞여 있다 (ExtraTrapShapes.BuildDecoyPuffballs).
+//   - 포자 버섯은 전부 진짜 함정이다 (안 터지는 가짜 버섯 무리는 없앴다: 테스트 후 사용자 결정).
 //   - 판자 길 입구의 가시 발판: 좁은 길이라 피할 수 없고, 뒤사람은 앞사람이 무엇을 밟았는지 안개 때문에 잘 못 본다.
 //
 // 성능 (CLAUDE.md 1번):
@@ -111,6 +111,8 @@ public static class WideSporeBogRegionBuilder
             clear.Add(new NatureDecorator.ClearSpot(new Vector2(mushrooms[i].x, mushrooms[i].y), mushrooms[i].z + 0.8f));
         }
         BuildBogNature(nature, clear, mapSeed);
+        // 가장자리 능선 발치의 무너진 돌무더기 (BorderRidgeShape 시안: 곧은 벽 대신 자연 능선)
+        BorderRidgeShape.BuildFootScree(nature, WideSporeBogLayout.Height, WideSporeBogLayout.BorderStart, WideRegionKit.HalfSize - 2f, m.boulderMoss, mapSeed.Stream("bog/borderScree"));
         BuildSnags(nature, clear, mapSeed.Stream("bog/snags"));
         BuildReeds(nature, clear, mapSeed.Stream("bog/reeds"));
 
@@ -395,30 +397,6 @@ public static class WideSporeBogRegionBuilder
                 WideRegionKit.Ground(spots[i]), yaws[i], pathDistance: (x, z) => WideRegionKit.DistanceFromPaths(paths, x, z, out _));
         }
 
-        // 그냥 버섯 무리 10곳: 포자 함정 근처 셋, 길가 일곱 (버섯 = 함정으로 외울 수 없게)
-        Transform decoys = new GameObject("PuffballDecoys").transform;
-        decoys.SetParent(root, false);
-        Vector2[] decoySpots =
-        {
-            WideRegionKit.InFrontToward(paths, lootSpots[0], 1.6f) + new Vector2(2.2f, 1.4f),
-            WideRegionKit.InFrontToward(paths, lootSpots[8], 1.6f) + new Vector2(-2f, 1.6f),
-            WideRegionKit.InFrontToward(paths, lootSpots[12], 1.6f) + new Vector2(1.8f, -2f),
-            WideRegionKit.BesidePath(paths[0], 2, 0.4f, 2.6f),
-            WideRegionKit.BesidePath(paths[0], 6, 0.5f, -2.6f),
-            WideRegionKit.BesidePath(paths[0], 10, 0.6f, 2.6f),
-            WideRegionKit.BesidePath(paths[1], 2, 0.5f, 2.6f),
-            WideRegionKit.BesidePath(paths[2], 2, 0.5f, -2.6f),
-            WideRegionKit.BesidePath(paths[3], 2, 0.5f, 2.6f),
-            WideRegionKit.BesidePath(paths[4], 2, 0.4f, -2.6f),
-        };
-        for (int i = 0; i < decoySpots.Length; i++)
-        {
-            if (WideSporeBogLayout.IsWet(decoySpots[i].x, decoySpots[i].y, 0.08f))
-            {
-                continue; // 물속에는 버섯이 자라지 않는다
-            }
-            ExtraTrapShapes.BuildDecoyPuffballs(decoys, m, WideRegionKit.Ground(decoySpots[i]), i * 71f);
-        }
         return result;
     }
 

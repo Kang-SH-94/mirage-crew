@@ -53,6 +53,19 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
     [SerializeField, Tooltip("사다리 구역 밖으로 빠지려 할 때 되돌리는 최대 빠르기 (미터/초)")]
     private float ladderPullSpeed = 2f;
 
+    [Header("사다리 꼭대기 넘기")]
+    [SerializeField, Tooltip("사다리를 오르다 발판이 손 닿는 곳에 오면 앞쪽으로 얼마 떨어진 곳을 살필지 (미터)")]
+    private float climbOverReach = 0.75f;
+
+    [SerializeField, Tooltip("발판이 발 위로 이 높이(미터) 안에 있으면 짚고 올라선다")]
+    private float climbOverMaxRise = 0.95f;
+
+    [SerializeField, Tooltip("올라서는 동작 전체 시간 (초)")]
+    private float climbOverSeconds = 0.85f;
+
+    [SerializeField, Range(0.1f, 0.9f), Tooltip("동작 앞부분(몸을 끌어올리는 부분)이 차지하는 비율")]
+    private float climbOverUpFraction = 0.55f;
+
     [Header("가파른 비탈 (각도 기준은 GroundSlopeSensor)")]
     [SerializeField, Tooltip("벽 직전(50도 근처) 비탈을 오를 때 속도 배율. 35도부터 점점 이 값까지 느려진다")]
     private float steepUphillSpeedMultiplier = 0.45f;
@@ -140,6 +153,11 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
     private float ladderReleaseUntilTime;
     private Transform currentLadder;      // 지금 붙은 사다리 구역 (앞뒤 = 구역의 z축)
     private float currentLadderHalfDepth; // 구역 깊이의 절반 (미터)
+    // 사다리 꼭대기 넘기 (자동 동작) 상태
+    private bool climbOverActive;
+    private float climbOverStartTime;
+    private Vector3 climbOverFrom;
+    private Vector3 climbOverTo;
     private const float LadderTouchGrace = 0.15f; // 물리 틱 몇 번 사이의 틈은 "아직 붙어 있음"으로 본다
 
     // ---- 애니메이션 등 다른 스크립트가 "읽기만" 하는 현재 상태 ----
@@ -206,6 +224,11 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
         if (isHeld)
         {
             MoveToHeldPosition();
+            return;
+        }
+        if (climbOverActive)
+        {
+            UpdateClimbOver();
             return;
         }
 
@@ -449,11 +472,82 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
         verticalVelocity = input * climbSpeed;
         IsGrounded = false;
 
+        // 위로 오르는 중에 손 닿는 발판이 있으면 자동으로 짚고 올라선다 (허공을 쥔 채 오르지 않게)
+        if (input > 0.1f && TryStartClimbOver())
+        {
+            verticalVelocity = 0f;
+            return;
+        }
+
         if (canJump && jumpAction.WasPressedThisFrame())
         {
             ladderReleaseUntilTime = Time.time + 0.5f; // 손을 뗐다. 0.5초 뒤에도 구역 안이면 다시 붙을 수 있다
             verticalVelocity = Mathf.Sqrt(jumpHeight * -1f * gravity); // 보통 점프의 약 70% 높이
             knockbackVelocity = -transform.forward * 2.5f; // 사다리 반대쪽(뒤)으로
+        }
+    }
+
+    // 보는 방향 앞쪽에 올라설 만한 평평한 발판이 있는지 살핀다: 앞쪽 climbOverReach 지점의 위에서 아래로 광선을 쏴서
+    // 발 위 climbOverMaxRise 안에 평평한 면(위쪽 성분 0.7 이상)이 있고, 그 위에 머리 공간이 있으면 그 자리로 올라선다.
+    // 위쪽을 오르는 동안에만(그리고 한 번에 광선 하나) 부르므로 가볍다.
+    private bool TryStartClimbOver()
+    {
+        Vector3 forward = transform.forward;
+        forward.y = 0f;
+        if (forward.sqrMagnitude < 0.0001f)
+        {
+            return false;
+        }
+        forward.Normalize();
+        float feetY = controller.bounds.min.y;
+        Vector3 probe = transform.position + forward * climbOverReach;
+        probe.y = feetY + climbOverMaxRise + 0.05f;
+        if (!Physics.Raycast(probe, Vector3.down, out RaycastHit hit, climbOverMaxRise + 0.1f, ~(1 << 2), QueryTriggerInteraction.Ignore)
+            || hit.normal.y < 0.7f)
+        {
+            return false;
+        }
+        // 올라설 자리: 발판 위. 몸 가운데 높이 = 발 높이에서 컨트롤러 가운데까지 + 여유
+        float centerAboveFeet = controller.center.y + controller.height * 0.5f;
+        Vector3 target = new Vector3(hit.point.x, hit.point.y + centerAboveFeet + controller.skinWidth + 0.02f, hit.point.z);
+        // 그 자리에 몸이 들어가는지 (머리 위가 막혀 있으면 올라서지 않는다)
+        float radius = controller.radius * 0.9f;
+        Vector3 bottom = target + Vector3.up * (radius - centerAboveFeet + 0.05f);
+        Vector3 top = target + Vector3.up * (controller.height - radius - centerAboveFeet + 0.05f);
+        if (Physics.CheckCapsule(bottom, top, radius, ~(1 << 2), QueryTriggerInteraction.Ignore))
+        {
+            return false;
+        }
+        climbOverActive = true;
+        climbOverStartTime = Time.time;
+        climbOverFrom = transform.position;
+        climbOverTo = target;
+        horizontalVelocity = Vector3.zero;
+        knockbackVelocity = Vector3.zero;
+        return true;
+    }
+
+    // 올라서는 자동 동작: 앞부분은 위로(사다리 자세 그대로, 몸을 끌어올림), 뒷부분은 발판 쪽으로 걸어 들어간다.
+    // 조작은 잠시 막힌다. 컨트롤러로 움직여서 벽·난간을 뚫지 않는다.
+    private void UpdateClimbOver()
+    {
+        float t = (Time.time - climbOverStartTime) / climbOverSeconds;
+        LadderClimbMath.ClimbOverPosition(climbOverFrom.x, climbOverFrom.y, climbOverFrom.z,
+            climbOverTo.x, climbOverTo.y, climbOverTo.z, t, climbOverUpFraction, out float x, out float y, out float z);
+        Vector3 wanted = new Vector3(x, y, z);
+        controller.Move(wanted - transform.position);
+        // 뒷부분에 들어서면 사다리 자세를 풀고 걷는 자세로 (두 손이 허공을 쥐지 않는다)
+        if (t > climbOverUpFraction)
+        {
+            ladderReleaseUntilTime = Time.time + 0.6f;
+        }
+        if (t >= 1f)
+        {
+            climbOverActive = false;
+            verticalVelocity = GroundStickVelocity;
+            horizontalVelocity = Vector3.zero;
+            lastLadderTouchTime = -10f;
+            ladderReleaseUntilTime = Time.time + 0.6f; // 구역 안에서 끝나도 바로 다시 붙지 않는다
         }
     }
 
@@ -543,6 +637,7 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
     public void BeginHold(Vector3 anklePosition)
     {
         isHeld = true;
+        climbOverActive = false;
         heldAnklePosition = anklePosition;
         heldUpsideDown = 0f;
         horizontalVelocity = Vector3.zero;
@@ -618,6 +713,7 @@ public class PlayerMovement : MonoBehaviour, ICrewMotionSource
 
         // 부활하면 함정 효과도 풀린다. 사다리에서도 떨어진다 (순간이동하면 구역 "나감"이 오지 않을 수 있다).
         isHeld = false;
+        climbOverActive = false; // 사다리를 넘는 중이었어도 멈춘다
         lastLadderTouchTime = -10f; // 새 자리가 사다리 구역 안이면 다음 물리 틱에 다시 붙는다
         ladderReleaseUntilTime = 0f;
         immobilizedUntilTime = 0f;

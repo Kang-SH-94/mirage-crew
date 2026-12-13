@@ -125,6 +125,7 @@ public static class PassageMouthBuilder
         public Transform root;
         public Transform passageTrigger; // 떠나는 쪽: RegionPassage를 붙일 Trigger 상자 (굴 안 중간쯤). 도착 쪽은 null
         public Transform arrivalPoint;   // 도착 쪽: 굴 입구 안쪽에 서서 바깥을 보는 자리 (발밑에서 1.1m 위). 떠나는 쪽은 null
+        public Transform returnPoint;    // 떠나는 쪽: 다음 지역에서 되돌아온 사람이 서는 자리 (통로 상자보다 입구 쪽, 바깥을 본다). 도착 쪽은 null
     }
 
     /// <summary>
@@ -164,6 +165,14 @@ public static class PassageMouthBuilder
             box.isTrigger = true;
             box.size = new Vector3(InnerHalfWidth * 2f, 2.4f, 1.2f);
             result.passageTrigger = trigger.transform;
+            // 되돌아온 사람은 통로 상자(안쪽 0.6 지점, 폭 1.2m)보다 입구 쪽에 서서 바깥을 본다.
+            // 상자 앞끝과 몸(반지름 0.5) 사이를 띄워 도착하자마자 다시 넘어가지 않게 한다.
+            Transform back = new GameObject("ReturnPoint").transform;
+            back.SetParent(root.transform, false);
+            float backAlong = Mathf.Min(1.4f, depth * 0.6f - 0.6f - 0.9f);
+            back.localPosition = new Vector3(0f, 1.1f - FloorDrop(backAlong / depth), backAlong);
+            back.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            result.returnPoint = back;
             BuildDepartureMarkers(root.transform, materials, stone);
         }
         else

@@ -41,6 +41,9 @@ public class FirstTimeHints : MonoBehaviour
     private float walkSecondsForSprintHint = 12f;
     [SerializeField, Tooltip("함정이 이 거리(미터) 안에서 터지면 '내가 걸렸다'로 본다")]
     private float trapVictimRadius = 2f;
+
+    [SerializeField, Tooltip("포자 구름 안내를 띄우는 거리 (미터). 포자 구름 반지름보다 조금 크게")]
+    private float sporeHintRadius = 3f;
     [SerializeField, Tooltip("빛먹이 무리가 이 거리(미터) 안에서 몰려오기 시작하면 랜턴 들기 안내")]
     private float swarmHintRadius = 18f;
 
@@ -189,6 +192,16 @@ public class FirstTimeHints : MonoBehaviour
 
     private void OnTrapTriggered(Trap trap, Vector3 victimPosition)
     {
+        // 포자 버섯: 밟은 사람이 아니어도 구름 안에 있으면 느려진다. 구름 반지름(2.4m)보다 조금 넓게 본다.
+        // 무슨 일이 일어났는지(느려지고 시야가 가려진다)만 알리고, 어떻게 이용하는지는 적지 않는다 (직접 알아내게)
+        if (trap.Kind == TrapKind.SporePuff)
+        {
+            if ((trap.transform.position - transform.position).sqrMagnitude < sporeHintRadius * sporeHintRadius)
+            {
+                Try("spore", "tutorial.spore", null);
+            }
+            return;
+        }
         if ((victimPosition - transform.position).sqrMagnitude < trapVictimRadius * trapVictimRadius)
         {
             Try("trap", "tutorial.trap", null);

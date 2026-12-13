@@ -231,6 +231,29 @@ public class RewardLedger
         return true;
     }
 
+    /// <summary>
+    /// 쓰러진 대원(fromPlayerId)의 보물 하나를 가져가는 사람(toPlayerId)의 보물 가방으로 옮긴다 (시체 뒤지기).
+    /// 가져가는 사람의 보물 가방이 가득이거나, 그 종류가 없으면 아무것도 바꾸지 않고 false.
+    /// 돈은 움직이지 않는다 (보물은 야영지에서 팔아야 돈이 된다). 기여도도 오르지 않는다.
+    /// </summary>
+    public bool TryMoveLoot(int fromPlayerId, int toPlayerId, LootKind kind)
+    {
+        int index = (int)kind;
+        if (fromPlayerId == toPlayerId || !IsValid(fromPlayerId, pocketByPlayer.Length) || !IsValid(toPlayerId, pocketByPlayer.Length)
+            || index < 0 || index >= LootKindCount)
+        {
+            return false;
+        }
+        int fromSlot = fromPlayerId * LootKindCount + index;
+        if (lootHeld[fromSlot] <= 0 || GetLootHeldTotal(toPlayerId) >= rules.LootBagCapacity)
+        {
+            return false;
+        }
+        lootHeld[fromSlot]--;
+        lootHeld[toPlayerId * LootKindCount + index]++;
+        return true;
+    }
+
     // ---------------------------------------------------------------- 상자
 
     /// <summary>

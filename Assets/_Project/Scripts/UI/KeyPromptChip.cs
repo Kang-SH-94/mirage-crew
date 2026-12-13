@@ -25,6 +25,9 @@ public class KeyPromptChip : MonoBehaviour
     [SerializeField, Tooltip("길게 누르는 행동 표시 고리 (Image 종류 Filled, 원형). 누르는 동안 찬다")]
     private Image holdRing;
 
+    [SerializeField, Tooltip("마우스 그림 아래의 금빛 띠. 마우스를 \"길게 누르는\" 행동일 때만 켠다 (짧은 클릭과 그림이 달라 보이게)")]
+    private GameObject mouseHoldMark;
+
     [SerializeField, Tooltip("동작 글 (예: 줍기)")]
     private Text verbText;
 
@@ -43,6 +46,11 @@ public class KeyPromptChip : MonoBehaviour
         if (!mouse)
         {
             keyLabel.text = keyName;
+        }
+        if (mouseHoldMark != null)
+        {
+            // 테스트 지적: "길게 던지기와 그냥 던지기의 아이콘이 똑같아". 길게 누르기는 마우스 밑에 띠를 더 그린다.
+            mouseHoldMark.SetActive(mouse && hold);
         }
         holdRing.gameObject.SetActive(hold);
         holdRing.fillAmount = 1f; // 기다리는 동안은 고리 전체가 옅게 보인다 ("길게 누르는 것"이라는 표시)

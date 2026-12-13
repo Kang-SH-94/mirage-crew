@@ -33,6 +33,9 @@ public class CrewGhostForm : MonoBehaviour
     [SerializeField, Tooltip("쓰러진 뒤 유령이 빠져나오기까지 걸리는 시간 (초). 쓰러지는 동작(약 1.2초)이 끝난 뒤가 자연스럽다. PlayerHealth의 같은 값과 맞춘다")]
     private float leaveBodyDelay = 1.6f;
 
+    [SerializeField, Range(0.2f, 1f), Tooltip("유령 모양 크기 배율. 1이면 산 대원과 같은 크기, 작을수록 작은 도깨비불처럼 보인다")]
+    private float ghostScale = 0.5f;
+
     [Header("유령 움직임 (은은하게)")]
     [SerializeField, Tooltip("유령이 위아래로 둥실거리는 높이 (미터)")]
     private float bobHeight = 0.08f;
@@ -195,6 +198,7 @@ public class CrewGhostForm : MonoBehaviour
             {
                 ghostAppearance.ApplyLook(bodyAppearance.CurrentLook);
             }
+            ghostVisual.transform.localScale = Vector3.one * ghostScale; // 작은 불빛처럼 (유령일 때는 크기를 줄인다)
             ghostVisual.SetActive(true);
         }
         if (blockingCollider != null)

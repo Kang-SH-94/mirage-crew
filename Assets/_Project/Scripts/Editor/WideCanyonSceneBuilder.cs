@@ -24,6 +24,7 @@ public static class WideCanyonSceneBuilder
     [MenuItem("Mirage Crew/Region Test Maps/W Wide Canyon 15min (넓은 협곡)", priority = 140)]
     private static void BuildMenu()
     {
+        if (EditorPlayModeGuard.RefuseWhilePlaying()) return; // Play 중이면 만들지 않고 안내만 (NewScene 오류 방지)
         Build(WideCanyonRegionBuilder.DefaultSeed);
     }
 
@@ -78,12 +79,17 @@ public static class WideCanyonSceneBuilder
         };
         RewardSystemBuilder.Build(materials, world, player, hud, region.treasures, region.treasureKinds, sites);
 
+        // 6-1) 가방(Tab 창)·랜턴 들기·던지는 돌: 모든 맵 공통 시스템 (SharedPlayerKitBuilder)
+        SharedPlayerKitBuilder.BuildForMapWithoutMonsters(materials, world, player, hud, region.entrance);
+
         // 7) 멀티플레이 기본 틀, Esc 옵션 메뉴, 글꼴
         NetworkSetupBuilder.Build(hud);
         OptionsMenuBuilder.Build(hud);
 
         // 긴박감 장치 시제품 "신기루 열기": 7분 뒤 시작 캠프 쪽에서 열기가 본길을 따라 밀려온다 (MirageHeat 오브젝트에서 끄고 켬)
         MirageHeatBuilder.Build(WideCanyonLayout.MainPath, player, hud, null);
+        WideSceneSetup.AddMainMenuGate(); // 맵을 직접 열어 Play해도 메인화면부터 시작
+        WideSceneSetup.AddSoloRestart(player); // 혼자 하기에서 유령이 되면 처음부터 다시 시작
         HudStyle.ApplyFontToAll(hud);
 
         // 8) 자동 검사 (Expedition 맵과 같은 순서): 겹침 → 보호 구역·길 걷기 → 메시 구멍 → 보물 자리
@@ -109,6 +115,7 @@ public static class WideCanyonSceneBuilder
         AssetDatabase.SaveAssets();
         TestMapBuilder.EnsureSceneMetaWithFixedGuid(ScenePath, SceneGuid);
         EditorSceneManager.SaveScene(scene, ScenePath);
+        WideSceneSetup.RegisterInBuildSettings(ScenePath);
         Debug.Log("[넓은 협곡] 씬을 만들었습니다 (씨앗 " + seed + "): " + ScenePath + "  Play 버튼을 눌러 보세요.");
     }
 }
