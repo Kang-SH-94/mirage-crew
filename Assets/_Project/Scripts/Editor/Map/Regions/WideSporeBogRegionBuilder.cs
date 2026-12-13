@@ -42,7 +42,8 @@ public static class WideSporeBogRegionBuilder
         Transform root = new GameObject("Region_SporeBog").transform;
         root.SetParent(parent, false);
 
-        WideRegionKit.BuildGround(root, "SporeBog", new[] { m.grass, m.path, m.cliffRock, mudBank, groveFloor }, SurfaceKind);
+        WideRegionKit.BuildGround(root, "SporeBog", new[] { m.grass, m.path, m.cliffRock, mudBank, groveFloor },
+            SurfaceLayers, WideRegionKit.SteepRock);
         Physics.SyncTransforms();
 
         // ---- 판자 길과 오두막을 먼저 만든다: 그 위에 놓을 보물 자리를 알아야 해서 ----
@@ -220,25 +221,23 @@ public static class WideSporeBogRegionBuilder
         thatch = EditorAssetUtility.CreateOrLoadPhotoMaterial(ThemeFolder, "M_Bog_Thatch", "dry-grass", TestMapMaterials.HexColor("#8C8262"), 0.05f, 0.7f, 1f);
     }
 
-    // 0 = 이끼, 1 = 길, 2 = 가파른 바위, 3 = 물가 진흙(물 높이 근처·아래), 4 = 버섯 숲 바닥
-    private static int SurfaceKind(float x, float z, Vector3 normal)
+    // 0 = 이끼, 1 = 길, 2 = 가파른 바위(세모 면 기울기, WideRegionKit.SteepRock), 3 = 물가 진흙(물 높이 근처·아래), 4 = 버섯 숲 바닥.
+    // 앞의 층이 먼저 이긴다. 값이 0보다 크면 그 재질이고, 잡음(EdgeNoise)으로 경계가 칸 모양 대신 구불구불한 선이 된다.
+    private static readonly GroundSurfaceClip.Layer[] SurfaceLayers =
     {
-        if (normal.y < 0.72f)
-        {
-            return 2;
-        }
-        if (WideSporeBogLayout.DistanceFromPaths(x, z) < WideRegionKit.PathPaintHalfWidth(x, z))
-        {
-            return 1;
-        }
-        // 물가 진흙 띠의 경계에 잡음을 섞는다: 땅 점이 1m 격자라 경계가 곧은 대각선으로 잘려 "물과 풀 사이가 칼로 벤 듯" 보였다
-        // (2026-12-13 테스트 지적: 물과 풀이 이어지는 부분의 마감). 경계 높이를 ±8cm 흔들어 얼룩덜룩 섞이게 한다.
-        float shoreJitter = (Mathf.PerlinNoise(x * 0.7f + 11f, z * 0.7f + 4f) - 0.5f) * 0.16f;
-        if (WideSporeBogLayout.Height(x, z) < WideSporeBogLayout.WaterLevel + 0.12f + shoreJitter)
-        {
-            return 3;
-        }
-        return new Vector2(x - WideSporeBogLayout.GroveCenter.x, z - WideSporeBogLayout.GroveCenter.y).magnitude < WideSporeBogLayout.GroveRadius ? 4 : 0;
+        new GroundSurfaceClip.Layer(1, (x, z) => WideRegionKit.PathField(WideSporeBogLayout.DistanceFromPaths(x, z), x, z)),
+        new GroundSurfaceClip.Layer(3, MudBankField),
+        new GroundSurfaceClip.Layer(4, (x, z) => WideSporeBogLayout.GroveRadius
+            - new Vector2(x - WideSporeBogLayout.GroveCenter.x, z - WideSporeBogLayout.GroveCenter.y).magnitude
+            + GroundSurfaceClip.EdgeNoise(x, z, 31.9f) * 1.2f),
+    };
+
+    // 물가 진흙: 물 높이 + 12cm 아래. 높이 차(미터)를 6배로 키워 잡음과 섞는다 → 경계 높이가 ±8cm쯤 흔들려
+    // 물과 풀 사이가 칼로 벤 듯한 곧은 선이 아니라 얼룩덜룩 섞인다 (2026-12-13 테스트 지적: 물과 풀이 이어지는 부분의 마감)
+    private static float MudBankField(float x, float z)
+    {
+        float belowEdge = WideSporeBogLayout.WaterLevel + 0.12f - WideSporeBogLayout.Height(x, z);
+        return belowEdge * 6f + GroundSurfaceClip.EdgeNoise(x, z, 11.3f) * 0.4f;
     }
 
     // ------------------------------------------------------------------ 자리

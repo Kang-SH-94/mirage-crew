@@ -38,7 +38,8 @@ public static class WideSaltFlatsRegionBuilder
         Transform root = new GameObject("Region_SaltFlats").transform;
         root.SetParent(parent, false);
 
-        WideRegionKit.BuildGround(root, "SaltFlats", new[] { m.grass, m.path, m.cliffRock, wetSalt, islandGravel }, SurfaceKind);
+        WideRegionKit.BuildGround(root, "SaltFlats", new[] { m.grass, m.path, m.cliffRock, wetSalt, islandGravel },
+            SurfaceLayers, WideRegionKit.SteepRock);
         Physics.SyncTransforms(); // 방금 만든 땅 충돌체를 광선 검사가 바로 쓰게
 
         // ---- 자리 정하기 (보물·상자·함정을 먼저 정해야 장식이 그 자리를 비운다) ----
@@ -179,26 +180,25 @@ public static class WideSaltFlatsRegionBuilder
         brineWater = WideRegionKit.TransparentWaterMaterial(ThemeFolder, "M_Salt_Water", water, 0.95f);
     }
 
-    // 0 = 소금 바닥, 1 = 다져진 길, 2 = 가파른 바위, 3 = 젖은 물가, 4 = 바위섬 발치 자갈
-    private static int SurfaceKind(float x, float z, Vector3 normal)
+    // 0 = 소금 바닥, 1 = 다져진 길, 2 = 가파른 바위(세모 면 기울기, WideRegionKit.SteepRock), 3 = 젖은 물가, 4 = 바위섬 발치 자갈.
+    // 앞의 층이 먼저 이긴다. 값이 0보다 크면 그 재질이고, 잡음(EdgeNoise)으로 경계가 칸 모양 대신 구불구불한 선이 된다.
+    private static readonly GroundSurfaceClip.Layer[] SurfaceLayers =
     {
-        if (normal.y < 0.72f)
-        {
-            return 2;
-        }
-        if (WideSaltFlatsLayout.DistanceFromPaths(x, z) < WideRegionKit.PathPaintHalfWidth(x, z))
-        {
-            return 1;
-        }
+        new GroundSurfaceClip.Layer(1, (x, z) => WideRegionKit.PathField(WideSaltFlatsLayout.DistanceFromPaths(x, z), x, z)),
+        new GroundSurfaceClip.Layer(3, BrineShoreField),
+        new GroundSurfaceClip.Layer(4, (x, z) => 9f - IslandRing(x, z) + GroundSurfaceClip.EdgeNoise(x, z, 23.7f) * 1.2f),
+    };
+
+    // 젖은 물가: 가장 가까운 웅덩이 둘레 1.2m 안 (물이 스민 자국이라 굽이를 조금 크게)
+    private static float BrineShoreField(float x, float z)
+    {
+        float best = float.MinValue;
         for (int i = 0; i < WideSaltFlatsLayout.BrinePools.Length; i++)
         {
             Vector3 pool = WideSaltFlatsLayout.BrinePools[i];
-            if (new Vector2(x - pool.x, z - pool.y).magnitude < pool.z + 1.2f)
-            {
-                return 3;
-            }
+            best = Mathf.Max(best, pool.z + 1.2f - new Vector2(x - pool.x, z - pool.y).magnitude);
         }
-        return IslandRing(x, z) < 9f ? 4 : 0;
+        return best + GroundSurfaceClip.EdgeNoise(x, z, 15.1f) * 0.5f;
     }
 
     // 가장 가까운 바위섬 가장자리(반지름)에서 바깥쪽 거리 (섬 안이면 음수)

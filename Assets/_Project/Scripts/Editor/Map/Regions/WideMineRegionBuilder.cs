@@ -39,7 +39,8 @@ public static class WideMineRegionBuilder
         Transform root = new GameObject("Region_Mine").transform;
         root.SetParent(parent, false);
 
-        WideRegionKit.BuildGround(root, "Mine", new[] { m.grass, m.path, m.cliffRock, benchGravel, spoilGravel, strataRock }, SurfaceKind);
+        WideRegionKit.BuildGround(root, "Mine", new[] { m.grass, m.path, m.cliffRock, benchGravel, spoilGravel, strataRock },
+            SurfaceLayers, SteepKind);
         Physics.SyncTransforms();
 
         // ---- 자리 정하기 ----
@@ -180,27 +181,42 @@ public static class WideMineRegionBuilder
         oreRock = EditorAssetUtility.CreateOrLoadPhotoMaterial(ThemeFolder, "M_Mine_Ore", "granite", TestMapMaterials.HexColor("#7C8288"), 0.15f, 1f, 1f);
     }
 
-    // 0 = 자연 흙, 1 = 길, 2 = 가파른 바위(화강암), 3 = 층 바닥 자갈, 4 = 버력 더미, 5 = 붉은 지층 벽(가파른 곳)
-    private static int SurfaceKind(float x, float z, Vector3 normal)
+    // 0 = 자연 흙, 1 = 길, 2 = 가파른 바위(화강암), 3 = 층 바닥 자갈, 4 = 버력 더미, 5 = 붉은 지층 벽(가파른 곳).
+    // 가파른 곳(2, 5)은 세모 면 기울기로 먼저 고르고(SteepKind), 나머지는 경계 함수 층으로 구불구불하게 자른다. 앞의 층이 먼저 이긴다.
+    private static readonly GroundSurfaceClip.Layer[] SurfaceLayers =
     {
-        float height = WideMineLayout.Height(x, z);
-        if (normal.y < 0.72f)
+        new GroundSurfaceClip.Layer(1, (x, z) => WideRegionKit.PathField(WideMineLayout.DistanceFromPaths(x, z), x, z)),
+        new GroundSurfaceClip.Layer(4, SpoilHeapField),
+        new GroundSurfaceClip.Layer(3, PitFloorField),
+    };
+
+    private static int SteepKind(float x, float z, Vector3 faceNormal)
+    {
+        if (faceNormal.y >= 0.72f)
         {
-            return IsStrataWall(x, z) ? 5 : 2;
+            return -1;
         }
-        if (WideMineLayout.DistanceFromPaths(x, z) < WideRegionKit.PathPaintHalfWidth(x, z))
-        {
-            return 1;
-        }
+        return IsStrataWall(x, z) ? 5 : 2;
+    }
+
+    // 버력 더미: 더미 반지름 안이면서 높이 1.2m 위 (더미 둘레 흙은 자연 흙). 둘 중 작은 값 = 두 조건을 다 만족해야 양수.
+    private static float SpoilHeapField(float x, float z)
+    {
+        float aboveBase = (WideMineLayout.Height(x, z) - 1.2f) * 4f;
+        float best = float.MinValue;
         for (int i = 0; i < WideMineLayout.SpoilHeaps.Length; i++)
         {
             Vector4 heap = WideMineLayout.SpoilHeaps[i];
-            if (height > 1.2f && new Vector2(x - heap.x, z - heap.y).magnitude < heap.z)
-            {
-                return 4;
-            }
+            best = Mathf.Max(best, heap.z - new Vector2(x - heap.x, z - heap.y).magnitude);
         }
-        return WideMineLayout.InsidePit(x, z) ? 3 : 0;
+        return Mathf.Min(best, aboveBase) + GroundSurfaceClip.EdgeNoise(x, z, 19.4f) * 0.6f;
+    }
+
+    // 층 바닥 자갈: 구덩이 맨 바깥 벽(WallRatios[0]) 안쪽. 비율 거리를 미터쯤으로 바꿔(동서 반지름 곱) 잡음과 섞는다.
+    private static float PitFloorField(float x, float z)
+    {
+        float ratio = WideMineLayout.PitRatio(x, z, out _);
+        return (WideMineLayout.WallRatios[0] - ratio) * WideMineLayout.PitRadiusX + GroundSurfaceClip.EdgeNoise(x, z, 27.2f) * 0.8f;
     }
 
     // 붉은 지층 벽: 1층→2층 벽과 3층→바닥 벽 (벽 하나를 통째로 같은 재질로).

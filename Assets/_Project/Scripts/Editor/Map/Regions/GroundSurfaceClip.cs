@@ -2,7 +2,8 @@
 // GroundSurfaceClip.cs  (에디터 전용)
 // 역할: 넓은 맵의 땅 조각 메시를 만들면서, 풀밭·흙길·바위 같은 땅 재질의 경계를 1m 칸 모양이 아니라
 //       구불구불한 자연스러운 선으로 자른다. 경계가 지나가는 칸만 그 선을 따라 삼각형을 잘라 나눈다.
-// 붙이는 곳: 어디에도 붙이지 않는다. WideCanyonRegionBuilder·WideRuinsRegionBuilder의 BuildGround가 부른다.
+// 붙이는 곳: 어디에도 붙이지 않는다. WideCanyonRegionBuilder·WideRuinsRegionBuilder의 BuildGround와
+//          테마 맵(소금 평원·포자 늪·광산)이 쓰는 WideRegionKit.BuildGround가 부른다.
 //
 // 왜 만들었나 (2026-12-13 테스트: "너무 직사각형 형태의 마감이야"): 예전에는 1m 칸마다 가운데 한 점으로 재질을 골라서
 //   흙길 가장자리가 계단 모양, 비탈 바위가 네모 타일로 보였다.
@@ -34,11 +35,15 @@ public static class GroundSurfaceClip
     /// 땅 조각 하나. (startX, startZ)부터 cells x cells 칸, 칸 크기 step. layers는 앞의 것이 먼저 이긴다
     /// (예: 바위 → 흙길 순서면 가파른 길은 바위). 어느 층에도 안 들어가는 곳은 재질 0 (풀밭).
     /// skipCell(칸 가운데 x, z)이 true인 칸은 비운다 (다른 땅이 덮는 곳). 남은 칸이 없으면 null.
+    /// steepKind(무게중심 x, z, 세모 면 법선)가 0 이상을 돌려주면 그 세모는 자르지 않고 통째로 그 재질이다
+    /// (계단 벽처럼 세모 자체가 가파른 곳: 높이 공식 법선은 벽 위 가장자리에서 평평하게 읽혀 벽 면에 길 재질이 박혔다).
+    /// flatDiagonal이 true면 칸을 나눌 대각선을 두 끝 높이 차가 작은 쪽으로 고른다 (가파른 벽 가장자리가 톱니처럼 안 보이게).
     /// 점 위치는 조각 기준(조각 오브젝트를 (startX, 0, startZ)에 놓는다), UV는 월드 기준이라 조각끼리 무늬가 이어진다.
     /// </summary>
     public static Mesh BuildChunk(string name, float startX, float startZ, int cells, float step, int kindCount,
         System.Func<float, float, float> height, System.Func<float, float, Vector3> normal, Layer[] layers, float uvPerMeter,
-        System.Func<float, float, bool> skipCell = null)
+        System.Func<float, float, bool> skipCell = null,
+        System.Func<float, float, Vector3, int> steepKind = null, bool flatDiagonal = false)
     {
         List<Vector3> vertices = new List<Vector3>();
         List<Vector3> normals = new List<Vector3>();
@@ -63,8 +68,18 @@ public static class GroundSurfaceClip
                     continue;
                 }
                 // 위에서 봤을 때 시계 방향 = 앞면이 위를 본다 (예전 BuildGround와 같은 감김)
-                AddTriangle(new Vector2(x0, z0), new Vector2(x1, z1), new Vector2(x1, z0));
-                AddTriangle(new Vector2(x0, z0), new Vector2(x0, z1), new Vector2(x1, z1));
+                bool splitOtherWay = flatDiagonal
+                    && Mathf.Abs(height(x1, z0) - height(x0, z1)) < Mathf.Abs(height(x0, z0) - height(x1, z1));
+                if (splitOtherWay)
+                {
+                    AddTriangle(new Vector2(x0, z0), new Vector2(x0, z1), new Vector2(x1, z0));
+                    AddTriangle(new Vector2(x1, z0), new Vector2(x0, z1), new Vector2(x1, z1));
+                }
+                else
+                {
+                    AddTriangle(new Vector2(x0, z0), new Vector2(x1, z1), new Vector2(x1, z0));
+                    AddTriangle(new Vector2(x0, z0), new Vector2(x0, z1), new Vector2(x1, z1));
+                }
             }
         }
 
@@ -74,6 +89,25 @@ public static class GroundSurfaceClip
         {
             remaining.Clear();
             remaining.Add(a); remaining.Add(b); remaining.Add(c);
+            if (steepKind != null)
+            {
+                // 세모 면 자체의 기울기로 가파른 곳을 먼저 고른다 (벽 면은 모양 그대로가 재질 경계라 자를 필요가 없다)
+                Vector3 pa = new Vector3(a.x, height(a.x, a.y), a.y);
+                Vector3 pb = new Vector3(b.x, height(b.x, b.y), b.y);
+                Vector3 pc = new Vector3(c.x, height(c.x, c.y), c.y);
+                Vector3 face = Vector3.Cross(pb - pa, pc - pa).normalized;
+                if (face.y < 0f)
+                {
+                    face = -face;
+                }
+                Vector2 center = (a + b + c) / 3f;
+                int steep = steepKind(center.x, center.y, face);
+                if (steep >= 0)
+                {
+                    Emit(remaining, steep);
+                    return;
+                }
+            }
             for (int l = 0; l < layers.Length && remaining.Count >= 3; l++)
             {
                 Split(remaining, layers[l].field, inside, outside);
