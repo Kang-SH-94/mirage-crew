@@ -55,6 +55,8 @@ public static class RuinsCompoundLayout
         new Room("Platform",      -24f,  82f,  24f, 104f, PlatformFloorY, false),
         new Room("Sanctum",       -10f, 104f,  10f, 120f, PlatformFloorY, false),
         new Room("Crypt",         -43f,  45f, -27f,  62f, CryptFloorY, true),
+        new Room("SideCellA",     -46f,  68f, -40f,  74f, 0f, true),   // 옆방 A: 가짜 보물
+        new Room("SideCellB",     -30f,  68f, -24f,  74f, 0f, true),   // 옆방 B: 작은 진짜 보물
     };
 
     // 큰 계단: 홀 끝 → 신전 단 (x ±4, z 74..82, 높이 0 → 4.5)
@@ -66,6 +68,8 @@ public static class RuinsCompoundLayout
 
     public static readonly Door[] Doors =
     {
+        new Door("SideCellADoor", -40f,  71f, false, 3f, 3.6f),
+        new Door("SideCellBDoor", -30f,  71f, false, 3f, 3.6f),
         new Door("OuterGate",       0f,   6f, true,  6f, 5.0f),
         new Door("AntechamberGate", 0f,  18f, true,  6f, 4.6f),
         new Door("StoneSlabDoor",   0f,  40f, true,  3f, 4.4f), // 압력판으로 여는 문 (퍼즐 1)
@@ -81,7 +85,13 @@ public static class RuinsCompoundLayout
     public static readonly float[] PushStone = { -6f, 26f };       // 혼자 하기용 미는 돌 (문간방 안)
     public static readonly float[] HintTablet = { 37f, 64f };      // 위층 서고 (아래 홀을 내려다봄)
     public static readonly float[] DialShrine = { -35f, 53f };     // 지하 사당 다이얼 3개 가운데
-    public static readonly float[] CryptTreasure = { -40f, 48f };
+    public static readonly float[] CryptTreasure = { -35f, 47.6f };  // 지하 사당 안 작은 방 (다이얼로 문을 연다)
+    public static readonly float[] CryptShrine = { -35f, 47.6f };     // 사당 작은 방 기준점 (뒤 벽에서 1.6m 앞)
+    public static readonly float[] SideCellAItem = { -43f, 71f };     // 가짜 보물 자리
+    public static readonly float[] SideCellBItem = { -27f, 71f };     // 진짜 보물 자리
+    public static readonly float[] LibraryTreasure = { 41f, 70f };
+    public static readonly float[] HallFakeSpot = { -5f, 56f };
+    public static readonly float[] PlatformFakeSpot = { -10f, 92f };
     public static readonly float[] BigTreasure = { 0f, 113f };     // 성소
 
     /// <summary>두 압력판이 한 사람이 양발로 못 밟을 만큼(대원 몸 폭 1m, 팔 길이 감안) 떨어져야 한다.</summary>
