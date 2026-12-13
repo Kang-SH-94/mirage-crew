@@ -92,6 +92,14 @@ public static class CampActivityBuilder
         rest.transform.position = fire;
         CampfireRest component = rest.AddComponent<CampfireRest>();
         SetFloat(component, "interactRange", 2.6f); // 둘레 의자(2.3m) 위치까지 닿게
+        // 이 빈 오브젝트에는 보이는 모양이 없다 (모닥불 몸은 캠프 빌더가 따로 만든다).
+        // 모양으로 조준 범위를 재면 "보이는 모양이 없는" 경고가 뜨므로, 불 둘레에서 앉은 키~선 키를 직접 정한다.
+        SerializedObject aim = new SerializedObject(component);
+        aim.FindProperty("measureAimFromShape").boolValue = false;
+        aim.FindProperty("aimBottom").floatValue = -0.1f;
+        aim.FindProperty("aimTop").floatValue = 1.2f;
+        aim.FindProperty("aimRadius").floatValue = 1.0f;
+        aim.ApplyModifiedPropertiesWithoutUndo();
 
         // 캠프 빌더가 만든 모닥불 빛 (Camp/Campfire/FireLight)
         Transform fireLight = site.Find("Camp/Campfire/FireLight");
