@@ -247,6 +247,9 @@ public class RewardAuthority : MonoBehaviour
     /// <summary>이 PC의 내가 보물을 팔았을 때 (판 개수, 받은 골드). 가방이 보물을 비우고 안내를 띄운다.</summary>
     public event Action<int, int> LootSold;
 
+    /// <summary>이 PC의 내가 보물 하나를 팔았을 때 (판 종류, 받은 골드). 골드 0 = 거절. 가방이 하나 빼고 안내를 띄운다.</summary>
+    public event Action<ItemKind, int> LootSoldOne;
+
     // 한 번에 살 수 있는 최대 개수. 이상한 큰 숫자가 와도 한 번에 크게 못 사게 한다.
     private const int MaxSupplyQuantity = 5;
 
@@ -411,6 +414,80 @@ public class RewardAuthority : MonoBehaviour
         else if (TryGetChannel(slot, out RewardNetworkChannel channel))
         {
             channel.SendLootSold(soldCount, gold);
+        }
+    }
+
+    /// <summary>
+    /// 이 PC의 내가 들고 있는 보물 중 이 종류 하나를 팔려고 한다 (저울지기 창의 [팔기]).
+    /// 참가자 PC는 요청만 보내고, 혼자 하기·방장은 바로 판정한다. 결과는 LootSoldOne으로 알려 준다.
+    /// </summary>
+    public bool TrySellOneLoot(int playerId, ItemKind kind)
+    {
+        if (!ItemKindInfo.IsLoot(kind))
+        {
+            return false;
+        }
+        if (clientMode)
+        {
+            if (localChannel == null)
+            {
+                return false;
+            }
+            localChannel.RequestSellOneLoot((byte)kind);
+            return true;
+        }
+        ServerSellOneLoot(playerId, kind);
+        return true;
+    }
+
+    private void ServerSellOneLoot(int slot, ItemKind kind)
+    {
+        // 무엇을 팔 수 있는지는 서버 장부가 정한다 (요청한 화면의 가방 개수를 믿지 않는다)
+        if (!LootKindInfo.TryFromItemKind(kind, out LootKind lootKind) || !ledger.TrySellOneLoot(slot, lootKind, out int gold))
+        {
+            RespondLootSoldOne(slot, kind, 0);
+            return;
+        }
+        SendPocket(slot);
+        RespondLootSoldOne(slot, kind, gold);
+        ServerActivity?.Invoke(slot, ContractEvent.LootSold, 1); // "보물 N개 팔기" 비밀 의뢰도 하나씩 센다
+    }
+
+    private void RespondLootSoldOne(int slot, ItemKind kind, int gold)
+    {
+        if (slot == RewardPlayerSlots.LocalSlot)
+        {
+            LootSoldOne?.Invoke(kind, gold);
+        }
+        else if (TryGetChannel(slot, out RewardNetworkChannel channel))
+        {
+            channel.SendLootSoldOne((byte)kind, gold);
+        }
+    }
+
+    /// <summary>방장 PC: 참가자의 보물 하나 판매 요청. 캠프 근처에 있을 때만 받는다 (모두 팔기와 같은 조건).</summary>
+    public void ServerHandleSellOneLoot(ulong clientId, Vector3 senderPosition, byte kindValue)
+    {
+        int slot = RemoteSlotOf(clientId);
+        if (slot == RewardPlayerSlots.NoSlot || !ItemKindInfo.IsValid(kindValue))
+        {
+            return;
+        }
+        ItemKind kind = (ItemKind)kindValue;
+        if (!IsNearCamp(senderPosition, deliverPositionTolerance))
+        {
+            RespondLootSoldOne(slot, kind, 0);
+            return;
+        }
+        ServerSellOneLoot(slot, kind);
+    }
+
+    /// <summary>참가자 PC: 방장 PC가 보낸 하나 판매 결과 (골드 0 = 거절).</summary>
+    public void ClientReceiveLootSoldOne(byte kindValue, int gold)
+    {
+        if (ItemKindInfo.IsValid(kindValue))
+        {
+            LootSoldOne?.Invoke((ItemKind)kindValue, gold);
         }
     }
 

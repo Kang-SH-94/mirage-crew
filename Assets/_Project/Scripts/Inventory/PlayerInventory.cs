@@ -76,6 +76,7 @@ public class PlayerInventory : MonoBehaviour
             rewards.SupplyDenied += OnSupplyDenied;
             rewards.LootGranted += OnLootGranted;
             rewards.LootSold += OnLootSold;
+            rewards.LootSoldOne += OnLootSoldOne;
             rewards.RelicWhisper += OnRelicWhisper;
         }
     }
@@ -92,6 +93,7 @@ public class PlayerInventory : MonoBehaviour
             rewards.SupplyDenied -= OnSupplyDenied;
             rewards.LootGranted -= OnLootGranted;
             rewards.LootSold -= OnLootSold;
+            rewards.LootSoldOne -= OnLootSoldOne;
             rewards.RelicWhisper -= OnRelicWhisper;
         }
     }
@@ -133,6 +135,8 @@ public class PlayerInventory : MonoBehaviour
             case ItemKind.RoughGem: return new Color(0.35f, 0.62f, 0.62f);
             case ItemKind.IdolFragment: return new Color(0.78f, 0.58f, 0.30f);
             case ItemKind.LanternOil: return new Color(0.80f, 0.52f, 0.26f);
+            case ItemKind.RelicMask:
+            case ItemKind.RelicStarDisc: return new Color(0.82f, 0.62f, 0.30f); // 유물 카드와 같은 금빛
             default: return new Color(0.55f, 0.50f, 0.44f);
         }
     }
@@ -202,6 +206,18 @@ public class PlayerInventory : MonoBehaviour
         }
         Data.ClearLoot();
         ShowNotice("loot.sold", soldCount, gold);
+    }
+
+    // 서버가 보물 하나를 팔았다고 알렸다 (골드 0 = 거절: 캠프 밖이거나 장부에 없다).
+    private void OnLootSoldOne(ItemKind kind, int gold)
+    {
+        if (gold <= 0)
+        {
+            ShowNotice("loot.nothingToSell");
+            return;
+        }
+        Data.TryRemove(kind, 1);
+        ShowNotice("loot.soldOne", GetItemName(kind), gold);
     }
 
     // 유물을 바친 내게만 오는 속삭임. 서버가 정한 사실을 숫자로 받아 번역된 문장으로 바꿔 보여 준다.

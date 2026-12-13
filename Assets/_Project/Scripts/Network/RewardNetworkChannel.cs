@@ -324,7 +324,7 @@ public class RewardNetworkChannel : NetworkBehaviour
     }
 
     // =====================================================================================
-    // 보물 판매 (야영지 보급·매입 상자)
+    // 보물 판매 (야영지 저울지기)
     // =====================================================================================
 
     public void RequestSellLoot() => SellLootRpc();
@@ -336,6 +336,30 @@ public class RewardNetworkChannel : NetworkBehaviour
         if (authority != null && !IsSenderDowned)
         {
             authority.ServerHandleSellLoot(OwnerClientId, transform.position);
+        }
+    }
+
+    // 보물 하나 팔기 (저울지기 창의 [팔기]). 종류 번호만 보낸다: 무엇을 얼마에 팔지는 방장 장부가 정한다.
+    public void RequestSellOneLoot(byte kind) => SellOneLootRpc(kind);
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void SellOneLootRpc(byte kind)
+    {
+        if (authority != null && !IsSenderDowned)
+        {
+            authority.ServerHandleSellOneLoot(OwnerClientId, transform.position, kind);
+        }
+    }
+
+    // 방장 PC에서 부른다: 하나 판 결과를 이 사람에게만 보낸다 (골드 0 = 거절).
+    public void SendLootSoldOne(byte kind, int gold) => ReceiveLootSoldOneRpc(kind, gold);
+
+    [Rpc(SendTo.Owner)]
+    private void ReceiveLootSoldOneRpc(byte kind, int gold)
+    {
+        if (authority != null)
+        {
+            authority.ClientReceiveLootSoldOne(kind, gold);
         }
     }
 

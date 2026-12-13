@@ -132,7 +132,7 @@ public static class WideCanyonRegionBuilder
         region.treasures = RegionContentBuilder.BuildTreasures(root, materials, treasurePositions.ToArray(), region.treasureKinds);
         BuildRemainsSites(root, region.treasures, remainsTreasureNumbers);
 
-        region.traps = WideTrapMix.Build(root, m, trapPlans, false);
+        region.traps = WideTrapMix.Build(root, m, trapPlans, false, WideCanyonLayout.DistanceFromPaths);
         region.fakeTrapSpots = RegionContentBuilder.CreateSpots(root, "FakeTrapSpot", new[]
         {
             Ground(WideCanyonLayout.BesidePath(WideCanyonLayout.MainPath, 2, 0.5f, 0f)),

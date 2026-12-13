@@ -208,6 +208,29 @@ public class RewardLedger
         return soldCount > 0;
     }
 
+    /// <summary>
+    /// 들고 있는 보물 중 이 종류 하나만 판다 (야영지 저울지기의 [팔기]). 값은 그 종류의 금액이고 이 사람 주머니로만 간다.
+    /// 장부에 그 종류가 없으면 아무것도 바꾸지 않고 false. 기여도는 오르지 않는다 (모두 팔기와 같다).
+    /// </summary>
+    public bool TrySellOneLoot(int playerId, LootKind kind, out int gold)
+    {
+        gold = 0;
+        int index = (int)kind;
+        if (!IsValid(playerId, pocketByPlayer.Length) || index < 0 || index >= LootKindCount)
+        {
+            return false;
+        }
+        int slot = playerId * LootKindCount + index;
+        if (lootHeld[slot] <= 0)
+        {
+            return false;
+        }
+        lootHeld[slot]--;
+        gold = rules.GetLootValue(kind);
+        pocketByPlayer[playerId] += gold;
+        return true;
+    }
+
     // ---------------------------------------------------------------- 상자
 
     /// <summary>

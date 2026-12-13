@@ -33,6 +33,17 @@ public class RelicRestPose : MonoBehaviour
         SetHeld(false);
     }
 
+    /// <summary>
+    /// 겉모습 전체를 scale배로 키우거나 줄였을 때, 놓인 높이와 안은 높이도 같은 배율로 맞춘다 (만드는 도구가 쓴다).
+    /// 안 맞추면 커진 유물이 땅에 박히거나 작아진 유물이 떠 보인다.
+    /// </summary>
+    public void ApplyScale(float scale)
+    {
+        restPosition *= scale;
+        heldPosition *= scale;
+        SetHeld(false);
+    }
+
     /// <summary>땅에 놓인 자리를 위아래로 조금 옮긴다 (흙에 반쯤 묻거나 선반 위에 올릴 때).</summary>
     public void OffsetRestHeight(float deltaY)
     {

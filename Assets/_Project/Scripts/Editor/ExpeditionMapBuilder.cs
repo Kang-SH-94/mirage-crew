@@ -205,6 +205,9 @@ public static class ExpeditionMapBuilder
 
         // 모든 배치가 끝났으니 단단한 물체끼리 겹친 곳을 찾아 장식(바위·나무·통나무)을 치운다 (OverlapCheck).
         // 보물 자리 검사(PlacementCheck)보다 먼저 해야, 치운 바위 자리를 보물이 다시 쓸 수 있다.
+        // 오크통·나무 상자 같은 소품 묶음을 물리로 한 번 떨어뜨려 바닥·이웃에 기대 멈추게 한 뒤 고정한다 (PropPhysicsSettle).
+        // 겹침 검사보다 먼저 돌아야, 겹쳐 놓인 통이 지워지지 않고 서로 밀려나 자리를 잡는다.
+        PropPhysicsSettle.Run(world, "ExpeditionMapBuilder");
         OverlapCheck.Run(world);
         // 길·지역 입구·사다리·기믹 앞은 보호 구역이다. 그 안의 장식(바위·나무)을 치우고,
         // 시작점부터 다음 지역 굴 안까지 사람 몸이 지나가는지 걸어 보며 검사한다 (ProtectedZoneCheck).
@@ -279,6 +282,8 @@ public static class ExpeditionMapBuilder
         // 캠프 출구 매듭 울타리는 그 캠프에서 출발해야 풀 수 있다
         EditorAssetUtility.SetReference(camp1.ForwardFence, "lockedByWaypoint", waypoints[1]);
         EditorAssetUtility.SetReference(camp2.ForwardFence, "lockedByWaypoint", waypoints[2]);
+        // 캠프 깃발에서 E로 출발 준비 (여럿일 때). 시작 캠프 + 중간 캠프 둘. 탈출구는 모이면 끝이라 없다.
+        AddDepartReadySpots(world, waypoints, director, player);
         FenceDirector fenceDirector = new GameObject("FenceDirector").AddComponent<FenceDirector>();
         EditorAssetUtility.SetReferenceArray(fenceDirector, "fences", fences.ToArray());
         EditorAssetUtility.SetReference(fenceDirector, "run", director);
@@ -655,6 +660,55 @@ public static class ExpeditionMapBuilder
         SerializedObject serialized = new SerializedObject(passage);
         serialized.FindProperty("lookIndexOnArrival").intValue = lookIndex;
         serialized.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    // 캠프마다 원정대 깃발(CampBuilder가 만든 "CrewFlag")을 찾아 출발 준비 자리를 붙인다.
+    // 깃발은 모닥불(모이는 곳 중심)에서 4m 안쪽이라 모이는 범위(6m) 안에서 누를 수 있다.
+    // 빌드할 때 한 번만 도는 코드라 Find·GetComponentsInChildren을 써도 된다.
+    private static void AddDepartReadySpots(Transform world, RunWaypoint[] waypoints, RunDirector director, GameObject player)
+    {
+        Transform[] all = world.GetComponentsInChildren<Transform>(true);
+        for (int w = 0; w < waypoints.Length - 1; w++) // 마지막(탈출구)은 뺀다
+        {
+            Transform flag = null;
+            float bestSqr = float.MaxValue;
+            Vector3 center = waypoints[w].transform.position;
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i].name != "CrewFlag")
+                {
+                    continue;
+                }
+                Vector3 offset = all[i].position - center;
+                offset.y = 0f;
+                if (offset.sqrMagnitude < bestSqr)
+                {
+                    bestSqr = offset.sqrMagnitude;
+                    flag = all[i];
+                }
+            }
+            float allowed = waypoints[w].GatherRadius - 1f; // 깃발 앞에 서도 모이는 범위 안이어야 누를 수 있다
+            if (flag == null || bestSqr > allowed * allowed)
+            {
+                Debug.LogError("[원정 맵] 출발 준비 깃발을 찾지 못했습니다: " + waypoints[w].name);
+                continue;
+            }
+            GameObject gripObject = new GameObject("ReadyGrip");
+            gripObject.transform.SetParent(flag, false);
+            gripObject.transform.localPosition = new Vector3(0f, 1.3f, 0f); // 깃대 가슴 높이를 한 손으로 잡는다
+            DepartReadySpot spot = flag.gameObject.AddComponent<DepartReadySpot>();
+            EditorAssetUtility.SetReference(spot, "waypoint", waypoints[w]);
+            EditorAssetUtility.SetReference(spot, "director", director);
+            EditorAssetUtility.SetReference(spot, "grip", gripObject.transform);
+        }
+
+        // 상호작용 후보를 다시 모은다 (앞 단계들이 먼저 모았기 때문에 깃발이 빠져 있다)
+        PlayerInteractor interactor = player.GetComponent<PlayerInteractor>();
+        if (interactor != null)
+        {
+            Interactable[] interactables = Object.FindObjectsByType<Interactable>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            EditorAssetUtility.SetReferenceArray(interactor, "candidates", interactables);
+        }
     }
 
     private static RunWaypoint CreateWaypoint(Transform parent, string name, Vector3 center, GameObject forwardGate, Transform respawn, string nameKey)

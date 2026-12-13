@@ -42,7 +42,7 @@ public class InventoryData
             return 0;
         }
         int free = Math.Max(0, rules.GetMaxCount(kind) - counts[(int)kind]);
-        if (ItemKindInfo.IsLoot(kind))
+        if (ItemKindInfo.UsesLootSlot(kind))
         {
             free = Math.Min(free, GetLootFreeSpace());
         }
@@ -60,10 +60,27 @@ public class InventoryData
         return total;
     }
 
-    /// <summary>보물을 더 담을 수 있는 칸 수.</summary>
+    /// <summary>들고 있는 작은 유물 개수 (종류 합계). 보물이 아니라서 팔 때 값에 들어가지 않는다.</summary>
+    public int GetRelicTotal()
+    {
+        int total = 0;
+        for (int i = ItemKindInfo.FirstRelic; i <= ItemKindInfo.LastRelic; i++)
+        {
+            total += counts[i];
+        }
+        return total;
+    }
+
+    /// <summary>보물 칸을 차지한 개수: 보물 + 작은 유물. 가방 창·HUD의 "n / 6"이 이 값이다.</summary>
+    public int GetSackTotal()
+    {
+        return GetLootTotal() + GetRelicTotal();
+    }
+
+    /// <summary>보물 칸에 더 담을 수 있는 칸 수. 작은 유물도 칸을 차지하므로 둘이 합쳐서 센다.</summary>
     public int GetLootFreeSpace()
     {
-        return Math.Max(0, rules.LootCapacity - GetLootTotal());
+        return Math.Max(0, rules.LootCapacity - GetSackTotal());
     }
 
     /// <summary>보물 전체 칸 수.</summary>

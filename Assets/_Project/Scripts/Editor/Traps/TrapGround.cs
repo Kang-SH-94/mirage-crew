@@ -36,6 +36,12 @@ public static class TrapGround
         return best > float.MinValue ? best : TestMapLayout.GetSurfaceHeight(x, z);
     }
 
+    /// <summary>이 충돌체가 땅(지형·땅 조각)인지. 바위·나무·벽이면 false. 길목 폭을 잴 때 "막힌 곳"을 가려내는 데 쓴다.</summary>
+    public static bool IsGroundCollider(Collider collider)
+    {
+        return IsGround(collider.transform);
+    }
+
     private static bool IsGround(Transform t)
     {
         return IsGroundName(t.name) || (t.parent != null && IsGroundName(t.parent.name));

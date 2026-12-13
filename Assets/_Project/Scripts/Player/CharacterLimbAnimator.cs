@@ -75,7 +75,7 @@ public class CharacterLimbAnimator : MonoBehaviour
     private float maxTurnLean = 8f;
 
     [Header("대기")]
-    [SerializeField, Tooltip("가만히 있을 때 팔을 몸에서 벌리는 각도 (도). 0이면 팔이 몸통에 파묻힌다")]
+    [SerializeField, Tooltip("가만히 있을 때 팔을 몸에서 벌리는 각도 (도). 0이면 위팔이 몸통에 더 깊이 묻힌다. 크면 팔과 몸통 사이가 떠서 그림자에서 팔이 허공에 뜬 것처럼 보인다(어깨 0.47 기준 8도까지 붙어 보임)")]
     private float restArmSpread = 8f;
     [SerializeField, Tooltip("숨쉬기 빠르기 (초당 횟수에 가까운 값)")]
     private float breathSpeed = 1.6f;

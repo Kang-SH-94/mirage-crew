@@ -3,12 +3,13 @@
 // 역할: 중간 야영지에서만 할 수 있는 일 네 가지를 만든다.
 //         1) 모닥불 쉬기 (CampfireRest)      2) 지도 탁자 (CampMapTable)
 //         3) 보급 상자 (CampSupplyBox)        4) 기록 돌 (CampRecordStone)
+//         + 보물 상인 저울지기 (TraderNpc, 모양은 TraderNpcBuilder)
 //       그리고 가방 기능(InventoryUiBuilder: 가방, 랜턴 연료, 가방 창, 안내 글자)을 플레이어와 화면에 붙인다.
 // 사용법: 원정 맵 빌더(ExpeditionMapBuilder)가 보상 시스템을 만든 직후 Build()를 한 번 부른다.
 //
 // 자리 (모닥불 기준 반지름 5.8m): 돌 광장 가장자리(4.6m)와 선돌(7m) 사이의 빈 곳이다.
 //   천막(남서), 상자 더미(남동), 봉화(북동), 남북 길을 피해 고른 각도:
-//     지도 탁자 150도, 보급 상자 -10도, 기록 돌 190도 (각도는 +x 방향에서 위(+z)쪽으로 돈다).
+//     지도 탁자 150도, 보급 상자 -10도, 기록 돌 190도, 저울지기 20도(반지름 5.0m) (각도는 +x 방향에서 위(+z)쪽으로 돈다).
 //   모두 모닥불을 바라보고 서 있어서 사람이 불 쪽에서 다가가면 정면이 보인다.
 //
 // 모양 (CLAUDE.md 11번): 단순 도형을 그대로 쓰지 않는다. 둥근 모서리 판자(틈과 높이 차이), 벌어진 다리, 쇠 띠,
@@ -28,6 +29,10 @@ public static class CampActivityBuilder
     private const float TableAngle = 150f;
     private const float SupplyAngle = -10f;
     private const float StoneAngle = 190f;
+    // 저울지기(보물 상인): 보급 상자와 봉화 사이. 키가 크고 등에 지게를 져서 선돌(7m)과 떨어지게 조금 안쪽(5.0m)에 선다.
+    // 선돌(22.5도, 7m)과 지게 뒤 끝 사이 약 1.2m, 보급 상자와 약 2.9m, 봉화와 약 3.6m 떨어진다.
+    private const float TraderAngle = 20f;
+    private const float TraderRadius = 5.0f;
 
     // 번호 시작값: 야영지 i의 기록 돌 번호 = StoneIdBase + i. 한 번 정하면 바꾸지 않는다 (저장 파일이 이 번호로 돌을 구분한다)
     private const int StoneIdBase = 1;
@@ -65,6 +70,7 @@ public static class CampActivityBuilder
             BuildFireRest(activities, site, fire);
             BuildMapTable(activities, camps[i], materials[i], fire, view, ui.campMap, i + 1); // 중간 캠프 i = 모이는 곳 i + 1
             BuildSupplyBox(activities, camps[i], materials[i], fire, ui.supplyMenu);
+            BuildTrader(activities, camps[i], fire, ui.traderMenu);
             BuildRecordStone(activities, camps[i], materials[i], fire, StoneIdBase + i);
         }
 
@@ -236,6 +242,16 @@ public static class CampActivityBuilder
         EditorAssetUtility.SetReference(component, "lid", lid.transform);
     }
 
+    // ---------------------------------------------------------------- 3-2) 저울지기 (보물 상인)
+
+    // 보물은 보급 상자가 아니라 사람(저울지기)에게 판다 (2026-12-13 사용자: "보급상자에서 보물을 파는 건 이상하다",
+    // "야영지에서 팔 수 있게 하되 NPC를 만들어 줘"). 모양과 몸짓은 TraderNpcBuilder / TraderNpc가 맡는다.
+    private static void BuildTrader(Transform parent, ExpeditionCampSiteBuilder camp, Vector3 fire, TraderSellMenu menu)
+    {
+        GameObject trader = PlaceRoot("Trader", parent, camp, fire, TraderAngle, out _, TraderRadius);
+        TraderNpcBuilder.Build(trader, menu);
+    }
+
     // ---------------------------------------------------------------- 4) 기록 돌
 
     private static void BuildRecordStone(Transform parent, ExpeditionCampSiteBuilder camp, TestMapMaterials m, Vector3 fire, int stoneId)
@@ -355,11 +371,12 @@ public static class CampActivityBuilder
     // ---------------------------------------------------------------- 도움 함수
 
     // 모닥불에서 PropRadius만큼 떨어진 자리에 루트를 만든다. 모닥불 쪽을 바라보게 하고, 높이는 땅에 맞춘다.
-    private static GameObject PlaceRoot(string name, Transform parent, ExpeditionCampSiteBuilder camp, Vector3 fire, float angleDegrees, out Vector3 ground)
+    private static GameObject PlaceRoot(string name, Transform parent, ExpeditionCampSiteBuilder camp, Vector3 fire, float angleDegrees, out Vector3 ground,
+        float radius = PropRadius)
     {
         float radians = angleDegrees * Mathf.Deg2Rad;
-        float x = fire.x + Mathf.Cos(radians) * PropRadius;
-        float z = fire.z + Mathf.Sin(radians) * PropRadius;
+        float x = fire.x + Mathf.Cos(radians) * radius;
+        float z = fire.z + Mathf.Sin(radians) * radius;
         ground = new Vector3(x, camp.GetHeight(x, z), z);
 
         GameObject root = new GameObject(name);
