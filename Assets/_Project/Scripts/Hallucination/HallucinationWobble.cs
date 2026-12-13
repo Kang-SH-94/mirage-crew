@@ -4,6 +4,10 @@
 //       눈치 빠른 사람만 알아챌 수 있는 은은한 힌트다. 설정(VisualComfortSettings)에서 끌 수 있다.
 // 붙이는 곳: LocalHallucinationView 오브젝트 (HallucinationView와 같이).
 //
+// 보존 중 (2026-12-13 사용자 결정): "흔들림 기능은 일단 삭제하고, 다른 곳에 활용할 수도 있으니 보존만. 게임에는 넣지 마."
+//   그래서 FeatureEnabled = false 로 막아 두었다. 코드·설정 값(hallucinationWobble)은 그대로 남아 있고,
+//   F7 키·옵션 항목·물체 등록만 빠졌다. 다시 쓰려면 FeatureEnabled를 true로 바꾸면 된다 (옵션 항목은 OptionsMenuBuilder를 다시 돌려 만든다).
+//
 // 성능: 물체마다 Update를 두지 않고 이 스크립트 하나가 목록을 한 번에 돌린다.
 //       목록은 처음에 정한 크기의 배열이라 게임 중에 메모리를 새로 잡지 않는다.
 // 눈 피로: 크기 변화는 3% 정도, 1초에 0.7번으로 느리게. 번쩍임이나 색 변화는 없다. (CLAUDE.md 11번)
@@ -21,6 +25,9 @@ public class HallucinationWobble : MonoBehaviour
     [SerializeField, Tooltip("1초에 몇 번 흔들리는지. 느릴수록 눈이 편하다")]
     private float frequency = 0.7f;
 
+    /// <summary>게임에 쓰는지 여부. false면 아무 물체도 흔들리지 않는다 (코드만 보존). 다시 쓰려면 true.</summary>
+    public const bool FeatureEnabled = false;
+
     // 한 번에 흔들 수 있는 최대 개수. 가짜 물체 풀 크기보다 크면 된다.
     private const int MaxTargets = 16;
 
@@ -33,7 +40,7 @@ public class HallucinationWobble : MonoBehaviour
 
     public void Add(Transform target)
     {
-        if (count >= MaxTargets)
+        if (!FeatureEnabled || count >= MaxTargets)
         {
             return;
         }

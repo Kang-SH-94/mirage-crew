@@ -71,6 +71,7 @@ public static class MainMenuBuilder
     [MenuItem("Mirage Crew/Build Main Menu (메인화면)", priority = 1)]
     public static void Build()
     {
+        if (EditorPlayModeGuard.RefuseWhilePlaying()) return; // Play 중이면 만들지 않고 안내만 (NewScene 오류 방지)
         if (!TestMapBuilder.IsOnlyGeneratedSceneOpen(ScenePath) && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
         {
             return;

@@ -36,11 +36,11 @@ public class CrewAudio : MonoBehaviour
     [SerializeField, Tooltip("이 속도(미터/초)보다 느리면 걷는 것으로 치지 않는다 (제자리에서 서성일 때 소리 방지)")]
     private float minWalkSpeed = 0.6f;
 
-    [SerializeField, Tooltip("공중에 이 시간(초) 이상 떠 있었을 때만 착지 소리를 낸다 (작은 턱을 내려올 때 쿵쿵거림 방지)")]
-    private float minAirTimeForLanding = 0.18f;
+    [SerializeField, Tooltip("공중에 이 시간(초) 이상 떠 있었을 때만 착지 소리를 낸다 (계단·작은 턱을 내려올 때 쿵쿵거림 방지)")]
+    private float minAirTimeForLanding = 0.3f;
 
-    [SerializeField, Tooltip("땅을 떠난 뒤 이 시간(초)이 지나야 점프 소리를 낸다 (경사에서 땅 판정이 깜빡일 때 소리 방지)")]
-    private float jumpSoundDelay = 0.06f;
+    [SerializeField, Tooltip("땅을 떠난 뒤 이 시간(초)이 지나야 점프 소리를 낸다 (계단·경사에서 땅 판정이 깜빡일 때 "슈슉" 소리가 나는 것 방지. 계단 내려갈 때 공중 시간은 0.2초 안쪽이다)")]
+    private float jumpSoundDelay = 0.22f;
 
     [SerializeField, Range(0f, 1f), Tooltip("맞는 소리, 쓰러지는 소리, 일어나는 소리 크기")]
     private float healthSoundVolume = 0.8f;
@@ -50,8 +50,14 @@ public class CrewAudio : MonoBehaviour
     private float distanceAccumulator;
     private bool wasGrounded = true;
     private float airTime;
-    private int stepCounter;
+    private int lastStepVariant = -1; // 직전에 낸 발소리 번호 (같은 소리 반복 방지)
+
+    [SerializeField]
+    [Tooltip("발소리 볼륨을 걸음마다 이만큼(비율) 무작위로 흔든다. 0이면 항상 같은 크기.")]
+    [Range(0f, 0.4f)]
+    private float stepVolumeJitter = 0.15f;
     private bool jumpSoundPlayed;
+    private bool isDowned; // 쓰러졌거나 유령인 동안 true. 이때는 걷기·점프·착지 소리를 내지 않는다 (유령은 소리 없이 떠다닌다)
 
     private void Awake()
     {
@@ -85,6 +91,14 @@ public class CrewAudio : MonoBehaviour
 
     private void Update()
     {
+        if (isDowned)
+        {
+            // 유령의 움직임에는 소리를 넣지 않는다. 땅 상태만 따라가서 되살아날 때 착지 소리가 터지지 않게 한다.
+            wasGrounded = motion.IsGrounded;
+            airTime = 0f;
+            distanceAccumulator = 0f;
+            return;
+        }
         bool grounded = motion.IsGrounded;
         Vector3 position = transform.position;
 
@@ -133,10 +147,18 @@ public class CrewAudio : MonoBehaviour
             return;
         }
         distanceAccumulator -= stride;
-        stepCounter++;
-        // 같은 변형이 연달아 나오지 않게 번호를 돌린다 (랜덤보다 반복이 덜 거슬린다)
-        AudioDirector.PlaySfxVariant(StepName(), stepCounter % SfxNames.StepVariants, position,
-            stepVolume * (sprinting ? sprintVolumeBoost : 1f));
+        // 같은 소리가 연달아 나오면 "쿵쿵" 기계처럼 들린다.
+        // 그래서 변형 5개 중 직전과 다른 것을 무작위로 고르고, 볼륨도 조금씩 다르게 한다.
+        // (높낮이 흔들림은 AudioDirector.PlayAt에서 이미 적용된다)
+        int variant = Random.Range(0, SfxNames.StepVariants - 1);
+        if (variant >= lastStepVariant)
+        {
+            variant++; // 직전 번호를 건너뛰어 반복을 막는다
+        }
+        lastStepVariant = variant;
+        float volumeJitter = 1f + Random.Range(-stepVolumeJitter, stepVolumeJitter);
+        AudioDirector.PlaySfxVariant(StepName(), variant, position,
+            stepVolume * volumeJitter * (sprinting ? sprintVolumeBoost : 1f));
         // 함정 찾기 단서: 숨은 덮개 둘레를 밟으면 발소리 밑에 속이 빈 소리가 아주 작게 깔린다 (귀를 기울이면 알 수 있는 정도)
         if (hollowStepMargin > 0f && Trap.IsNearArmedCover(position, hollowStepMargin))
         {
@@ -171,11 +193,13 @@ public class CrewAudio : MonoBehaviour
 
     private void OnDied(DeathCause cause)
     {
+        isDowned = true;
         AudioDirector.PlaySfx(SfxNames.Death, transform.position, healthSoundVolume);
     }
 
     private void OnRespawned()
     {
+        isDowned = false;
         AudioDirector.PlaySfx(SfxNames.Respawn, transform.position, healthSoundVolume);
     }
 }

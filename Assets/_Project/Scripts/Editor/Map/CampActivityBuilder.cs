@@ -52,7 +52,7 @@ public static class CampActivityBuilder
         carving = EditorAssetUtility.CreateOrLoadLitMaterial(MaterialFolder, "M_Camp_Carving", TestMapMaterials.HexColor("#2C2724"), 0.05f, null);
         oilGlass = EditorAssetUtility.CreateOrLoadLitMaterial(MaterialFolder, "M_Camp_OilGlass", TestMapMaterials.HexColor("#8A5A2B"), 0.55f, null);
 
-        InventoryUiBuilder.Result ui = InventoryUiBuilder.Build(player, hud, rewards);
+        InventoryUiBuilder.Result ui = SharedPlayerKitBuilder.EnsureBag(player, hud); // 가방은 모든 맵 공통 (SharedPlayerKitBuilder)
         HallucinationView view = Object.FindFirstObjectByType<HallucinationView>();
 
         for (int i = 0; i < camps.Length; i++)
@@ -67,7 +67,7 @@ public static class CampActivityBuilder
             activities.SetParent(site, false);
 
             Vector3 fire = camps[i].GatherCenter;
-            BuildFireRest(activities, site, fire);
+            BuildFireRest(activities, site, fire, materials[i]);
             BuildMapTable(activities, camps[i], materials[i], fire, view, ui.campMap, i + 1); // 중간 캠프 i = 모이는 곳 i + 1
             BuildSupplyBox(activities, camps[i], materials[i], fire, ui.supplyMenu);
             BuildTrader(activities, camps[i], fire, ui.traderMenu);
@@ -85,7 +85,7 @@ public static class CampActivityBuilder
 
     // ---------------------------------------------------------------- 1) 모닥불 쉬기
 
-    private static void BuildFireRest(Transform parent, Transform site, Vector3 fire)
+    private static void BuildFireRest(Transform parent, Transform site, Vector3 fire, TestMapMaterials m)
     {
         GameObject rest = new GameObject("CampfireRest");
         rest.transform.SetParent(parent, false);
@@ -100,6 +100,18 @@ public static class CampActivityBuilder
         aim.FindProperty("aimTop").floatValue = 1.2f;
         aim.FindProperty("aimRadius").floatValue = 1.0f;
         aim.ApplyModifiedPropertiesWithoutUndo();
+
+        // 나무 조각을 불에 던져 넣는 동작: 손이 뻗는 목표 점(불 위 0.5m)과 날아가는 나무 조각 모양 (평소엔 꺼 둔다)
+        Transform reachPoint = new GameObject("TossTarget").transform;
+        reachPoint.SetParent(rest.transform, false);
+        reachPoint.localPosition = new Vector3(0f, 0.5f, 0f);
+        Transform wood = new GameObject("TossedWood").transform;
+        wood.SetParent(rest.transform, false);
+        Part("PlankA", wood, RegionMeshKit.Box(new Vector3(0.42f, 0.035f, 0.1f)), m.plankLight, Vector3.zero, Quaternion.identity, Vector3.one, false);
+        Part("PlankB", wood, RegionMeshKit.Box(new Vector3(0.34f, 0.035f, 0.09f)), m.plankLight, new Vector3(0.03f, 0.03f, 0.02f), Quaternion.Euler(0f, 35f, 5f), Vector3.one, false);
+        wood.gameObject.SetActive(false);
+        EditorAssetUtility.SetReference(component, "tossTarget", reachPoint);
+        EditorAssetUtility.SetReference(component, "tossedWood", wood);
 
         // 캠프 빌더가 만든 모닥불 빛 (Camp/Campfire/FireLight)
         Transform fireLight = site.Find("Camp/Campfire/FireLight");

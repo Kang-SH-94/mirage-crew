@@ -5,14 +5,19 @@
 // 붙이는 곳: AudioDirector가 자기 오브젝트에 자동으로 붙인다.
 //
 // 어떻게 고르나:
+//   - 메인화면 씬이면 → 메인화면 음악
 //   - 캠프 모닥불 가까이(campMusicRadius 안)에 있으면 → 캠프 음악 (환경음은 작게)
-//   - 아니면 지역 번호(RegionLookSwitcher)로: 0 협곡, 1 동굴, 2 던전, 3 유적
+//   - 아니면 지역의 음악 테마(RegionLookSwitcher.ActiveTheme)로: 협곡, 동굴, 던전, 유적, 소금 사막, 포자 늪, 광산
+//   - 테마마다 2~3분짜리 곡이 3개 있다. 곡은 반복하지 않고, 끝나기 전에 같은 테마의 다른 곡으로 서서히 넘어간다
+//     (30초 루프가 계속 반복되던 문제를 없애려고). 테마가 바뀔 때도 서서히 넘어간다.
 //   - 음악과 환경음은 각각 AudioSource 두 개를 번갈아 쓰며 서서히 바꾼다 (갑자기 끊기면 귀가 놀란다).
-//   - 음악은 길이가 30~40초인 짧은 루프라 용량이 작다. 은은하게 깔리는 소리라 눈·귀가 피로하지 않게 낮은 크기로 튼다.
+//   - 음악 파일은 스트리밍으로 읽어(.meta의 loadType) 메모리를 거의 쓰지 않는다. 낮은 크기로 깔아 눈·귀가 피로하지 않게 한다.
 //
 // 성능: 매 프레임 하는 일은 소리 크기를 조금씩 옮기는 것뿐이다. 모닥불 가까움 확인은 0.5초에 한 번이다.
 // =============================================================================
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 public class SoundscapeController : MonoBehaviour
 {
@@ -21,7 +26,10 @@ public class SoundscapeController : MonoBehaviour
     private float musicVolume = 0.15f;
 
     [SerializeField, Tooltip("음악이 바뀔 때 걸리는 시간 (초). 길수록 부드럽다")]
-    private float musicFadeSeconds = 3f;
+    private float musicFadeSeconds = 4f;
+
+    [SerializeField, Tooltip("곡이 끝나기 이 시간(초) 전에 같은 테마의 다음 곡으로 넘어간다. 곡 끝에는 6초짜리 잦아듦이 들어 있다")]
+    private float nextTrackLeadSeconds = 7f;
 
     [SerializeField, Tooltip("이 거리(미터) 안에 모닥불이 있으면 캠프 음악을 튼다")]
     private float campMusicRadius = 26f;
@@ -50,10 +58,18 @@ public class SoundscapeController : MonoBehaviour
     [SerializeField, Range(0f, 1f), Tooltip("출발 카운트다운 '똑' 소리와 출발·탈출 종소리 크기")]
     private float runCueVolume = 0.7f;
 
-    // 지역 번호 → 이름 (RegionLookSwitcher 목록 순서: 0 협곡, 1 동굴, 2 던전, 3 유적). 범위 밖이면 협곡처럼 처리한다.
-    private static readonly string[] MusicByRegion = { "music_canyon", "music_cave", "music_dungeon", "music_ruins" };
-    private static readonly string[] AmbienceByRegion = { "amb_canyon", "amb_cave", "amb_dungeon", "amb_ruins" };
-    private const string CampMusic = "music_camp";
+    // 음악 테마 이름. 곡 파일은 music_<테마>_1 ~ _3 (Tools/audio/generate_music.py가 만든다).
+    private const string ThemeMenu = "menu";
+    private const string ThemeCamp = "camp";
+    private const string ThemeCanyon = "canyon";
+    private const int TracksPerTheme = 3;
+    private const string MenuSceneName = "MainMenu";
+
+    // 옛 씬(musicTheme이 비어 있음)용: 지역 번호 → 테마 (0 협곡, 1 동굴, 2 던전, 3 유적)
+    private static readonly string[] ThemeByRegionIndex = { "canyon", "cave", "dungeon", "ruins" };
+
+    // 테마 → 곡 이름 목록. 글자 합치기는 가비지를 만드니 처음 한 번만 만들어 둔다.
+    private static readonly Dictionary<string, string[]> trackNames = new Dictionary<string, string[]>();
 
     private const float CheckInterval = 0.5f;
 
@@ -63,10 +79,12 @@ public class SoundscapeController : MonoBehaviour
     private int activeMusic;
     private int activeAmbience;
     private string currentMusicName;
+    private string currentTheme;
+    private string lastTrackName;
     private string currentAmbienceName;
 
     private bool inCamp;
-    private int regionIndex;
+    private string regionTheme = ThemeCanyon;
     private float nextCheckTime;
     private float nextDripTime;
     private PlayerMovement localPlayer;
@@ -81,7 +99,7 @@ public class SoundscapeController : MonoBehaviour
     {
         musicSources = CreateLoopSources("Music_", 2);
         ambienceSources = CreateLoopSources("Ambience_", 2);
-        regionIndex = Mathf.Max(0, RegionLookSwitcher.ActiveRegion);
+        regionTheme = ResolveRegionTheme(RegionLookSwitcher.ActiveRegion);
         RegionLookSwitcher.RegionChanged += OnRegionChanged;
     }
 
@@ -113,20 +131,47 @@ public class SoundscapeController : MonoBehaviour
 
     private void OnRegionChanged(int newRegion)
     {
-        regionIndex = newRegion;
-        AudioDirector.CurrentSurface = SurfaceOfRegion(newRegion);
+        regionTheme = ResolveRegionTheme(newRegion);
+        AudioDirector.CurrentSurface = SurfaceOfTheme(regionTheme);
         nextCheckTime = 0f; // 바로 다시 고른다
     }
 
-    // 지역별 바닥: 협곡은 흙, 동굴은 젖은 바닥, 던전·유적은 돌바닥
-    private static AudioDirector.Surface SurfaceOfRegion(int region)
+    // 지역의 음악 테마. 새 씬은 RegionLook.musicTheme에 이름이 있고, 옛 씬은 지역 번호로 정한다.
+    private static string ResolveRegionTheme(int regionIndex)
     {
-        switch (region)
+        string theme = RegionLookSwitcher.ActiveTheme;
+        if (!string.IsNullOrEmpty(theme))
         {
-            case 1: return AudioDirector.Surface.Wet;
-            case 2:
-            case 3: return AudioDirector.Surface.Stone;
+            return theme;
+        }
+        return ThemeByRegionIndex[Mathf.Clamp(regionIndex, 0, ThemeByRegionIndex.Length - 1)];
+    }
+
+    // 지역별 바닥: 동굴·늪은 젖은 바닥, 던전·유적·광산은 돌바닥, 나머지는 흙
+    private static AudioDirector.Surface SurfaceOfTheme(string theme)
+    {
+        switch (theme)
+        {
+            case "cave":
+            case "bog": return AudioDirector.Surface.Wet;
+            case "dungeon":
+            case "ruins":
+            case "mine": return AudioDirector.Surface.Stone;
             default: return AudioDirector.Surface.Dirt;
+        }
+    }
+
+    // 지역 테마 → 환경음 파일. 새 지역은 어울리는 기존 환경음을 빌려 쓴다 (소금 사막=바람, 늪=숲 속 소리, 광산=던전 울림)
+    private static string AmbienceOfTheme(string theme)
+    {
+        switch (theme)
+        {
+            case "cave": return "amb_cave";
+            case "dungeon":
+            case "mine": return "amb_dungeon";
+            case "ruins":
+            case "bog": return "amb_ruins";
+            default: return "amb_canyon";
         }
     }
 
@@ -147,14 +192,64 @@ public class SoundscapeController : MonoBehaviour
     // 지금 위치에 맞는 음악과 환경음을 고른다 (0.5초에 한 번)
     private void ChooseTracks()
     {
-        inCamp = CampfireAudio.IsAnyWithin(LocalPlayerPosition(), campMusicRadius);
-        int index = Mathf.Clamp(regionIndex, 0, MusicByRegion.Length - 1);
+        bool inMenu = SceneManager.GetActiveScene().name == MenuSceneName;
+        inCamp = !inMenu && CampfireAudio.IsAnyWithin(LocalPlayerPosition(), campMusicRadius);
+        string theme = inMenu ? ThemeMenu : (inCamp ? ThemeCamp : regionTheme);
 
-        SwitchLoop(musicSources, ref activeMusic, ref currentMusicName, inCamp ? CampMusic : MusicByRegion[index], true);
-        SwitchLoop(ambienceSources, ref activeAmbience, ref currentAmbienceName, AmbienceByRegion[index], false);
+        UpdateMusic(theme);
+        // 메인화면에는 환경음(바람)을 깔지 않는다: 음악만
+        SwitchLoop(ambienceSources, ref activeAmbience, ref currentAmbienceName, inMenu ? "" : AmbienceOfTheme(regionTheme), false);
 
         // 캠프 안에서는 모닥불 위에 서 있어도 바닥은 흙
-        AudioDirector.CurrentSurface = inCamp ? AudioDirector.Surface.Dirt : SurfaceOfRegion(regionIndex);
+        AudioDirector.CurrentSurface = inCamp ? AudioDirector.Surface.Dirt : SurfaceOfTheme(regionTheme);
+    }
+
+    // 테마가 바뀌었거나 지금 곡이 끝나 가면 새 곡을 건다. 같은 테마 안에서는 직전 곡을 피해 다른 곡을 고른다.
+    private void UpdateMusic(string theme)
+    {
+        bool themeChanged = theme != currentTheme;
+        bool trackEnding = false;
+        if (!themeChanged)
+        {
+            AudioSource playing = musicSources[activeMusic];
+            // 곡이 없거나(파일 없음) 멈췄거나 끝나 가면 다음 곡을 건다
+            trackEnding = playing.clip == null || !playing.isPlaying
+                || playing.clip.length - playing.time <= nextTrackLeadSeconds;
+        }
+        if (!themeChanged && !trackEnding)
+        {
+            return;
+        }
+        currentTheme = theme;
+        string next = PickTrack(theme);
+        lastTrackName = next;
+        SwitchLoop(musicSources, ref activeMusic, ref currentMusicName, next, true);
+    }
+
+    private string PickTrack(string theme)
+    {
+        string[] names = TracksOf(theme);
+        // 직전 곡이 이 테마 곡이면 그 곡만 빼고 고른다 (곡이 하나뿐이면 어쩔 수 없이 같은 곡)
+        int pick = Random.Range(0, names.Length);
+        if (names.Length > 1 && names[pick] == lastTrackName)
+        {
+            pick = (pick + 1 + Random.Range(0, names.Length - 1)) % names.Length;
+        }
+        return names[pick];
+    }
+
+    private static string[] TracksOf(string theme)
+    {
+        if (!trackNames.TryGetValue(theme, out string[] names))
+        {
+            names = new string[TracksPerTheme];
+            for (int i = 0; i < TracksPerTheme; i++)
+            {
+                names[i] = "music_" + theme + "_" + (i + 1); // 테마마다 처음 한 번만 글자를 합친다
+            }
+            trackNames.Add(theme, names);
+        }
+        return names;
     }
 
     // 다른 곡으로 바꿔야 하면 쉬던 칸에 새 곡을 걸고 시작한다. 크기는 UpdateFades가 서서히 옮긴다.
@@ -164,12 +259,14 @@ public class SoundscapeController : MonoBehaviour
         {
             return;
         }
-        AudioClip clip = isMusic ? AudioLibrary.GetMusic(wantedName) : AudioLibrary.GetAmbience(wantedName);
+        AudioClip clip = string.IsNullOrEmpty(wantedName) ? null
+            : (isMusic ? AudioLibrary.GetMusic(wantedName) : AudioLibrary.GetAmbience(wantedName));
         currentName = wantedName;
         active = 1 - active;
         AudioSource next = sources[active];
         next.Stop();
         next.clip = clip;
+        next.loop = !isMusic; // 음악은 반복하지 않는다: 끝나기 전에 다음 곡으로 넘어간다
         if (clip != null)
         {
             next.Play();
@@ -200,10 +297,10 @@ public class SoundscapeController : MonoBehaviour
         }
     }
 
-    // 동굴(1)·던전(2)에서 가끔 물방울 소리. 플레이어 주변 어딘가에서 난다.
+    // 동굴·던전·광산에서 가끔 물방울 소리. 플레이어 주변 어딘가에서 난다.
     private void UpdateDrips()
     {
-        if (inCamp || (regionIndex != 1 && regionIndex != 2) || Time.time < nextDripTime)
+        if (inCamp || (regionTheme != "cave" && regionTheme != "dungeon" && regionTheme != "mine") || Time.time < nextDripTime)
         {
             return;
         }

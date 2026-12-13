@@ -231,12 +231,7 @@ public static class WideSporeBogLayout
         height += knollRise;
 
         // 경계 숲 언덕: 높이·시작선이 들쭉날쭉한 능선 (CLAUDE.md 11번: 일정한 벽 금지). 이끼 언덕이라 층리 턱은 얕게.
-        float edge = Mathf.Max(Mathf.Abs(x), Mathf.Abs(z))
-            + 12f * (Mathf.PerlinNoise(x * 0.012f + 5f, z * 0.012f + 1f) - 0.5f)
-            + 3f * (Mathf.PerlinNoise(x * 0.05f + 11f, z * 0.05f + 3f) - 0.5f);
-        float ridgeHeight = BorderHeight * (0.5f + 0.8f * Mathf.PerlinNoise(x * 0.02f + 21f, z * 0.02f + 8f));
-        float ridgeRise = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(BorderStart, WideRegionKit.HalfSize - 2f, edge));
-        height += ridgeHeight * Mathf.Clamp01(ridgeRise + 0.03f * Mathf.Sin(ridgeRise * 18.85f));
+        height += BorderRidgeShape.Height(x, z, BorderStart, WideRegionKit.HalfSize - 2f, BorderHeight); // 모든 넓은 맵이 같은 규칙
 
         // 출구 굴을 감싸는 산: 입구 양옆은 가파른 절벽, 굴 바위 위는 바위 꼭대기보다 낮게 (PassageMouthBuilder.HillAroundMouth).
         // 예전 "9m 뒤까지 천천히 솟는 언덕"은 굴 바위 옆·위가 상자처럼 튀어나와 보였다 (원정 맵 테스트 지적 두 번).
