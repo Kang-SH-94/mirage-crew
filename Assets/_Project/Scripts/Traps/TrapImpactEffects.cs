@@ -24,6 +24,9 @@ public class TrapImpactEffects : MonoBehaviour
     [SerializeField, Tooltip("파편 파티클 (흙 알갱이, 나뭇잎, 나무 조각처럼 튀었다가 떨어지는 것)")]
     private ParticleSystem debris;
 
+    [SerializeField, Tooltip("바람에 날리는 모래 알갱이 (중력이 거의 없어 땅 가까이 낮게 흘러간다). 없으면 파편으로 대신한다")]
+    private ParticleSystem sandDrift;
+
     [SerializeField, Tooltip("흙먼지 색. 채도를 낮춘 흙색 (눈 피로 방지)")]
     private Color dustColor = new Color(0.66f, 0.59f, 0.53f, 0.5f);
 
@@ -103,6 +106,37 @@ public class TrapImpactEffects : MonoBehaviour
         emit.position = position;
         emit.startColor = color;
         debris.Emit(emit, count);
+    }
+
+    /// <summary>
+    /// 가짜(신기루)가 무너질 때 모래 알갱이를 땅 가까이 바람 방향으로 흘려보낸다.
+    /// center: 무너지는 물체 밑동, radius: 알갱이가 나오는 범위, wind: 땅과 나란한 바람 방향(길이 1),
+    /// 위로 튀거나 만진 사람 쪽으로 오지 않는다. 바람 방향(만진 사람 반대쪽)으로만 낮게 날린다.
+    /// </summary>
+    public void PlaySandDrift(Vector3 center, float radius, Vector3 wind, Color color, int count)
+    {
+        ParticleSystem target = sandDrift != null ? sandDrift : debris;
+        if (target == null)
+        {
+            return;
+        }
+        // 바람과 직각인 옆 방향: 알갱이가 한 줄로만 가지 않고 부채꼴로 조금 퍼지게
+        Vector3 side = new Vector3(-wind.z, 0f, wind.x);
+        ParticleSystem.EmitParams emit = new ParticleSystem.EmitParams();
+        emit.applyShapeToPosition = false; // 위치를 직접 정한다
+        for (int i = 0; i < count; i++)
+        {
+            // Random.insideUnitCircle은 struct(Vector2)라 가비지가 없다.
+            Vector2 disc = Random.insideUnitCircle * radius;
+            emit.position = center + new Vector3(disc.x, Random.Range(0.03f, 0.3f), disc.y);
+            emit.velocity = wind * Random.Range(0.5f, 1.4f) + side * Random.Range(-0.3f, 0.3f) + Vector3.up * Random.Range(0f, 0.12f);
+            emit.startSize = Random.Range(0.025f, 0.06f);
+            emit.startLifetime = Random.Range(1.2f, 2.2f);
+            // 알갱이마다 밝기를 조금씩 다르게 (모두 같은 색이면 점 무늬처럼 보인다)
+            float shade = Random.Range(0.85f, 1.08f);
+            emit.startColor = new Color(color.r * shade, color.g * shade, color.b * shade, color.a);
+            target.Emit(emit, 1);
+        }
     }
 
     /// <summary>

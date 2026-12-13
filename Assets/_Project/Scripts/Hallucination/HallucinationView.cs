@@ -48,11 +48,26 @@ public class HallucinationView : MonoBehaviour
     [SerializeField, Tooltip("모래 먼지 크기")]
     private float sandDustSize = 0.6f;
 
-    [SerializeField, Tooltip("모래 알갱이 수")]
-    private int sandGrainCount = 14;
-
     [SerializeField, Tooltip("화면 흔들림 세기 0~1 (설정에서 끄면 무시)")]
     private float crumbleShake = 0.15f;
+
+    [SerializeField, Tooltip("무너진 자리에 남는 모래 더미 머티리얼 (맵 빌더가 넣는다). 비워 두면 더미 없이 무너지기만 한다")]
+    private Material sandMoundMaterial;
+
+    [SerializeField, Tooltip("동시에 남을 수 있는 모래 더미 수. 넘치면 가장 오래된 더미를 다시 쓴다")]
+    private int sandMoundCount = 3;
+
+    [SerializeField, Tooltip("모래 더미가 무너진 자리에 머무는 시간 (초). 그 뒤 천천히 땅에 스며든다")]
+    private float sandMoundLinger = 3f;
+
+    [SerializeField, Tooltip("모래 더미가 땅에 스며드는 시간 (초)")]
+    private float sandMoundSinkTime = 2f;
+
+    [SerializeField, Tooltip("한 번에 바람에 날리는 모래 알갱이 수 (무너지는 동안 세 번 날린다)")]
+    private int driftGrainsPerBurst = 10;
+
+    [SerializeField, Tooltip("바람 방향이 만진 사람 반대쪽에서 옆으로 틀어지는 각도 (도). 0이면 정확히 반대쪽")]
+    private float windTurnDegrees = 25f;
 
     [Header("가짜 함정이 사라질 때 (밟은 사람 화면에서만)")]
     [SerializeField, Tooltip("흩어지는 모래 아지랑이 크기. 작고 옅게")]
@@ -86,6 +101,87 @@ public class HallucinationView : MonoBehaviour
         InitPool(treasurePool);
         InitPool(fencePool);
         meltSound = CreateSandHissClip();
+        CreateSandMounds();
+    }
+
+    // 모래 더미 풀: 시작할 때 몇 개만 만들어 두고 돌려 쓴다 (게임 중 새로 만들지 않는다).
+    private PhantomSandMound[] sandMounds;
+    private int nextSandMound;
+
+    private void CreateSandMounds()
+    {
+        if (sandMoundMaterial == null)
+        {
+            sandMounds = new PhantomSandMound[0];
+            return;
+        }
+        sandMounds = new PhantomSandMound[Mathf.Max(1, sandMoundCount)];
+        for (int i = 0; i < sandMounds.Length; i++)
+        {
+            sandMounds[i] = PhantomSandMound.Create(transform, sandMoundMaterial);
+        }
+    }
+
+    /// <summary>
+    /// 바람 방향: 만진 사람에게서 물체 쪽으로(= 사람 반대쪽), 땅과 나란하게, 옆으로 조금 틀어서.
+    /// 모래가 만진 사람 쪽으로 빨려 오면 "입으로 빨아들이는 것 같다"(2026-12 사용자 지적)라서 늘 반대쪽으로 날린다.
+    /// </summary>
+    private Vector3 WindAwayFromToucher(Vector3 objectPosition)
+    {
+        Vector3 from;
+        if (lastToucherMovement != null)
+        {
+            from = lastToucherMovement.transform.position;
+        }
+        else
+        {
+            Camera cam = Camera.main; // 만질 때 한 번만 불리므로 괜찮다
+            from = cam != null ? cam.transform.position : objectPosition - Vector3.forward;
+        }
+        Vector3 away = objectPosition - from;
+        away.y = 0f;
+        if (away.sqrMagnitude < 0.0001f)
+        {
+            away = Vector3.forward;
+        }
+        away.Normalize();
+        // 한쪽으로만 틀면 늘 같은 쪽으로 날아 기계적으로 보여서, 물체 위치로 왼쪽/오른쪽을 정한다 (같은 자리면 같은 방향).
+        float sign = (Mathf.FloorToInt(objectPosition.x + objectPosition.z) & 1) == 0 ? 1f : -1f;
+        return Quaternion.Euler(0f, windTurnDegrees * sign, 0f) * away;
+    }
+
+    /// <summary>무너진 자리에 모래 더미를 놓는다. 땅을 찾아 비탈을 따라 눕히고, 물체가 무너지는 동안 자라게 한다.</summary>
+    private void PlaceSandMound(PhantomObject phantom, float crumbleDuration)
+    {
+        if (sandMounds.Length == 0)
+        {
+            return;
+        }
+        Vector3 basePoint = phantom.VisualBasePoint;
+        Vector3 ground = basePoint;
+        Vector3 normal = Vector3.up;
+        // 실제 땅 면에 붙인다 (설계 높이만 믿으면 뜨거나 묻힌다 — CLAUDE.md 1번). 만질 때 한 번이라 Raycast 비용은 문제없다.
+        if (Physics.Raycast(basePoint + Vector3.up * 0.6f, Vector3.down, out RaycastHit hit, 1.5f, ~0, QueryTriggerInteraction.Ignore))
+        {
+            ground = hit.point;
+            normal = hit.normal;
+        }
+        // 보물 크기에 맞춘 낮은 더미: 폭은 보물보다 조금 넓게, 높이는 보물 높이의 35% (최대 0.3m)
+        float radius = Mathf.Clamp(phantom.FootprintRadius * 1.35f, 0.25f, 0.9f);
+        float height = Mathf.Clamp(phantom.VisualHeight * 0.35f, 0.08f, 0.3f);
+        PhantomSandMound mound = sandMounds[nextSandMound];
+        nextSandMound = (nextSandMound + 1) % sandMounds.Length;
+        float yaw = phantom.transform.eulerAngles.y;
+        // 보물이 꺼지기 시작한 뒤(25%)부터 자라서, 보물이 다 묻힐 때쯤 다 자란다.
+        mound.Play(ground, normal, yaw, radius, height, crumbleDuration * 0.25f, crumbleDuration * 0.8f, sandMoundLinger, sandMoundSinkTime);
+    }
+
+    private void HideSandMounds()
+    {
+        for (int i = 0; sandMounds != null && i < sandMounds.Length; i++)
+        {
+            sandMounds[i].Stop();
+        }
     }
 
     // 0.6초짜리 부드러운 모래 쉬익 소리를 만든다. 무작위 잡음을 아주 낮은 쪽만 남기고(고음 깎기)
@@ -341,8 +437,7 @@ public class HallucinationView : MonoBehaviour
         wobble.Remove(phantom.Visual);
         if (result == SightingTouchResult.MirageTrap)
         {
-            PlayCrumbleEffects(phantom.Visual.position);
-            phantom.BeginCrumble();
+            PlayCrumbleEffects(phantom);
         }
         else if (result == SightingTouchResult.SecretTreasure)
         {
@@ -388,7 +483,8 @@ public class HallucinationView : MonoBehaviour
         }
         Vector3 ground = position + Vector3.up * 0.05f;
         effects.PlayDust(ground, meltDustSize, 4);
-        effects.PlayDebris(ground, sandColor, meltGrainCount);
+        // 알갱이는 튀어 오르지 않고 땅 가까이 밟은 사람 반대쪽으로 날린다 (가짜 보물과 같은 "모래였다" 신호)
+        effects.PlaySandDrift(ground, 0.4f, WindAwayFromToucher(ground), sandColor, meltGrainCount * 2);
         if (meltSound != null && meltSoundVolume > 0f)
         {
             effects.PlaySound(meltSound, ground, meltSoundVolume);
@@ -423,17 +519,26 @@ public class HallucinationView : MonoBehaviour
         return null;
     }
 
-    // 보석이 손안에서 모래로 부서진다: 모래 먼지 + 모래 알갱이 + 약한 흔들림. 번쩍임은 없다.
-    // 이 연출은 환각에 걸린 사람 화면에만 나온다 (다른 사람에게는 보석 자체가 없다).
-    private void PlayCrumbleEffects(Vector3 position)
+    // 가짜 보물이 위에서부터 모래로 무너져 낮은 모래 더미가 되고, 알갱이는 땅 가까이 바람에 날린다.
+    // 옅은 모래 먼지 + 사르르 소리 + 약한 흔들림. 번쩍임은 없다. 모래가 위로 솟거나 만진 사람 쪽으로 오지 않는다.
+    // 이 연출은 환각에 걸린 사람 화면에만 나온다 (다른 사람에게는 보물 자체가 없다).
+    private void PlayCrumbleEffects(PhantomObject phantom)
     {
+        Vector3 basePoint = phantom.VisualBasePoint;
+        Vector3 wind = WindAwayFromToucher(basePoint);
         TrapImpactEffects effects = TrapImpactEffects.Instance;
         if (effects != null)
         {
-            effects.PlayDust(position, sandDustSize, 6);
-            effects.PlayDebris(position, sandColor, sandGrainCount);
+            // 먼지는 밑동에서 낮게만 (예전처럼 보물 한가운데서 터지면 위로 솟아 보인다)
+            effects.PlayDust(basePoint + Vector3.up * 0.1f, sandDustSize, 4);
+            if (meltSound != null && meltSoundVolume > 0f)
+            {
+                effects.PlaySound(meltSound, basePoint, meltSoundVolume);
+            }
         }
-        CameraShake.Shake(position, crumbleShake);
+        phantom.BeginCrumble(wind, sandColor, driftGrainsPerBurst);
+        PlaceSandMound(phantom, phantom.CrumbleDuration);
+        CameraShake.Shake(basePoint, crumbleShake);
     }
 
     private void ClearView()
@@ -446,6 +551,7 @@ public class HallucinationView : MonoBehaviour
         HideAll(trapPool);
         HideAll(treasurePool);
         HideAll(fencePool);
+        HideSandMounds();
     }
 
     private void SetTrapVisible(int trapId, bool visible)
