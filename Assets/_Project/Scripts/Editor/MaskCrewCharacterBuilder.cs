@@ -120,7 +120,7 @@ public static class MaskCrewCharacterBuilder
     private class Palette
     {
         public Material coat, mark, hood, patch, bedroll;
-        public Material pants, boot, sole, leather, glove, mask, ink, eyeShine, brass;
+        public Material pants, boot, sole, leather, glove, mask, ink, eyeShine, brass, gold;
         public Material pack, packFlap, rope, canteen, wood, metal, emblem, lanternGlass;
     }
 
@@ -421,12 +421,23 @@ public static class MaskCrewCharacterBuilder
         AddPrimitive(PrimitiveType.Sphere, "EyeShine", head, MaskSurface(-0.115f, 0.055f, 0.018f), Vector3.zero, Vector3.one * 0.03f, p.eyeShine, false);
 
         // 금 간 자국: 가면 오른쪽 위 가장자리에서 오른쪽 눈 쪽으로 내려오는 가는 금 + 짧은 갈래. 코와 입은 없다 (표정 없는 얼굴).
+        // 2026-12 (시안 A, 사용자 선택): 깨진 가면을 금으로 메워 쓴 자국. 먹색 금 밑에 조금 더 넓은 금색 띠를 깔아
+        // 금의 가장자리만 금빛으로 보인다. 먹색 금은 띠보다 2mm 위에 둬서 두 면이 겹쳐 깜빡이지 않게 한다.
+        Vector3[] crackPoints = { MaskSurface(0.21f, 0.28f, 0.002f), MaskSurface(0.19f, 0.2f, 0.002f), MaskSurface(0.215f, 0.14f, 0.002f), MaskSurface(0.185f, 0.085f, 0.002f) };
+        Vector3[] branchPoints = { MaskSurface(0.212f, 0.15f, 0.002f), MaskSurface(0.24f, 0.135f, 0.002f), MaskSurface(0.265f, 0.105f, 0.002f) };
+        Mesh crackGold = CrewBodyMeshLibrary.GetSweptTube("Crew_MaskCrackGold", crackPoints,
+            new[] { new Vector2(0.013f, 0.004f), new Vector2(0.014f, 0.004f), new Vector2(0.013f, 0.004f), new Vector2(0.008f, 0.003f) });
+        AddMesh(crackGold, "CrackGold", head, Vector3.zero, Vector3.zero, Vector3.one, p.gold, false);
+        Mesh branchGold = CrewBodyMeshLibrary.GetSweptTube("Crew_MaskCrackBranchGold", branchPoints,
+            new[] { new Vector2(0.011f, 0.003f), new Vector2(0.009f, 0.003f), new Vector2(0.005f, 0.003f) });
+        AddMesh(branchGold, "CrackBranchGold", head, Vector3.zero, Vector3.zero, Vector3.one, p.gold, false);
+
         Mesh crack = CrewBodyMeshLibrary.GetSweptTube("Crew_MaskCrack",
-            new[] { MaskSurface(0.21f, 0.28f, 0.002f), MaskSurface(0.19f, 0.2f, 0.002f), MaskSurface(0.215f, 0.14f, 0.002f), MaskSurface(0.185f, 0.085f, 0.002f) },
+            new[] { MaskSurface(0.21f, 0.28f, 0.004f), MaskSurface(0.19f, 0.2f, 0.004f), MaskSurface(0.215f, 0.14f, 0.004f), MaskSurface(0.185f, 0.085f, 0.004f) },
             new[] { new Vector2(0.006f, 0.003f), new Vector2(0.007f, 0.003f), new Vector2(0.006f, 0.003f), new Vector2(0.003f, 0.002f) });
         AddMesh(crack, "Crack", head, Vector3.zero, Vector3.zero, Vector3.one, p.ink, false);
         Mesh crackBranch = CrewBodyMeshLibrary.GetSweptTube("Crew_MaskCrackBranch",
-            new[] { MaskSurface(0.212f, 0.15f, 0.002f), MaskSurface(0.24f, 0.135f, 0.002f), MaskSurface(0.265f, 0.105f, 0.002f) },
+            new[] { MaskSurface(0.212f, 0.15f, 0.004f), MaskSurface(0.24f, 0.135f, 0.004f), MaskSurface(0.265f, 0.105f, 0.004f) },
             new[] { new Vector2(0.005f, 0.003f), new Vector2(0.004f, 0.002f), new Vector2(0.002f, 0.002f) });
         AddMesh(crackBranch, "CrackBranch", head, Vector3.zero, Vector3.zero, Vector3.one, p.ink, false);
         return head;
@@ -563,6 +574,8 @@ public static class MaskCrewCharacterBuilder
         p.ink = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_EyeInk", Hex("#2E2840"), 0.4f, null);
         p.eyeShine = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_EyeShine", Color.white, 0.6f, null);
         p.brass = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Brass", Hex("#C8B078"), 0.45f, null);
+        // 가면 금 메움 자국. 반짝이되 번쩍이지 않게 너무 매끈하게 하지 않는다 (눈 피로 규칙)
+        p.gold = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Gold", Hex("#C9A04A"), 0.6f, null);
         p.pack = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Pack", Hex("#6A4C36"), 0.08f, fabric);
         p.packFlap = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_PackFlap", Hex("#5A3F2C"), 0.08f, fabric);
         p.rope = EditorAssetUtility.CreateOrLoadLitMaterial(f, "M_Crew_Rope", Hex("#D0BC92"), 0.05f, fabric);
