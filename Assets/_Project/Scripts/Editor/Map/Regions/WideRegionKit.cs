@@ -419,6 +419,11 @@ public static class WideRegionKit
     public static float CarveExitTunnel(float x, float z, float height, Vector2 mouth, float mouthFloorY, float tunnelDepth)
     {
         float along = z - mouth.y; // 굴은 정북(+z)으로 뚫린다
+        // 굴 바위 몸통 위: 땅(가장자리 능선 등)이 바위 꼭대기를 넘어 바위를 덮지 않게 누른다 (PassageMouthBuilder.HillAroundMouth와 짝)
+        if (PassageMouthBuilder.TryGetOuterTop(Mathf.Abs(x - mouth.x), along, 5.6f, 6.8f, tunnelDepth, true, out float rockTop))
+        {
+            height = Mathf.Min(height, mouthFloorY + rockTop - 0.5f);
+        }
         if (along < -1f || along > tunnelDepth + 1.5f || Mathf.Abs(x - mouth.x) > PassageMouthBuilder.CutHalfWidth + 1f)
         {
             return height;

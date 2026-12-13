@@ -41,6 +41,25 @@ public static class RegionMeshKit
     }
 
     /// <summary>
+    /// 밑면이 반지름 radius인 물체(석순, 바위)를 비탈에 세울 때 쓸 바닥 높이 = 가운데와 둘레 네 점 중 가장 낮은 바닥.
+    /// 가운데 한 점에만 맞추면 비탈 아래쪽 밑동이 허공에 뜬다 (2026-12-13 테스트 지적: 동굴 비탈의 석순).
+    /// 높은 쪽은 바닥 속에 묻혀 바닥에서 솟은 것처럼 보인다. 못 찾은 점은 건너뛰고, 하나도 없으면 false.
+    /// </summary>
+    public static bool LowestFloorUnder(Vector3 center, float radius, out float lowestY)
+    {
+        lowestY = float.MaxValue;
+        for (int k = 0; k < 5; k++)
+        {
+            Vector3 offset = k == 0 ? Vector3.zero : Quaternion.Euler(0f, k * 90f, 0f) * new Vector3(radius, 0f, 0f);
+            if (CastToSurface(center + offset + Vector3.up * 1.0f, Vector3.down, 3f, out RaycastHit hit) && hit.point.y < lowestY)
+            {
+                lowestY = hit.point.y;
+            }
+        }
+        return lowestY < float.MaxValue;
+    }
+
+    /// <summary>
     /// 바닥 높이를 실제 바닥 메시에서 다시 잰다. 대략의 바닥 점에서 위 0.6m부터 아래로 쏜다.
     /// 못 찾으면 받은 점을 그대로 쓴다. (설계도 높이와 실제 메시가 몇 cm 어긋나도 물건이 뜨지 않게)
     /// </summary>

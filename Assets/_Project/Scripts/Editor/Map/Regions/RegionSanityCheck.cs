@@ -17,6 +17,12 @@ public static class RegionSanityCheck
     // 원래 공중에 있는 것 (불꽃, 빛) — 떠 있어도 괜찮다
     private static readonly string[] AirborneNames = { "Flame" };
 
+    // 바닥에 서 있어야 하는 물체 이름 (이름에 이 글자가 들어 있으면 밑동 네 귀퉁이를 따로 잰다)
+    private static readonly string[] GroundedNames = { "Stalagmite", "FallenRock", "WallRock", "Boulder" };
+
+    // 밑동 귀퉁이 아래 바닥이 이만큼(m) 넘게 떨어져 있으면 "한쪽이 떠 있다"
+    private const float BaseGapLimit = 0.12f;
+
     // 이 크기(가장 긴 변, m)보다 큰 것은 구조물(벽·바닥·굴 메시)이라 검사하지 않는다
     private const float StructureSize = 6f;
 
@@ -32,6 +38,9 @@ public static class RegionSanityCheck
         }
         Physics.SyncTransforms(); // 방금 만든 물체 위치를 물리 엔진에 반영 (에디터에서는 자동으로 안 된다)
         List<string> floating = FindFloating(result.root);
+        // "어딘가에 닿아 있다"만으로는 비탈에서 한쪽 밑동이 뜬 석순을 못 잡았다 (윗쪽이 바닥에 닿아 있으므로).
+        // 바닥에 서는 물체는 밑동 네 귀퉁이 아래 바닥까지 거리를 따로 잰다 (2026-12-13 테스트 지적).
+        floating.AddRange(FindLiftedBases(result.root));
         // 넓은 동굴(CaveTunnelKit으로 만든 굴)이면 그 굴을, 아니면 지금 동굴(CaveRegionBuilder)을 센다
         int openings = result.style != RegionStyle.Cave ? 0
             : CaveTunnelKit.Current != null ? CaveTunnelKit.Current.CountOpenings() : CaveRegionBuilder.CountOpenings();
@@ -118,6 +127,63 @@ public static class RegionSanityCheck
             }
         }
         return problems;
+    }
+
+    // 바닥에 서는 물체(GroundedNames)의 밑면 네 귀퉁이(겉 상자 밑면을 70%로 줄인 네모) 아래 바닥이 BaseGapLimit보다 멀면 문제
+    private static List<string> FindLiftedBases(Transform root)
+    {
+        List<string> problems = new List<string>();
+        MeshRenderer[] renderers = root.GetComponentsInChildren<MeshRenderer>();
+        for (int r = 0; r < renderers.Length; r++)
+        {
+            if (!IsGroundedByName(renderers[r].name))
+            {
+                continue;
+            }
+            Bounds b = renderers[r].bounds;
+            float worstGap = 0f;
+            for (int k = 0; k < 4; k++)
+            {
+                float sx = (k & 1) == 0 ? -0.7f : 0.7f;
+                float sz = (k & 2) == 0 ? -0.7f : 0.7f;
+                Vector3 corner = new Vector3(b.center.x + b.extents.x * sx, b.min.y, b.center.z + b.extents.z * sz);
+                float ground = GroundBelow(corner, renderers[r].transform);
+                worstGap = Mathf.Max(worstGap, b.min.y - ground);
+            }
+            if (worstGap > BaseGapLimit)
+            {
+                problems.Add(PathOf(renderers[r].transform, root) + " 밑동 한쪽이 " + worstGap.ToString("F2") + "m 뜸 @ " + b.center.ToString("F1"));
+            }
+        }
+        return problems;
+    }
+
+    private static bool IsGroundedByName(string name)
+    {
+        for (int i = 0; i < GroundedNames.Length; i++)
+        {
+            if (name.Contains(GroundedNames[i]))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // 점 바로 아래(0.3m 위에서 쏴서 2m 안) 바닥 높이. 자기 자신은 뺀다. 못 찾으면 그 점 높이 (= 문제로 보지 않는다:
+    // 벽 속으로 삐져나간 귀퉁이는 아래에 바닥이 없을 수 있다)
+    private static float GroundBelow(Vector3 point, Transform self)
+    {
+        RaycastHit[] hits = Physics.RaycastAll(point + Vector3.up * 0.3f, Vector3.down, 2.3f, ~0, QueryTriggerInteraction.Ignore);
+        float best = float.MinValue;
+        for (int i = 0; i < hits.Length; i++)
+        {
+            if (hits[i].transform != self && hits[i].point.y > best)
+            {
+                best = hits[i].point.y;
+            }
+        }
+        return best > float.MinValue ? best : point.y;
     }
 
     private static bool IsAirborneByDesign(Transform t)

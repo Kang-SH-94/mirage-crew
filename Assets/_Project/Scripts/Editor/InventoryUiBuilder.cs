@@ -45,6 +45,7 @@ public static class InventoryUiBuilder
     {
         public SupplyBoxMenu supplyMenu;
         public PlayerInventory inventory;
+        public CampMapWindow campMap; // 야영지 지도 탁자를 누르면 펼쳐지는 지도 창
     }
 
     public static Result Build(GameObject player, Transform hud, RewardAuthority rewards)
@@ -77,7 +78,9 @@ public static class InventoryUiBuilder
         BuildInventoryWindow(hud, inventory, itemUser, fuel);
         SupplyBoxMenu supplyMenu = BuildSupplyMenu(hud, inventory, rewards, player.GetComponent<PlayerWallet>());
 
-        return new Result { supplyMenu = supplyMenu, inventory = inventory };
+        CampMapWindow campMap = BuildCampMapWindow(hud);
+
+        return new Result { supplyMenu = supplyMenu, inventory = inventory, campMap = campMap };
     }
 
     // ---------------------------------------------------------------- 요약과 안내
@@ -392,6 +395,76 @@ public static class InventoryUiBuilder
         EditorAssetUtility.SetReference(component, "closeButton", close);
         panel.SetActive(false);
         return component;
+    }
+
+    // 야영지 지도 창: 원정 지도 그림(CampRouteMapTexture) + 지역 이름 + "지금 여기" + "다음 길" + 닫기 버튼.
+    // 창 크기 1500x1000 (16:10 가로 1728에서도 양옆이 남는다). 지도 칸 1400x875 = 그림 비율 1024:640.
+    private static CampMapWindow BuildCampMapWindow(Transform hud)
+    {
+        GameObject root = CreateWindowCanvas("CampMapWindow", hud, 42, out GameObject panel, out GameObject window, new Vector2(1500f, 1000f));
+        CampMapWindow component = root.AddComponent<CampMapWindow>();
+        MakeLabel("Title", window.transform, "camp.map.title", new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(900f, 50f), 36,
+            TextAnchor.MiddleCenter, TextColor);
+
+        GameObject mapObject = new GameObject("Map", typeof(RectTransform));
+        mapObject.transform.SetParent(window.transform, false);
+        RawImage map = mapObject.AddComponent<RawImage>();
+        map.texture = CampRouteMapTexture.Get();
+        map.raycastTarget = false;
+        RectTransform mapRect = mapObject.GetComponent<RectTransform>();
+        mapRect.anchoredPosition = new Vector2(0f, -8f);
+        mapRect.sizeDelta = new Vector2(1400f, 875f);
+
+        Color ink = new Color(0.2f, 0.15f, 0.12f, 1f);
+        string[] regionKeys = { "camp.map.region1", "camp.map.region2", "camp.map.region3" };
+        for (int i = 0; i < regionKeys.Length; i++)
+        {
+            Vector2 p = CampRouteMapTexture.RegionLabelPoints[i];
+            Text label = MakeText("Region" + (i + 1), mapObject.transform, new Vector2(0.5f, 0.5f),
+                new Vector2((p.x - 0.5f) * 1400f, (p.y - 0.5f) * 875f), new Vector2(360f, 44f), 30, TextAnchor.MiddleCenter, ink, new Vector2(0.5f, 0.5f), false);
+            label.fontStyle = FontStyle.Bold;
+            AttachKey(label, regionKeys[i]);
+        }
+
+        // 지금 여기: 붉은 마름모 + 아래 글자 (깜빡이지 않는다: 눈 피로 규칙)
+        RectTransform here = MakeMarker("Here", mapObject.transform, new Color(0.62f, 0.16f, 0.12f, 1f), "camp.map.here", ink, 26f);
+        RectTransform next = MakeMarker("Next", mapObject.transform, new Color(0.2f, 0.15f, 0.12f, 0.9f), "camp.map.next", ink, 16f);
+
+        Button close = MakeButton("Close", window.transform, "inventory.close", ButtonColor, new Vector2(1f, 0f), new Vector2(-30f, 14f), new Vector2(200f, 52f));
+
+        EditorAssetUtility.SetReference(component, "panelRoot", panel);
+        EditorAssetUtility.SetReference(component, "mapArea", mapRect);
+        EditorAssetUtility.SetReference(component, "hereMarker", here);
+        EditorAssetUtility.SetReference(component, "nextMarker", next);
+        EditorAssetUtility.SetReference(component, "closeButton", close);
+        SerializedObject serialized = new SerializedObject(component);
+        SerializedProperty points = serialized.FindProperty("waypointPoints");
+        points.arraySize = CampRouteMapTexture.WaypointPoints.Length;
+        for (int i = 0; i < points.arraySize; i++)
+        {
+            points.GetArrayElementAtIndex(i).vector2Value = CampRouteMapTexture.WaypointPoints[i];
+        }
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+        panel.SetActive(false);
+        return component;
+    }
+
+    // 지도 위 표시 하나: 45도 돌린 네모(마름모) + 그 아래 글자
+    private static RectTransform MakeMarker(string name, Transform parent, Color color, string key, Color textColor, float size)
+    {
+        GameObject marker = new GameObject(name, typeof(RectTransform));
+        marker.transform.SetParent(parent, false);
+        RectTransform rect = marker.GetComponent<RectTransform>();
+        rect.sizeDelta = new Vector2(size, size);
+        GameObject diamond = MakeImage("Diamond", marker.transform, color, false);
+        RectTransform diamondRect = diamond.GetComponent<RectTransform>();
+        diamondRect.sizeDelta = new Vector2(size, size);
+        diamondRect.localRotation = Quaternion.Euler(0f, 0f, 45f);
+        Text label = MakeText("Label", marker.transform, new Vector2(0.5f, 0.5f), new Vector2(0f, -size - 14f), new Vector2(260f, 36f), 26,
+            TextAnchor.MiddleCenter, textColor, new Vector2(0.5f, 0.5f), false);
+        label.fontStyle = FontStyle.Bold;
+        AttachKey(label, key);
+        return rect;
     }
 
     // ---------------------------------------------------------------- 도움 함수

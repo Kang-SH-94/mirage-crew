@@ -90,6 +90,7 @@ public static class WideCanyonSceneBuilder
         OverlapCheck.Run(world);
         ProtectedZoneCheck.Run(world, wide.routes);
         MeshHoleCheck.Run(world);
+        FloatingObjectCheck.Run(world); // 공중에 뜬 물체 0곳 확인 + 떠 있는 소품 내려 앉히기 (CLAUDE.md 11번)
         List<Transform> lootSpots = new List<Transform>();
         foreach (TreasurePickup treasure in region.treasures)
         {

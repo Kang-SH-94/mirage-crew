@@ -94,6 +94,16 @@ public class FenceDirector : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// 판을 처음부터 다시 할 때(원정 실패 뒤 다시 시작 등) 판 진행(RunDirector)이 부른다.
+    /// 연 울타리·푼 매듭·부순 널빤지를 모두 처음 모양으로 되돌린다.
+    /// (예전에는 남의 방에 들어갈 때만 되돌려서, 혼자 다시 시작하면 울타리가 사라진 채였다 — 테스트 지적)
+    /// </summary>
+    public void ResetForNewRun()
+    {
+        ResetAll();
+    }
+
     private void ResetAll()
     {
         for (int i = 0; i < fences.Length; i++)
