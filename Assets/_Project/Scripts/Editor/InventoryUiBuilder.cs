@@ -295,7 +295,7 @@ public static class InventoryUiBuilder
         fuelText.resizeTextForBestFit = true;
         fuelText.resizeTextMinSize = 16;
         fuelText.resizeTextMaxSize = 28;
-        // 랜턴 켜기·끄기 버튼 (L 키와 같다). 글자는 켜짐/꺼짐 상태에 따라 코드가 바꾸므로 고정 번역 키(LocalizedText)는 떼어 낸다.
+        // 랜턴 켜기·끄기 버튼 (랜턴 키와 같다). 글자는 켜짐/꺼짐 상태에 따라 코드가 바꾸므로 고정 번역 키(LocalizedText)는 떼어 낸다.
         Button lanternToggle = MakeButton("LanternToggle", window.transform, "lantern.toggle.turnOff", AccentButtonColor,
             new Vector2(1f, 0f), new Vector2(-260f, 28f), new Vector2(260f, 56f));
         Text lanternToggleText = lanternToggle.GetComponentInChildren<Text>();
