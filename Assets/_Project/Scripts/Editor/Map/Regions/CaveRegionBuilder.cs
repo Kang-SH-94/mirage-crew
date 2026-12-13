@@ -109,8 +109,10 @@ public static class CaveRegionBuilder
         BuildHoleRim(root, exitHole, exitCeiling, materials, 22, CaveShaftCap.ExitShaftHeight);
         CaveShaftCap.Build(root, exitHole, exitCeiling, TestMapMaterials.CreateOrLoad(RegionStyle.Dungeon).cliffRock);
         BuildHoleLadder(root, "ExitLadder", ExitHoleDistance - 4f, exitHole, exitCeiling, materials, true, CaveShaftCap.ExitShaftHeight - 0.5f - 0.4f);
-        // 들어온 구멍에도 사다리: 도착한 뒤 돌아보면(올려다보면) "저 구멍으로 내려왔다"가 보인다 (CLAUDE.md 11번)
-        BuildHoleLadder(root, "EntranceLadder", EntranceHoleDistance, entranceHole, entranceCeiling, materials, false);
+        // 들어온 구멍에도 사다리: 도착한 뒤 돌아보면(올려다보면) "저 구멍으로 내려왔다"가 보인다 (CLAUDE.md 11번).
+        // 예전엔 부러진 사다리로 되돌아가기를 막았지만, 여기는 막을 이유가 없다 (2026-12-13 테스트: "되돌아갈 수도 있게 해 줘").
+        // 이제 멀쩡한 사다리라 다시 올라가면 캠프 1의 굴로 돌아간다 (통로 상자는 원정 맵이 returnExit에 세운다).
+        BuildHoleLadder(root, "EntranceLadder", EntranceHoleDistance, entranceHole, entranceCeiling, materials, true);
 
         // 3) 바위 장식: 종유석, 석순, 굴러 떨어진 바위 (벽 밑에 덩어리로)
         BuildStalactites(root, main, branch, holes, 5, 26);
@@ -128,9 +130,14 @@ public static class CaveRegionBuilder
         {
             style = RegionStyle.Cave,
             root = root,
-            entrance = PointAt(main, EntranceHoleDistance + 1.5f, 0f),
+            // 도착 자리는 입구 사다리의 오르내리는 구역(구멍 앞뒤 약 1.8m)에서 몸 반지름 + 여유만큼 떨어뜨린다.
+            // 사다리를 오를 수 있게 바꾼 뒤, 예전 자리(1.5m)면 도착하자마자 사다리 구역 안에 서게 된다.
+            entrance = PointAt(main, EntranceHoleDistance + 2.8f, 0f),
             // 출구 = 나가는 구멍 바로 아래, 천장 근처. 사다리를 다 올라가야 통로 상자(바닥이 이 높이)에 닿는다.
             exit = new Vector3(exitHole.x, exitCeiling - 0.3f, exitHole.z),
+            // 되돌아가기 = 들어온 구멍 바로 아래, 천장 근처 (나가는 구멍과 같은 방식: 사다리를 다 올라가야 닿는다)
+            hasReturn = true,
+            returnExit = new Vector3(entranceHole.x, entranceCeiling - 0.3f, entranceHole.z),
             groundHeight = GroundHeight,
             look = RegionLightingSetup.CreateLook(RegionStyle.Cave, materials),
         };

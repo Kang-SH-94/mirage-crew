@@ -43,6 +43,7 @@ public class ExpeditionCampSiteBuilder
     public Transform ArrivalPoint { get; private set; } // 앞 지역에서 건너와 서는 자리 (남쪽 굴 안, 북쪽을 본다)
     public KnotFence ForwardFence { get; private set; }  // 출구 매듭 울타리. 모두 모여 출발하면 매듭을 풀 수 있다
     public Transform PassageTrigger { get; private set; } // 북쪽 굴 안 통로 (RegionPassage를 붙일 Trigger 상자)
+    public Transform ReturnPoint { get; private set; }    // 다음 지역에서 되돌아오면 서는 자리 (북쪽 굴 입구 안쪽, 캠프를 본다)
 
     public ExpeditionCampSiteBuilder(TestMapMaterials materials, Vector3 origin, int seed)
     {
@@ -149,6 +150,7 @@ public class ExpeditionCampSiteBuilder
         PassageMouthBuilder.Result departure = PassageMouthBuilder.Build(site, "DepartureMouth", MouthRole.Departure,
             origin + new Vector3(0f, 0f, MouthZ), 0f, materials, materials.cliffRock, 4.4f, 8f, MouthDepth, 12);
         PassageTrigger = departure.passageTrigger;
+        ReturnPoint = departure.returnPoint;
 
         NatureDecorator.MarkStatic(site.gameObject);
     }

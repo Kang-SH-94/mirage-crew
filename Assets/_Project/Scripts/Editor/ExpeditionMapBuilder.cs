@@ -249,6 +249,12 @@ public static class ExpeditionMapBuilder
             ruinsMouthPosition, ruinsYaw, ruinsMaterials, ruinsMaterials.cliffRock, 4.6f, 6.5f, 6f, 31).arrivalPoint;
         ConnectPassage(canyonExitTrigger, camp1.ArrivalPoint, LookCanyon, lookSwitcher, fader);
         ConnectPassage(camp1.PassageTrigger, caveArrival, LookCave, lookSwitcher, fader);
+        // 동굴 → 캠프 1 되돌아가기: 들어온 구멍의 사다리를 다시 오르면 캠프 1 북쪽 굴로 돌아간다 (2026-12-13 테스트).
+        // 캠프 1은 어느 지역 묶음에도 속하지 않아(world 바로 아래) 출발 뒤에도 꺼지지 않는다.
+        if (cave.hasReturn)
+        {
+            ConnectPassage(CreateExitTrigger(cave.root, "CaveReturnPassage", cave.returnExit), camp1.ReturnPoint, LookCanyon, lookSwitcher, fader);
+        }
         ConnectPassage(CreateExitTrigger(cave.root, "CaveExitPassage", cave.exit), dungeonArrival, LookDungeon, lookSwitcher, fader);
         // 던전 출구: 햇빛이 드는 짧은 통로 안쪽까지 걸어 들어가야 넘어간다. 상자 깊이 1m (z 58.8~59.8).
         // (예전엔 2.4m 상자라 계단 꼭대기(z 57.5)에 발을 올리자마자 넘어갔다)
