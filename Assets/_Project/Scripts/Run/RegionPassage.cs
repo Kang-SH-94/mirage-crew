@@ -33,11 +33,22 @@ public class RegionPassage : MonoBehaviour
     [SerializeField, Tooltip("옮기는 동안 걷지 못하게 묶는 초 (암전 시간과 비슷하게)")]
     private float lockSeconds = 0.8f;
 
+    // 사람마다 따로 지역을 넘나드는 원정(RunDirector 개인 이동)에서 "내가 이 지역에 들어갔다"를 알리는 번호.
+    // 지역 안으로 들어가는 통로(캠프 출구 → 지역 입구)에만 번호를 넣고, 캠프로 나오는 통로는 -1로 둔다.
+    [SerializeField, Tooltip("이 통로로 도착하면 \"들어간 지역\"으로 알릴 번호 (0부터). 지역으로 들어가는 통로만 정한다. -1이면 알리지 않는다")]
+    private int regionIndexOnArrival = -1;
+
     private PlayerMovement traveler;     // 지금 건너가는 중인 이 PC의 플레이어
     private PlayerCameraController view; // 도착한 뒤 보는 방향을 맞춘다
     private Action moveTravelerAction;   // 장막에 넘길 할 일. 한 번만 만들어 두고 계속 쓴다 (가비지 방지)
 
     public Transform Destination => destination;
+
+    /// <summary>
+    /// 이 PC의 내가 지역에 들어갔다 (넘겨주는 값: 지역 번호). 판 진행(RunDirector)이 듣고 방장에게 알린다.
+    /// 받는 쪽이 없으면 아무 일도 안 일어난다 (시험 맵, 지역 따로 넘나들기를 끈 원정 맵).
+    /// </summary>
+    public static event Action<int> LocalRegionEntered;
 
     private void Awake()
     {
@@ -101,6 +112,10 @@ public class RegionPassage : MonoBehaviour
             lookSwitcher.Apply(lookIndexOnArrival); // 이미 그 분위기면 아무 일도 하지 않는다
         }
         traveler = null;
+        if (regionIndexOnArrival >= 0)
+        {
+            LocalRegionEntered?.Invoke(regionIndexOnArrival);
+        }
     }
 
     // Scene 창에서 통로와 도착 자리를 잇는 선을 보여 준다 (게임 화면과 빌드에는 그려지지 않는다)

@@ -21,6 +21,7 @@ interact.deliver,"[{0}] 캠프에 내려놓기","[{0}] Put down at camp","[{0}] 
 interact.untie,"[길게 {0}] 매듭 풀기","[Hold {0}] Untie the knot","[{0}長押し] 結び目をほどく","[长按{0}] 解开绳结"
 interact.fenceLocked,"모두 모닥불에 모이면 매듭을 풀 수 있어요","Gather everyone at the fire to untie this","全員たき火に集まるとほどけます","所有人到篝火旁集合后才能解开"
 interact.fenceLockedCrew,"모두 깃발에서 출발 준비하면 풀려요","Unties when everyone is ready at the flag","全員が旗で出発準備をするとほどけます","所有人在旗子处准备出发后就会解开"
+interact.fenceLockedGate,"뒤처진 대원이 따라오면 풀려요","Unties when the others catch up","遅れている仲間が追いつくとほどけます","落后的队友赶上后就会解开"
 interact.departReady,"[{0}] 출발 준비","[{0}] Ready to go","[{0}] 出発準備","[{0}] 准备出发"
 interact.departUnready,"[{0}] 준비 취소","[{0}] Not ready","[{0}] 準備取消","[{0}] 取消准备"
 interact.breakFence,"[길게 {0}] 낡은 울타리 부수기","[Hold {0}] Break the rotten fence","[{0}長押し] 古い柵を壊す","[长按{0}] 拆掉朽烂的栅栏"

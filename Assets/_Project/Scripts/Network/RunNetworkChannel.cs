@@ -4,6 +4,7 @@
 //   방장 → 모두: "지금 몇 번째 모이는 곳으로 가는 중, 상태, 초 세기 남은 시간, 모인 인원, 걸린 시간"
 //   참가자 → 방장: "들어왔어요, 지금 상태 보내 주세요" (늦게 들어온 사람용)
 //   참가자 → 방장: "이 캠프에서 출발 준비했어요 / 취소해요" (캠프 깃발에서 E)
+//   참가자 → 방장: "나 지금 지역 N에 들어갔어요" (사람마다 따로 지역을 넘나드는 원정, 캠프 출구 문 판정용)
 //   방장 → 그 사람만: 들어올 때의 지금 상태
 // 붙이는 곳: 네트워크 대원 프리팹 NetworkCrewAvatar (맵 빌더가 붙인다). 대원마다 하나 = 사람마다 하나.
 //   방장 PC는 이 통로가 붙은 대원의 위치로 "캠프 안에 몇 명 있는지"를 센다.
@@ -32,6 +33,12 @@ public class RunNetworkChannel : NetworkBehaviour
     /// 참가자 PC에서는 쓰지 않는다 (참가자는 방장이 센 인원만 받는다).
     /// </summary>
     public int ServerReadyWaypoint { get; set; } = -1;
+
+    /// <summary>
+    /// 방장 PC만 쓰는 값: 이 대원이 들어간 가장 큰 지역 번호 (처음엔 0 = 시작 캠프가 있는 첫 지역).
+    /// 캠프 출구 문을 열어도 되는지(가장 느린 사람 기준) 판단하는 데 쓴다. 한 번 올라가면 내려가지 않는다.
+    /// </summary>
+    public int ServerRegionProgress { get; set; }
 
     public override void OnNetworkSpawn()
     {
@@ -83,6 +90,22 @@ public class RunNetworkChannel : NetworkBehaviour
         if (director != null)
         {
             director.ServerSetReady(this, waypoint, ready);
+        }
+    }
+
+    /// <summary>참가자 PC: 내가 지역 region에 들어갔다고 방장에게 알린다.</summary>
+    public void ReportRegionEntered(int region)
+    {
+        RegionEnteredRpc(region);
+    }
+
+    // 참가자 → 방장. 주인만 자기 진행을 알릴 수 있다 (남의 진행을 대신 올릴 수 없게).
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void RegionEnteredRpc(int region)
+    {
+        if (director != null)
+        {
+            director.ServerSetRegionProgress(this, region);
         }
     }
 

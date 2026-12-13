@@ -19,13 +19,15 @@
 //   캠프 밖으로 나가면 내 준비는 풀린다. 혼자 하기는 준비가 필요 없다 (도착하면 바로 출발, 매듭은 직접 푼다).
 //   참가자의 준비는 "참가자 → 방장" 부탁으로만 바뀌고, 방장이 세어서 모두에게 인원(n/m)만 알린다.
 //
+// 사람마다 따로 지역을 넘나드는 방식(개인 이동, 기능 스위치)은 RunDirectorIndividual.cs에 있다 (같은 클래스를 두 파일로 나눴다).
+//
 // 비용: 판정은 0.25초마다 한 번, 최대 8명의 거리만 잰다. 새 메모리를 만들지 않는다.
 // =============================================================================
 using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-public class RunDirector : MonoBehaviour
+public partial class RunDirector : MonoBehaviour
 {
     [Header("맵 구성 (원정 맵 빌더가 채운다)")]
     [SerializeField, Tooltip("모이는 곳 순서: 0 = 시작 캠프 출발점, 중간 캠프들, 마지막 = 탈출구")]
@@ -153,6 +155,7 @@ public class RunDirector : MonoBehaviour
         {
             localHealth.Respawned += HandleLocalRespawned;
         }
+        IndividualSubscribe();
     }
 
     private void OnDisable()
@@ -165,13 +168,14 @@ public class RunDirector : MonoBehaviour
         {
             localHealth.Respawned -= HandleLocalRespawned;
         }
+        IndividualUnsubscribe();
     }
 
     // 유령에서 살아나면(지금은 원정 실패 뒤 다시 시작할 때만), 지금 지역 분위기로 맞춘다.
     // (동굴 안에서 유령이 됐다가 시작 캠프에서 살아나면, 동굴 분위기가 남아 있으면 안 된다)
     private void HandleLocalRespawned()
     {
-        ApplyRegionLook(Mathf.Max(0, appliedDepartures - 1));
+        ApplyRegionLook(IndividualLookRegion());
     }
 
     private void ApplyRegionLook(int regionIndex)
@@ -236,9 +240,11 @@ public class RunDirector : MonoBehaviour
         appliedDepartures = 0;
         runStartTime = -1f;
         runEndTime = -1f;
+        IndividualResetState();
 
         for (int i = 0; i < waypointCount; i++)
         {
+            waypoints[i].UsesIndividualGate = individualRegionMovement;
             waypoints[i].ResetToStart();
         }
         // 첫 지역은 시작 캠프에서 바로 보이게 켜 두고, 나머지는 끈다.
@@ -314,6 +320,13 @@ public class RunDirector : MonoBehaviour
             CountdownEndTime = Time.time + failRestartSeconds; // 다시 시작까지 남은 초를 화면에 보여 준다
             BroadcastState();
             StateChanged?.Invoke();
+            return;
+        }
+
+        // 사람마다 따로 지역을 넘나드는 원정: 캠프 문 열기와 탈출은 개인 이동 규칙이 판정한다 (RunDirectorIndividual.cs)
+        if (individualRegionMovement)
+        {
+            IndividualTick();
             return;
         }
 
@@ -610,6 +623,10 @@ public class RunDirector : MonoBehaviour
     /// </summary>
     public bool CanLocalReadyAt(RunWaypoint waypoint)
     {
+        if (individualRegionMovement)
+        {
+            return false; // 개인 이동에서는 출발 준비가 없다 (캠프 문은 느린 대원이 따라오면 열린다)
+        }
         if (waypoints == null || TargetWaypoint >= waypoints.Length || waypoints[TargetWaypoint] != waypoint)
         {
             return false; // 이미 지나온 캠프나 아직 먼 캠프의 깃발
@@ -723,7 +740,7 @@ public class RunDirector : MonoBehaviour
         {
             return;
         }
-        localChannel.BroadcastState(TargetWaypoint, (byte)Phase, GetCountdownRemaining(),
+        localChannel.BroadcastState(StateTarget, (byte)Phase, GetCountdownRemaining(),
             (byte)PlayersInside, (byte)PlayersTotal, (byte)PlayersReady, ElapsedSeconds);
     }
 
@@ -734,7 +751,7 @@ public class RunDirector : MonoBehaviour
         {
             return;
         }
-        channel.SendStateToOwner(TargetWaypoint, (byte)Phase, GetCountdownRemaining(),
+        channel.SendStateToOwner(StateTarget, (byte)Phase, GetCountdownRemaining(),
             (byte)PlayersInside, (byte)PlayersTotal, (byte)PlayersReady, ElapsedSeconds);
     }
 
@@ -747,6 +764,13 @@ public class RunDirector : MonoBehaviour
         }
         bool firstState = !receivedFirstState;
         receivedFirstState = true;
+
+        // 개인 이동: 방장이 보낸 값은 "열린 캠프 문 개수"다. 문만 맞추고, 내 자리는 건드리지 않는다 (처음 들어오면 시작 캠프)
+        if (individualRegionMovement)
+        {
+            IndividualApplyState(target, (RunPhase)phase, countdownRemaining, elapsed, firstState);
+            return;
+        }
 
         // 방장 쪽이 원정 실패 뒤 처음부터 다시 시작했다: 이 PC도 맵을 되돌리고 나를 살려 낸다.
         if (Phase == RunPhase.Failed && (RunPhase)phase != RunPhase.Failed)

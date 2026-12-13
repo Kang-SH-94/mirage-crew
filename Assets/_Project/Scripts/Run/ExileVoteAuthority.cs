@@ -260,7 +260,8 @@ public class ExileVoteAuthority : MonoBehaviour
             return;
         }
         ExileOpenResult result;
-        if (director == null || director.Phase == RunPhase.Finished || director.Phase == RunPhase.Failed)
+        if (director == null || director.Phase == RunPhase.Finished || director.Phase == RunPhase.Failed
+            || director.IsIndividualMovement) // 개인 이동 원정은 캠프 투표를 아직 쓰지 않는다 (다음 PR)
         {
             result = ExileOpenResult.NotVoteCamp;
         }

@@ -35,6 +35,12 @@ public class RunWaypoint : MonoBehaviour
     public Transform RespawnPoint => respawnPoint != null ? respawnPoint : transform;
     public string DisplayNameKey => displayNameKey;
 
+    /// <summary>
+    /// 사람마다 따로 지역을 넘나드는 원정에서 이 곳의 앞 문이 "느린 대원이 따라오면 열리는 문"인지.
+    /// 켜져 있으면 매듭 울타리가 "모두 깃발에서 출발 준비" 대신 알맞은 안내를 띄운다. RunDirector가 시작할 때 정한다.
+    /// </summary>
+    public bool UsesIndividualGate { get; set; }
+
     /// <summary>여기서 이미 출발했는지. 캠프 출구의 매듭 울타리(KnotFence)가 "풀 수 있는지"를 볼 때 쓴다.</summary>
     public bool HasDeparted { get; private set; }
 
