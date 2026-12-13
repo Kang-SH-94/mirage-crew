@@ -65,6 +65,8 @@ public class ItemUser : MonoBehaviour
 
     private LanternRaise heldLantern; // 손에 든 랜턴 (빛먹이에게 꺼졌는지 보고 다시 켠다)
     private InputAction lanternAction; // 랜턴 키 (Update에서 처음 한 번 찾는다)
+    private InputAction[] toolSlotActions; // 숫자 키 2~5 (칸 2~5, 처음 한 번 찾는다)
+    private readonly ItemKind[] toolSlotKinds = new ItemKind[HotbarToolSlots.ToolSlotCount]; // 칸 채우기용, 새로 만들지 않고 다시 쓴다
 
     // 어두운 지역에 들어왔는데 맨손이면 "랜턴 키로 랜턴을 드세요"를 알린다.
     // Awake/OnDestroy에서 등록·해제한다 (지역 분위기가 바뀔 때만 불리므로 매 프레임 비용이 없다).
@@ -126,6 +128,7 @@ public class ItemUser : MonoBehaviour
         {
             ToggleLantern();
         }
+        UseToolSlotKeys();
         if (keyboard != null && keyboard.xKey.wasPressedThisFrame)
         {
             InspectWithLantern();
@@ -231,6 +234,35 @@ public class ItemUser : MonoBehaviour
     {
         CrewLantern lantern = lanternFuel != null ? lanternFuel.Lantern : null;
         return lantern == null || lantern.IsPlayerOn;
+    }
+
+    // 숫자 키 2~5: 손 칸 2~5번에 보이는 도구를 쓴다 (원래 키 F, H, G, T, V와 같은 효과).
+    // 칸에 무엇이 있는지는 누를 때 그 순간의 가방으로 다시 정해서, 화면(HotbarView)과 늘 같은 도구가 쓰인다.
+    private void UseToolSlotKeys()
+    {
+        if (toolSlotActions == null)
+        {
+            toolSlotActions = new InputAction[HotbarToolSlots.ToolSlotCount];
+            for (int i = 0; i < toolSlotActions.Length; i++)
+            {
+                toolSlotActions[i] = HotbarKeys.Find(HotbarKeys.SlotActionPaths[i + 1]); // 한 번만 찾는다 (없으면 null)
+            }
+        }
+        for (int i = 0; i < toolSlotActions.Length; i++)
+        {
+            if (toolSlotActions[i] != null && toolSlotActions[i].WasPressedThisFrame())
+            {
+                if (inventory == null || inventory.Data == null)
+                {
+                    return;
+                }
+                HotbarToolSlots.Fill(inventory.Data, toolSlotKinds);
+                if (toolSlotKinds[i] != ItemKind.None)
+                {
+                    TryUse(toolSlotKinds[i]);
+                }
+            }
+        }
     }
 
     /// <summary>아이템을 쓴다. 쓴 일이 있으면 true.</summary>

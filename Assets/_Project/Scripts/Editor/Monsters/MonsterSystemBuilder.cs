@@ -719,8 +719,10 @@ public static class MonsterSystemBuilder
     // 자리: 아래 가운데 y 20, 칸 크기 80. 가방 카드(왼쪽 아래 x 30~430)와 조작 안내(y 186)와 겹치지 않는다.
     private static void BuildHotbar(Transform hud, StoneThrower thrower, LanternRaise lantern, TwoHandState twoHand)
     {
-        const float slotSize = 80f;
-        const float gap = 14f;
+        // 칸 여섯: 0 = 랜턴(R, 둥근 칸), 1 = 돌(1), 2~5 = 도구(가진 것만 2번부터, 없으면 빈 주머니)
+        const float slotSize = 72f;
+        const float gap = 10f;
+        const int slotCount = 6;
         GameObject root = new GameObject("Hotbar", typeof(RectTransform));
         root.transform.SetParent(hud, false);
         RectTransform rootRect = root.GetComponent<RectTransform>();
@@ -728,15 +730,15 @@ public static class MonsterSystemBuilder
         rootRect.anchorMax = new Vector2(0.5f, 0f);
         rootRect.pivot = new Vector2(0.5f, 0f);
         rootRect.anchoredPosition = new Vector2(0f, 20f);
-        rootRect.sizeDelta = new Vector2(slotSize * 2f + gap, slotSize + 28f);
+        rootRect.sizeDelta = new Vector2(slotSize * slotCount + gap * (slotCount - 1), slotSize + 28f);
 
-        Image[] slots = new Image[2];
-        Image[] icons = new Image[2];
-        Text[] keys = new Text[2];
+        Image[] slots = new Image[slotCount];
+        Image[] icons = new Image[slotCount];
+        Text[] keys = new Text[slotCount];
         Text[] labels = new Text[2];
-        string[] iconNames = { HudSprites.BagLantern, HudSprites.Stone };
-        string[] slotNames = { "LanternSlot", "StoneSlot" };
-        for (int i = 0; i < 2; i++)
+        string[] iconNames = { HudSprites.BagLantern, HudSprites.Stone, null, null, null, null };
+        string[] slotNames = { "LanternSlot", "StoneSlot", "ToolSlot2", "ToolSlot3", "ToolSlot4", "ToolSlot5" };
+        for (int i = 0; i < slotCount; i++)
         {
             // 가죽 테두리(바깥, 가만히) + 몸통(색이 바뀌고 올라오는 칸). 몸통만 HotbarView가 움직인다.
             GameObject edge = BagWindowBuilder.MakeSliced(slotNames[i] + "Edge", root.transform, HudSprites.BagPanel, BagWindowBuilder.LeatherDark, false);
@@ -755,9 +757,11 @@ public static class MonsterSystemBuilder
             GameObject stitch = BagWindowBuilder.MakeStitch("Stitch", body.transform, BagWindowBuilder.StitchLight);
             BagWindowBuilder.Inset(stitch, 5f);
 
+            // 도구 칸(2~5)의 그림은 HotbarView가 가진 도구에 맞춰 채운다 (처음에는 꺼 둔다)
             GameObject icon = BagWindowBuilder.MakeImage("Icon", body.transform, iconNames[i], Color.white, false);
             icon.GetComponent<Image>().preserveAspect = true;
-            BagWindowBuilder.Inset(icon, 14f);
+            icon.GetComponent<Image>().enabled = iconNames[i] != null;
+            BagWindowBuilder.Inset(icon, 13f);
             icons[i] = icon.GetComponent<Image>();
 
             // 왼쪽 위 키 이름
@@ -765,19 +769,28 @@ public static class MonsterSystemBuilder
             keys[i] = CreateText("Key", bodyRect, new Vector2(0f, 1f), new Vector2(7f, -3f), new Vector2(30f, 26f), 22, TextAnchor.UpperLeft);
             keys[i].color = TestMapMaterials.HexColor("#F3E6CC");
 
-            // 칸 위 글자: 어느 손인지 (왼손 · 랜턴 / 오른손 · 돌)
-            labels[i] = CreateText("HandLabel", root.transform, new Vector2(0f, 0f),
-                new Vector2(i * (slotSize + gap) - 14f, slotSize + 4f), new Vector2(slotSize + 28f, 24f), 18, TextAnchor.LowerCenter);
-            labels[i].color = TestMapMaterials.HexColor("#F3E6CC");
-            labels[i].resizeTextForBestFit = true;
-            labels[i].resizeTextMinSize = 12;
-            labels[i].resizeTextMaxSize = 18;
+            // 칸 위 글자: 어느 손인지 (왼손 · 랜턴 / 오른손 · 돌). 도구 칸에는 쓰지 않는다.
+            if (i < 2)
+            {
+                labels[i] = CreateText("HandLabel", root.transform, new Vector2(0f, 0f),
+                    new Vector2(i * (slotSize + gap) - 14f, slotSize + 4f), new Vector2(slotSize + 28f, 24f), 18, TextAnchor.LowerCenter);
+                labels[i].color = TestMapMaterials.HexColor("#F3E6CC");
+                labels[i].resizeTextForBestFit = true;
+                labels[i].resizeTextMinSize = 12;
+                labels[i].resizeTextMaxSize = 18;
+            }
         }
-        // 오른쪽 아래 돌 개수
+        // 오른쪽 아래 개수 글자: 돌 칸, 도구 칸마다
         Text count = CreateText("Count", slots[1].transform, new Vector2(1f, 0f), new Vector2(-6f, 2f), new Vector2(44f, 28f), 24, TextAnchor.LowerRight);
         count.color = TestMapMaterials.HexColor("#F3E6CC");
+        Text[] toolCounts = new Text[slotCount - 2];
+        for (int i = 2; i < slotCount; i++)
+        {
+            toolCounts[i - 2] = CreateText("Count", slots[i].transform, new Vector2(1f, 0f), new Vector2(-6f, 2f), new Vector2(44f, 28f), 24, TextAnchor.LowerRight);
+            toolCounts[i - 2].color = TestMapMaterials.HexColor("#F3E6CC");
+        }
 
-        // 두 손 동작 중 안내: 칸 위쪽, 조작 안내 칩(y 186~234) 바로 아래가 아니라 칸 글자 위에 띄운다
+        // 두 손 동작 중 안내: 칸 글자 위에 띄운다
         Text banner = CreateText("TwoHandBanner", root.transform, new Vector2(0.5f, 0f), new Vector2(0f, slotSize + 34f), new Vector2(360f, 36f), 26, TextAnchor.MiddleCenter);
         banner.color = TestMapMaterials.HexColor("#F3E6CC");
         banner.resizeTextForBestFit = true;
@@ -800,6 +813,11 @@ public static class MonsterSystemBuilder
         EditorAssetUtility.SetReference(view, "lanternLabel", labels[0]);
         EditorAssetUtility.SetReference(view, "stoneLabel", labels[1]);
         EditorAssetUtility.SetReference(view, "twoHandBanner", banner);
+        EditorAssetUtility.SetReference(view, "inventory", thrower.GetComponent<PlayerInventory>());
+        EditorAssetUtility.SetReferenceArray(view, "toolSlots", new[] { slots[2], slots[3], slots[4], slots[5] });
+        EditorAssetUtility.SetReferenceArray(view, "toolIcons", new[] { icons[2], icons[3], icons[4], icons[5] });
+        EditorAssetUtility.SetReferenceArray(view, "toolKeyTexts", new[] { keys[2], keys[3], keys[4], keys[5] });
+        EditorAssetUtility.SetReferenceArray(view, "toolCountTexts", toolCounts);
     }
 
     private static Text CreateText(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size, int fontSize, TextAnchor alignment)
