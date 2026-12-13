@@ -314,6 +314,12 @@ public static class FloatingObjectCheck
         {
             return true;
         }
+        // 야영지 저울지기(TraderNpc)도 몸짓(고개 돌리기, 저울 흔들림)이 있는 인물이다. 매단 저울·장식 방울을
+        // "떠 있는 소품"으로 보고 내리면 몬스터처럼 몸이 찢어진다. 자리는 TraderNpcBuilder가 땅에 맞춘다.
+        if (renderer.GetComponentInParent<TraderNpc>(true) != null)
+        {
+            return true;
+        }
         for (int i = 0; i < SkipOwnWords.Length; i++)
         {
             if (renderer.name.Contains(SkipOwnWords[i]))

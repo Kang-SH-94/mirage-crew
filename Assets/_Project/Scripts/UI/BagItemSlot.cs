@@ -1,6 +1,6 @@
 // =============================================================================
 // BagItemSlot.cs
-// 역할: 가방 창의 칸 하나(바느질한 주머니 모양). 아이템 그림, 개수(1/2), 단축키 딱지를 보여 주고,
+// 역할: 가방 창의 칸 하나(바느질한 주머니 모양). 아이템 그림, 개수(1/2), 단축키 딱지(보급 상자·저울지기 창에서는 값 꼬리표)를 보여 주고,
 //       한 번 누르면 "골랐다", 두 번 누르면 "쓴다"를 가방 창(InventoryWindow)에 알린다.
 // 붙이는 곳: 가방 창의 칸 오브젝트 (가방 창 만들기 도구 BagWindowBuilder가 만들고 칸 연결을 채운다).
 //
@@ -32,6 +32,12 @@ public class BagItemSlot : MonoBehaviour, IPointerClickHandler, IPointerEnterHan
 
     [SerializeField, Tooltip("마우스를 올렸을 때 켜지는 옅은 밝힘")]
     private Image hoverGlow;
+
+    [SerializeField, Tooltip("칸 아래에 매단 값 꼬리표 묶음 (보급 상자·저울지기 창에서만 쓴다. 가방 창은 비워 둔다)")]
+    private GameObject priceTag;
+
+    [SerializeField, Tooltip("값 꼬리표 글자 (예: 20 골드, 못 팔아요)")]
+    private Text priceText;
 
     [Header("모양")]
     [SerializeField, Tooltip("가진 것이 0개일 때 그림 투명도 (흐리게 보여서 '비었음'을 알린다)")]
@@ -86,6 +92,19 @@ public class BagItemSlot : MonoBehaviour, IPointerClickHandler, IPointerEnterHan
         if (key != null && keyText != null)
         {
             keyText.text = key;
+        }
+    }
+
+    /// <summary>값 꼬리표. label이 null이면 꼬리표를 숨긴다 (빈 칸, 가방 창).</summary>
+    public void SetPriceTag(string label)
+    {
+        if (priceTag != null)
+        {
+            priceTag.SetActive(label != null);
+        }
+        if (label != null && priceText != null)
+        {
+            priceText.text = label;
         }
     }
 

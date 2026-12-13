@@ -20,34 +20,34 @@ using UnityEngine.UI;
 public static class BagWindowBuilder
 {
     // ---- 색 (해 질 녘 톤, 채도·대비 낮게: CLAUDE.md 11번 눈 피로) ----
-    private static readonly Color DimColor = new Color(0.08f, 0.05f, 0.06f, 0.52f);
-    private static readonly Color LeatherColor = new Color(0.37f, 0.23f, 0.18f, 1f);
-    private static readonly Color LeatherDark = new Color(0.29f, 0.18f, 0.15f, 1f);
-    private static readonly Color ClothColor = new Color(0.35f, 0.26f, 0.28f, 0.98f);
-    private static readonly Color StitchLight = new Color(0.94f, 0.84f, 0.74f, 0.30f);
-    private static readonly Color StitchFaint = new Color(0.94f, 0.84f, 0.74f, 0.18f);
-    private static readonly Color PocketColor = new Color(0.25f, 0.18f, 0.20f, 1f);
-    private static readonly Color SelectedColor = new Color(0.89f, 0.70f, 0.49f, 1f);
-    private static readonly Color HoverColor = new Color(1f, 0.92f, 0.82f, 0.08f);
-    private static readonly Color PaperColor = new Color(0.89f, 0.82f, 0.70f, 1f);
-    private static readonly Color PaperShadow = new Color(0.62f, 0.51f, 0.39f, 1f);
-    private static readonly Color InkColor = new Color(0.29f, 0.20f, 0.16f, 1f);
-    private static readonly Color InkSoft = new Color(0.48f, 0.36f, 0.28f, 1f);
-    private static readonly Color LabelPatch = new Color(0.85f, 0.76f, 0.63f, 1f);
-    private static readonly Color UseColor = new Color(0.66f, 0.40f, 0.30f, 1f);
-    private static readonly Color LanternButtonColor = new Color(0.55f, 0.35f, 0.27f, 1f);
-    private static readonly Color TextColor = new Color(0.94f, 0.88f, 0.80f, 1f);
-    private static readonly Color SubTextColor = new Color(0.80f, 0.73f, 0.65f, 1f);
-    private static readonly Color BadgeColor = new Color(0.90f, 0.82f, 0.70f, 0.90f);
-    private static readonly Color FuelTrackColor = new Color(0.23f, 0.16f, 0.18f, 1f);
-    private static readonly Color FuelColor = new Color(0.88f, 0.70f, 0.47f, 1f);
+    internal static readonly Color DimColor = new Color(0.08f, 0.05f, 0.06f, 0.52f);
+    internal static readonly Color LeatherColor = new Color(0.37f, 0.23f, 0.18f, 1f);
+    internal static readonly Color LeatherDark = new Color(0.29f, 0.18f, 0.15f, 1f);
+    internal static readonly Color ClothColor = new Color(0.35f, 0.26f, 0.28f, 0.98f);
+    internal static readonly Color StitchLight = new Color(0.94f, 0.84f, 0.74f, 0.30f);
+    internal static readonly Color StitchFaint = new Color(0.94f, 0.84f, 0.74f, 0.18f);
+    internal static readonly Color PocketColor = new Color(0.25f, 0.18f, 0.20f, 1f);
+    internal static readonly Color SelectedColor = new Color(0.89f, 0.70f, 0.49f, 1f);
+    internal static readonly Color HoverColor = new Color(1f, 0.92f, 0.82f, 0.08f);
+    internal static readonly Color PaperColor = new Color(0.89f, 0.82f, 0.70f, 1f);
+    internal static readonly Color PaperShadow = new Color(0.62f, 0.51f, 0.39f, 1f);
+    internal static readonly Color InkColor = new Color(0.29f, 0.20f, 0.16f, 1f);
+    internal static readonly Color InkSoft = new Color(0.48f, 0.36f, 0.28f, 1f);
+    internal static readonly Color LabelPatch = new Color(0.85f, 0.76f, 0.63f, 1f);
+    internal static readonly Color UseColor = new Color(0.66f, 0.40f, 0.30f, 1f);
+    internal static readonly Color LanternButtonColor = new Color(0.55f, 0.35f, 0.27f, 1f);
+    internal static readonly Color TextColor = new Color(0.94f, 0.88f, 0.80f, 1f);
+    internal static readonly Color SubTextColor = new Color(0.80f, 0.73f, 0.65f, 1f);
+    internal static readonly Color BadgeColor = new Color(0.90f, 0.82f, 0.70f, 0.90f);
+    internal static readonly Color FuelTrackColor = new Color(0.23f, 0.16f, 0.18f, 1f);
+    internal static readonly Color FuelColor = new Color(0.88f, 0.70f, 0.47f, 1f);
 
     // ---- 크기 ----
     private static readonly Vector2 BagSize = new Vector2(1120f, 868f);
     private const float BagCenterOffsetY = -12f;
-    private const float BodyTop = 78f;
-    private const float SlotSize = 96f;
-    private const float SlotGap = 14f;
+    internal const float BodyTop = 78f;
+    internal const float SlotSize = 96f;
+    internal const float SlotGap = 14f;
     private const int LootSlotCount = 6;
 
     // 도구 주머니 순서 (예전 줄 목록과 같은 순서: 연료 → 회복 → 던지기 → 모닥불 → 심리전 도구). 가진 것만 이 순서로 앞 칸부터 들어간다
@@ -66,9 +66,15 @@ public static class BagWindowBuilder
 
     private static Font font;
 
-    public static void Build(Transform hud, PlayerInventory inventory, ItemUser itemUser, LanternFuel fuel)
+    /// <summary>도움 함수(MakeText 등)가 쓰는 글꼴을 읽어 둔다. 다른 창 만들기 도구(ShopWindowBuilder)가 도움 함수를 쓰기 전에 부른다.</summary>
+    internal static void PrepareFont()
     {
         font = HudStyle.LoadFont();
+    }
+
+    public static void Build(Transform hud, PlayerInventory inventory, ItemUser itemUser, LanternFuel fuel)
+    {
+        PrepareFont();
 
         // ---- 창 전용 Canvas (옵션 메뉴 정렬 50보다 아래, 클릭 감지 있음) ----
         GameObject root = new GameObject("InventoryWindow", typeof(RectTransform));
@@ -317,7 +323,7 @@ public static class BagWindowBuilder
     // ---------------------------------------------------------------- 칸
 
     // 바느질한 주머니 칸의 겉모습 (바탕 + 위쪽 그늘 + 바늘땀 + 그림 자리). 클릭을 받을지는 raycast로 정한다.
-    private static GameObject MakePocket(string name, Transform parent, bool raycast, out Image icon)
+    internal static GameObject MakePocket(string name, Transform parent, bool raycast, out Image icon)
     {
         GameObject root = MakeSliced(name, parent, HudSprites.Panel, PocketColor, raycast);
         GameObject shade = MakeSliced("Shade", root.transform, HudSprites.BagSlotShade, Color.white, false);
@@ -330,7 +336,8 @@ public static class BagWindowBuilder
         return root;
     }
 
-    private static BagItemSlot MakeItemSlot(string name, Transform parent)
+    // withPriceTag: 칸 아래에 종이 값 꼬리표를 단다 (보급 상자·저울지기 창). 가방 창은 false.
+    internal static BagItemSlot MakeItemSlot(string name, Transform parent, bool withPriceTag = false)
     {
         GameObject root = MakePocket(name, parent, true, out Image icon);
 
@@ -361,6 +368,19 @@ public static class BagWindowBuilder
         badge.SetActive(false); // 칸에 든 도구에 따라 InventoryWindow가 키 글자를 넣고 켠다
 
         BagItemSlot slot = root.AddComponent<BagItemSlot>();
+        if (withPriceTag)
+        {
+            // 칸 아래 가장자리에 반쯤 걸친 종이 꼬리표 (시안 supply-v2 / sell-window-v1). 칸 밖으로 12 내려온다.
+            GameObject tag = MakeSliced("PriceTag", root.transform, HudSprites.Panel, PaperColor, false);
+            Place(tag, 6f, SlotSize - 14f, SlotSize - 12f, 26f);
+            Text tagText = MakeText("Price", tag.transform, 17, InkColor, TextAnchor.MiddleCenter, 11);
+            Stretch(tagText.rectTransform);
+            tagText.rectTransform.offsetMin = new Vector2(3f, 0f);
+            tagText.rectTransform.offsetMax = new Vector2(-3f, 0f);
+            tag.SetActive(false); // 창이 값을 넣으면서 켠다
+            EditorAssetUtility.SetReference(slot, "priceTag", tag);
+            EditorAssetUtility.SetReference(slot, "priceText", tagText);
+        }
         EditorAssetUtility.SetReference(slot, "iconImage", icon);
         EditorAssetUtility.SetReference(slot, "countText", count);
         EditorAssetUtility.SetReference(slot, "keyBadge", badge);
@@ -371,7 +391,7 @@ public static class BagWindowBuilder
     }
 
     // 덮개에서 몸통으로 내려오는 가죽 끈 + 놋쇠 버클 (배낭 덮개를 여는 느낌)
-    private static void MakeStrap(Transform bag, string name, float x)
+    internal static void MakeStrap(Transform bag, string name, float x)
     {
         GameObject strap = MakeSliced(name, bag, HudSprites.Panel, LeatherDark, false);
         Place(strap, x, 56f, 46f, 70f);
@@ -384,7 +404,7 @@ public static class BagWindowBuilder
     // ---------------------------------------------------------------- 도움 함수
 
     // 부모의 왼쪽 위를 (0,0)으로, 아래로 갈수록 y가 커지는 자리 (시안 그림의 좌표를 그대로 옮겨 쓰려고)
-    private static void Place(GameObject target, float x, float y, float width, float height)
+    internal static void Place(GameObject target, float x, float y, float width, float height)
     {
         RectTransform rect = target.GetComponent<RectTransform>();
         rect.anchorMin = new Vector2(0f, 1f);
@@ -394,7 +414,7 @@ public static class BagWindowBuilder
         rect.sizeDelta = new Vector2(width, height);
     }
 
-    private static void Stretch(RectTransform rect)
+    internal static void Stretch(RectTransform rect)
     {
         rect.anchorMin = Vector2.zero;
         rect.anchorMax = Vector2.one;
@@ -402,7 +422,7 @@ public static class BagWindowBuilder
         rect.offsetMax = Vector2.zero;
     }
 
-    private static void Inset(GameObject target, float inset)
+    internal static void Inset(GameObject target, float inset)
     {
         RectTransform rect = target.GetComponent<RectTransform>();
         Stretch(rect);
@@ -410,7 +430,7 @@ public static class BagWindowBuilder
         rect.offsetMax = new Vector2(-inset, -inset);
     }
 
-    private static GameObject MakeImage(string name, Transform parent, string spriteName, Color color, bool raycast)
+    internal static GameObject MakeImage(string name, Transform parent, string spriteName, Color color, bool raycast)
     {
         GameObject imageObject = new GameObject(name, typeof(RectTransform));
         imageObject.transform.SetParent(parent, false);
@@ -424,7 +444,7 @@ public static class BagWindowBuilder
         return imageObject;
     }
 
-    private static GameObject MakeSliced(string name, Transform parent, string spriteName, Color color, bool raycast)
+    internal static GameObject MakeSliced(string name, Transform parent, string spriteName, Color color, bool raycast)
     {
         GameObject imageObject = MakeImage(name, parent, spriteName, color, raycast);
         imageObject.GetComponent<Image>().type = Image.Type.Sliced; // 늘려도 둥근 모서리가 찌그러지지 않게
@@ -432,7 +452,7 @@ public static class BagWindowBuilder
     }
 
     // 바늘땀 테두리: 점선 그림을 Tiled로 깔아서, 칸 크기가 달라도 땀 간격이 같다
-    private static GameObject MakeStitch(string name, Transform parent, Color color)
+    internal static GameObject MakeStitch(string name, Transform parent, Color color)
     {
         GameObject stitch = MakeImage(name, parent, HudSprites.BagStitch, color, false);
         stitch.GetComponent<Image>().type = Image.Type.Tiled;
@@ -440,7 +460,7 @@ public static class BagWindowBuilder
         return stitch;
     }
 
-    private static Button MakeButton(string name, Transform parent, Color color, Color textColor, out Text label)
+    internal static Button MakeButton(string name, Transform parent, Color color, Color textColor, out Text label)
     {
         GameObject buttonObject = MakeSliced(name, parent, HudSprites.Panel, color, true);
         Button button = buttonObject.AddComponent<Button>();
@@ -456,7 +476,7 @@ public static class BagWindowBuilder
     }
 
     // 번역표 키를 붙인 글자 (언어가 바뀌면 LocalizedText가 따라 바꾼다)
-    private static Text MakeLabel(string name, Transform parent, string key, int fontSize, Color color, TextAnchor alignment)
+    internal static Text MakeLabel(string name, Transform parent, string key, int fontSize, Color color, TextAnchor alignment)
     {
         Text text = MakeText(name, parent, fontSize, color, alignment, Mathf.Max(10, fontSize - 10));
         AttachKey(text, key);
@@ -464,7 +484,7 @@ public static class BagWindowBuilder
     }
 
     // 코드가 채우는 글자. 긴 번역도 칸을 넘지 않게 Best Fit(칸에 맞게 글자 줄이기)를 켠다.
-    private static Text MakeText(string name, Transform parent, int fontSize, Color color, TextAnchor alignment, int minSize)
+    internal static Text MakeText(string name, Transform parent, int fontSize, Color color, TextAnchor alignment, int minSize)
     {
         GameObject textObject = new GameObject(name, typeof(RectTransform));
         textObject.transform.SetParent(parent, false);
@@ -482,7 +502,7 @@ public static class BagWindowBuilder
         return text;
     }
 
-    private static void AttachKey(Text text, string key)
+    internal static void AttachKey(Text text, string key)
     {
         LocalizedText localized = text.gameObject.AddComponent<LocalizedText>();
         SerializedObject serialized = new SerializedObject(localized);
@@ -491,7 +511,7 @@ public static class BagWindowBuilder
         text.text = Localization.Get(key); // 씬 화면에서도 보이게 지금 언어로 미리 채워 둔다
     }
 
-    private static void SetEnumArray(SerializedProperty property, ItemKind[] values)
+    internal static void SetEnumArray(SerializedProperty property, ItemKind[] values)
     {
         property.arraySize = values.Length;
         for (int i = 0; i < values.Length; i++)

@@ -1,13 +1,13 @@
 // =============================================================================
 // InventoryUiBuilder.cs  (에디터 전용)
 // 역할: 가방 기능을 맵에 붙인다. 플레이어에 가방·랜턴 연료·아이템 사용 스크립트를 붙이고,
-//       화면(HUD)에 왼쪽 아래 가방 요약, 아래쪽 안내 한 줄, 가방 창(Tab), 보급 상자 구매 창을 만든다.
+//       화면(HUD)에 왼쪽 아래 가방 요약, 아래쪽 안내 한 줄, 가방 창(Tab), 보급 상자 창, 저울지기 팔기 창을 만든다.
 // 사용법: CampActivityBuilder.Build()가 부른다. 원정 맵 빌더에서 직접 부르지 않는다.
 //
 // 화면 배치(1920x1080 기준, 겹치지 않게 정한 자리):
 //   - 왼쪽 아래: 가방 카드 (x 30, y 30, 크기 400x246)
 //   - 아래 가운데: 안내 한 줄 (y 320). E 안내(y 190), 상자 금액(y 250)보다 위
-//   - 가운데: 창 (가방 창은 BagWindowBuilder, 구매 창 900x1000). 열려 있는 동안 뒤 화면을 어둡게 덮는다
+//   - 가운데: 창 (가방 창은 BagWindowBuilder, 보급 상자·저울지기 창은 ShopWindowBuilder). 열려 있는 동안 뒤 화면을 어둡게 덮는다
 // 창은 따로 Canvas를 두고 GraphicRaycaster(클릭 감지)를 붙인다. HUD 자체에는 클릭 감지가 없어서 가볍다.
 // =============================================================================
 using UnityEditor;
@@ -21,24 +21,16 @@ public static class InventoryUiBuilder
     // 눈이 편한 따뜻한 어두운 색 (옵션 메뉴와 같은 계열)
     private static readonly Color DimColor = new Color(0f, 0f, 0f, 0.45f);
     private static readonly Color WindowColor = new Color(0.16f, 0.12f, 0.10f, 0.94f);
-    private static readonly Color RowColor = new Color(1f, 1f, 1f, 0.05f);
     private static readonly Color ButtonColor = new Color(0.32f, 0.27f, 0.23f, 1f);
-    private static readonly Color AccentButtonColor = new Color(0.55f, 0.36f, 0.26f, 1f);
     private static readonly Color TextColor = new Color(0.94f, 0.90f, 0.84f, 1f);
     private static readonly Color SubTextColor = new Color(0.80f, 0.74f, 0.66f, 1f);
-
-    // 구매 창에서 파는 물건 (값이 있는 것만). 가방 창의 칸 순서는 BagWindowBuilder에 있다.
-    private static readonly ItemKind[] SoldKinds =
-    {
-        ItemKind.LanternOil, ItemKind.OilCan, ItemKind.Bandage, ItemKind.Stone,
-        ItemKind.Flare, ItemKind.ForgedMarker, ItemKind.TruthPowder, ItemKind.PickpocketGloves,
-    };
 
     private static Font font;
 
     public struct Result
     {
         public SupplyBoxMenu supplyMenu;
+        public TraderSellMenu traderMenu; // 야영지 저울지기(보물 상인)를 누르면 열리는 팔기 창
         public PlayerInventory inventory;
         public CampMapWindow campMap; // 야영지 지도 탁자를 누르면 펼쳐지는 지도 창
     }
@@ -72,11 +64,14 @@ public static class InventoryUiBuilder
         // ---- 창 ----
         // 가방 창(Tab)은 배낭을 연 모습으로 따로 만든다 (칸 격자 + 내 대원 모습 + 설명 쪽지)
         BagWindowBuilder.Build(hud, inventory, itemUser, fuel);
-        SupplyBoxMenu supplyMenu = BuildSupplyMenu(hud, inventory, rewards, player.GetComponent<PlayerWallet>());
+        // 보급 상자 창과 저울지기(보물 상인) 창도 가방 창과 같은 모양으로 만든다 (ShopWindowBuilder)
+        PlayerWallet wallet = player.GetComponent<PlayerWallet>();
+        SupplyBoxMenu supplyMenu = ShopWindowBuilder.BuildSupplyMenu(hud, inventory, rewards, wallet);
+        TraderSellMenu traderMenu = ShopWindowBuilder.BuildTraderMenu(hud, inventory, rewards, wallet);
 
         CampMapWindow campMap = BuildCampMapWindow(hud);
 
-        return new Result { supplyMenu = supplyMenu, inventory = inventory, campMap = campMap };
+        return new Result { supplyMenu = supplyMenu, traderMenu = traderMenu, inventory = inventory, campMap = campMap };
     }
 
     // ---------------------------------------------------------------- 요약과 안내
@@ -209,83 +204,6 @@ public static class InventoryUiBuilder
         EditorAssetUtility.SetReference(view, "iconImage", icon.GetComponent<Image>());
         EditorAssetUtility.SetReference(view, "titleText", title);
         EditorAssetUtility.SetReference(view, "descriptionText", description);
-    }
-
-    // ---------------------------------------------------------------- 보급 상자 구매 창
-
-    private static SupplyBoxMenu BuildSupplyMenu(Transform hud, PlayerInventory inventory, RewardAuthority rewards, PlayerWallet wallet)
-    {
-        GameObject root = CreateWindowCanvas("SupplyBoxMenu", hud, 41, out GameObject panel, out GameObject window, new Vector2(900f, 1000f));
-        SupplyBoxMenu component = root.AddComponent<SupplyBoxMenu>();
-
-        MakeLabel("Title", window.transform, "supply.title", new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(800f, 56f), 42,
-            TextAnchor.MiddleCenter, TextColor);
-
-        SerializedObject serialized = new SerializedObject(component);
-        SerializedProperty rowsProperty = serialized.FindProperty("rows");
-        rowsProperty.arraySize = SoldKinds.Length;
-
-        for (int i = 0; i < SoldKinds.Length; i++)
-        {
-            ItemKind kind = SoldKinds[i];
-            GameObject row = MakeImage("Row_" + kind, window.transform, RowColor, false);
-            RectTransform rowRect = row.GetComponent<RectTransform>();
-            rowRect.anchorMin = new Vector2(0.5f, 1f);
-            rowRect.anchorMax = new Vector2(0.5f, 1f);
-            rowRect.pivot = new Vector2(0.5f, 1f);
-            // 여덟 줄(소매치기 장갑 추가): 줄 간격 82, 높이 76. 맨 아래 줄 끝 -736, 판매 구역은 -746부터.
-            rowRect.anchoredPosition = new Vector2(0f, -86f - i * 82f);
-            rowRect.sizeDelta = new Vector2(820f, 76f);
-
-            Text nameText = MakeText("Name", row.transform, new Vector2(0f, 0.5f), new Vector2(24f, 0f), new Vector2(330f, 50f), 34,
-                TextAnchor.MiddleLeft, TextColor, new Vector2(0f, 0.5f), false);
-            Text priceText = MakeText("Price", row.transform, new Vector2(0f, 1f), new Vector2(380f, -6f), new Vector2(230f, 38f), 28,
-                TextAnchor.MiddleLeft, TextColor, new Vector2(0f, 1f), false);
-            Text stockText = MakeText("Stock", row.transform, new Vector2(0f, 1f), new Vector2(380f, -44f), new Vector2(230f, 30f), 22,
-                TextAnchor.MiddleLeft, SubTextColor, new Vector2(0f, 1f), false);
-            Button buy = MakeButton("Buy", row.transform, "supply.buy", AccentButtonColor, new Vector2(1f, 0.5f), new Vector2(-24f, 0f), new Vector2(170f, 60f));
-
-            SerializedProperty element = rowsProperty.GetArrayElementAtIndex(i);
-            element.FindPropertyRelative("kind").enumValueIndex = (int)kind;
-            element.FindPropertyRelative("nameText").objectReferenceValue = nameText;
-            element.FindPropertyRelative("priceText").objectReferenceValue = priceText;
-            element.FindPropertyRelative("stockText").objectReferenceValue = stockText;
-            element.FindPropertyRelative("buyButton").objectReferenceValue = buy;
-        }
-        serialized.ApplyModifiedPropertiesWithoutUndo();
-
-        // ---- 판매 구역: 구매 줄 여덟 개 아래 -746~-910. 창 높이 1000의 아래 골드 글자·닫기 버튼(-916부터)과 떨어진다 ----
-        GameObject sellArea = MakeImage("SellArea", window.transform, RowColor, false);
-        RectTransform sellRect = sellArea.GetComponent<RectTransform>();
-        sellRect.anchorMin = new Vector2(0.5f, 1f);
-        sellRect.anchorMax = new Vector2(0.5f, 1f);
-        sellRect.pivot = new Vector2(0.5f, 1f);
-        sellRect.anchoredPosition = new Vector2(0f, -746f);
-        sellRect.sizeDelta = new Vector2(820f, 164f);
-        Text lootList = MakeText("LootList", sellArea.transform, new Vector2(0f, 1f), new Vector2(24f, -10f), new Vector2(770f, 80f), 26,
-            TextAnchor.UpperLeft, TextColor, new Vector2(0f, 1f), false);
-        lootList.resizeTextForBestFit = true; // 긴 번역은 줄여서 두 줄 안에 맞춘다
-        lootList.resizeTextMinSize = 16;
-        lootList.resizeTextMaxSize = 26;
-        Text lootValue = MakeText("LootValue", sellArea.transform, new Vector2(0f, 0f), new Vector2(24f, 16f), new Vector2(520f, 50f), 30,
-            TextAnchor.MiddleLeft, TextColor, new Vector2(0f, 0f), false);
-        Button sell = MakeButton("Sell", sellArea.transform, "loot.sellAll", AccentButtonColor, new Vector2(1f, 0f), new Vector2(-24f, 16f), new Vector2(210f, 60f));
-        EditorAssetUtility.SetReference(component, "lootListText", lootList);
-        EditorAssetUtility.SetReference(component, "lootValueText", lootValue);
-        EditorAssetUtility.SetReference(component, "sellButton", sell);
-
-        Text moneyText = MakeText("MoneyText", window.transform, new Vector2(0f, 0f), new Vector2(40f, 28f), new Vector2(420f, 44f), 30,
-            TextAnchor.MiddleLeft, TextColor, new Vector2(0f, 0f), false);
-        Button close = MakeButton("Close", window.transform, "inventory.close", ButtonColor, new Vector2(1f, 0f), new Vector2(-40f, 28f), new Vector2(200f, 56f));
-
-        EditorAssetUtility.SetReference(component, "panelRoot", panel);
-        EditorAssetUtility.SetReference(component, "rewards", rewards);
-        EditorAssetUtility.SetReference(component, "inventory", inventory);
-        EditorAssetUtility.SetReference(component, "wallet", wallet);
-        EditorAssetUtility.SetReference(component, "moneyText", moneyText);
-        EditorAssetUtility.SetReference(component, "closeButton", close);
-        panel.SetActive(false);
-        return component;
     }
 
     // 야영지 지도 창: 원정 지도 그림(CampRouteMapTexture) + 지역 이름 + "지금 여기" + "다음 길" + 닫기 버튼.
