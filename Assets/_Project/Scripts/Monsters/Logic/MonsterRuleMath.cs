@@ -16,6 +16,63 @@ public static class MonsterRuleMath
 {
 
     /// <summary>
+    /// 빛먹이 무리가 대원에게 닿았을 때: 손에 켜진 랜턴이 있으면 유리에 달라붙어 불을 덮고(피해 없음),
+    /// 없으면 몸을 문다(작은 피해). 테스트 지적 (2026-12-13): "문다고 꺼진다니 좀 이상한데".
+    /// 두 결과를 나눠서 왜 꺼졌는지(덮어서) 눈으로 알게 한다.
+    /// </summary>
+    public static bool LightEatersSmotherLantern(bool lanternHeld)
+    {
+        return lanternHeld;
+    }
+
+    /// <summary>
+    /// 빛먹이 무리가 이 대원의 불빛을 느끼는 거리. 켜진 랜턴이 없으면 0 (어둠 속 맨손은 보이지 않는다).
+    /// 랜턴을 들어 올리면 빛이 더 넓게 퍼져 더 멀리서 알아챈다 (raisedMultiplier배).
+    /// 테스트 지적 (2026-12-13): "랜턴을 보고 달려드는 애들인데 랜턴을 들면 쫓아낸다는 게 이상해" → 들어 올리면 오히려 더 끌린다.
+    /// </summary>
+    public static float LightEatersSenseRadius(bool lanternLit, bool lanternRaised, float senseRadius, float raisedMultiplier)
+    {
+        if (!lanternLit)
+        {
+            return 0f;
+        }
+        return lanternRaised ? senseRadius * Mathf.Max(1f, raisedMultiplier) : senseRadius;
+    }
+
+    /// <summary>
+    /// 무리가 불(화로)에 닿아 타 버렸는지. 무리 가운데와 불꽃의 수평 거리 기준.
+    /// 테스트 요청 (2026-12-13): "불을 보면 달려들어서 죽는다" → 영원히 없애는 방법.
+    /// </summary>
+    public static bool LightEatersBurnedByFire(float flatDistanceToFire, float burnRadius)
+    {
+        return flatDistanceToFire <= burnRadius;
+    }
+
+    /// <summary>
+    /// 빛을 먹은 뒤 몸이 빛나는 정도 (0~1). 먹은 직후 가장 밝고 glowSeconds 동안 서서히 어두워진다.
+    /// 테스트 요청 (2026-12-13): "빛먹이라는 이름이 있으니까 빛을 먹고 나면 빛나는 것도 괜찮겠어".
+    /// 먹은 무리가 빛나면 "방금 누구 랜턴을 덮었구나"를 멀리서도 알 수 있다.
+    /// </summary>
+    public static float LightEatersGlow(float secondsSinceFed, float glowSeconds)
+    {
+        if (glowSeconds <= 0f || secondsSinceFed < 0f || secondsSinceFed >= glowSeconds)
+        {
+            return 0f;
+        }
+        float t = secondsSinceFed / glowSeconds;
+        return 1f - t * t; // 처음엔 천천히, 끝에 빨리 어두워진다 (빛이 오래 남아 보이게)
+    }
+
+    /// <summary>
+    /// 빛을 먹은 무리가 다시 불빛에 달려들 수 있는지: 몸이 빛나는 동안은 배불러 달려들지 않고, 빛이 다 꺼지면 다시 노린다.
+    /// 사용자 결정 (2026-12-13): "빛이 안 날 때만 달려드는 걸로 하자" — 빛남이 곧 "지금은 안전" 신호라 눈으로 읽힌다.
+    /// </summary>
+    public static bool LightEatersReadyToHunt(float secondsSinceFed, float glowSeconds)
+    {
+        return LightEatersGlow(secondsSinceFed, glowSeconds) <= 0f;
+    }
+
+    /// <summary>
     /// 여우가 이 사람을 노려도 되는지: 주머니에 골드가 있어야 한다 (테스트 지적: 골드 0인데 훔치는 동작·소리가 났다).
     /// </summary>
     public static bool FoxMayTarget(int pocket)
@@ -237,5 +294,19 @@ public static class MonsterRuleMath
     public static bool StoneBreaks(float impactSpeed, float breakImpactSpeed)
     {
         return impactSpeed >= breakImpactSpeed;
+    }
+    /// <summary>
+    /// 몸을 낮출 때 다리를 벌리는 각도(도). 엉덩이가 drop만큼 내려가도 발이 땅에 남도록
+    /// 길이 legLength인 다리를 기울인다: cos(각도) = (다리 길이 - 낮춘 높이) / 다리 길이.
+    /// 몸만 내리고 다리를 그대로 두면 발이 땅 속으로 들어가 다리가 짧아 보인다 (테스트 지적: 여우 디자인이 이상해).
+    /// </summary>
+    public static float CrouchLegSplayDegrees(float drop, float legLength)
+    {
+        if (legLength <= 0f || drop <= 0f)
+        {
+            return 0f;
+        }
+        float ratio = System.Math.Max(0f, (legLength - drop) / legLength);
+        return (float)(System.Math.Acos(System.Math.Min(1f, ratio)) * 180.0 / System.Math.PI);
     }
 }

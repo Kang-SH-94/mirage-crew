@@ -74,7 +74,13 @@ public class OptionsMenu : MonoBehaviour
     {
         // Keyboard.current는 이미 만들어진 장치를 돌려줄 뿐이라 매 프레임 불러도 가볍다.
         Keyboard keyboard = Keyboard.current;
-        if (keyboard == null || !keyboard.escapeKey.wasPressedThisFrame || GameplayInputGate.EscapeKeyBlocked)
+        if (keyboard == null || !keyboard.escapeKey.wasPressedThisFrame)
+        {
+            return;
+        }
+        // 가방·보급 상자 같은 창이 열려 있거나 이번 Esc로 막 닫혔으면 그 창이 Esc를 가져간다 (EscapeKeyRouting 설명 참고).
+        bool otherWindowOpen = !IsOpen && GameplayInputGate.IsMenuOpen;
+        if (!EscapeKeyRouting.OptionsMenuMayToggle(IsOpen, otherWindowOpen, GameplayInputGate.WasEscapeUsedThisFrame, GameplayInputGate.EscapeKeyBlocked))
         {
             return;
         }

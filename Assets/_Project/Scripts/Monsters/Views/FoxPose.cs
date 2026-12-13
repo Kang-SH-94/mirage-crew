@@ -14,6 +14,8 @@ public class FoxPose : MonsterPose
     [SerializeField, Tooltip("다리 넷: 앞왼, 앞오, 뒤왼, 뒤오")] private Transform[] legs;
     [SerializeField, Tooltip("입에 문 돈 주머니")] private GameObject pouch;
     [SerializeField, Tooltip("다리를 흔드는 빠르기 (빠르기 1m/s당)")] private float strideRate = 2.6f;
+    [SerializeField, Tooltip("살금살금 때 몸을 낮추는 높이(m). 다리를 그만큼 벌려 발은 땅에 남는다")] private float crouchDepth = 0.07f;
+    [SerializeField, Tooltip("다리 길이(m, 엉덩이~발바닥). 몸을 낮출 때 다리를 벌리는 각도 계산에 쓴다")] private float legLength = 0.42f;
 
     private Quaternion bodyRest, headRest, tailRest;
     private Quaternion[] legRest;
@@ -53,10 +55,15 @@ public class FoxPose : MonsterPose
 
         // 다리: 대각선 다리끼리 같이 움직인다 (네발짐승 걸음). 빠를수록 크게.
         float swing = Mathf.Clamp(moveSpeed * 6f, 0f, 40f);
+        // 몸을 낮추면 앞다리는 앞으로, 뒷다리는 뒤로 벌려 발이 땅에 남게 한다.
+        // 예전에는 몸만 내려서 발(검은 양말)이 땅 속에 묻혀 다리가 짧고 몸이 땅에 붙어 보였다 (테스트 지적: 여우 디자인이 이상해)
+        float drop = crouch * crouchDepth;
+        float splay = MonsterRuleMath.CrouchLegSplayDegrees(drop, legLength);
         for (int i = 0; i < legs.Length; i++)
         {
             float phase = (i == 0 || i == 3) ? 0f : Mathf.PI;
-            Turn(legs[i], legRest[i], Mathf.Sin(gaitPhase + phase) * swing, 0f, 0f);
+            float spread = i < 2 ? -splay : splay; // X축 +회전은 발을 뒤로 보낸다
+            Turn(legs[i], legRest[i], Mathf.Sin(gaitPhase + phase) * swing + spread, 0f, 0f);
         }
 
         // 몸: 달리면 위아래로 출렁, 살금살금이면 낮게. 헐떡이면 배가 빠르게 들썩.
@@ -64,9 +71,9 @@ public class FoxPose : MonsterPose
         float breathe = state == MonsterState.Tired ? Mathf.Sin(time * 14f) * 0.012f : 0f;
         if (body != null)
         {
-            body.localPosition = bodyRestPosition + new Vector3(0f, bob + breathe - crouch * 0.1f, 0f);
+            body.localPosition = bodyRestPosition + new Vector3(0f, bob + breathe - drop, 0f);
         }
-        Turn(body, bodyRest, crouch * 4f, 0f, 0f);
+        Turn(body, bodyRest, crouch * 3f, 0f, 0f);
 
         // 머리
         float headPitch = 0f, headYaw = 0f, headRoll = 0f;

@@ -40,11 +40,16 @@ public static class FloatingObjectCheck
     public static int Run(Transform world, string label = "")
     {
         AddTemporaryColliders(world);
-        Physics.SyncTransforms();
+        // 0) 줍는 물건(보물 등 GravityDrop이 붙은 것)은 게임 스크립트가 있어도 맵을 만들 때 미리 땅에 내려앉힌다.
+        //    예전에는 "스크립트가 있는 물건은 옮기지 않고 알리기만" 해서, 협곡 가장자리 위 허공에 뜬 돈주머니 보물이
+        //    그대로 남았다 (2026-12-13 테스트). 임시 충돌체를 붙인 뒤에 해서, 충돌체 없는 제단·판 위에 놓인 보물도 그 위에 앉는다.
+        int settledLoot = 0;
         int fixedCount = 0;
         List<string> unfixed = new List<string>();
         try
         {
+            settledLoot = SettleLooseItems(world);
+            Physics.SyncTransforms();
             MeshRenderer[] renderers = world.GetComponentsInChildren<MeshRenderer>(false);
             HashSet<Transform> moved = new HashSet<Transform>();
             for (int i = 0; i < renderers.Length; i++)
@@ -83,7 +88,7 @@ public static class FloatingObjectCheck
             RemoveTemporaryColliders();
         }
 
-        string message = "[떠 있는 물체 점검] " + label + " 자동으로 내려 앉힘 " + fixedCount + "곳, 남은 떠 있는 물체 " + unfixed.Count + "곳";
+        string message = "[떠 있는 물체 점검] " + label + " 자동으로 내려 앉힘 " + fixedCount + "곳, 줍는 물건 땅에 앉힘 " + settledLoot + "개, 남은 떠 있는 물체 " + unfixed.Count + "곳";
         if (unfixed.Count == 0)
         {
             Debug.Log(message);
@@ -94,6 +99,39 @@ public static class FloatingObjectCheck
             Debug.LogWarning(message + " — 위치를 고쳐 주세요:\n" + string.Join("\n", unfixed.GetRange(0, shown)));
         }
         return unfixed.Count;
+    }
+
+    // 맵에 놓인 줍는 물건(시작할 때 내려앉는 GravityDrop)을 지금 땅에 앉힌다. 이 검사를 거치지 않은 맵(지역 시험 맵 등)의
+    // 보물은 게임이 시작할 때 스스로 내려앉는다. 땅을 못 찾은 물건(맵 밖 허공)은 알린다.
+    private static int SettleLooseItems(Transform world)
+    {
+        Physics.SyncTransforms();
+        GravityDrop[] items = world.GetComponentsInChildren<GravityDrop>(false);
+        int settled = 0;
+        for (int i = 0; i < items.Length; i++)
+        {
+            if (!items[i].SettlesOnStart)
+            {
+                continue;
+            }
+            Vector3 before = items[i].transform.position;
+            if (!items[i].SettleNow())
+            {
+                Debug.LogWarning("[떠 있는 물체 점검] 아래에 땅이 없는 줍는 물건: " + PathOf(items[i].transform));
+                continue;
+            }
+            // 여기서 앉힌 자리가 정답이다 (보이는 모든 메시를 받침으로 셌다). 게임에서는 충돌체가 있는 땅만 보여서
+            // 충돌체 없는 판 위의 보물이 판을 뚫고 내려갈 수 있으니, 시작할 때 다시 내려앉지 않게 끈다.
+            UnityEditor.SerializedObject settings = new UnityEditor.SerializedObject(items[i]);
+            settings.FindProperty("settleOnStart").boolValue = false;
+            settings.ApplyModifiedPropertiesWithoutUndo();
+            if ((items[i].transform.position - before).sqrMagnitude > 0.0004f)
+            {
+                settled++; // 2cm 넘게 옮긴 것만 센다
+            }
+            Physics.SyncTransforms();
+        }
+        return settled;
     }
 
     // ---------------------------------------------------------------- 판정
@@ -265,6 +303,14 @@ public static class FloatingObjectCheck
     private static bool ShouldSkip(MeshRenderer renderer)
     {
         if (!renderer.enabled || renderer.GetComponent<MeshFilter>() == null)
+        {
+            return true;
+        }
+        // 몬스터는 살아 움직이는 몸이라 이 검사 대상이 아니다: 몸통·머리·꼬리는 원래 다리 위에 떠 있고,
+        // 자리 맞추기는 몬스터 코드(땅 규칙, MonsterView)가 맡는다. 날아다니는 빛먹이 무리도 원래 떠 있다.
+        // 예전에는 스크립트 없는 조각 묶음(머리·꼬리)을 "떠 있는 소품"으로 보고 땅까지 내려서 몸이 찢어졌다
+        // (테스트 지적: "여우 디자인이 이상해", "산양도 여우처럼 생긴 게 이상해졌어").
+        if (renderer.GetComponentInParent<MonsterView>(true) != null)
         {
             return true;
         }

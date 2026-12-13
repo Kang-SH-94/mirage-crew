@@ -1,8 +1,8 @@
 // =============================================================================
 // LanternRaise.cs
 // 역할: 손에 든 랜턴. 오른쪽 마우스 버튼(게임패드 왼쪽 트리거)을 누르고 있는 동안 랜턴을 머리 위로 들어 올린다.
-//       들어 올리면 불빛이 넓어지고 빛먹이 떼가 물러난다. 대신 걸음이 느려진다 (한 명이 비춰 주는 협력).
-//       빛먹이에게 닿으면 불이 잠깐 꺼진다 (몇 초 뒤 저절로 다시 켜진다).
+//       들어 올리면 불빛이 넓어진다 (벽화가 잘 보인다). 대신 걸음이 느려지고, 빛먹이 무리가 더 멀리서 알아챈다.
+//       빛먹이 무리가 닿으면 나방들이 유리에 달라붙어(LanternSmotherView) 불꽃을 덮고, 불이 잠깐 꺼진다 (몇 초 뒤 저절로 다시 켜진다).
 // 붙이는 곳: 플레이어 오브젝트 (몬스터 시스템 만들기 도구가 붙인다). 랜턴 모양은 카메라 자식 "HeldLantern".
 //
 // 1인칭 랜턴 모양 (테스트 지적 2026-12-12 "1인칭 랜턴이 이상하다"를 고친 방식):
@@ -99,14 +99,26 @@ public class LanternRaise : MonoBehaviour
     [SerializeField, Range(0.3f, 1f), Tooltip("들어 올린 동안 걷는 속도 배율. 0.65 = 65%")]
     private float raisedSpeedMultiplier = 0.65f;
 
+    [Header("빛먹이 무리가 덮을 때")]
+    [SerializeField, Tooltip("나방이 유리에 달라붙는 동안 불이 버티는 시간 (초). 이 뒤에 꺼진다. 꺼진 이유(덮음)가 눈에 보이게")]
+    private float smotherSeconds = 0.9f;
+
     /// <summary>들어 올렸는지 바뀔 때 (true = 들어 올림). 내 통로가 듣고 다른 사람에게 알린다.</summary>
     public event Action<bool> RaisedChanged;
 
     /// <summary>불이 꺼지거나(false) 다시 켜질 때(true). 안내 글자가 듣는다.</summary>
     public event Action<bool> LitChanged;
 
+    /// <summary>빛먹이 무리가 랜턴을 덮기 시작했다 (덮는 시간 초, 꺼져 있는 시간 초). LanternSmotherView가 나방을 붙인다.</summary>
+    public event Action<float, float> SmotherStarted;
+
+    public Transform HeldLanternModel => heldLantern;
+    public Renderer GlassRenderer => glassRenderer;
+    public bool IsViewModelHidden => viewModelHidden;
+
     public bool IsRaised { get; private set; }
-    public bool IsLit => Time.time >= snuffedUntil;
+    // 덮이는 중(snuffFrom 전)에는 아직 켜져 있다. 나방이 다 덮은 뒤에 꺼진다.
+    public bool IsLit => Time.time < snuffFrom || Time.time >= snuffedUntil;
 
     private InputAction raiseAction;
     private Renderer[] viewModelRenderers;   // 랜턴 모양 + 쥔 손 (개발용 3인칭 보기에서 숨긴다)
@@ -117,6 +129,7 @@ public class LanternRaise : MonoBehaviour
     private float stow01;           // 0 = 들고 있음, 1 = 화면 아래로 내려 둠 (왼손이 바쁠 때)
     private bool hiddenByStow;      // 다 내려 두어서 그리지 않는지
     private float snuffedUntil;
+    private float snuffFrom;
     private bool wasLit = true;
     private bool wasShownLit = true;
 
@@ -130,6 +143,9 @@ public class LanternRaise : MonoBehaviour
 
     // 불꽃이 보여야 하는지: 빛먹이에게 꺼지지 않았고, 랜턴을 손에 들었다
     private bool ShowsFlame => IsLit && IsEquipped && !IsOutOfFuel;
+
+    /// <summary>손에 든 랜턴에 불꽃이 있는지 (들었고, 덮여 꺼지지 않았고, 연료가 있다). 빛먹이 무리가 노리는 불빛, 화로에 옮겨 붙일 불.</summary>
+    public bool HasFlame => ShowsFlame;
 
     // 연료가 거의 없으면(불씨만) 불꽃 모양을 끄고 유리를 어둡게 한다. 불빛은 아주 약하게 남는다 (FuelFactor).
     private const float EmberFuelFactor = 0.2f;
@@ -188,6 +204,9 @@ public class LanternRaise : MonoBehaviour
 
     private void Start()
     {
+        // 나방이 유리를 덮는 모습. 씬 만들기 도구를 바꾸지 않아도 되게 여기서 붙인다 (시작할 때 한 번).
+        gameObject.AddComponent<LanternSmotherView>().Bind(this);
+
         // 랜턴은 이 스크립트가 왼손과 함께 보여 준다. 1인칭 손은 랜턴을 따로 들지 않는다 (랜턴이 두 개로 보이지 않게).
         if (hands != null)
         {
@@ -328,9 +347,21 @@ public class LanternRaise : MonoBehaviour
         RaisedChanged?.Invoke(raised);
     }
 
-    /// <summary>빛먹이에게 닿아 불이 seconds초 동안 꺼진다. 서버가 정해서 보내 준 결과를 보여 주기만 한다.</summary>
+    /// <summary>
+    /// 빛먹이 무리가 덮어 불이 seconds초 동안 꺼진다. 서버가 정해서 보내 준 결과를 보여 주기만 한다.
+    /// 바로 끄지 않고 smotherSeconds 동안 나방이 유리에 달라붙는 모습을 보인 뒤 끈다 (왜 꺼졌는지 보이게).
+    /// </summary>
     public void Snuff(float seconds)
     {
-        snuffedUntil = Mathf.Max(snuffedUntil, Time.time + seconds);
+        if (IsLit)
+        {
+            snuffFrom = Time.time + smotherSeconds;
+            snuffedUntil = snuffFrom + seconds;
+            SmotherStarted?.Invoke(smotherSeconds, seconds);
+        }
+        else
+        {
+            snuffedUntil = Mathf.Max(snuffedUntil, Time.time + seconds); // 이미 꺼져 있으면 꺼진 시간만 늘린다
+        }
     }
 }

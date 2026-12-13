@@ -73,3 +73,8 @@
 - 우리가 따른 것: 0.9초 동안 힘이 차고(처음 빠르게), 빠르기 11→22m/s. 손이 화면 오른쪽 위로 당겨지는 만큼이 힘 표시라 HUD 글자를 늘리지 않았다. 깨지지 않은 돌은 E로 다시 줍고, 아주 세게 벽에 맞으면 깨진다. 돌무더기는 길표 돌탑(사람이 쌓은 표시) + 밝은 강돌로 바위와 구분했다.
 
 - 조작 안내 (2026-12-13): 버튼 그림을 상호작용할 물체 가까이에서 그 순간에만 보여 주는 방식이 널리 쓰이고 사람들이 익숙하다. 글 안내는 막혔을 때 읽지 않고 넘기기 쉬워서 눈을 끄는 움직임(채워지는 고리 등)이 낫다. PEAK는 조작을 거의 글로 가르치지 않고 해 보며 배우게 하고, 연습 공간·주운 안내서로 보탠다. 우리는 "[키 그림] 짧은 동작" 칸으로 바꾸고, 길게 누르기는 키 둘레 고리가 차게, 돌은 처음 주울 때만 마우스 그림 칸으로 알렸다. 참고: https://medium.com/the-acagamic-tip-tuesday/the-acagamic-tip-tuesday-17-contextual-prompts-9d9fe0d13b13 , https://gamedev.net/tutorials/game-design/ux-for-games/7-ux-lessons-from-the-trenches-r4969 , https://peak.wiki.gg/wiki/How_to_play
+
+## 빛먹이 무리 (빛에 달려들고 불에 타 죽는 나방 떼) — 2026-12-13
+- 출처: [Why flying insects gather at artificial light (Fabian 외, Nature Communications 2024)](https://pmc.ncbi.nlm.nih.gov/articles/PMC10827719), [Minecraft 제안: 빛에 몰리는 육식 나방](https://feedback.minecraft.net/hc/en-us/community/posts/4409715139213-Deep-Dark-Carnivorous-Moths), [Beacon (나방 떼를 빛으로 이끌고 불에 잃는 퍼즐)](https://pragmatic-lynx.itch.io/beacon), [Mothlight (불을 켜 나방을 꾀어냄)](https://logan-baker.itch.io/mothlight)
+- 핵심: ① 곤충은 불빛을 등지려는 습성 때문에 불빛 둘레를 맴돌다 갇힌다 (실제 습성이라 "빛에 끌리는 무리를 빛으로 쫓는다"는 어색하다) ② Minecraft 제안은 "밝은 곳일수록 나방이 붙는다"로 빛을 약점으로 만들었다 ③ Beacon·Mothlight는 빛으로 떼를 꾀어내고 불에 잃게 한다.
+- 우리가 따른 것: 켜진 랜턴만 노리고(넣으면 숨는다), 들어 올리면 더 멀리서 알아챈다. 한 번 덮은 뒤 25초 쉬며 먹은 빛으로 빛난다. 동굴의 꺼진 화로에 랜턴 불을 1초 옮겨 붙이면 무리가 불로 날아들어 영원히 사라진다. 무리 폭은 지름 약 1m로 줄여 좁은 길에서도 비켜 갈 수 있게 했다.

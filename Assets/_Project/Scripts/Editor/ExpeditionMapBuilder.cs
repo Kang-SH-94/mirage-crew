@@ -189,7 +189,7 @@ public static class ExpeditionMapBuilder
         CampActivityBuilder.Build(world, new[] { camp1, camp2 }, new[] { "Camp1", "Camp2" }, new[] { canyonMaterials, ruinsMaterials },
             player, hud, Object.FindFirstObjectByType<RewardAuthority>());
 
-        // 8-3) 몬스터: 협곡 = 여우·산양, 지하 = 빛먹이 떼, 유적 = 수호 석상·흉내 상자. 랜턴 들기·돌 던지기 도구도 같이 붙는다
+        // 8-3) 몬스터: 협곡 = 여우·산양, 지하 = 빛먹이 무리, 유적 = 수호 석상·흉내 상자. 랜턴 들기·돌 던지기 도구도 같이 붙는다
         MonsterSystemBuilder.BuildForExpedition(canyonMaterials, world, player, hud,
             new[] { canyonRoot, undergroundRoot, ruinsRoot }, CaveOrigin, RuinsOrigin);
 
@@ -209,7 +209,11 @@ public static class ExpeditionMapBuilder
         // 길·지역 입구·사다리·기믹 앞은 보호 구역이다. 그 안의 장식(바위·나무)을 치우고,
         // 시작점부터 다음 지역 굴 안까지 사람 몸이 지나가는지 걸어 보며 검사한다 (ProtectedZoneCheck).
         // Console에 "길 막힘 0곳"이 나와야 테스트로 넘긴다.
-        ProtectedZoneCheck.Run(world, BuildProtectedRoutes());
+        // 캠프 두 곳의 남북 굴 길(도착 굴 → 빈터, 매듭 문 뒤 → 떠나는 굴 안 통로)도 같이 걷는다 (지역 이동 길은 막히면 안 된다)
+        List<ProtectedZoneCheck.Route> protectedRoutes = BuildProtectedRoutes();
+        protectedRoutes.AddRange(camp1.ProtectedRoutes("캠프 1"));
+        protectedRoutes.AddRange(camp2.ProtectedRoutes("캠프 2"));
+        ProtectedZoneCheck.Run(world, protectedRoutes);
         // 실내 지역(동굴·던전)에 야외 풀·낙엽 재질이 남았는지 확인하고 장식이면 치운다 (RegionMaterialCheck)
         RegionMaterialCheck.Run(undergroundRoot);
         // 메시 자체에 뚫린 구멍(닫히지 않은 끝, 빠진 면)이 있는지 센다 (MeshHoleCheck). Console에 "구멍 있는 메시 0종"이 나와야 한다

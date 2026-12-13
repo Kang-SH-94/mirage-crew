@@ -159,6 +159,14 @@ public class MonsterRuleTests
     }
 
     [Test]
+    public void LightEaters_SmotherHeldLantern_BiteOnlyBareHanded()
+    {
+        // 테스트 지적: "문다고 꺼진다니 이상해". 랜턴을 들었으면 덮어서 끄고(피해 없음), 맨손이면 문다(랜턴 그대로)
+        Assert.IsTrue(MonsterRuleMath.LightEatersSmotherLantern(true));
+        Assert.IsFalse(MonsterRuleMath.LightEatersSmotherLantern(false));
+    }
+
+    [Test]
     public void Fox_RespawnsAtDifferentDenAndNotTooSoon()
     {
         for (int current = 0; current < 3; current++)
@@ -195,5 +203,65 @@ public class MonsterRuleTests
         StoneRules rules = new StoneRules();
         Assert.IsFalse(MonsterRuleMath.StoneBreaks(rules.minThrowSpeed, rules.breakImpactSpeed), "살짝 던진 돌은 깨지지 않아 다시 줍는다");
         Assert.IsTrue(MonsterRuleMath.StoneBreaks(rules.maxThrowSpeed, rules.breakImpactSpeed), "끝까지 모아 벽에 정면으로 던지면 깨진다");
+    }
+    [Test]
+    public void LightEaters_NoticeOnlyLitLantern_RaisedFromFarther()
+    {
+        // 테스트 지적: "랜턴을 보고 달려드는 애들인데 랜턴을 들면 쫓아낸다는 이상해". 불빛이 없으면 못 느끼고, 들어 올리면 더 멀리서 느낀다.
+        LightEaterRules rules = new LightEaterRules();
+        Assert.AreEqual(0f, MonsterRuleMath.LightEatersSenseRadius(false, false, rules.senseRadius, rules.raisedSenseMultiplier), 0.001f, "맨손(불빛 없음)은 보이지 않는다");
+        Assert.AreEqual(0f, MonsterRuleMath.LightEatersSenseRadius(false, true, rules.senseRadius, rules.raisedSenseMultiplier), 0.001f, "꺼진 랜턴은 들어도 보이지 않는다");
+        float held = MonsterRuleMath.LightEatersSenseRadius(true, false, rules.senseRadius, rules.raisedSenseMultiplier);
+        float raised = MonsterRuleMath.LightEatersSenseRadius(true, true, rules.senseRadius, rules.raisedSenseMultiplier);
+        Assert.AreEqual(rules.senseRadius, held, 0.001f);
+        Assert.Greater(raised, held, "들어 올린 랜턴은 쫓아내지 않고 오히려 더 멀리서 끌어들인다");
+    }
+
+    [Test]
+    public void LightEaters_RestLongAfterFeeding()
+    {
+        // "리젠량을 좀 줄이자": 한 번 덮은 뒤 곧바로 다시 덮치지 않게 오래 쉰다 (예전 5초)
+        LightEaterRules rules = new LightEaterRules();
+        Assert.GreaterOrEqual(rules.glowSeconds, 20f);
+        Assert.Greater(rules.glowSeconds, rules.snuffSeconds, "랜턴이 다시 켜진 뒤에도 빛나는 동안은 오지 않는다 (쉬는 시간 = 빛나는 시간)");
+    }
+
+    [Test]
+    public void LightEaters_BurnInFire()
+    {
+        LightEaterRules rules = new LightEaterRules();
+        Assert.IsTrue(MonsterRuleMath.LightEatersBurnedByFire(0.5f, rules.burnRadius));
+        Assert.IsFalse(MonsterRuleMath.LightEatersBurnedByFire(3f, rules.burnRadius));
+        Assert.Greater(rules.fireLureRadius, rules.senseRadius * rules.raisedSenseMultiplier, "불은 어떤 랜턴보다 멀리서 무리를 끈다 (불 붙이기가 어렵지 않게)");
+    }
+
+    [Test]
+    public void LightEaters_GlowFadesAfterFeeding()
+    {
+        // "빛을 먹고 나면 빛나는 것도 괜찮겠어": 먹은 직후 가장 밝고 서서히 어두워진다
+        Assert.AreEqual(1f, MonsterRuleMath.LightEatersGlow(0f, 20f), 0.001f);
+        Assert.Greater(MonsterRuleMath.LightEatersGlow(5f, 20f), MonsterRuleMath.LightEatersGlow(15f, 20f));
+        Assert.AreEqual(0f, MonsterRuleMath.LightEatersGlow(20f, 20f), 0.001f);
+        Assert.AreEqual(0f, MonsterRuleMath.LightEatersGlow(-1f, 20f), 0.001f, "먹기 전에는 빛나지 않는다");
+    }
+
+    [Test]
+    public void LightEaters_HuntOnlyWhenNotGlowing()
+    {
+        // 사용자 결정: "빛이 안 날 때만 달려드는 걸로 하자"
+        Assert.IsFalse(MonsterRuleMath.LightEatersReadyToHunt(0f, 25f), "막 먹었을 때(가장 밝음)는 달려들지 않는다");
+        Assert.IsFalse(MonsterRuleMath.LightEatersReadyToHunt(24.5f, 25f), "희미하게라도 빛나면 달려들지 않는다");
+        Assert.IsTrue(MonsterRuleMath.LightEatersReadyToHunt(25f, 25f), "빛이 다 꺼지면 다시 노린다");
+    }
+    [Test]
+    public void Fox_CrouchKeepsFeetOnGround()
+    {
+        // 다리를 벌린 뒤 발 높이 = 엉덩이 높이 - 낮춘 높이 - 다리 길이 × cos(각도) = 땅(0) 그대로
+        float legLength = 0.42f, hip = 0.44f, drop = 0.07f;
+        float angle = MonsterRuleMath.CrouchLegSplayDegrees(drop, legLength);
+        float foot = hip - drop - legLength * (float)System.Math.Cos(angle * System.Math.PI / 180.0);
+        Assert.AreEqual(hip - legLength, foot, 0.001f);
+        Assert.AreEqual(0f, MonsterRuleMath.CrouchLegSplayDegrees(0f, legLength));
+        Assert.AreEqual(90f, MonsterRuleMath.CrouchLegSplayDegrees(1f, legLength), 0.001f); // 다리보다 더 낮추면 바닥에 눕는 각도까지만
     }
 }

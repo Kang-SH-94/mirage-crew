@@ -1,8 +1,8 @@
 // =============================================================================
 // MonsterNoticeView.cs
 // 역할: 몬스터와 도구에 관한 화면 글자 두 가지.
-//   1) 잠깐 뜨는 안내 (나만 보임): "여우가 12 골드를 물고 달아났다!", "돈 주머니를 주웠다: 12 골드",
-//      "상자에 물렸다! …", "빛먹이가 랜턴 불을 꺼뜨렸다"
+//   1) 잠깐 뜨는 안내 (나만 보임): "여우가 12 골드를 물고 달아났다!", "떨어진 돈 주머니에서 12 골드를 되찾았다",
+//      "상자에 물렸다! …", "빛먹이 무리가 랜턴 불을 덮었다", "빛먹이 무리가 화로 불에 타 버렸다"
 //   2) 오른쪽 아래 돌 개수: "돌 2/3"
 // 붙이는 곳: HUD 캔버스 아래 "MonsterNotice" 오브젝트 (몬스터 시스템 만들기 도구가 만든다).
 //
@@ -68,6 +68,7 @@ public class MonsterNoticeView : MonoBehaviour
             lantern.LitChanged += OnLitChanged;
         }
         Localization.LanguageChanged += RefreshStones;
+        MonsterView.LocalSwarmBurned += OnSwarmBurned;
     }
 
     private void OnDestroy()
@@ -88,6 +89,13 @@ public class MonsterNoticeView : MonoBehaviour
             lantern.LitChanged -= OnLitChanged;
         }
         Localization.LanguageChanged -= RefreshStones;
+        MonsterView.LocalSwarmBurned -= OnSwarmBurned;
+    }
+
+    // 내 화면의 빛먹이 무리가 화로 불에 타 버렸다 (영원히 사라짐). 화로에 불을 붙인 게 효과가 있었다는 걸 알려 준다.
+    private void OnSwarmBurned(Vector3 position)
+    {
+        Show(Localization.Get("notice.swarmBurned"));
     }
 
     private void OnStolen(int amount)
@@ -104,9 +112,10 @@ public class MonsterNoticeView : MonoBehaviour
     {
         if (grabbed)
         {
-            return; // 물려 있는 동안은 "동료가 E를 누르면 풀린다" 안내가 더 중요하다
+            return; // 물려 있는 동안은 "상자에 물렸다" 안내가 더 중요하다
         }
-        Show(string.Format(Localization.Get(HitKeyOf(attacker)), damage));
+        // 체력이 얼마나 줄었는지는 적지 않는다 (체력 막대로 보인다). 대처법도 적지 않는다: 직접 겪으며 알아낸다 (2026-12 사용자)
+        Show(Localization.Get(HitKeyOf(attacker)));
     }
 
     private static string HitKeyOf(MonsterKind attacker)
