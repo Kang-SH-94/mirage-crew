@@ -70,4 +70,18 @@ public class ToolItemTests
         cooldown.Reset();
         Assert.IsTrue(cooldown.TryUse(1, 0f, 4f));
     }
+
+    [Test]
+    public void HeldLantern_DimsWhenFuelRunsOut()
+    {
+        // 테스트 지적: "랜턴의 연료가 0이 되었는데 여전히 밝아". 손 랜턴 불빛도 연료 배율을 따라야 한다.
+        float empty = LanternFuelState.BrightnessFactor(0f, 0.2f, 0.12f);
+        Assert.AreEqual(0.12f, empty, 0.001f, "연료 0이면 불씨 밝기");
+        Assert.AreEqual(1f, LanternFuelState.BrightnessFactor(0.5f, 0.2f, 0.12f), 0.001f, "넉넉하면 그대로");
+        float full = LanternFuelState.HeldLightIntensity(1.6f, 2.4f, 0f, true, 1f);
+        float dry = LanternFuelState.HeldLightIntensity(1.6f, 2.4f, 0f, true, empty);
+        Assert.AreEqual(1.6f, full, 0.001f);
+        Assert.Less(dry, full * 0.2f, "연료가 없으면 손 랜턴도 거의 꺼진다");
+        Assert.AreEqual(0f, LanternFuelState.HeldLightIntensity(1.6f, 2.4f, 1f, false, 1f), 0.001f, "꺼진 불은 0");
+    }
 }
