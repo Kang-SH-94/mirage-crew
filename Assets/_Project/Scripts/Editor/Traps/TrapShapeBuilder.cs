@@ -229,7 +229,7 @@ public static class TrapShapeBuilder
             }
         }
         Transform indoor = CreateGroup("IndoorLook", visual, Vector3.zero);
-        MeshRenderer slab = GroundTrapShapes.BuildIndoorCover(indoor, materials.path, materials.trapHole);
+        MeshRenderer slab = GroundTrapShapes.BuildIndoorCover(indoor, materials.path);
         indoor.gameObject.SetActive(false);
 
         EditorAssetUtility.SetReference(phantom, "outdoorLook", outdoor.gameObject);

@@ -89,13 +89,15 @@ public static class RegionMeshKit
         List<int> triangles = new List<int>();
         Vector3 h = size * 0.5f;
 
-        // 면 6개: (바깥 방향, 면 위의 가로축, 세로축). 가로×세로 = 바깥 방향이 되게 골라야 앞면이 바깥을 본다.
-        AddFace(vertices, normals, uvs, triangles, Vector3.up, Vector3.right, Vector3.back, h);
-        AddFace(vertices, normals, uvs, triangles, Vector3.down, Vector3.right, Vector3.forward, h);
-        AddFace(vertices, normals, uvs, triangles, Vector3.forward, Vector3.left, Vector3.up, h);
-        AddFace(vertices, normals, uvs, triangles, Vector3.back, Vector3.right, Vector3.up, h);
-        AddFace(vertices, normals, uvs, triangles, Vector3.right, Vector3.forward, Vector3.up, h);
-        AddFace(vertices, normals, uvs, triangles, Vector3.left, Vector3.back, Vector3.up, h);
+        // 면 6개의 방향과 점 순서는 엔진 없는 표(BoxFaceLayout)에서 가져온다. 윗면·아랫면의 감는 방향이 거꾸로였던 버그를
+        // 테스트(BoxFaceLayoutTests)가 지키려면 표가 한 곳에만 있어야 한다.
+        foreach (BoxFaceLayout.Face face in BoxFaceLayout.Faces)
+        {
+            AddFace(vertices, normals, uvs, triangles,
+                new Vector3(face.normalX, face.normalY, face.normalZ),
+                new Vector3(face.uX, face.uY, face.uZ),
+                new Vector3(face.vX, face.vY, face.vZ), h);
+        }
 
         return Finish(name, vertices, normals, uvs, triangles);
     }
@@ -116,7 +118,7 @@ public static class RegionMeshKit
             n.Add(normal);
             uv.Add(new Vector2(su * extentU, sv * extentV) * UvPerMeter);
         }
-        // 점 순서 0(-,-) 1(+,-) 2(+,+) 3(-,+). 유니티는 시계 방향이 앞면이라 0-2-1, 0-3-2.
+        // 점 순서 0(-,-) 1(+,-) 2(+,+) 3(-,+). 삼각형은 BoxFaceLayout.TriangleCorners (0-2-1, 0-3-2)와 같아야 한다.
         t.Add(start); t.Add(start + 2); t.Add(start + 1);
         t.Add(start); t.Add(start + 3); t.Add(start + 2);
     }

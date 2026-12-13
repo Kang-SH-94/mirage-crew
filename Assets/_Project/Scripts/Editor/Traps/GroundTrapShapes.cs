@@ -26,7 +26,7 @@ public static class GroundTrapShapes
         Transform cover = TrapShapeBuilder.CreateGroup("Cover", visual, Vector3.zero);
         if (indoor)
         {
-            BuildIndoorCover(cover, materials.path, materials.trapHole);
+            BuildIndoorCover(cover, materials.path);
         }
         else
         {
@@ -62,15 +62,16 @@ public static class GroundTrapShapes
     }
 
     /// <summary>
-    /// 실내 덮개: 바닥과 같은 재질의 얇은 돌판 한 장 + 가장자리 줄눈 + 가는 금.
-    /// 돌판 윗면은 바닥보다 6mm 높다 (실내 바닥은 속이 꽉 찬 돌판이라 아래로 묻으면 바닥에 가려 안 보인다).
-    /// 단서는 "타일 하나만 줄눈이 진하고 금이 가 있다" 정도. 풀·흙·낙엽은 쓰지 않는다.
-    /// 가짜 함정(환각)도 이 함수로 실내용 겉모습을 만든다. 그래서 바닥 재질을 따로 받는다.
+    /// 실내 덮개: 바닥과 같은 재질의 얇은 돌판 한 장 + 바닥 줄눈과 비슷한 가는 가장자리 선 + 옅은 금 한 줄.
+    /// 돌판 윗면은 바닥보다 3mm 높다 (실내 바닥은 속이 꽉 찬 돌판이라 아래로 묻으면 바닥에 가려 안 보인다).
+    /// 테스트 지적(2026-12-13): "함정 테두리가 너무 티나". 예전엔 바닥 줄눈보다 두 배 굵은 먹색 띠를 네 변에 둘렀다.
+    /// 지금은 바닥 줄눈(Box 면마다 미터 UV)과 같은 굵기·비슷한 색의 선이라, 다른 타일 줄눈 사이에서 자세히 봐야 "이 판만 따로 놓였다"가 보인다.
+    /// 풀·흙·낙엽은 쓰지 않는다. 가짜 함정(환각)도 이 함수로 실내용 겉모습을 만든다. 그래서 바닥 재질을 따로 받는다.
     /// </summary>
-    public static MeshRenderer BuildIndoorCover(Transform cover, Material floor, Material seamDark)
+    public static MeshRenderer BuildIndoorCover(Transform cover, Material floor)
     {
-        const float top = 0.006f;           // 돌판 윗면 높이 (바닥 위 6mm)
-        const float thickness = 0.03f;      // 나머지 2.4cm는 바닥 속에 묻혀 옆면이 안 보인다
+        const float top = 0.003f;           // 돌판 윗면 높이 (바닥 위 3mm)
+        const float thickness = 0.03f;      // 나머지 2.7cm는 바닥 속에 묻혀 옆면이 안 보인다
         Vector3 slabSize = new Vector3(1.0f, thickness, 0.9f);
         // 상자 메시는 면마다 미터 단위 UV를 깐다 (벽·바닥 상자와 같은 RegionMeshKit.Box). 예전 둥근 상자(GetRoundedBox)는
         // 윗면 UV가 한 줄로 눌려서 바닥 돌 질감이 나뭇결 같은 줄무늬로 보였다 (테스트 지적: "함정 색이 너무 티나").
@@ -78,16 +79,20 @@ public static class GroundTrapShapes
         GameObject slab = TrapShapeBuilder.CreatePart("Slab", cover, slabMesh, floor,
             new Vector3(0f, top - thickness * 0.5f, 0f), Quaternion.identity, Vector3.one);
 
-        // 줄눈: 돌판 네 변을 따라 진한 띠. 다른 바닥 타일 사이 줄눈보다 조금 넓어서 자세히 보면 "이 판만 따로 놓였다"가 보인다.
-        Mesh strip = ProceduralMeshLibrary.GetRoundedBox("Trap_SeamStrip", new Vector3(1f, 0.004f, 0.014f), 0.001f, 1);
-        float seamY = top + 0.0015f;
-        TrapShapeBuilder.CreatePart("Seam", cover, strip, seamDark, new Vector3(0f, seamY, slabSize.z * 0.5f), Quaternion.identity, new Vector3(slabSize.x, 1f, 1f));
-        TrapShapeBuilder.CreatePart("Seam", cover, strip, seamDark, new Vector3(0f, seamY, -slabSize.z * 0.5f), Quaternion.identity, new Vector3(slabSize.x, 1f, 1f));
-        TrapShapeBuilder.CreatePart("Seam", cover, strip, seamDark, new Vector3(slabSize.x * 0.5f, seamY, 0f), Quaternion.Euler(0f, 90f, 0f), new Vector3(slabSize.z, 1f, 1f));
-        TrapShapeBuilder.CreatePart("Seam", cover, strip, seamDark, new Vector3(-slabSize.x * 0.5f, seamY, 0f), Quaternion.Euler(0f, 90f, 0f), new Vector3(slabSize.z, 1f, 1f));
+        // 줄눈 색: 바닥 줄눈과 거의 같은 어둡고 탁한 돌색 (깊은 그림자색을 쓰면 먹선처럼 튄다)
+        Material seamSoft = EditorAssetUtility.CreateOrLoadLitMaterial("Assets/_Project/Art/Materials/Map/RegionProps", "M_Region_TrapSeamSoft",
+            TestMapMaterials.HexColor("#2B2624"), 0.9f, null);
 
-        // 금: 한쪽 모서리에서 가운데로 꺾이며 들어오는 가는 선 세 토막 (판 위에 납작하게 붙는다)
-        Vector3[] crack = { new Vector3(0.46f, 0f, 0.3f), new Vector3(0.18f, 0f, 0.12f), new Vector3(0.05f, 0f, -0.1f), new Vector3(-0.22f, 0f, -0.18f) };
+        // 가장자리 선: 돌판 네 변을 따라 가는 띠 (폭 6mm, 높이 1.5mm)
+        Mesh strip = ProceduralMeshLibrary.GetRoundedBox("Trap_SeamStripSoft", new Vector3(1f, 0.0015f, 0.006f), 0.0005f, 1);
+        float seamY = top + 0.0008f;
+        TrapShapeBuilder.CreatePart("Seam", cover, strip, seamSoft, new Vector3(0f, seamY, slabSize.z * 0.5f), Quaternion.identity, new Vector3(slabSize.x, 1f, 1f));
+        TrapShapeBuilder.CreatePart("Seam", cover, strip, seamSoft, new Vector3(0f, seamY, -slabSize.z * 0.5f), Quaternion.identity, new Vector3(slabSize.x, 1f, 1f));
+        TrapShapeBuilder.CreatePart("Seam", cover, strip, seamSoft, new Vector3(slabSize.x * 0.5f, seamY, 0f), Quaternion.Euler(0f, 90f, 0f), new Vector3(slabSize.z, 1f, 1f));
+        TrapShapeBuilder.CreatePart("Seam", cover, strip, seamSoft, new Vector3(-slabSize.x * 0.5f, seamY, 0f), Quaternion.Euler(0f, 90f, 0f), new Vector3(slabSize.z, 1f, 1f));
+
+        // 금: 한쪽 모서리에서 가운데로 꺾이며 들어오는 가는 선 두 토막 (판 위에 납작하게 붙는다). 가장자리 선보다 가늘다.
+        Vector3[] crack = { new Vector3(0.46f, 0f, 0.3f), new Vector3(0.18f, 0f, 0.12f), new Vector3(0.05f, 0f, -0.1f) };
         for (int i = 0; i < crack.Length - 1; i++)
         {
             Vector3 from = crack[i];
@@ -95,8 +100,8 @@ public static class GroundTrapShapes
             Vector3 middle = (from + to) * 0.5f + Vector3.up * seamY;
             float length = Vector3.Distance(from, to);
             float yaw = Mathf.Atan2(to.z - from.z, to.x - from.x) * -Mathf.Rad2Deg; // 띠의 긴 축(x)을 금 방향으로 돌린다
-            TrapShapeBuilder.CreatePart("Crack", cover, strip, seamDark, middle, Quaternion.Euler(0f, yaw, 0f),
-                new Vector3(length, 1f, i == 0 ? 0.7f : 0.5f)); // 모서리 쪽이 조금 더 벌어져 있다
+            TrapShapeBuilder.CreatePart("Crack", cover, strip, seamSoft, middle, Quaternion.Euler(0f, yaw, 0f),
+                new Vector3(length, 1f, 0.5f));
         }
         return slab.GetComponent<MeshRenderer>();
     }
