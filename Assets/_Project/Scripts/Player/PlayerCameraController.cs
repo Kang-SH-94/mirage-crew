@@ -39,7 +39,7 @@ public class PlayerCameraController : MonoBehaviour
     // 테스트 지적 (2026-12-13): "아래를 봤을 때 배가 너무 튀어나와서 시야를 가려".
     // 사람처럼 내려다보는 만큼 고개를 앞으로 숙여 배 너머를 보게 한다. 계산은 FirstPersonLookMath (자동 테스트가 지킨다).
     [SerializeField, Tooltip("끝까지 내려다볼 때 눈을 더 앞으로 내미는 거리 (미터). 크면 배 너머 발밑이 잘 보인다. 몸 반지름(0.5)에서 eyeForward를 뺀 값보다 작게")]
-    private float lookDownLean = 0.3f;
+    private float lookDownLean = 0.35f; // 2026-12-13 두 번째 지적으로 0.3 → 0.35 (몸 반지름 0.5 안쪽)
 
     [SerializeField, Tooltip("이 각도보다 더 내려다볼 때부터 눈을 앞으로 내밀기 시작한다 (도). 앞을 볼 때는 눈 위치가 그대로다")]
     private float leanStartPitch = 20f;
