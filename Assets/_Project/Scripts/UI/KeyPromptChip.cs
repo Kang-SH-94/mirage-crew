@@ -28,6 +28,9 @@ public class KeyPromptChip : MonoBehaviour
     [SerializeField, Tooltip("마우스 그림 아래의 금빛 띠. 마우스를 \"길게 누르는\" 행동일 때만 켠다 (짧은 클릭과 그림이 달라 보이게)")]
     private GameObject mouseHoldMark;
 
+    [SerializeField, Tooltip("마우스 그림 옆의 던지는 호 그림 칸. 돌 던지기 안내에만 쓴다 (짧게 / 멀리가 한눈에 다르게)")]
+    private Image throwArc;
+
     [SerializeField, Tooltip("동작 글 (예: 줍기)")]
     private Text verbText;
 
@@ -55,6 +58,17 @@ public class KeyPromptChip : MonoBehaviour
         holdRing.gameObject.SetActive(hold);
         holdRing.fillAmount = 1f; // 기다리는 동안은 고리 전체가 옅게 보인다 ("길게 누르는 것"이라는 표시)
         verbText.text = verb;
+    }
+
+    /// <summary>마우스 그림 옆에 던지는 호 그림을 보인다. null이면 숨긴다.</summary>
+    public void SetThrowArc(Sprite sprite)
+    {
+        if (throwArc == null)
+        {
+            return;
+        }
+        throwArc.gameObject.SetActive(sprite != null);
+        throwArc.sprite = sprite;
     }
 
     /// <summary>길게 누르는 중의 진행 0~1. 음수면 다 찬 고리(기본 모양)로 둔다.</summary>

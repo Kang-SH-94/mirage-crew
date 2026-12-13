@@ -39,6 +39,9 @@ public class StoneThrower : MonoBehaviour
     [SerializeField, Tooltip("가방 (있으면 돌 개수를 가방의 돌 칸으로 센다. 없으면 이 스크립트가 직접 센다)")]
     private PlayerInventory inventory;
 
+    [SerializeField, Tooltip("두 손 동작 중인지 알려 주는 스크립트. 두 손 동작 중에는 돌이 가방에 들어가 던질 수 없다 (동작이 끝나면 다시 든다)")]
+    private TwoHandState twoHand;
+
     [SerializeField, Tooltip("던지는 몸 자세 (Visual의 CharacterActionPose). 비워 두면 시작할 때 자식에서 찾는다. 남에게도 이 자세가 보인다")]
     private CharacterActionPose actionPose;
 
@@ -138,7 +141,7 @@ public class StoneThrower : MonoBehaviour
         if (!shownEquipHint && !equipped && StoneCount > 0 && inventory != null)
         {
             shownEquipHint = true;
-            inventory.ShowNotice("stone.equipHint", HotbarKeys.DisplayName(HotbarKeys.StoneActionPath, "2"));
+            inventory.ShowNotice("stone.equipHint", HotbarKeys.DisplayName(HotbarKeys.StoneActionPath, "1"));
         }
         if (equipped && !StoneEquipRules.CanThrow(true, StoneCount))
         {
@@ -253,6 +256,7 @@ public class StoneThrower : MonoBehaviour
     private bool CanThrow()
     {
         return StoneEquipRules.CanThrow(equipped, StoneCount)
+               && (twoHand == null || !twoHand.IsTwoHanded)
                && (charging || Time.time >= nextThrowTime)
                && Cursor.lockState == CursorLockMode.Locked   // 첫 클릭(마우스 잠그기)으로 던지지 않게
                && (health == null || !health.IsDead)

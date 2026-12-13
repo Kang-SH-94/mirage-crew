@@ -443,7 +443,15 @@ public static class MonsterSystemBuilder
 
         // 7) 플레이어 도구
         LanternRaise lantern = BuildHeldLantern(player);
+        // 두 손 동작 중인지 알려 주는 부품 (랜턴·돌·손 칸이 읽는다)
+        TwoHandState twoHand = player.GetComponent<TwoHandState>();
+        if (twoHand == null)
+        {
+            twoHand = player.AddComponent<TwoHandState>();
+        }
+        EditorAssetUtility.SetReference(lantern, "twoHand", twoHand);
         StoneThrower thrower = player.AddComponent<StoneThrower>();
+        EditorAssetUtility.SetReference(thrower, "twoHand", twoHand);
         EditorAssetUtility.SetReference(thrower, "aimCamera", Camera.main.transform);
         EditorAssetUtility.SetReference(thrower, "director", director);
         EditorAssetUtility.SetReference(thrower, "projectiles", projectiles);
@@ -489,7 +497,7 @@ public static class MonsterSystemBuilder
         EditorAssetUtility.SetReference(director, "projectiles", projectiles);
 
         // 9) HUD 글자
-        BuildHud(hud, receiver, thrower, lantern);
+        BuildHud(hud, receiver, thrower, lantern, twoHand);
 
         // 10) E키 후보 목록을 다시 모은다 (보상 시스템이 모은 것 + 돌무더기·흉내 상자·돈 주머니). 꺼진 것도 포함.
         PlayerInteractor interactor = player.GetComponent<PlayerInteractor>();
@@ -674,7 +682,7 @@ public static class MonsterSystemBuilder
 
     // ---------------------------------------------------------------- HUD
 
-    private static void BuildHud(Transform hud, MonsterEffectReceiver receiver, StoneThrower thrower, LanternRaise lantern)
+    private static void BuildHud(Transform hud, MonsterEffectReceiver receiver, StoneThrower thrower, LanternRaise lantern, TwoHandState twoHand)
     {
         GameObject noticeObject = new GameObject("MonsterNotice", typeof(RectTransform));
         noticeObject.transform.SetParent(hud, false);
@@ -703,15 +711,16 @@ public static class MonsterSystemBuilder
         {
             EditorAssetUtility.SetReference(view, "moneyFeedback", moneyFeedback); // 털리면 골드 숫자가 붉게
         }
-        BuildHotbar(hud, thrower, lantern);
+        BuildHotbar(hud, thrower, lantern, twoHand);
     }
 
-    // 화면 아래 가운데 단축키 칸 둘: 1 = 랜턴, 2 = 던지는 돌. 돌은 칸 2에서 골라 들었을 때만 던진다 (HotbarView).
-    // 자리: 아래 가운데 y 20, 칸 크기 76. 가방 카드(왼쪽 아래 x 30~430)와 조작 안내(y 186)와 겹치지 않는다.
-    private static void BuildHotbar(Transform hud, StoneThrower thrower, LanternRaise lantern)
+    // 화면 아래 가운데 손 칸 둘: 왼쪽 둥근 "R" = 랜턴(왼손), 오른쪽 "1" = 던지는 돌(오른손). 돌은 칸 1에서 골라 들었을 때만 던진다 (HotbarView).
+    // 가방 창과 같은 천 판·가죽 테두리 모양 (BagWindowBuilder). 시안: art-mock/hand-slots/hand-slots-v3.png.
+    // 자리: 아래 가운데 y 20, 칸 크기 80. 가방 카드(왼쪽 아래 x 30~430)와 조작 안내(y 186)와 겹치지 않는다.
+    private static void BuildHotbar(Transform hud, StoneThrower thrower, LanternRaise lantern, TwoHandState twoHand)
     {
-        const float slotSize = 76f;
-        const float gap = 10f;
+        const float slotSize = 80f;
+        const float gap = 14f;
         GameObject root = new GameObject("Hotbar", typeof(RectTransform));
         root.transform.SetParent(hud, false);
         RectTransform rootRect = root.GetComponent<RectTransform>();
@@ -719,36 +728,68 @@ public static class MonsterSystemBuilder
         rootRect.anchorMax = new Vector2(0.5f, 0f);
         rootRect.pivot = new Vector2(0.5f, 0f);
         rootRect.anchoredPosition = new Vector2(0f, 20f);
-        rootRect.sizeDelta = new Vector2(slotSize * 2f + gap, slotSize);
+        rootRect.sizeDelta = new Vector2(slotSize * 2f + gap, slotSize + 28f);
 
         Image[] slots = new Image[2];
         Image[] icons = new Image[2];
         Text[] keys = new Text[2];
-        string[] iconNames = { HudSprites.Flame, HudSprites.Stone };
+        Text[] labels = new Text[2];
+        string[] iconNames = { HudSprites.BagLantern, HudSprites.Stone };
+        string[] slotNames = { "LanternSlot", "StoneSlot" };
         for (int i = 0; i < 2; i++)
         {
-            RectTransform slot = HudStyle.MakePanel(i == 0 ? "LanternSlot" : "StoneSlot", root.transform);
-            slot.anchorMin = new Vector2(0f, 0f);
-            slot.anchorMax = new Vector2(0f, 0f);
-            slot.pivot = new Vector2(0f, 0f);
-            slot.anchoredPosition = new Vector2(i * (slotSize + gap), 0f);
-            slot.sizeDelta = new Vector2(slotSize, slotSize);
-            slots[i] = slot.GetComponent<Image>();
+            // 가죽 테두리(바깥, 가만히) + 몸통(색이 바뀌고 올라오는 칸). 몸통만 HotbarView가 움직인다.
+            GameObject edge = BagWindowBuilder.MakeSliced(slotNames[i] + "Edge", root.transform, HudSprites.BagPanel, BagWindowBuilder.LeatherDark, false);
+            RectTransform edgeRect = edge.GetComponent<RectTransform>();
+            edgeRect.anchorMin = Vector2.zero;
+            edgeRect.anchorMax = Vector2.zero;
+            edgeRect.pivot = Vector2.zero;
+            edgeRect.anchoredPosition = new Vector2(i * (slotSize + gap), 0f);
+            edgeRect.sizeDelta = new Vector2(slotSize, slotSize);
 
-            Image icon = HudStyle.MakeIcon("Icon", slot, iconNames[i], new Vector2(slotSize * 0.18f, -slotSize * 0.18f), slotSize * 0.64f);
-            icons[i] = icon;
+            GameObject body = BagWindowBuilder.MakeSliced(slotNames[i], edge.transform, HudSprites.BagPanel, BagWindowBuilder.ClothColor, false);
+            BagWindowBuilder.Inset(body, 4f);
+            slots[i] = body.GetComponent<Image>();
+            GameObject shade = BagWindowBuilder.MakeSliced("Shade", body.transform, HudSprites.BagSlotShade, Color.white, false);
+            BagWindowBuilder.Inset(shade, 4f);
+            GameObject stitch = BagWindowBuilder.MakeStitch("Stitch", body.transform, BagWindowBuilder.StitchLight);
+            BagWindowBuilder.Inset(stitch, 5f);
+
+            GameObject icon = BagWindowBuilder.MakeImage("Icon", body.transform, iconNames[i], Color.white, false);
+            icon.GetComponent<Image>().preserveAspect = true;
+            BagWindowBuilder.Inset(icon, 14f);
+            icons[i] = icon.GetComponent<Image>();
 
             // 왼쪽 위 키 이름
-            keys[i] = CreateText("Key", slot, new Vector2(0f, 1f), new Vector2(6f, -4f), new Vector2(30f, 26f), 22, TextAnchor.UpperLeft);
+            RectTransform bodyRect = body.GetComponent<RectTransform>();
+            keys[i] = CreateText("Key", bodyRect, new Vector2(0f, 1f), new Vector2(7f, -3f), new Vector2(30f, 26f), 22, TextAnchor.UpperLeft);
             keys[i].color = TestMapMaterials.HexColor("#F3E6CC");
+
+            // 칸 위 글자: 어느 손인지 (왼손 · 랜턴 / 오른손 · 돌)
+            labels[i] = CreateText("HandLabel", root.transform, new Vector2(0f, 0f),
+                new Vector2(i * (slotSize + gap) - 14f, slotSize + 4f), new Vector2(slotSize + 28f, 24f), 18, TextAnchor.LowerCenter);
+            labels[i].color = TestMapMaterials.HexColor("#F3E6CC");
+            labels[i].resizeTextForBestFit = true;
+            labels[i].resizeTextMinSize = 12;
+            labels[i].resizeTextMaxSize = 18;
         }
         // 오른쪽 아래 돌 개수
         Text count = CreateText("Count", slots[1].transform, new Vector2(1f, 0f), new Vector2(-6f, 2f), new Vector2(44f, 28f), 24, TextAnchor.LowerRight);
         count.color = TestMapMaterials.HexColor("#F3E6CC");
 
+        // 두 손 동작 중 안내: 칸 위쪽, 조작 안내 칩(y 186~234) 바로 아래가 아니라 칸 글자 위에 띄운다
+        Text banner = CreateText("TwoHandBanner", root.transform, new Vector2(0.5f, 0f), new Vector2(0f, slotSize + 34f), new Vector2(360f, 36f), 26, TextAnchor.MiddleCenter);
+        banner.color = TestMapMaterials.HexColor("#F3E6CC");
+        banner.resizeTextForBestFit = true;
+        banner.resizeTextMinSize = 16;
+        banner.resizeTextMaxSize = 26;
+        banner.gameObject.AddComponent<LocalizedText>().SetKey("hands.twoHand");
+        banner.gameObject.SetActive(false);
+
         HotbarView view = root.AddComponent<HotbarView>();
         EditorAssetUtility.SetReference(view, "thrower", thrower);
         EditorAssetUtility.SetReference(view, "lantern", lantern);
+        EditorAssetUtility.SetReference(view, "twoHand", twoHand);
         EditorAssetUtility.SetReference(view, "lanternSlot", slots[0]);
         EditorAssetUtility.SetReference(view, "stoneSlot", slots[1]);
         EditorAssetUtility.SetReference(view, "lanternIcon", icons[0]);
@@ -756,6 +797,9 @@ public static class MonsterSystemBuilder
         EditorAssetUtility.SetReference(view, "lanternKeyText", keys[0]);
         EditorAssetUtility.SetReference(view, "stoneKeyText", keys[1]);
         EditorAssetUtility.SetReference(view, "stoneCountText", count);
+        EditorAssetUtility.SetReference(view, "lanternLabel", labels[0]);
+        EditorAssetUtility.SetReference(view, "stoneLabel", labels[1]);
+        EditorAssetUtility.SetReference(view, "twoHandBanner", banner);
     }
 
     private static Text CreateText(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size, int fontSize, TextAnchor alignment)
