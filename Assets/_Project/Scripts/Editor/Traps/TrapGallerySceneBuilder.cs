@@ -104,6 +104,7 @@ public static class TrapGallerySceneBuilder
         // 7) 자동 검사: 겹침, 메시 구멍
         OverlapCheck.Run(world);
         MeshHoleCheck.Run(world);
+        FaceDirectionCheck.Run(world); // 앞면이 안쪽을 보는(투명해 보이는) 메시 찾기 (CLAUDE.md 11번)
 
         AssetDatabase.SaveAssets();
         TestMapBuilder.EnsureSceneMetaWithFixedGuid(ScenePath, SceneGuid);

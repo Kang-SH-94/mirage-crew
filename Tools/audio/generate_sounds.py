@@ -122,6 +122,32 @@ def step(kind, i):
     return fade(norm(x, 0.35))
 
 
+def water_step(i):
+    # 물속 걸음: 첨벙 + 찰랑. 낮은 소리 위주라 귀가 편하다
+    sec = 0.28
+    x = band(noise(sec), 300, 2200) * env_exp(sec, 0.07) * 0.8
+    x += band(noise(sec), 800, 3000) * env_swell(sec, 0.5) * 0.12
+    x += thud(70 + 6 * i, sec, 0.06) * 0.35
+    return fade(norm(x, 0.3))
+
+
+def water_enter():
+    # 물에 발을 들일 때: 조금 더 큰 첨벙과 번지는 물소리
+    sec = 0.6
+    x = band(noise(sec), 250, 2600) * env_exp(sec, 0.12)
+    x += band(noise(sec), 600, 3200) * env_swell(sec, 0.45) * 0.15
+    x += thud(60, sec, 0.09) * 0.5
+    return fade(norm(x, 0.4), 12)
+
+
+def water_exit():
+    # 물에서 나올 때: 물이 흘러내리는 짧은 소리 (들어갈 때보다 작게)
+    sec = 0.4
+    x = band(noise(sec), 400, 2400) * env_exp(sec, 0.1) * 0.7
+    x += thud(80, sec, 0.05) * 0.2
+    return fade(norm(x, 0.25), 10)
+
+
 def land(kind):
     x = step(kind, 0)
     x = np.concatenate([x, np.zeros(int(SR * 0.08))])
@@ -135,6 +161,10 @@ def make_sfx():
         for i in range(1, 4):
             s["step_%s_%d" % (kind, i)] = step(kind, i)
         s["land_" + kind] = land(kind)
+    for i in range(1, 4):
+        s["step_water_%d" % i] = water_step(i)
+    s["water_enter"] = water_enter()
+    s["water_exit"] = water_exit()
     s["jump"] = fade(norm(band(noise(0.18), 300, 2200) * env_swell(0.18, 0.4), 0.18))
 
     # 함정

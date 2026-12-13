@@ -37,6 +37,17 @@ public static class TentMeshLibrary
 
     private static Mesh cached;
 
+    /// <summary>
+    /// 젖혀 묶은 문 자락의 아래 모서리 위치 (천막 기준점 좌표). side = -1(왼쪽) 또는 +1(오른쪽).
+    /// 이 모서리는 땅에서 25cm 떠 있어서 받쳐 줄 나무 말뚝이 필요하다 (CampBuilder가 이 위치에 말뚝을 박는다).
+    /// 2026-12-13 테스트 지적 "천막의 천이 나무 받침도 없이 떠 있어": 말뚝 없이 천만 허공에 떠 있었다.
+    /// </summary>
+    public static Vector3 DoorFlapCorner(float side)
+    {
+        float coverX = HalfWidth * (1f - DoorFlapCover * 2f);
+        return new Vector3(side * coverX, 0.25f, HalfLength + 0.12f);
+    }
+
     public static Mesh GetTentCanvas()
     {
         if (cached != null)
@@ -147,10 +158,8 @@ public static class TentMeshLibrary
             return;
         }
         // 문 자락: 꼭대기에서 바닥 바깥쪽 일부까지만 덮는다. 아래쪽은 바깥으로 젖혀 묶었다 (조금 앞으로 나옴).
-        float coverX = HalfWidth * (1f - DoorFlapCover * 2f);
-        Vector3 tiedBack = new Vector3(0f, 0f, 0.12f);
-        Vector3 leftInner = new Vector3(-coverX, 0.25f, z) + tiedBack;
-        Vector3 rightInner = new Vector3(coverX, 0.25f, z) + tiedBack;
+        Vector3 leftInner = DoorFlapCorner(-1f);
+        Vector3 rightInner = DoorFlapCorner(1f);
         AddTriangleBothSides(vertices, outside, inside, top, left, leftInner, end);
         AddTriangleBothSides(vertices, outside, inside, top, rightInner, right, end);
     }

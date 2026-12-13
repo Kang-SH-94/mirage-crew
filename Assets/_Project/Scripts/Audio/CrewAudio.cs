@@ -80,8 +80,30 @@ public class CrewAudio : MonoBehaviour
         }
     }
 
+    // 물속에 있는 동안 물 구역(ShallowWaterZone)이 짧게 계속 알려 준다. 들어옴/나감 횟수로 세지 않는 이유는
+    // 순간이동·부활 뒤에도 상태가 깨지지 않게 하려는 것이다 (CLAUDE.md 트리거 규칙).
+    private float wadingUntilTime;
+    private bool wasWading;
+
+    /// <summary>물 구역이 "지금 물속을 걷는 중"이라고 알린다. 이 대원 자신의 소리에만 쓰인다.</summary>
+    public void NoteWading(float duration)
+    {
+        wadingUntilTime = Mathf.Max(wadingUntilTime, Time.time + duration);
+    }
+
+    private bool IsWading()
+    {
+        return Time.time < wadingUntilTime;
+    }
+
     private void Update()
     {
+        bool wading = IsWading();
+        if (wading != wasWading)
+        {
+            wasWading = wading;
+            AudioDirector.PlaySfx(wading ? SfxNames.WaterEnter : SfxNames.WaterExit, transform.position, jumpLandVolume * 0.8f);
+        }
         bool grounded = motion.IsGrounded;
         Vector3 position = transform.position;
 
@@ -136,8 +158,12 @@ public class CrewAudio : MonoBehaviour
             stepVolume * (sprinting ? sprintVolumeBoost : 1f));
     }
 
-    private static string StepName()
+    private string StepName()
     {
+        if (IsWading())
+        {
+            return SfxNames.StepWater;
+        }
         switch (AudioDirector.CurrentSurface)
         {
             case AudioDirector.Surface.Stone: return SfxNames.StepStone;
