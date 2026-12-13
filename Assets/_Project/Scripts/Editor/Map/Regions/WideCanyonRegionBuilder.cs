@@ -106,19 +106,31 @@ public static class WideCanyonRegionBuilder
             groundHeight = WideCanyonLayout.Height,
             look = RegionLightingSetup.CreateLook(RegionStyle.Canyon, materials),
         };
+        // 보물 자리 18곳 중 "떨어진 돈"은 5곳만 남긴다 (예전 11곳). 2026-12-13 테스트 지적: "맵에 뜬금없이 돈이 떨어져 있는 건 이상해".
+        // 돈은 "신기루 협곡을 탐험하러 왔다가 죽은 모험가의 유품"이다. 그래서 죽을 만한 곳에만 둔다 (MoneyRemainsSpots 표).
+        // 돈 자리가 아닌 나머지 자리는 예전처럼 원석·우상 조각을 번갈아 둔다. 빠진 돈 자리는 비운다 (돈은 상자에서도 얻는다).
         List<Vector3> treasurePositions = new List<Vector3>();
+        List<LootKind> treasureKindList = new List<LootKind>();
+        List<int> remainsTreasureNumbers = new List<int>(); // treasures 목록에서 유품 자리인 보물 번호
         for (int i = 0; i < lootSpots.Length; i++)
         {
+            LootKind kind = LootKindAt(i);
+            if (LootKindInfo.PaysGoldImmediately(kind) && !IsRemainsSpot(i))
+            {
+                continue; // 유품 자리가 아닌 돈 자리는 없앤다
+            }
+            if (LootKindInfo.PaysGoldImmediately(kind))
+            {
+                remainsTreasureNumbers.Add(treasurePositions.Count);
+            }
             treasurePositions.Add(Ground(lootSpots[i]));
+            treasureKindList.Add(kind);
         }
         treasurePositions.Add(towerTop); // 망루 꼭대기 (사다리를 올라야 한다)
-        LootKind[] kindCycle = { LootKind.OldCoins, LootKind.ExplorerPouch, LootKind.RoughGem, LootKind.OldCoins, LootKind.IdolFragment };
-        region.treasureKinds = new LootKind[treasurePositions.Count];
-        for (int i = 0; i < region.treasureKinds.Length; i++)
-        {
-            region.treasureKinds[i] = kindCycle[i % kindCycle.Length];
-        }
+        treasureKindList.Add(LootKind.RoughGem);
+        region.treasureKinds = treasureKindList.ToArray();
         region.treasures = RegionContentBuilder.BuildTreasures(root, materials, treasurePositions.ToArray(), region.treasureKinds);
+        BuildRemainsSites(root, region.treasures, remainsTreasureNumbers);
 
         region.traps = WideTrapMix.Build(root, m, trapPlans, false, WideCanyonLayout.DistanceFromPaths);
         region.fakeTrapSpots = RegionContentBuilder.CreateSpots(root, "FakeTrapSpot", new[]
@@ -304,6 +316,47 @@ public static class WideCanyonRegionBuilder
             WideCanyonLayout.BesidePath(WideCanyonLayout.EastLoopBranch, 1, 0.5f, 6f),
             WideCanyonLayout.BesidePath(WideCanyonLayout.EastLoopBranch, 4, 0.4f, 10f), // 개울 바닥 (돌아오는 길, 둑 아래)
         };
+    }
+
+    // 돈 자리 중 유품으로 남길 5곳 (LootSpots 번호): 죽을 만한 곳. 번호는 LootSpots() 주석 순서.
+    //   3  = 이빨 덫 앞 (함정에 당한 모험가: 함정 미끼를 겸한다)    6  = 아치 기둥 그늘 (바람 피하던 자리)
+    //   8  = 버려진 야영지 (야영하다 쓰러짐)                        13 = 숨은 공터로 가는 길 (막다른 길)
+    //   16 = 마른 개울 바닥 (돌아오는 길 둑 아래: 물이 쓸고 간 자리)
+    private static readonly int[] MoneyRemainsSpots = { 3, 6, 8, 13, 16 };
+
+    private static bool IsRemainsSpot(int lootIndex)
+    {
+        return System.Array.IndexOf(MoneyRemainsSpots, lootIndex) >= 0;
+    }
+
+    // 보물 번호별 종류. 돈 자리(유품)는 주머니(흩어진 소지품)와 동전(찢긴 배낭)을 번갈아, 나머지는 원석 둘에 우상 하나 비율로.
+    private static LootKind LootKindAt(int lootIndex)
+    {
+        int remainsNumber = System.Array.IndexOf(MoneyRemainsSpots, lootIndex);
+        if (remainsNumber >= 0)
+        {
+            return remainsNumber % 2 == 0 ? LootKind.ExplorerPouch : LootKind.OldCoins;
+        }
+        // 예전 돈 자리(없앤 자리)도 번호를 그대로 써서, 나머지 자리 배치는 예전과 같다 (예전 순환: 5칸).
+        // 2026-12-13 테스트 지적: 길 한가운데 똑바로 선 금빛 우상 조각이 뜬금없다. 여행 중 떨어뜨렸을 법한 것만
+        // 땅에 둔다 (동전, 주머니, 원석). 우상 조각처럼 큰 조각상은 상자·유적에서만 나온다 → 우상 자리는 원석으로.
+        LootKind[] oldCycle = { LootKind.OldCoins, LootKind.ExplorerPouch, LootKind.RoughGem, LootKind.OldCoins, LootKind.RoughGem };
+        return oldCycle[lootIndex % oldCycle.Length];
+    }
+
+    // 유품 자리마다 보물을 길 쪽으로 돌리고, 뒤쪽에 바위를 기대어 놓는다 (FallenExplorerRemainsBuilder).
+    private static void BuildRemainsSites(Transform root, TreasurePickup[] treasures, List<int> remainsTreasureNumbers)
+    {
+        Transform sites = new GameObject("RemainsSites").transform;
+        sites.SetParent(root, false);
+        for (int i = 0; i < remainsTreasureNumbers.Count; i++)
+        {
+            Transform treasure = treasures[remainsTreasureNumbers[i]].transform;
+            Vector3 position = treasure.position;
+            float yaw = WideCanyonLayout.YawTowardPath(new Vector2(position.x, position.z));
+            treasure.rotation = Quaternion.Euler(0f, yaw, 0f);
+            FallenExplorerRemainsBuilder.BuildShelter(sites, position, yaw, p => Ground(p).y, m);
+        }
     }
 
     private static void AddClearSpots(List<NatureDecorator.ClearSpot> list, Vector2[] spots, float radius)
