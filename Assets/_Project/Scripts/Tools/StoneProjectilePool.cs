@@ -23,6 +23,12 @@ public class StoneProjectilePool : MonoBehaviour
     [SerializeField, Tooltip("깨질 때 흩어지는 부스러기 색 (던지는 돌 색과 맞춘다)")]
     private Color shardColor = new Color(0.72f, 0.68f, 0.6f);
 
+    [SerializeField, Tooltip("깨질 때 흩어지는 부스러기 개수 (눈에 띄게 많이)")]
+    private int breakShardCount = 14;
+
+    [SerializeField, Tooltip("이 값보다 가파른 면(벽·천장)에 맞은 돌은 놓일 수 없어서 사라진다. 땅 면은 위쪽 방향 성분이 1, 수직 벽은 0")]
+    private float minRestNormalY = 0.4f;
+
     [SerializeField, Tooltip("다른 PC에서 '이 자리 돌을 주웠다'를 받았을 때, 이 거리 안의 떨어진 돌을 같은 돌로 본다 (미터)")]
     private float pickMatchRadius = 0.8f;
 
@@ -104,6 +110,11 @@ public class StoneProjectilePool : MonoBehaviour
             }
             else if (flights[i].resting && Time.time >= flights[i].hideTime)
             {
+                // 오래 둔 돌이 말없이 사라지면 어색하니 작은 먼지로 흩어진다
+                if (TrapImpactEffects.Instance != null)
+                {
+                    TrapImpactEffects.Instance.PlayDust(stones[i].position, 0.15f, 3);
+                }
                 flights[i].resting = false;
                 stones[i].gameObject.SetActive(false);
                 busyCount--;
@@ -125,18 +136,18 @@ public class StoneProjectilePool : MonoBehaviour
         float length = segment.magnitude;
         if (length > 0.0001f && Physics.Raycast(from, segment / length, out RaycastHit hit, length, groundMask, QueryTriggerInteraction.Ignore))
         {
-            Land(i, hit.point + hit.normal * 0.038f, true); // 돌 반지름(약 4cm)만큼 띄워 땅에 닿게 놓는다
+            Land(i, hit.point + hit.normal * 0.038f, true, hit.normal.y); // 돌 반지름(약 4cm)만큼 띄워 땅에 닿게 놓는다
             return;
         }
         stones[i].position = to;
         stones[i].Rotate(540f * deltaTime, 0f, 0f, Space.Self); // 빙글빙글
         if (flights[i].elapsed >= flights[i].maxSeconds)
         {
-            Land(i, to, false);
+            Land(i, to, false, 1f);
         }
     }
 
-    private void Land(int i, Vector3 point, bool struck)
+    private void Land(int i, Vector3 point, bool struck, float surfaceNormalY)
     {
         stones[i].position = point;
         flights[i].flying = false;
@@ -145,12 +156,25 @@ public class StoneProjectilePool : MonoBehaviour
         impact.y += flights[i].gravity * flights[i].elapsed;
         if (struck && MonsterRuleMath.StoneBreaks(impact.magnitude, flights[i].breakImpactSpeed))
         {
-            // 깨졌다: 작은 부스러기와 먼지, 딱 소리. 주울 돌은 남지 않는다.
-            AudioDirector.PlaySfx(SfxNames.StoneHit, point, 0.7f);
+            // 깨졌다: 부스러기와 먼지, 큰 소리. 주울 돌은 남지 않는다 (사용자 요청: 부서질 때 이펙트와 사운드로 알 수 있게).
+            AudioDirector.PlaySfx(SfxNames.StoneHit, point, 1f);
             if (TrapImpactEffects.Instance != null)
             {
-                TrapImpactEffects.Instance.PlayDebris(point, shardColor, 6);
-                TrapImpactEffects.Instance.PlayDust(point, 0.25f, 4);
+                TrapImpactEffects.Instance.PlayDebris(point, shardColor, breakShardCount);
+                TrapImpactEffects.Instance.PlayDust(point, 0.4f, 8);
+            }
+            HideStone(i);
+            return;
+        }
+        // 놓일 수 없는 돌은 그냥 두지 않고 사라진다 (테스트 지적 2026-12-13: 주울 수 없는 돌이 남아 있었다).
+        //   - 공중에서 시간이 다 된 돌: 어디에도 안 닿았으니 땅이 없다
+        //   - 벽·천장에 낮은 속도로 맞은 돌: 벽에 붙어 떠 있게 되고 줍기도 어렵다
+        if (!MonsterRuleMath.StoneCanRest(struck, surfaceNormalY, minRestNormalY))
+        {
+            AudioDirector.PlaySfx(SfxNames.StoneHit, point, 0.4f);
+            if (TrapImpactEffects.Instance != null)
+            {
+                TrapImpactEffects.Instance.PlayDust(point, 0.2f, 4);
             }
             HideStone(i);
             return;
