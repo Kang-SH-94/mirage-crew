@@ -461,17 +461,19 @@ public static class TestMapBuilder
 
     // 보물 종류: GetTreasurePositions 순서 7곳 + 바위 계단 위 2곳. 금액은 종류로 정해진다 (RewardRules).
     // 쉽게 갈 수 있는 곳은 싼 것, 위험하거나 먼 곳은 비싼 것.
+    // 2026-12-13 테스트 지적 ("돈이 뜬금없이 떨어져 있어"): 떨어진 돈(동전, 주머니)은 9곳 중 5곳 → 2곳으로 줄이고,
+    // 남긴 2곳은 "죽은 모험가의 유품 자리"로 만든다 (돈은 상자에서도 얻는다). 나머지는 원석·우상 조각.
     private static readonly LootKind[] TreasureKinds =
     {
-        LootKind.OldCoins,        // 캠프 근처
+        LootKind.RoughGem,        // 캠프 근처
         LootKind.IdolFragment,    // 언덕 꼭대기
         LootKind.RoughGem,        // 가시 발판 바로 옆
         LootKind.IdolFragment,    // 꺼지는 땅 너머
-        LootKind.ExplorerPouch,   // 다리 건너편
+        LootKind.ExplorerPouch,   // 다리 건너편: 다리를 건너다 변을 당한 모험가의 돌무덤 (유품)
         LootKind.RoughGem,        // 남서쪽 구석
-        LootKind.OldCoins,        // 북서쪽 숲 속
-        LootKind.ExplorerPouch,   // 바위 계단 2번째 위
-        LootKind.OldCoins,        // 바위 계단 3번째 위
+        LootKind.OldCoins,        // 북서쪽 숲 속: 길 잃고 쓰러진 모험가의 배낭 (유품)
+        LootKind.RoughGem,        // 바위 계단 2번째 위
+        LootKind.IdolFragment,    // 바위 계단 3번째 위
     };
 
     // 바위 계단 위를 뺀 보물 자리 (바위 위 보물은 바위를 만든 뒤 더한다). 높이는 땅 표면.
@@ -507,6 +509,15 @@ public static class TestMapBuilder
             GameObject treasure = CreateTreasureShape("Treasure_" + (i + 1), parent, materials, kind);
             // 놓는 방향을 자리마다 조금씩 돌려서 똑같은 모양이 반복돼 보이지 않게
             treasure.transform.SetPositionAndRotation(positions[i], Quaternion.Euler(0f, i * 73f, 0f));
+            if (LootKindInfo.PaysGoldImmediately(kind))
+            {
+                // 유품 자리: 유품이 캠프(길) 쪽을 보게 돌리고, 뒤쪽에 바위를 기대어 "바람을 피해 쓰러진 자리"로 만든다
+                Vector2 toCamp = TestMapLayout.CampCenter - new Vector2(positions[i].x, positions[i].z);
+                float yaw = Mathf.Atan2(toCamp.x, toCamp.y) * Mathf.Rad2Deg;
+                treasure.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+                FallenExplorerRemainsBuilder.BuildShelter(parent, positions[i], yaw,
+                    p => TestMapLayout.GetSurfaceHeight(p.x, p.y), materials);
+            }
             pickups[i] = treasure.GetComponent<TreasurePickup>(); // 번호와 서버 연결은 RewardSystemBuilder가 한다
         }
         return pickups;

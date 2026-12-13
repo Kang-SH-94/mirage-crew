@@ -1,8 +1,8 @@
 // =============================================================================
 // LootShapeBuilder.cs  (에디터 전용)
 // 역할: 땅에서 줍는 보물 네 종류의 모양을 만든다. 진짜 보물과 환각 속 가짜 보물이 이 함수 하나로 만들어진다.
-//         옛 동전       : 땅에 옆으로 쓰러진 작은 흙 항아리, 입구에서 쏟아진 동전 더미
-//         탐험가 주머니 : 부러진 지팡이 옆에 떨어진 가죽 주머니, 동전 두 닢이 흘러나옴
+//         옛 동전       : 죽은 모험가의 무너진 배낭(유품 A), 입구에서 쏟아진 동전 더미
+//         탐험가 주머니 : 모험가의 돌무덤과 모자 쓴 지팡이(유품 B), 앞에 놓인 가죽 주머니 (모양은 FallenExplorerRemainsBuilder)
 //         원석          : 땅 위에 따로 놓인 육각기둥 결정 다발 (바위·흙 받침 없음)
 //         우상 조각     : 땅 위에 똑바로 선 작은 금빛 조각상 (받침판·몸통·얼굴·눈·관이 보인다)
 // 읽기 규칙 (테스트 지적 "보물이 왜 돌이랑 합쳐져 있어?"): 보물은 한눈에 "줍는 물건"으로 보여야 한다.
@@ -76,41 +76,12 @@ public static class LootShapeBuilder
 
     private static void BuildOldCoins(Transform visual, Transform setting, TestMapMaterials m)
     {
-        // 땅 위에 옆으로 쓰러진 작은 흙 항아리 (길이 22cm). 입구가 앞(+Z)을 본다. 주워 가도 항아리는 남는다.
-        // 흙더미에 묻지 않는다 (보물이 흙과 합쳐져 보이면 안 된다): 몸통 반지름만큼 올려 땅에 얹는다.
-        Material clay = EditorAssetUtility.CreateOrLoadLitMaterial(MaterialFolder, "M_Map_Clay",
-            TestMapMaterials.HexColor("#9C6B4E"), 0.15f, null);
-        // 항아리 모양 (디테일 원칙): 둥근 배 + 잘록한 목 + 말린 입술 + 양 어깨 작은 손잡이 + 배를 두른 색 띠 + 금 간 자국.
-        // 옆으로 누워 있어 배가 땅에 닿고(중심 높이 = 배 반지름), 목·입구는 앞(+Z)을 본다.
-        Material clayDark = EditorAssetUtility.CreateOrLoadLitMaterial(MaterialFolder, "M_Map_ClayDark",
-            TestMapMaterials.HexColor("#6E4634"), 0.15f, null);
-        const float bellyRadius = 0.09f;
-        float axisY = bellyRadius - 0.004f; // 4mm는 땅에 눌려 앉는다
-        Mesh belly = NatureMeshLibrary.GetLumpySphere("Lumpy_PotBelly", 2, 0.015f, 41);
-        Place(setting, "PotBelly", belly, clay, new Vector3(0f, axisY, -0.14f), Vector3.zero, new Vector3(bellyRadius, bellyRadius, 0.105f));
-        // 목: 배 앞쪽에서 입구까지 (원기둥은 +Y로 서 있어 X축으로 90도 눕히면 +Z를 본다)
-        Mesh neck = RegionMeshKit.Cylinder(0.05f, 0.043f, 0.06f, 12);
-        Place(setting, "PotNeck", neck, clay, new Vector3(0f, axisY, -0.06f), new Vector3(90f, 0f, 0f), Vector3.one);
-        // 말린 입술: 고리 메시는 XY 평면에 누워 있어 그대로 두면 +Z(입구 쪽)를 본다
-        Mesh lip = ProceduralMeshLibrary.GetTorus("Torus_PotLip", 0.046f, 0.01f, 16, 6);
-        Place(setting, "PotLip", lip, clay, new Vector3(0f, axisY, 0f), Vector3.zero, Vector3.one);
-        // 입구 안쪽 어둠 (비어 있는 항아리 속)
-        Mesh hole = NatureMeshLibrary.GetLumpySphere("Lumpy_Gem", 0, 0f, 1);
-        Place(setting, "PotMouth", hole, m.trapHole, new Vector3(0f, axisY, -0.004f), Vector3.zero, new Vector3(0.038f, 0.038f, 0.008f));
-        // 어깨 손잡이 두 개: 배와 목 사이 양옆의 작은 고리 (고리 면이 Z축을 따라 세워지게 Y축으로 90도)
-        Mesh handle = ProceduralMeshLibrary.GetTorus("Torus_PotHandle", 0.022f, 0.006f, 12, 5);
-        Place(setting, "PotHandle", handle, clay, new Vector3(-0.06f, axisY + 0.03f, -0.07f), new Vector3(0f, 90f, 30f), Vector3.one);
-        Place(setting, "PotHandle", handle, clay, new Vector3(0.06f, axisY + 0.03f, -0.07f), new Vector3(0f, 90f, -30f), Vector3.one);
-        // 배를 두른 진한 색 띠 (그려 넣은 무늬). 배 가장 굵은 곳을 감싼다
-        Mesh band = ProceduralMeshLibrary.GetTorus("Torus_PotBand", bellyRadius * 0.995f, 0.004f, 24, 4);
-        Place(setting, "PotBand", band, clayDark, new Vector3(0f, axisY, -0.11f), Vector3.zero, Vector3.one);
-        // 금 간 자국: 배 윗면을 지나는 가는 어두운 선 두 줄
-        Mesh crack = ProceduralMeshLibrary.GetRoundedBox("RBox_PotCrack", new Vector3(0.004f, 0.003f, 0.06f), 0.001f, 1);
-        Place(setting, "PotCrack", crack, m.trapHole, new Vector3(0.02f, axisY + bellyRadius - 0.001f, -0.16f), new Vector3(0f, 20f, 0f), Vector3.one);
-        Place(setting, "PotCrack", crack, m.trapHole, new Vector3(0.035f, axisY + bellyRadius - 0.006f, -0.2f), new Vector3(10f, -35f, -20f), Vector3.one * 0.7f);
+        // 2026-12-13 테스트 지적: "맵에 뜬금없이 돈이 떨어져 있는 건 이상해". 항아리 대신 "죽은 모험가의 유품"으로 바꿨다.
+        // 받침(주워 가도 남는 것): 무너진 배낭 + 담요 말이 + 부서진 등불 + 모래에 덮인 모자 (FallenExplorerRemainsBuilder).
+        // 줍는 것(Visual): 배낭 입구에서 앞(+Z, 길 쪽)으로 쏟아진 동전. 금빛이라 유품과 확실히 구분된다.
+        FallenExplorerRemainsBuilder.BuildCollapsedPack(setting, m);
 
-        // 입구에서 앞으로 쏟아진 동전: 쌓인 세 닢 + 흩어진 다섯 닢 + 모로 선 한 닢. 금빛이라 흙·항아리와 확실히 다르다.
-        visual.localPosition = new Vector3(0f, 0.008f, 0.1f);
+        visual.localPosition = new Vector3(0f, 0.008f, 0.2f);
         Mesh coin = NatureMeshLibrary.GetTaperedCylinder("Taper_Coin", 0.045f, 0.045f, 0.012f, 12);
         Place(visual, "CoinStack", coin, m.treasure, new Vector3(-0.02f, 0f, 0f), new Vector3(0f, 0f, 0f), Vector3.one);
         Place(visual, "CoinStack", coin, m.treasure, new Vector3(-0.012f, 0.012f, 0.008f), new Vector3(0f, 30f, 0f), Vector3.one);
@@ -124,7 +95,7 @@ public static class LootShapeBuilder
         {
             Place(visual, "Coin", coin, m.treasure, spots[i], new Vector3(i * 3f - 6f, i * 47f, 4f - i * 2f), Vector3.one);
         }
-        // 항아리 입구에 기대 선 동전 한 닢 (모로 서 있어 멀리서도 "동전"으로 읽힌다)
+        // 모로 선 동전 한 닢 (멀리서도 "동전"으로 읽힌다)
         Place(visual, "CoinOnEdge", coin, m.treasure, new Vector3(0.02f, 0.04f, -0.07f), new Vector3(-20f, 25f, 80f), Vector3.one);
     }
 
@@ -132,13 +103,14 @@ public static class LootShapeBuilder
 
     private static void BuildExplorerPouch(Transform visual, Transform setting, TestMapMaterials m)
     {
-        // 부러진 지팡이: 땅에 누워 있다 (높이의 절반이 땅에 닿게). 길이 0.8m.
-        Mesh stick = NatureMeshLibrary.GetTaperedCylinder("Taper_WalkingStick", 0.025f, 0.02f, 0.8f, 8);
-        Place(setting, "BrokenStick", stick, m.bark, new Vector3(-0.35f, 0.02f, -0.2f), new Vector3(0f, 35f, 88f), Vector3.one);
+        // 돌무덤 + 꽂힌 지팡이 + 걸린 모자 (FallenExplorerRemainsBuilder): 먼저 왔다가 죽은 탐험가를 동료가 묻어 준 자리.
+        // 주머니는 무덤 앞 땅에 놓인 유품이다. 주워 가도 무덤은 남는다.
+        FallenExplorerRemainsBuilder.BuildCairn(setting, m);
 
         // 가죽 돈주머니: 끈으로 졸라맨 입구, 주름진 입구 천, 매듭과 늘어진 끈, 솔기, 덧댄 조각 (PouchBuilder).
         // 입구가 +X 쪽으로 기울어 그쪽으로 동전이 흘러나왔다.
-        PouchBuilder.Build(visual, "Pouch", Vector3.zero, 0.12f, -12f, LeatherMaterial(), m.plankDark, m.rope, m.tentCanvas);
+        visual.localPosition = new Vector3(-0.05f, 0f, 0.2f); // 무덤 앞 (+Z = 길 쪽)
+        PouchBuilder.Build(visual, "Pouch", Vector3.zero, 0.09f, -12f, LeatherMaterial(), m.plankDark, m.rope, m.tentCanvas);
 
         // 입구에서 흘러나온 동전: 땅에 납작하게 누운 세 닢 + 주머니에 기대 선 한 닢 (입구에서 멀어질수록 드문드문)
         Mesh coin = NatureMeshLibrary.GetTaperedCylinder("Taper_Coin", 0.045f, 0.045f, 0.012f, 12);
