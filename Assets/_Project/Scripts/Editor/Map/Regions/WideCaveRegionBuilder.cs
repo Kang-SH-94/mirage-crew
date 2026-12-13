@@ -112,12 +112,17 @@ public static class WideCaveRegionBuilder
         for (int h = 0; h < holes.Length; h++)
         {
             ceilings[h] = CaveTunnelKit.CeilingHeightAt(main, holeDistances[h]);
-            RegionMeshKit.LightShaft(root, holes[h], ceilings[h] - holes[h].y + 1.5f, h == 1 || h == 2 ? 2.2f : 1.4f);
-            kit.AddShaftMoss(root, holes[h], 11 + h);
-            kit.BuildHoleRim(root, holes[h], ceilings[h], 21 + h);
+            bool isExit = h == holes.Length - 1; // 나가는 구멍은 닫힌 굴뚝 (하늘이 안 보인다)
+            if (!isExit)
+            {
+                RegionMeshKit.LightShaft(root, holes[h], ceilings[h] - holes[h].y + 1.5f, h == 1 || h == 2 ? 2.2f : 1.4f);
+                kit.AddShaftMoss(root, holes[h], 11 + h);
+            }
+            kit.BuildHoleRim(root, holes[h], ceilings[h], 21 + h, isExit ? CaveShaftCap.ExitShaftHeight : 3.6f);
         }
+        CaveShaftCap.Build(root, exitHole, ceilings[holes.Length - 1], TestMapMaterials.CreateOrLoad(RegionStyle.Dungeon).cliffRock);
         kit.BuildHoleLadder(root, "EntranceLadder", main, EntranceHoleDistance, entranceHole, ceilings[0], false);
-        kit.BuildHoleLadder(root, "ExitLadder", main, ExitHoleDistance, exitHole, ceilings[3], true);
+        kit.BuildHoleLadder(root, "ExitLadder", main, ExitHoleDistance, exitHole, ceilings[3], true, CaveShaftCap.ExitShaftHeight - 0.5f - 0.4f);
 
         // 3) 보물·상자·유물 자리 (장식보다 먼저 정해 그 둘레를 비운다)
         List<Reserved> reserved = new List<Reserved>();
