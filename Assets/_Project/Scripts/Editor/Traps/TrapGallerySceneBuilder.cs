@@ -99,6 +99,7 @@ public static class TrapGallerySceneBuilder
         RewardSystemBuilder.Build(materials, world, player, hud, new TreasurePickup[0], new LootKind[0], sites);
         NetworkSetupBuilder.Build(hud);
         OptionsMenuBuilder.Build(hud);
+        player.AddComponent<InstantRespawn>(); // 테스트 전용 맵: 죽어도 그 자리에서 바로 부활
         HudStyle.ApplyFontToAll(hud);
 
         // 7) 자동 검사: 겹침, 메시 구멍
