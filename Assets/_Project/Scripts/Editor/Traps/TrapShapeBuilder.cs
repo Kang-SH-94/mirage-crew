@@ -421,9 +421,10 @@ public static class TrapShapeBuilder
             }
             case TrapTellStyle.Cave:
             {
-                // 작은 물방울: 젖은 바닥 돌보다 살짝 밝을 뿐인 납작한 알갱이 (1.5cm, 빛나지 않는 바위 재질)
+                // 작은 물방울: 늪 거품(사용자가 "괜찮다"고 한 정도)과 비슷하게 보이도록 2cm, 젖은 돌보다 살짝 밝은 먼지색
+                // (사용자 2026-12-13: 너무 어둡게 하니 안 보인다. 빛나는 밝은 색은 아니다)
                 Mesh drop = NatureMeshLibrary.GetLumpySphere("Lumpy_TellDrop", 1, 0.1f, 884);
-                return CreatePart("TellDrop", group, drop, materials.cliffRock, local, spin, new Vector3(0.016f, 0.006f, 0.014f));
+                return CreatePart("TellDrop", group, drop, materials.path, local, spin, new Vector3(0.022f, 0.008f, 0.019f));
             }
             case TrapTellStyle.Salt:
             {
@@ -439,13 +440,13 @@ public static class TrapShapeBuilder
             }
             case TrapTellStyle.Mine:
             {
-                // 못 머리: 두 개만 (홀수 번째는 건너뜀). 어두운 쇠 재질이라 옅게만 비친다 (지름 1cm)
+                // 못 머리: 두 개만 (홀수 번째는 건너뜀). 늪 거품과 비슷하게 보이도록 지름 1.4cm, 밝은 회색 돌 재질 (번쩍이지는 않게)
                 if (index % 2 == 1)
                 {
                     return null;
                 }
                 Mesh head = NatureMeshLibrary.GetLumpySphere("Lumpy_TellNail", 0, 0.05f, 886);
-                return CreatePart("TellNail", group, head, materials.trapDart, local, spin, new Vector3(0.011f, 0.005f, 0.011f));
+                return CreatePart("TellNail", group, head, materials.boulder, local, spin, new Vector3(0.015f, 0.006f, 0.015f));
             }
             default:
                 return null; // Stone은 위에서 줄 토막으로 따로 만든다
