@@ -15,6 +15,7 @@
 //   - 이미 만들어진 머티리얼은 다시 만들지 않는다. 색을 코드대로 되돌리려면 Art/Materials/Map/<지역> 폴더를 지운다.
 //     (예전 파스텔 머티리얼이 쓰이지 않도록 폴더를 지역별로 새로 나눴다)
 // =============================================================================
+using UnityEditor;
 using UnityEngine;
 
 /// <summary>
@@ -130,6 +131,11 @@ public class TestMapMaterials
             treasure = Plain(folder, "M_Map_Treasure", Hex("#C9A659"), 0.6f),
         };
 
+        // 땅 잔무늬: 가까이서 땅이 밋밋하지 않게. 함정 덮개도 같은 무늬를 써서 땅과 이어져 보이게 한다.
+        ApplyGroundDetail(m.grass, DetailScaleFor(region, 1f));
+        ApplyGroundDetail(m.path, DetailScaleFor(region, 0.8f));
+        ApplyGroundDetail(m.trapCover, DetailScaleFor(region, 1f));
+
         // 풀잎은 얇은 판이라 뒷면도 그려야 한다. URP Lit의 Render Face(렌더 면): 0 = 양면
         m.grassTuft.SetFloat("_Cull", 0f);
         // 잎·솔잎 덩어리도 양면: 나무 밑에서 올려다보거나 머리가 잎 속에 들어가도 잎이 사라지지 않게
@@ -148,6 +154,48 @@ public class TestMapMaterials
         m.treasure.SetFloat("_Metallic", 0.7f);
 
         return m;
+    }
+
+    // 땅 4m에 사진이 한 번 반복되니, 잔무늬는 한 칸을 12번 잘게 반복해 약 33cm마다 반복되게 한다.
+    // 가까이서 알갱이·금이 보이고, 멀리서는 밉맵이 평균 회색으로 지워 줘서 반복 무늬가 안 보인다.
+    private const float GroundDetailTiling = 12f;
+
+    // 지역별 세기: 소금 평원과 던전 돌바닥은 원래 매끈한 바닥이라 잔무늬를 약하게 (눈 피로·분위기)
+    private static float DetailScaleFor(RegionStyle region, float baseScale)
+    {
+        switch (region)
+        {
+            case RegionStyle.SaltFlats:
+            case RegionStyle.Dungeon:
+                return baseScale * 0.6f;
+            default:
+                return baseScale;
+        }
+    }
+
+    /// <summary>
+    /// 머티리얼에 땅 잔무늬(Detail Albedo)를 건다. 이미 만들어 둔 머티리얼에도 매번 걸어서(바뀐 값만 저장),
+    /// 예전 맵으로 만든 머티리얼도 새 무늬가 반영된다.
+    /// </summary>
+    private static void ApplyGroundDetail(Material material, float scale)
+    {
+        if (material == null)
+        {
+            return;
+        }
+        Texture2D detail = ProceduralTextureLibrary.GetGroundDetail();
+        bool changed = material.GetTexture("_DetailAlbedoMap") != detail
+                       || !Mathf.Approximately(material.GetFloat("_DetailAlbedoMapScale"), scale);
+        if (!changed)
+        {
+            return;
+        }
+        material.SetTexture("_DetailAlbedoMap", detail);
+        material.SetTextureScale("_DetailAlbedoMap", new Vector2(GroundDetailTiling, GroundDetailTiling));
+        material.SetFloat("_DetailAlbedoMapScale", scale);
+        material.EnableKeyword("_DETAIL_MULX2"); // 디테일 맵을 쓰겠다고 셰이더에 알려야 반영된다
+        EditorUtility.SetDirty(material);
+        AssetDatabase.SaveAssetIfDirty(material);
     }
 
     private static Material Photo(string folder, string name, string textureSet, Color tint, float smoothness, float tiling, float normalStrength)
