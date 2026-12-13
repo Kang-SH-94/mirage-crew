@@ -12,6 +12,7 @@
 // =============================================================================
 using System;
 using Unity.Scripting.LifecycleManagement;
+using UnityEngine;
 using UnityEngine.InputSystem;
 
 // [AutoStaticsCleanup] + partial: Play를 누를 때마다 static 값을 처음 상태로 되돌린다. (Localization.cs 설명 참고)
@@ -30,6 +31,18 @@ public static partial class GameplayInputGate
     /// (예: 키 바꾸기에서 Esc = "취소"이므로 그동안 메뉴가 닫히면 안 된다)
     /// </summary>
     public static bool EscapeKeyBlocked { get; set; }
+
+    // Esc로 다른 창(가방·보급 상자·지도)을 닫은 프레임 번호. 같은 프레임에 옵션 메뉴가 열리지 않게 한다 (-1 = 없음).
+    private static int escapeUsedFrame = -1;
+
+    /// <summary>이번 프레임의 Esc를 창 닫기에 썼다고 남긴다 (GameplayPanel이 부른다).</summary>
+    public static void MarkEscapeUsedThisFrame()
+    {
+        escapeUsedFrame = Time.frameCount;
+    }
+
+    /// <summary>이번 프레임의 Esc를 다른 창이 이미 썼나.</summary>
+    public static bool WasEscapeUsedThisFrame => escapeUsedFrame == Time.frameCount;
 
     public static void SetMenuOpen(bool isOpen)
     {
