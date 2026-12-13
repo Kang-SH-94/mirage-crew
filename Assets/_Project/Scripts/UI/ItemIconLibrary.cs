@@ -66,6 +66,8 @@ public static partial class ItemIconLibrary
             case ItemKind.ForgedMarker: DrawMarker(pixels); break;
             case ItemKind.TruthPowder: DrawPowder(pixels); break;
             case ItemKind.PickpocketGloves: DrawGloves(pixels); break;
+            case ItemKind.RelicMask: DrawRelicMask(pixels); break;
+            case ItemKind.RelicStarDisc: DrawRelicDisc(pixels); break;
             default: Box(pixels, 32f, 32f, 20f, 20f, 4f, StoneDark); break;
         }
         Texture2D texture = new Texture2D(Size, Size, TextureFormat.RGBA32, false);
@@ -166,6 +168,35 @@ public static partial class ItemIconLibrary
         Box(p, 32f, 25f, 2.5f, 5f, 1f, GoldDark);           // 코
         Box(p, 32f, 17f, 7f, 2f, 1f, Outline);              // 입
         RotatedBox(p, 46f, 14f, 9f, 6f, 0.5f, Outline);     // 깨진 모서리
+    }
+
+    // 작은 유물: 푸르게 녹슨 청동 가면. 갸름한 얼굴 판 + 눈구멍 + 이마의 뾰족한 관
+    private static void DrawRelicMask(Color[] p)
+    {
+        Box(p, 32f, 28f, 14f, 21f, 7f, Outline);
+        Box(p, 32f, 28f, 12.5f, 19.5f, 6f, Gem);            // 얼굴 판 (청록 녹)
+        Box(p, 32f, 50f, 3f, 8f, 1f, Outline);              // 이마 관 (가운데)
+        Box(p, 32f, 50f, 1.8f, 6.5f, 1f, Gold);
+        Box(p, 24f, 46f, 2.5f, 6f, 1f, GoldDark);           // 관 (양옆)
+        Box(p, 40f, 46f, 2.5f, 6f, 1f, GoldDark);
+        Box(p, 26f, 32f, 4f, 2.5f, 1f, Outline);            // 눈구멍
+        Box(p, 38f, 32f, 4f, 2.5f, 1f, Outline);
+        Box(p, 32f, 15f, 2f, 5f, 1f, GoldDark);             // 긴 턱
+        RotatedBox(p, 42f, 14f, 6f, 4f, 0.5f, Outline);     // 금 간 자국
+    }
+
+    // 작은 유물: 속이 뚫린 별자리 천문 고리 (금 테두리 + 가운데 구멍 + 눈금 점)
+    private static void DrawRelicDisc(Color[] p)
+    {
+        Ellipse(p, 32f, 32f, 24f, 24f, Outline);
+        Ellipse(p, 32f, 32f, 22.5f, 22.5f, Gold);
+        Ellipse(p, 32f, 32f, 14f, 14f, Outline);
+        Ellipse(p, 32f, 32f, 12.5f, 12.5f, new Color(0f, 0f, 0f, 0f)); // 가운데 뚫린 곳
+        Box(p, 32f, 50f, 1.5f, 3f, 0f, GoldDark);           // 눈금 (위, 아래, 양옆)
+        Box(p, 32f, 14f, 1.5f, 3f, 0f, GoldDark);
+        Box(p, 14f, 32f, 3f, 1.5f, 0f, GoldDark);
+        Box(p, 50f, 32f, 3f, 1.5f, 0f, GoldDark);
+        Box(p, 32f, 32f, 1.2f, 20f, 0f, GoldDark);          // 가로지르는 가는 막대
     }
 
     private static void DrawBandage(Color[] p)

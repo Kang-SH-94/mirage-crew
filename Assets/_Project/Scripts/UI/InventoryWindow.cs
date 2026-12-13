@@ -184,8 +184,18 @@ public class InventoryWindow : GameplayPanel
                 list += (list.Length > 0 ? ", " : string.Empty) + PlayerInventory.GetItemName(kind) + " x" + count;
             }
         }
+        // 작은 유물도 보물 칸을 차지하므로 같이 적는다 (이름 옆 개수만. 바치는 법은 아래 유물 줄의 [사용]).
+        for (int i = ItemKindInfo.FirstRelic; i <= ItemKindInfo.LastRelic; i++)
+        {
+            ItemKind kind = (ItemKind)i;
+            int count = data.GetCount(kind);
+            if (count > 0)
+            {
+                list += (list.Length > 0 ? ", " : string.Empty) + PlayerInventory.GetItemName(kind) + " x" + count;
+            }
+        }
         lootText.text = list.Length > 0
-            ? string.Format(Localization.Get("loot.bagFormat"), data.GetLootTotal(), data.LootCapacity, list)
+            ? string.Format(Localization.Get("loot.bagFormat"), data.GetSackTotal(), data.LootCapacity, list)
             : string.Format(Localization.Get("loot.bagEmpty"), data.LootCapacity);
     }
 
@@ -220,6 +230,10 @@ public class InventoryWindow : GameplayPanel
                     case ItemKind.LanternOil:
                     case ItemKind.OilCan:
                         needed = lanternFuel == null || !lanternFuel.IsFull;
+                        break;
+                    case ItemKind.RelicMask:
+                    case ItemKind.RelicStarDisc:
+                        needed = true; // 야영지 밖이면 눌렀을 때 안내가 뜬다 (ItemUser)
                         break;
                     default: // 심리전 도구는 언제든 쓸 수 있다 (쓸지 말지가 판단이다)
                         needed = true;

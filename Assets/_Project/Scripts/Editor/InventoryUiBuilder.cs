@@ -32,6 +32,7 @@ public static class InventoryUiBuilder
     {
         ItemKind.LanternOil, ItemKind.OilCan, ItemKind.Bandage, ItemKind.Stone, ItemKind.WoodPiece,
         ItemKind.Flare, ItemKind.ForgedMarker, ItemKind.TruthPowder, ItemKind.PickpocketGloves,
+        ItemKind.RelicMask, ItemKind.RelicStarDisc, // 작은 유물: [사용] = 야영지에서 꺼내 바친다
     };
     private static readonly ItemKind[] SoldKinds =
     {
@@ -270,7 +271,8 @@ public static class InventoryUiBuilder
 
             Button useButton = null;
             if (kind == ItemKind.LanternOil || kind == ItemKind.OilCan || kind == ItemKind.Bandage
-                || kind == ItemKind.Flare || kind == ItemKind.ForgedMarker || kind == ItemKind.TruthPowder)
+                || kind == ItemKind.Flare || kind == ItemKind.ForgedMarker || kind == ItemKind.TruthPowder
+                || ItemKindInfo.IsRelic(kind))
             {
                 useButton = MakeButton("Use", row.transform, "inventory.use", AccentButtonColor, new Vector2(1f, 0.5f), new Vector2(-24f, 0f), new Vector2(170f, 60f));
             }

@@ -133,6 +133,8 @@ public class PlayerInventory : MonoBehaviour
             case ItemKind.RoughGem: return new Color(0.35f, 0.62f, 0.62f);
             case ItemKind.IdolFragment: return new Color(0.78f, 0.58f, 0.30f);
             case ItemKind.LanternOil: return new Color(0.80f, 0.52f, 0.26f);
+            case ItemKind.RelicMask:
+            case ItemKind.RelicStarDisc: return new Color(0.82f, 0.62f, 0.30f); // 유물 카드와 같은 금빛
             default: return new Color(0.55f, 0.50f, 0.44f);
         }
     }
