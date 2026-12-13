@@ -13,7 +13,7 @@ public static class SfxNames
     public const string StepDirt = "step_dirt";
     public const string StepStone = "step_stone";
     public const string StepWet = "step_wet";
-    public const int StepVariants = 3;
+    public const int StepVariants = 5;
 
     public const string LandDirt = "land_dirt";
     public const string LandStone = "land_stone";

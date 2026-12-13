@@ -94,6 +94,8 @@ public static class WideCanyonRegionBuilder
         Transform nature = new GameObject("Nature").transform;
         nature.SetParent(root, false);
         BuildNature(nature, clear, mapSeed);
+        // 가장자리 능선 발치의 무너진 돌무더기 (BorderRidgeShape 시안: 곧은 벽 대신 자연 능선)
+        BorderRidgeShape.BuildFootScree(nature, WideCanyonLayout.Height, WideCanyonLayout.BorderStart, WideCanyonLayout.HalfSize - 3f, m.boulder, mapSeed.Stream("canyon/borderScree"));
         BuildWashPebbles(nature, mapSeed.Stream("canyon/wash"), clear);
 
         // ---- 보물·함정·환각 자리 ----
@@ -210,44 +212,9 @@ public static class WideCanyonRegionBuilder
             for (int cx = 0; cx < chunks; cx++)
             {
                 float startX = -half + cx * size, startZ = -half + cz * size;
-                List<Vector3> vertices = new List<Vector3>();
-                List<Vector3> normals = new List<Vector3>();
-                List<Vector2> uvs = new List<Vector2>();
-                for (int iz = 0; iz <= cells; iz++)
-                {
-                    for (int ix = 0; ix <= cells; ix++)
-                    {
-                        float x = startX + ix * step, z = startZ + iz * step;
-                        vertices.Add(new Vector3(x - startX, WideCanyonLayout.Height(x, z), z - startZ));
-                        normals.Add(NormalAt(x, z));
-                        uvs.Add(new Vector2(x, z) * 0.25f); // 4m에 한 번 (월드 기준이라 조각끼리 무늬가 이어진다)
-                    }
-                }
-                List<int>[] triangles = { new List<int>(), new List<int>(), new List<int>() };
-                for (int iz = 0; iz < cells; iz++)
-                {
-                    for (int ix = 0; ix < cells; ix++)
-                    {
-                        int i00 = iz * (cells + 1) + ix, i10 = i00 + 1, i01 = i00 + cells + 1, i11 = i01 + 1;
-                        float x = startX + (ix + 0.5f) * step, z = startZ + (iz + 0.5f) * step;
-                        List<int> target = triangles[SurfaceKind(x, z)];
-                        // 위에서 봤을 때 시계 방향 = 앞면이 위를 본다
-                        target.Add(i00); target.Add(i11); target.Add(i10);
-                        target.Add(i00); target.Add(i01); target.Add(i11);
-                    }
-                }
-                Mesh mesh = new Mesh { name = "WideCanyon_Ground_" + cx + "_" + cz };
-                mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32; // 2601개 점이라 기본(16비트)으로도 되지만 안전하게
-                mesh.SetVertices(vertices);
-                mesh.SetNormals(normals);
-                mesh.SetUVs(0, uvs);
-                mesh.subMeshCount = 3;
-                for (int s = 0; s < 3; s++)
-                {
-                    mesh.SetTriangles(triangles[s], s);
-                }
-                mesh.RecalculateTangents();
-                mesh.RecalculateBounds();
+                // 재질 경계는 칸 모양이 아니라 구불구불한 선으로 자른다 (GroundSurfaceClip, 테스트 지적: "너무 직사각형 형태의 마감")
+                Mesh mesh = GroundSurfaceClip.BuildChunk("WideCanyon_Ground_" + cx + "_" + cz, startX, startZ, cells, step, 3,
+                    WideCanyonLayout.Height, NormalAt, SurfaceLayers, 0.25f); // UV: 4m에 한 번
                 mesh = RegionMeshKit.SaveMesh(mesh);
 
                 GameObject chunk = RegionMeshKit.Place("Chunk_" + cx + "_" + cz, ground, mesh, m.grass,
@@ -258,17 +225,26 @@ public static class WideCanyonRegionBuilder
         }
     }
 
-    // 0 = 풀밭, 1 = 흙길·마른 개울 바닥, 2 = 가파른 바위 (메사 옆면, 가장자리 능선)
-    private static int SurfaceKind(float x, float z)
+    // 0 = 풀밭, 1 = 흙길·마른 개울 바닥, 2 = 가파른 바위 (메사 옆면, 가장자리 능선).
+    // 앞의 층이 먼저 이긴다: 가파른 곳은 길 위라도 바위. 값이 0보다 크면 그 재질이고, 잡음으로 경계선이 구불거린다.
+    private static readonly GroundSurfaceClip.Layer[] SurfaceLayers =
     {
-        Vector3 normal = NormalAt(x, z);
-        if (normal.y < 0.72f) // 약 44도보다 가파르면 바위
-        {
-            return 2;
-        }
-        bool onPath = WideCanyonLayout.DistanceFromPaths(x, z) < WideCanyonLayout.PathHalfWidth;
-        bool washFloor = Mathf.Abs(z - WideCanyonLayout.WashCenterZ(x)) < WideCanyonLayout.WashFloorHalfWidth + 1f;
-        return onPath || washFloor ? 1 : 0;
+        new GroundSurfaceClip.Layer(2, RockField),
+        new GroundSurfaceClip.Layer(1, TrailField),
+    };
+
+    // 약 44도(법선 y 0.72)보다 가파르면 바위. 기울기 차이를 미터 단위쯤으로 키워(x8) 잡음과 섞는다
+    private static float RockField(float x, float z)
+    {
+        return (0.72f - NormalAt(x, z).y) * 8f + GroundSurfaceClip.EdgeNoise(x, z, 41.3f) * 0.35f;
+    }
+
+    // 흙길: 길 폭 안 + 마른 개울 바닥. 가장자리는 ±1m쯤 들쭉날쭉 (밟혀 넓어진 곳, 풀이 먹어 들어온 곳)
+    private static float TrailField(float x, float z)
+    {
+        float path = WideCanyonLayout.PathHalfWidth - WideCanyonLayout.DistanceFromPaths(x, z);
+        float wash = WideCanyonLayout.WashFloorHalfWidth + 1f - Mathf.Abs(z - WideCanyonLayout.WashCenterZ(x));
+        return Mathf.Max(path, wash) + GroundSurfaceClip.EdgeNoise(x, z, 7.9f) * 0.6f;
     }
 
     private static Vector3 NormalAt(float x, float z)

@@ -32,7 +32,7 @@ public class WoodPiecePickup : Interactable
         if (inventory != null && inventory.TryAdd(ItemKind.WoodPiece, amount, out int added))
         {
             inventory.ShowPickupCard(PlayerInventory.GetItemName(ItemKind.WoodPiece) + " +" + added,
-                Localization.Get("item.3.desc"), PlayerInventory.GetItemColor(ItemKind.WoodPiece)); // 이름·설명 카드 + 소리
+                Localization.Get("item.3.desc"), PlayerInventory.GetItemColor(ItemKind.WoodPiece), ItemKind.WoodPiece); // 이름·설명 카드 + 소리
             gameObject.SetActive(false); // 풀·재사용 대상이 아닌 일회용 물체라 끄면 끝이다
         }
         who.FinishInteraction(this);

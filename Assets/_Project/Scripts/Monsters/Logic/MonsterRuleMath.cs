@@ -73,6 +73,24 @@ public static class MonsterRuleMath
     }
 
     /// <summary>
+    /// 다시 노릴 때 불(화로)로 갈지 랜턴으로 갈지. 기본은 화로 쪽이고, 랜턴이 화로보다 margin(미터)보다 더 가까울 때만 랜턴으로 간다.
+    /// 사용자 결정 (2026-12-13): "가까운 곳으로 가되, 거리 차이가 크지 않으면 화로로 우선" (난이도 조절용 여유값).
+    /// 화로나 랜턴 중 하나만 있으면 있는 쪽으로 간다 (없는 쪽은 음수 거리로 넘긴다).
+    /// </summary>
+    public static bool LightEatersPrefersFire(float fireDistance, float lanternDistance, float margin)
+    {
+        if (fireDistance < 0f)
+        {
+            return false; // 켜진 화로가 없다
+        }
+        if (lanternDistance < 0f)
+        {
+            return true; // 노릴 랜턴이 없다
+        }
+        return !(lanternDistance + margin < fireDistance);
+    }
+
+    /// <summary>
     /// 여우가 이 사람을 노려도 되는지: 주머니에 골드가 있어야 한다 (테스트 지적: 골드 0인데 훔치는 동작·소리가 났다).
     /// </summary>
     public static bool FoxMayTarget(int pocket)
@@ -308,5 +326,21 @@ public static class MonsterRuleMath
         }
         float ratio = System.Math.Max(0f, (legLength - drop) / legLength);
         return (float)(System.Math.Acos(System.Math.Min(1f, ratio)) * 180.0 / System.Math.PI);
+    }
+
+    /// <summary>
+    /// 돌이 면에 부딪힌 뒤의 속도. 면에 수직인 성분은 뒤집고 restitution만큼만 남기고(튀어 오름),
+    /// 면을 따라 미끄러지는 성분은 tangentKeep만큼 남긴다(마찰). normal은 부딪힌 면의 바깥 방향(길이 1).
+    /// </summary>
+    public static Vector3 StoneBounceVelocity(Vector3 incoming, Vector3 normal, float restitution, float tangentKeep)
+    {
+        float intoSurface = Vector3.Dot(incoming, normal);
+        if (intoSurface >= 0f)
+        {
+            return incoming; // 면에서 멀어지는 중이면 그대로
+        }
+        Vector3 normalPart = normal * intoSurface;
+        Vector3 tangentPart = incoming - normalPart;
+        return tangentPart * tangentKeep - normalPart * restitution;
     }
 }

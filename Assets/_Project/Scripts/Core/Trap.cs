@@ -116,6 +116,7 @@ public class Trap : MonoBehaviour
         WaitingForImpact,  // 발동했고, 맞는 순간을 기다리는 중
         Holding,           // 올가미에 매달아 둔 중
         WaitingForLanding, // 떨어지는 중. 땅에 닿는 순간을 기다린다
+        Striking,          // 맞는 구역이 위험한 동안 (벽 창이 나와 있는 시간). 구역에 들어온 사람이 맞는다
         Sprung,            // 끝남. 다시 장전을 기다리는 중
     }
 
@@ -131,6 +132,8 @@ public class Trap : MonoBehaviour
     private float impactTime;
     private float rearmTime;
     private float landingStartTime;
+    private float strikeEndTime;
+    private Vector3 strikeImpactPoint;
 
     // 떨어지기 시작하고 이 시간 안에는 착지로 치지 않는다 (밟은 순간에는 아직 땅에 서 있으므로).
     private const float MinFallTime = 0.12f;
@@ -224,6 +227,17 @@ public class Trap : MonoBehaviour
             UpdateWaitingForLanding();
             return;
         }
+
+        if (state == TrapState.Striking)
+        {
+            // 창이 나와 있는 동안 구역에 새로 들어온 사람도 맞는다 (이미 맞은 사람은 한 번만)
+            HitEveryoneInStrikeZone(strikeImpactPoint);
+            if (Time.time >= strikeEndTime)
+            {
+                FinishSprung();
+            }
+            return;
+        }
         if (state == TrapState.Sprung && Time.time >= rearmTime && !IsVictimNearby())
         {
             Rearm();
@@ -239,8 +253,16 @@ public class Trap : MonoBehaviour
         // 맞는 구역을 쓰는 함정(벽 창, 굴러오는 바위, 포자 버섯): 밟은 사람이 아니라 구역 안 사람 모두가 맞는다.
         if (motion != null && motion.UsesStrikeZone)
         {
+            strikeHitCount = 0; // 이번 발동에서 맞은 사람 목록을 비운다
             HitEveryoneInStrikeZone(impactPoint);
             PlayImpactEffects(impactPoint);
+            if (motion.StrikeWindow > 0f)
+            {
+                strikeImpactPoint = impactPoint;
+                strikeEndTime = Time.time + motion.StrikeWindow;
+                state = TrapState.Striking;
+                return; // Update가 계속 돌아야 하므로 enabled는 그대로 둔다
+            }
             FinishSprung();
             return;
         }
@@ -373,31 +395,32 @@ public class Trap : MonoBehaviour
 
     // 맞는 구역 검사에 쓰는 칸. 미리 만들어 두고 돌려 쓴다 (발동할 때마다 새 배열을 만들지 않게).
     private static readonly Collider[] ZoneHits = new Collider[16];
-    private static readonly PlayerHealth[] ZoneVictims = new PlayerHealth[16];
+    // 이번 발동에서 이미 맞은 사람. 구역이 한동안 위험한 함정(벽 창)에서 같은 사람이 매 프레임 맞지 않게 한다.
+    private readonly PlayerHealth[] strikeHitList = new PlayerHealth[8];
+    private int strikeHitCount;
 
-    // 구역(상자) 안의 살아 있는 플레이어 모두에게 피해. 한 사람이 충돌체를 여러 개 가져도 한 번만 맞는다.
+    // 구역(상자) 안의 살아 있는 플레이어 모두에게 피해. 한 사람이 충돌체를 여러 개 가져도, 한 번 발동에 한 번만 맞는다.
     // 나중에 멀티플레이에서는 이 판단을 서버(방장 PC)만 한다 (Trap = 서버가 판단할 부분).
     private void HitEveryoneInStrikeZone(Vector3 impactPoint)
     {
         motion.GetStrikeZone(out Vector3 center, out Vector3 halfExtents, out Quaternion rotation);
         int count = Physics.OverlapBoxNonAlloc(center, halfExtents, ZoneHits, rotation,
             Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-        int victimCount = 0;
         for (int i = 0; i < count; i++)
         {
             if (!ZoneHits[i].TryGetComponent(out PlayerHealth health) || health.IsDead
-                || System.Array.IndexOf(ZoneVictims, health, 0, victimCount) >= 0)
+                || System.Array.IndexOf(strikeHitList, health, 0, strikeHitCount) >= 0
+                || strikeHitCount >= strikeHitList.Length)
             {
                 continue;
             }
-            ZoneVictims[victimCount++] = health;
+            strikeHitList[strikeHitCount++] = health;
             ZoneHits[i].TryGetComponent(out PlayerMovement movement);
             Bounds bounds = ZoneHits[i].bounds;
             HitPlayer(health, movement, new Vector3(bounds.center.x, bounds.min.y, bounds.center.z), impactPoint);
         }
-        // 다음 검사 때 지난 사람이 남아 있지 않게 비운다 (참조를 쥐고 있지 않게)
+        // 다음 검사 때 지난 충돌체가 남아 있지 않게 비운다 (참조를 쥐고 있지 않게)
         System.Array.Clear(ZoneHits, 0, count);
-        System.Array.Clear(ZoneVictims, 0, victimCount);
     }
 
     // 매개변수 이름이 필드(victimHealth 등)와 같으면 이 함수 안에서는 매개변수가 우선한다. 구역 함정은 여러 명을 차례로 넘긴다.

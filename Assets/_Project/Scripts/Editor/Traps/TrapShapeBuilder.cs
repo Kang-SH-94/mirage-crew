@@ -277,6 +277,46 @@ public static class TrapShapeBuilder
     }
 
     /// <summary>
+    /// 함정과 둘레 바위(입구·둥지)를 다 놓은 뒤 부른다: 바위·벽 같은 단단한 물체 속으로 들어간 풀줄기를 뺀다.
+    /// 왜: 풀줄기 덮개는 함정을 만들 때 한 번에 만들어져서, 나중에 놓인 바위를 모른다 (바위가 풀 사이로 뚫고 나옴, 테스트 지적).
+    /// 땅(Terrain/Ground)과 함정 자신은 건너뛴다. 맵 만들 때만 도는 에디터 도구다.
+    /// </summary>
+    public static void TrimStalksAgainstSolids(GameObject trapShape)
+    {
+        Physics.SyncTransforms();
+        MeshFilter[] filters = trapShape.GetComponentsInChildren<MeshFilter>(true);
+        Collider[] buffer = new Collider[16];
+        for (int f = 0; f < filters.Length; f++)
+        {
+            if (filters[f].name != "LyingStalks" || filters[f].sharedMesh == null)
+            {
+                continue;
+            }
+            Transform patch = filters[f].transform;
+            // 같은 맵을 다시 만들어도 같은 이름이 되도록 자리(0.1m 단위)로 이름 짓는다. 이름이 같으면 파일 내용만 바뀐다.
+            string meshName = "StalksTrim_" + Mathf.RoundToInt(patch.position.x * 10f) + "_" + Mathf.RoundToInt(patch.position.z * 10f) + "_" + f;
+            Mesh trimmed = NatureMeshLibrary.TrimStalkPatch(filters[f].sharedMesh, meshName, localPoint =>
+            {
+                Vector3 world = patch.TransformPoint(localPoint);
+                // 줄기 두께만큼 여유(2cm)를 두고 겹치는 충돌체를 본다
+                int count = Physics.OverlapSphereNonAlloc(world, 0.02f, buffer, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < count; i++)
+                {
+                    if (!TrapGround.IsGroundCollider(buffer[i]) && !buffer[i].transform.IsChildOf(trapShape.transform))
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            });
+            if (trimmed != null)
+            {
+                filters[f].sharedMesh = trimmed;
+            }
+        }
+    }
+
+    /// <summary>
     /// 마른 낙엽 몇 장을 흩어 놓는다. 덮개를 숲 바닥처럼 보이게 한다.
     /// </summary>
     public static void AddLeafLitter(Transform parent, TestMapMaterials materials, int count, float radius, float height, int seed)

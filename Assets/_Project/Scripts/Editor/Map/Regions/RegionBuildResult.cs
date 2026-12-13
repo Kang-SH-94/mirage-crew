@@ -26,6 +26,11 @@ public class RegionBuildResult
     /// <summary>다음 지역으로 나가는 곳 (바닥 위 점, 월드 좌표).</summary>
     public Vector3 exit;
 
+    // 들어온 길로 되돌아가는 통로 상자 자리 (바닥 높이). 되돌아갈 수 없는 지역은 hasReturn = false.
+    // 2026-12-13 테스트: "동굴에 들어왔는데 여기는 막을 필요가 없어 보여, 되돌아갈 수도 있게 해 줘" → 동굴 입구 사다리를 오르면 캠프 1로 돌아간다.
+    public bool hasReturn;
+    public Vector3 returnExit;
+
     /// <summary>진짜 함정. 배열 순서가 함정 번호(id)다 (환각 시스템이 번호로 주고받는다).</summary>
     public Trap[] traps = new Trap[0];
 

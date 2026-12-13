@@ -1372,6 +1372,26 @@ public class RewardAuthority : MonoBehaviour
         return slot == RewardPlayerSlots.NoSlot ? 0 : ledger.GetPocket(slot);
     }
 
+    /// <summary>이 사람이 들고 있는 보물 가운데 한 종류의 개수 (시체 뒤지기 창이 보여 줄 값). 보물 종류가 아니면 0.</summary>
+    public int ServerGetLootHeld(int slot, ItemKind kind)
+    {
+        if (clientMode || ledger == null || !LootKindInfo.TryFromItemKind(kind, out LootKind lootKind))
+        {
+            return 0;
+        }
+        return ledger.GetLootHeld(slot, lootKind);
+    }
+
+    /// <summary>쓰러진 대원(fromSlot)의 보물 하나를 가져가는 사람(toSlot)의 보물 가방으로 옮긴다. 옮겼으면 true (시체 뒤지기).</summary>
+    public bool ServerMoveLoot(int fromSlot, int toSlot, ItemKind kind)
+    {
+        if (clientMode || ledger == null || !LootKindInfo.TryFromItemKind(kind, out LootKind lootKind))
+        {
+            return false;
+        }
+        return ledger.TryMoveLoot(fromSlot, toSlot, lootKind);
+    }
+
     /// <summary>여우가 주머니를 털었다: 최대 amount만큼 꺼내고 실제로 꺼낸 금액을 돌려준다.</summary>
     public int ServerTakeFromPocket(ulong clientId, int amount)
     {
@@ -1558,15 +1578,22 @@ public class RewardAuthority : MonoBehaviour
     /// 원정 실패 뒤 처음부터 다시 할 때: 혼자 하기면 돈·상자·유물을 처음 상태로 되돌린다.
     /// 방 안(방장·참가자)에서는 아무것도 하지 않는다. 모두에게 맞춰 보낼 방법은 아직 없다 (LATER.md "로비 → 새 판 시작 흐름").
     /// </summary>
-    public void RestartSoloRun()
+    public bool RestartSoloRun()
     {
         if (clientMode || remoteChannels.Count > 0)
         {
-            return;
+            return false;
         }
         CreateLedger();
         world.ResetAll();
         SetLocalMoney(0);
+        // 장부(서버 역할)가 새로 만들어졌으니 내 가방도 같이 비운다.
+        // 안 비우면 가방엔 원석이 남는데 장부엔 없어서, 저울지기가 "팔 보물이 없다"며 사 주지 않는다 (나무 조각·돌도 그대로 남던 버그).
+        if (PlayerInventory.Local != null)
+        {
+            PlayerInventory.Local.ResetForNewRun();
+        }
+        return true;
     }
 
     /// <summary>

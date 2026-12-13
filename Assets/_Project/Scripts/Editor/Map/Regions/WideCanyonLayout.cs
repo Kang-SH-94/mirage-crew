@@ -145,8 +145,8 @@ public static class WideCanyonLayout
         float washDistance = Mathf.Abs(z - WashCenterZ(x));
         float wash = -WashDepth * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(WashFloorHalfWidth, WashTopHalfWidth, washDistance)));
 
-        float edge = Mathf.Max(Mathf.Abs(x), Mathf.Abs(z)) + 5f * (Mathf.PerlinNoise(x * 0.03f + 5f, z * 0.03f + 1f) - 0.5f);
-        float border = BorderHeight * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(BorderStart, HalfSize - 3f, edge));
+        // 가장자리 능선: 굽이치는 발치 + 층진 절벽 (BorderRidgeShape, 테스트 지적: "외곽 부분이 자연스럽지 않아")
+        float border = BorderRidgeShape.Height(x, z, BorderStart, HalfSize - 3f, BorderHeight);
 
         // 출구 굴을 감싸는 산: 입구 양옆은 가파른 절벽, 굴 바위 위는 바위 꼭대기보다 낮게 (PassageMouthBuilder.HillAroundMouth).
         // 예전 "9m 뒤까지 천천히 솟는 언덕"은 굴 바위 옆·위가 상자처럼 튀어나와 보였다 (원정 맵 테스트 지적 두 번).

@@ -284,12 +284,7 @@ public static class WideMineLayout
         }
 
         // 경계 능선: 높이·시작선이 들쭉날쭉 (CLAUDE.md 11번: 일정한 벽 금지)
-        float edge = Mathf.Max(Mathf.Abs(x), Mathf.Abs(z))
-            + 12f * (Mathf.PerlinNoise(x * 0.012f + 5f, z * 0.012f + 1f) - 0.5f)
-            + 3f * (Mathf.PerlinNoise(x * 0.05f + 11f, z * 0.05f + 3f) - 0.5f);
-        float ridgeHeight = BorderHeight * (0.5f + 0.8f * Mathf.PerlinNoise(x * 0.02f + 21f, z * 0.02f + 8f));
-        float ridgeRise = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(BorderStart, WideRegionKit.HalfSize - 2f, edge));
-        return height + ridgeHeight * Mathf.Clamp01(ridgeRise + 0.05f * Mathf.Sin(ridgeRise * 18.85f));
+        return height + BorderRidgeShape.Height(x, z, BorderStart, WideRegionKit.HalfSize - 2f, BorderHeight); // 모든 넓은 맵이 같은 규칙
     }
 
     // 사다리 자리(1층→2층 벽, 동쪽) 둘레 1.5m 안 = 1, 3.5m 밖 = 0

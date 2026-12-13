@@ -51,7 +51,12 @@ public class DisplayOptionsPage : OptionsPage
         fieldOfViewRow.ValueChanged += value => Draft.fieldOfView = value;
 
         cameraShakeRow.IndexChanged += index => Draft.cameraShake = index == 1;
-        wobbleRow.IndexChanged += index => Draft.hallucinationWobble = index == 1;
+        if (wobbleRow != null)
+        {
+            // 흔들림 기능은 게임에서 뺐다 (보존만). 예전 씬에 줄이 남아 있어도 숨긴다.
+            wobbleRow.gameObject.SetActive(HallucinationWobble.FeatureEnabled);
+            wobbleRow.IndexChanged += index => Draft.hallucinationWobble = index == 1;
+        }
     }
 
     public override void Refresh()
@@ -79,7 +84,10 @@ public class DisplayOptionsPage : OptionsPage
         brightnessRow.SetValue(Mathf.RoundToInt(draft.brightness * 10f));
         fieldOfViewRow.SetValue(Mathf.RoundToInt(draft.fieldOfView));
         cameraShakeRow.SetChoices(OnOffLabels(), ToIndex(draft.cameraShake));
-        wobbleRow.SetChoices(OnOffLabels(), ToIndex(draft.hallucinationWobble));
+        if (wobbleRow != null)
+        {
+            wobbleRow.SetChoices(OnOffLabels(), ToIndex(draft.hallucinationWobble));
+        }
     }
 
     public override void ResetSection(GameSettingsData draft, GameSettingsData defaults)
