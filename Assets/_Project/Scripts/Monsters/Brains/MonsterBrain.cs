@@ -171,9 +171,56 @@ public abstract class MonsterBrain
         {
             return false;
         }
+        // 오르막은 걸음 길이에 맞는 높이만 오른다 (50도 비탈까지). 한 걸음마다 0.5m씩 허용하면
+        // 한 프레임 13cm 걸음으로 50cm씩 올라가 협곡 벽을 탔다 (테스트 지적: "벽도 타고").
+        // 그보다 높으면 진짜 턱(위가 평평한 바위 턱)일 때만 오른다: 턱 위 조금 앞 땅이 거의 평평해야 한다. 벽이면 위가 계속 솟아 있어 막힌다.
+        float rise = groundY - position.y;
+        if (!MonsterRuleMath.IsGentleRise(rise, step, MaxSlopeTan) && !IsFlatLedgeTop(next, direction, groundY))
+        {
+            return false;
+        }
         next.y = groundY;
         position = next;
         return true;
+    }
+
+    /// <summary>50도 비탈의 기울기 (높이 / 수평 거리). 플레이어 CharacterController의 slopeLimit와 같다.</summary>
+    protected const float MaxSlopeTan = 1.19f;
+
+    private const float LedgeTopProbe = 0.4f; // 턱 위 평평함을 볼 거리 (여우 몸 반 길이쯤)
+
+    // 턱을 오른 자리(ledgeFoot, 높이 ledgeY)에서 조금 더 앞의 땅이 평평한지: 위가 평평하면 오를 수 있는 바위 턱, 아니면 벽.
+    private bool IsFlatLedgeTop(Vector3 ledgeFoot, Vector3 direction, float ledgeY)
+    {
+        Vector3 beyond = ledgeFoot + direction * LedgeTopProbe;
+        beyond.y = ledgeY;
+        return world.TryGetWalkableGround(beyond, out float topY)
+               && MonsterRuleMath.IsGentleRise(topY - ledgeY, LedgeTopProbe, MaxSlopeTan);
+    }
+
+    /// <summary>
+    /// from에서 direction으로 distance까지 몇 m를 걸어갈 수 있는지 미리 본다 (실제로 움직이지는 않는다).
+    /// segment 간격으로 땅을 찍어 보고, 땅이 없거나(낭떠러지) 0.5m 넘게 높으면(벽 — 땅 찾기가 못 찾는다) 거기서 멈춘다.
+    /// 광선 검사를 하므로 매 프레임이 아니라 가끔(도망 방향 고를 때)만 부른다.
+    /// </summary>
+    protected float ProbeWalkableDistance(Vector3 from, Vector3 direction, float distance, float segment, out Vector3 end)
+    {
+        Vector3 point = from;
+        float walked = 0f;
+        while (walked + segment <= distance + 0.001f)
+        {
+            Vector3 next = point + direction * segment;
+            if (!world.TryGetWalkableGround(next, out float groundY)
+                || point.y - groundY > 1f)
+            {
+                break;
+            }
+            next.y = groundY;
+            point = next;
+            walked += segment;
+        }
+        end = point;
+        return walked;
     }
 
     protected void FaceDirection(Vector3 direction)

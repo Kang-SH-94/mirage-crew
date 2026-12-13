@@ -143,4 +143,69 @@ public static class MonsterRuleMath
         }
         return Mathf.Clamp(count, 0, Mathf.Max(0, available));
     }
+
+    // ---------------------------------------------------------------- 여우 도망·다시 나타나기 (2026-12 테스트 지적)
+
+    /// <summary>
+    /// 오르막 한 걸음이 "걸어 오를 수 있는 비탈"인지. rise = 오른 높이, run = 수평으로 간 거리.
+    /// maxSlopeTan = 오를 수 있는 기울기의 탄젠트 (50도 = 1.19). 0.03m는 땅 울퉁불퉁함 여유.
+    /// 왜: 예전에는 한 걸음마다 0.5m(턱 높이)까지 오르게 해서, 한 프레임 13cm 걸음으로도 50cm씩 올라 벽을 탔다.
+    /// </summary>
+    public static bool IsGentleRise(float rise, float run, float maxSlopeTan)
+    {
+        return rise <= run * maxSlopeTan + 0.03f;
+    }
+
+    /// <summary>
+    /// 훔친 뒤 지난 시간에 따른 여우 도망 속도. 처음 burstSeconds 동안만 전속력(fastSpeed),
+    /// 그 뒤 easeSeconds에 걸쳐 slowSpeed로 부드럽게 줄어든다 (테스트 지적: 처음만 빠르고 곧 느려져야 한다).
+    /// </summary>
+    public static float FoxFleeSpeed(float secondsSinceSteal, float burstSeconds, float fastSpeed, float slowSpeed, float easeSeconds)
+    {
+        if (secondsSinceSteal <= burstSeconds)
+        {
+            return fastSpeed;
+        }
+        float t = easeSeconds > 0f ? Mathf.Clamp01((secondsSinceSteal - burstSeconds) / easeSeconds) : 1f;
+        return Mathf.Lerp(fastSpeed, slowSpeed, t);
+    }
+
+    /// <summary>
+    /// 도망 방향 후보의 점수 (클수록 좋다). 탁 트인 땅을 가장 크게 본다: 벽 쪽으로 붙어 달리지 않게.
+    /// awayDot = 쫓는 사람 반대쪽과 얼마나 같은지 (-1~1), clearFraction = 앞쪽 걸을 수 있는 거리 비율 (0~1),
+    /// sideOpenFraction = 앞쪽 끝 양옆이 트였는지 비율 (0~1, 벽 옆이면 낮다), keepDot = 지금 방향과 얼마나 같은지 (-1~1, 갈팡질팡 방지).
+    /// </summary>
+    public static float FoxFleeScore(float awayDot, float clearFraction, float sideOpenFraction, float keepDot)
+    {
+        if (clearFraction <= 0f)
+        {
+            return -10f; // 바로 앞이 벽·낭떠러지: 고르지 않는다
+        }
+        return clearFraction * 2f + sideOpenFraction * 1.2f + awayDot * 1f + keepDot * 0.3f;
+    }
+
+    /// <summary>
+    /// 다시 나타날 여우 굴 번호. 굴이 둘 이상이면 방금 숨은 굴(current)이 아닌 다른 굴 중 하나 (테스트 지적: 위치가 늘 같다).
+    /// random01: 0 이상 1 미만 주사위 값.
+    /// </summary>
+    public static int PickNextDen(int denCount, int current, double random01)
+    {
+        if (denCount <= 1)
+        {
+            return 0;
+        }
+        int pick = (int)(random01 * (denCount - 1));
+        if (pick >= denCount - 1)
+        {
+            pick = denCount - 2;
+        }
+        // current를 건너뛴다: 0..count-2 중 하나를 고르고, current 이상이면 하나 밀어 준다
+        return current >= 0 && pick >= current ? pick + 1 : pick;
+    }
+
+    /// <summary>굴로 숨은 뒤 다시 나타나기까지 시간: 최소 minSeconds + 0~spreadSeconds 무작위 (매번 같은 박자로 나오지 않게).</summary>
+    public static float FoxRespawnSeconds(float minSeconds, float spreadSeconds, double random01)
+    {
+        return minSeconds + Mathf.Max(0f, spreadSeconds) * (float)random01;
+    }
 }
