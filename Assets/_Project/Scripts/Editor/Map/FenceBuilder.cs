@@ -187,17 +187,18 @@ public static class FenceBuilder
             Place(open.transform, RegionMeshKit.Cylinder(0.08f, 0.07f, 0.35f + PostSink, 7), m.bark,
                 new Vector3(side * half, -PostSink, 0f), Quaternion.Euler(0f, Next(random, 0f, 360f), side * 6f));
         }
-        for (int i = 0; i < 7; i++)
+        // 잔해 널빤지는 울타리 자리 근처(뒤쪽~바로 앞)에만 둔다. 앞으로 튀어나온 밝은 나무 조각(줍는 것)과 섞이지 않게
+        for (int i = 0; i < 5; i++)
         {
             float length = Next(random, 0.35f, 0.9f);
             Place(open.transform, RegionMeshKit.Box(new Vector3(step * 0.8f, length, 0.035f)), m.plankDark,
-                new Vector3(Next(random, -half, half), 0.03f, Next(random, -0.9f, 0.6f)),
+                new Vector3(Next(random, -half, half), 0.03f, Next(random, -0.9f, 0.3f)),
                 Quaternion.Euler(90f + Next(random, -6f, 6f), Next(random, 0f, 360f), 0f));
         }
-        // 주울 수 있는 나무 조각 두 개: 길 쪽(+Z, 앞)으로 튀어나온 자리에 놓는다. 흩어진 널빤지보다 밝은 색 묶음이라
-        // "이건 주울 수 있다"가 보인다. 부서지기 전에는 Open 묶음과 같이 꺼져 있다.
-        BuildWoodPiece(open.transform, new Vector3(-half * 0.35f, 0f, 0.85f), 25f, m);
-        BuildWoodPiece(open.transform, new Vector3(half * 0.4f, 0f, 1.05f), -50f, m);
+        // 주울 수 있는 나무 조각 두 개가 놓일 자리: 길 쪽(+Z, 앞)으로 잔해보다 멀리. 부서지는 순간 판 가운데에서
+        // 이 자리로 튀어나와 떨어진다 (BreakableFence). 밝은 색 묶음이라 잔해와 구별된다. 부서지기 전에는 Open 묶음과 같이 꺼져 있다.
+        BuildWoodPiece(open.transform, new Vector3(-half * 0.35f, 0f, 1.35f), 25f, m);
+        BuildWoodPiece(open.transform, new Vector3(half * 0.4f, 0f, 1.6f), -50f, m);
         open.SetActive(false);
         BlockCollider(closed, width);
 
@@ -227,6 +228,10 @@ public static class FenceBuilder
         }
         // 박혀 있던 녹슨 못 (널빤지 위로 조금 나옴)
         Place(piece, RegionMeshKit.Cylinder(0.005f, 0.004f, 0.05f, 5), m.plankDark, new Vector3(-0.18f, 0.02f, 0.02f), Quaternion.Euler(0f, 0f, 12f));
+
+        // 놓일 자리는 울타리에서 1.3m 넘게 앞이라 땅 높이가 울타리 밑과 다를 수 있다: 실제 땅에 광선으로 붙인다 (떠 보이지 않게)
+        Vector3 world = piece.position;
+        piece.position = new Vector3(world.x, TrapGround.HeightAt(world.x, world.z), world.z);
 
         // 줍기 스크립트. 상호작용 거리는 기본 1.6m (PlayerInteractor가 맵 빌더가 모은 목록에서 찾는다)
         piece.gameObject.AddComponent<WoodPiecePickup>();
