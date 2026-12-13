@@ -13,6 +13,37 @@
 public static class LadderClimbMath
 {
     /// <summary>
+    /// 사다리 꼭대기에서 발판 위로 넘어가는 자동 동작 중 몸의 자리. t는 0~1(동작 진행).
+    /// 처음 upFraction만큼은 제자리에서 위로 올라가고(손으로 발판 가장자리를 짚고 몸을 끌어올리는 부분),
+    /// 그다음에 발판 쪽으로 걸어 들어가 선다. 양 끝이 부드럽게 시작하고 끝난다.
+    /// 왜: 꼭대기까지 오르면 손이 허공을 쥔 채 올라가던 문제 (2026-12-13 테스트 지적).
+    /// (UnityEngine을 쓰지 않으려고 숫자 세 개씩으로 계산한다)
+    /// </summary>
+    public static void ClimbOverPosition(float startX, float startY, float startZ, float targetX, float targetY, float targetZ,
+        float t, float upFraction, out float x, out float y, out float z)
+    {
+        t = t < 0f ? 0f : (t > 1f ? 1f : t);
+        upFraction = upFraction < 0.05f ? 0.05f : (upFraction > 0.95f ? 0.95f : upFraction);
+        if (t <= upFraction)
+        {
+            float u = Smooth(t / upFraction);
+            x = startX;
+            z = startZ;
+            y = startY + (targetY - startY) * u;
+            return;
+        }
+        float v = Smooth((t - upFraction) / (1f - upFraction));
+        y = targetY;
+        x = startX + (targetX - startX) * v;
+        z = startZ + (targetZ - startZ) * v;
+    }
+
+    private static float Smooth(float value)
+    {
+        return value * value * (3f - 2f * value); // 처음과 끝이 느린 곡선 (SmoothStep과 같다)
+    }
+
+    /// <summary>
     /// 사다리 위에서 걷기에 쓸 앞뒤 입력. 앞(양수)은 그대로, 뒤(음수)는 0.
     /// (오르내리기는 같은 입력을 그대로 쓴다: PlayerMovement.UpdateClimbVelocity)
     /// </summary>
