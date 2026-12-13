@@ -221,6 +221,8 @@ public class InteractionPromptView : MonoBehaviour
         if (key == StoneHintKey)
         {
             chips[0].Show(null, true, false, Localization.Get("interact.stone.throw"));
+            // 길게 누르면 멀리 던진다 (StoneThrower 힘 모으기). 처음 알릴 때 같이 보여 준다.
+            chips[1].Show(null, true, true, Localization.Get("interact.stone.throwFar"));
             return;
         }
         PromptTextParts.Split(Localization.Get(key), out bool hasKey, out bool isHold, out string verb);

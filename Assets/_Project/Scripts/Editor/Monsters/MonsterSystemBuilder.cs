@@ -387,6 +387,9 @@ public static class MonsterSystemBuilder
         for (int i = 0; i < thrownStones.Length; i++)
         {
             thrownStones[i] = MonsterShapeBuilder.CreateThrownStone(stoneRoot, materials, i);
+            // 깨지지 않고 떨어진 돌은 E로 다시 줍는다 (테스트 요청). 작은 돌이라 조준 기둥을 조금 넉넉히 잡는다.
+            ThrownStonePickup pickup = thrownStones[i].gameObject.AddComponent<ThrownStonePickup>();
+            EditorAssetUtility.SetReference(pickup, "director", director);
         }
         StoneProjectilePool projectiles = stoneRoot.gameObject.AddComponent<StoneProjectilePool>();
         EditorAssetUtility.SetReferenceArray(projectiles, "stones", thrownStones);
@@ -404,6 +407,13 @@ public static class MonsterSystemBuilder
         if (inventory != null)
         {
             EditorAssetUtility.SetReference(thrower, "inventory", inventory); // 돌은 가방의 돌 칸을 쓴다
+        }
+
+        // 1인칭 오른손에 쥔 돌 (힘을 모으는 동안 보인다)
+        FirstPersonHands hands = Object.FindFirstObjectByType<FirstPersonHands>(FindObjectsInactive.Include);
+        if (hands != null && hands.RightHand != null)
+        {
+            EditorAssetUtility.SetReference(hands, "heldStone", MonsterShapeBuilder.CreateHeldStone(hands.RightHand));
         }
 
         MonsterEffectReceiver receiver = player.AddComponent<MonsterEffectReceiver>();
