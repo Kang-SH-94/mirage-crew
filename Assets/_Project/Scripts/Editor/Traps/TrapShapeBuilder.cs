@@ -434,10 +434,10 @@ public static class TrapShapeBuilder
             }
             case TrapTellStyle.Bog:
             {
-                // 작은 거품: 얇은 고리 (지름 4cm). 폐광 못 머리(기준)만큼 보이도록 먼지색 재질 (번쩍이는 밝은 색은 아니다).
-                // 이끼 재질로 하면 이끼 바닥에 묻혀 너무 안 보였다 (사용자 2026-12-13)
-                Mesh ring = ProceduralMeshLibrary.GetTorus("Trap_TellBubble", 0.02f, 0.0035f, 10, 4);
-                return CreatePart("TellBubble", group, ring, materials.path, local, Quaternion.identity, Vector3.one);
+                // 늪 단서: 동굴 물방울과 같은 모양·크기, 색만 늪에 맞게 낙엽빛 (사용자 2026-12-13: 거품 모양은 폐기하고
+                // 2번 동굴 물방울에 맞추되 색만 다르게). 이끼 재질은 이끼 바닥에 묻혀 안 보여서 쓰지 않는다
+                Mesh drop = NatureMeshLibrary.GetLumpySphere("Lumpy_TellDrop", 1, 0.1f, 884);
+                return CreatePart("TellDrop", group, drop, materials.trapLeafLitter, local, spin, new Vector3(0.022f, 0.008f, 0.019f));
             }
             case TrapTellStyle.Mine:
             {
