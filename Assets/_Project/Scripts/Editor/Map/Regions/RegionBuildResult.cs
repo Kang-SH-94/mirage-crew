@@ -31,6 +31,10 @@ public class RegionBuildResult
     public bool hasReturn;
     public Vector3 returnExit;
 
+    // 다음 지역에서 되돌아왔을 때 이 지역에서 서는 자리 (바닥 위 점, 월드 좌표). 이 지역의 사다리 구역 밖이어야 한다.
+    public bool hasArrivalFromNext;
+    public Vector3 arrivalFromNext;
+
     /// <summary>진짜 함정. 배열 순서가 함정 번호(id)다 (환각 시스템이 번호로 주고받는다).</summary>
     public Trap[] traps = new Trap[0];
 
