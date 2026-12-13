@@ -94,6 +94,7 @@ public static class WideCanyonSceneBuilder
         ProtectedZoneCheck.Run(world, wide.routes);
         MeshHoleCheck.Run(world);
         FloatingObjectCheck.Run(world); // 공중에 뜬 물체 0곳 확인 + 떠 있는 소품 내려 앉히기 (CLAUDE.md 11번)
+        HeadroomCheck.Run(world); // 걷는 바닥 위 덮개(천·지붕)가 대원 키(CrewBody)보다 낮은 곳 0곳 확인
         List<Transform> lootSpots = new List<Transform>();
         foreach (TreasurePickup treasure in region.treasures)
         {

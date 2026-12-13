@@ -17,7 +17,7 @@ using UnityEngine;
 public static class ProtectedZoneCheck
 {
     private const float BodyRadius = 0.45f;   // 사람 몸 반지름 (충돌체 0.5보다 조금 작게: 스치는 정도는 지나갈 수 있다)
-    private const float BodyHeight = 2.2f;
+    private const float BodyHeight = CrewBody.Height; // 캐릭터 키는 한곳(CrewBody)에서 정한다
     private const float StepHeight = 0.5f;    // 이 높이 아래 물체는 넘어간다 (오를 수 있는 턱)
     private const float SampleStep = 0.5f;
     private const float MaxRisePerStep = 0.6f; // 0.5m 걸음 하나에 오를 수 있는 높이 (턱 0.5m, 50도 비탈 0.6m)
