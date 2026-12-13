@@ -287,6 +287,12 @@ public static class FenceBuilder
         EditorAssetUtility.SetReference(fence, "grip", grip);
         SerializedObject so = new SerializedObject(fence);
         so.FindProperty("interactRange").floatValue = 2.0f; // 울타리는 길어서 조금 멀리서도 잡게
+        // 손잡이에는 모양이 없어서 조준 범위를 직접 정한다: 땅(손잡이 아래 localPosition.y)부터 울타리 위까지, 폭 대부분.
+        // 울타리 어디를 봐도 골라지게 (PlayerInteractor 조준 고르기)
+        so.FindProperty("measureAimFromShape").boolValue = false;
+        so.FindProperty("aimBottom").floatValue = -localPosition.y;
+        so.FindProperty("aimTop").floatValue = 1.6f - localPosition.y;
+        so.FindProperty("aimRadius").floatValue = 1.1f;
         so.ApplyModifiedPropertiesWithoutUndo();
         return fence;
     }

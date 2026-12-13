@@ -31,8 +31,17 @@ public class PlayerInteractor : MonoBehaviour
     [SerializeField, Tooltip("가까운 물체를 다시 고르는 간격 (초). 작을수록 반응이 빠르지만 조금 더 계산한다")]
     private float scanInterval = 0.1f;
 
-    [SerializeField, Tooltip("등 뒤에 있는 물체를 덜 고르게 하는 정도. 클수록 바라보는 쪽을 우선한다")]
+    [SerializeField, Tooltip("등 뒤에 있는 물체를 덜 고르게 하는 정도. 클수록 바라보는 쪽을 우선한다 (조준 고르기를 끈 때만 쓴다)")]
     private float facingPreference = 0.6f;
+
+    [SerializeField, Tooltip("켜면 손이 닿는 물체 중 화면 가운데(조준점)로 보고 있는 것만 고른다. 끄면 예전처럼 몸 앞 가까운 것을 고른다 (기능 스위치)")]
+    private bool useAimSelection = true;
+
+    [SerializeField, Tooltip("멀수록 조준을 조금 너그럽게 봐주는 각도 (도). 시선이 물체 조준 범위에서 이 각도만큼 벗어나도 고른다")]
+    private float aimSlackDegrees = 6f;
+
+    private Transform aimCamera;
+    private float aimSlackTan;
 
     [Header("행동 중")]
     [SerializeField, Tooltip("행동 위치로 발을 옮기는 빠르기 (초당 미터)")]
@@ -185,12 +194,24 @@ public class PlayerInteractor : MonoBehaviour
         candidates[candidates.Length - 1] = candidate;
     }
 
-    // 가까우면서 바라보는 쪽에 있는 물체를 고른다. 점수가 낮을수록 좋다.
+    // 손이 닿는 물체 중 하나를 고른다.
+    // 조준 고르기(기본): 화면 가운데 시선이 그 물체의 조준 기둥을 지나는 것만, 시선에 가장 가까운 것을 고른다.
+    //   예전에는 몸 방향(좌우)만 봐서, 내려다보는 물체 대신 옆 물체가 골리거나 정면으로 봐도 손 아이콘이 안 뜨곤 했다
+    //   (테스트 지적: "상호작용이 바라보는 방향에 따라 활성화가 안 된다"). 1인칭 게임들은 가까운 후보를 먼저 거르고
+    //   화면 가운데 시선으로 하나를 고른다. 물리 광선 없이 선분 거리 계산만 하므로 0.1초마다 돌려도 싸다.
     private Interactable FindBestCandidate()
     {
         if (candidates == null)
         {
             return null;
+        }
+        if (useAimSelection)
+        {
+            Transform cam = GetAimCamera();
+            if (cam != null)
+            {
+                return FindAimedCandidate(cam);
+            }
         }
         Vector3 position = transform.position;
         Vector3 forward = transform.forward;
@@ -222,6 +243,64 @@ public class PlayerInteractor : MonoBehaviour
             }
         }
         return best;
+    }
+
+    private Interactable FindAimedCandidate(Transform cam)
+    {
+        Vector3 position = transform.position;
+        Vector3 eye = cam.position;
+        Vector3 look = cam.forward;
+        Interactable best = null;
+        float bestScore = float.MaxValue;
+
+        for (int i = 0; i < candidates.Length; i++)
+        {
+            Interactable candidate = candidates[i];
+            if (candidate == null || !candidate.gameObject.activeInHierarchy)
+            {
+                continue;
+            }
+            Vector3 point = candidate.transform.position;
+            Vector3 offset = point - position;
+            offset.y = 0f;
+            if (offset.sqrMagnitude > candidate.InteractRange * candidate.InteractRange || !candidate.CanInteract(this))
+            {
+                continue;
+            }
+            candidate.EnsureAimMeasured();
+            float along;
+            float miss = InteractAimMath.RayToVerticalSegment(eye.x, eye.y, eye.z, look.x, look.y, look.z,
+                point.x, point.y + candidate.AimBottom, point.y + candidate.AimTop, point.z, out along);
+            if (along <= 0f)
+            {
+                continue; // 등 뒤
+            }
+            float allowed = candidate.AimRadius + along * aimSlackTan;
+            if (miss > allowed)
+            {
+                continue;
+            }
+            // 시선이 조준 범위 가운데를 지날수록 좋다 (0 = 정중앙). 같으면 가까운 것
+            float score = miss / allowed + along * 0.01f;
+            if (score < bestScore)
+            {
+                bestScore = score;
+                best = candidate;
+            }
+        }
+        return best;
+    }
+
+    // 1인칭 카메라는 한 번 찾아 저장한다 (Camera.main은 매번 부르면 느리다).
+    // 이 스크립트는 내 대원에만 있다 (남의 대원 모습에는 없다) 그래서 화면 카메라가 곧 내 눈이다.
+    private Transform GetAimCamera()
+    {
+        if (aimCamera == null && Camera.main != null)
+        {
+            aimCamera = Camera.main.transform;
+            aimSlackTan = Mathf.Tan(aimSlackDegrees * Mathf.Deg2Rad);
+        }
+        return aimCamera;
     }
 
     // ---------------------------------------------------------------- 물체가 부르는 함수
