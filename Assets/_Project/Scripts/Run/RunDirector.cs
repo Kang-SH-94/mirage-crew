@@ -726,6 +726,7 @@ public partial class RunDirector : MonoBehaviour
 
     public void UnregisterChannel(RunNetworkChannel channel)
     {
+        IndividualRememberOnLeave(channel);
         channels.Remove(channel);
         if (localChannel == channel)
         {
@@ -753,6 +754,8 @@ public partial class RunDirector : MonoBehaviour
         }
         channel.SendStateToOwner(StateTarget, (byte)Phase, GetCountdownRemaining(),
             (byte)PlayersInside, (byte)PlayersTotal, (byte)PlayersReady, ElapsedSeconds);
+        // 상태를 먼저 보낸 뒤에 되찾기를 보낸다 (열린 문 개수가 먼저 맞아야 그 지역 입구로 옮길 수 있다)
+        IndividualRestoreOnJoin(channel);
     }
 
     /// <summary>참가자 PC: 방장이 보낸 상태를 화면에 맞춘다. 판정은 하지 않는다.</summary>
