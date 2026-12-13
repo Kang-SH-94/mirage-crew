@@ -178,8 +178,6 @@ public class Trap : MonoBehaviour
         }
         AllTraps.Add(this);
         SetEscapeRampActive(false);
-        // 기다릴 일이 없으면 Update를 끈다.
-        enabled = false;
     }
 
     // 던진 돌 알림을 받을 돌 풀. 함정마다 걸지 않고 맵에 하나만 걸어 둔다 (함정이 수십 개라서).
@@ -188,6 +186,8 @@ public class Trap : MonoBehaviour
     // Awake가 아니라 Start에서 찾는다: 돌 풀이 함정보다 늦게 깨어날 수 있어서, 모든 Awake가 끝난 뒤에 찾아야 한다.
     private void Start()
     {
+        // 기다릴 일이 없으면 Update를 끈다. Awake에서 끄면 꺼진 컴포넌트의 Start가 불리지 않아 돌 알림 연결이 빠지므로 여기서 끈다.
+        enabled = false;
         if (hookedPool == null)
         {
             hookedPool = FindFirstObjectByType<StoneProjectilePool>(); // 맵 시작 때 한 번 (풀이 없으면 다음 함정이 다시 시도)
