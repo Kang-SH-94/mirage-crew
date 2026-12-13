@@ -73,9 +73,10 @@ public class LightEatersBrain : MonsterBrain
                 SearchLastLight(deltaTime);
                 break;
             case MonsterState.Tired:
-                // 배불러 쉰다: 집 근처를 천천히 떠돌고, 불빛이 있어도 오지 않는다 ("리젠량 줄이기").
+                // 배불러 쉰다: 몸이 빛나는 동안은 집 근처를 천천히 떠돌고, 불빛이 있어도 오지 않는다 ("리젠량 줄이기").
+                // 빛이 다 꺼져야 다시 노린다 (사용자 결정: "빛이 안 날 때만 달려드는 걸로").
                 Drift(deltaTime, Rules.swarmSpeed * 0.2f);
-                if (StateTime >= Rules.restAfterFeedSeconds)
+                if (MonsterRuleMath.LightEatersReadyToHunt(StateTime, Rules.glowSeconds))
                 {
                     SetState(MonsterState.Wander);
                 }

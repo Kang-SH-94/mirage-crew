@@ -64,6 +64,15 @@ public static class MonsterRuleMath
     }
 
     /// <summary>
+    /// 빛을 먹은 무리가 다시 불빛에 달려들 수 있는지: 몸이 빛나는 동안은 배불러 달려들지 않고, 빛이 다 꺼지면 다시 노린다.
+    /// 사용자 결정 (2026-12-13): "빛이 안 날 때만 달려드는 걸로 하자" — 빛남이 곧 "지금은 안전" 신호라 눈으로 읽힌다.
+    /// </summary>
+    public static bool LightEatersReadyToHunt(float secondsSinceFed, float glowSeconds)
+    {
+        return LightEatersGlow(secondsSinceFed, glowSeconds) <= 0f;
+    }
+
+    /// <summary>
     /// 여우가 이 사람을 노려도 되는지: 주머니에 골드가 있어야 한다 (테스트 지적: 골드 0인데 훔치는 동작·소리가 났다).
     /// </summary>
     public static bool FoxMayTarget(int pocket)

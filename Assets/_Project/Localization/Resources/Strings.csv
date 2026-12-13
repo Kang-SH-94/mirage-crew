@@ -117,7 +117,7 @@ monster.stolen,"모래 도둑 여우가 {0} 골드를 물고 달아났다! (-{0}
 monster.stolen.empty,"모래 도둑 여우가 주머니를 뒤졌지만 빈털터리라 그냥 달아났다","A sand fox rummaged through your pouch, found nothing, and ran off","砂ギツネが袋をあさったが空っぽで逃げていった","沙狐翻了你的钱袋，发现是空的就跑了"
 monster.recovered,"떨어진 돈 주머니에서 {0} 골드를 되찾았다","You got {0} gold back from the dropped pouch","落ちた袋から {0} ゴールドを取り戻した","从掉落的钱袋里拿回了 {0} 金币"
 monster.grabbed,"상자에 물렸다!","The chest bit you!","箱に噛まれた！","被箱子咬住了！"
-monster.lanternOut,"빛먹이 무리가 랜턴 유리에 달라붙어 불을 덮었다!","The light-eater swarm smothered your lantern glass!","光食いの群れがランタンのガラスに群がって火を覆った！","噬光虫群扑满提灯玻璃，把火捂灭了！"
+monster.lanternOut,"빛먹이 무리가 랜턴 빛을 먹어 버렸다!","The light-eater swarm ate your lantern's light!","光食いの群れがランタンの光を食べてしまった！","噬光虫群把提灯的光吃掉了！"
 monster.hit.goat,"뿔바위 산양에게 들이받혔다!","Rammed by a horn goat!","ツノイワヤギに突き飛ばされた！","被角岩山羊撞飞了！"
 monster.hit.swarm,"빛먹이 무리에게 물렸다!","Bitten by the light-eater swarm!","光食いの群れに噛まれた！","被噬光虫群咬了！"
 monster.hit.statue,"수호 석상에게 밀쳐졌다!","Shoved by the watcher statue!","守護石像に突き飛ばされた！","被守护石像推开了！"

@@ -33,7 +33,7 @@ public class LightEatersPose : MonsterPose
     [SerializeField, Tooltip("날개 (먹은 빛으로 빛나는 곳). 만들기 도구가 채운다")]
     private Renderer[] glowRenderers;
     [SerializeField, Tooltip("빛나는 시간 (초). MonsterRules의 빛먹이 glowSeconds와 같게 둔다")]
-    private float glowSeconds = 20f;
+    private float glowSeconds = 25f;
     [SerializeField, Tooltip("평소 날개 빛 (아주 약하게)")]
     private Color restEmission = new Color(0.227f, 0.204f, 0.149f);
     [SerializeField, Tooltip("가장 밝을 때 날개 빛 (먹은 랜턴 불빛 색, 눈부시지 않게)")]
