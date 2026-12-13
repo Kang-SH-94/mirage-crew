@@ -39,16 +39,24 @@ public static class CaveRegionBuilder
     // 중심선 점마다 굴 크기 (반지름, 미터). 바닥 폭은 대략 반지름 × 2.
     private static readonly float[] PathRadii = { 3.2f, 3.4f, 2.6f, 4.6f, 2.7f, 3.6f, 3.4f };
 
-    // 곁굴(막다른 길): 큰 방 동쪽 벽에서 갈라져 조금 올라갔다 끝난다. 끝에 보물.
+    // 곁굴(막다른 길): 큰 방 동쪽 벽에서 갈라져 길게(약 37m) 굽이쳐 올라가다 끝 방에서 끝난다. 끝에는 자주(전부는 아님) 무언가 있다.
+    // 2026-12-13 사용자: "갈라지는 굴은 입구가 부자연스럽다, 높이를 맞춰라", "굴이 너무 짧다".
+    // 시작 두 점은 큰 방 바닥(-1.5)과 같은 높이로 두어 입구에서 바닥이 뜨거나 갈라진 틈이 생기지 않게 한다.
+    // 그 뒤로 천천히 3m 올라가서 끝 방은 큰 방보다 높다 (한 걸음에 0.5m 넘는 턱 없이 비탈로만 오른다).
     private static readonly Vector3[] BranchPoints =
     {
         new Vector3(5f, -1.5f, 21f),
-        new Vector3(9f, -1.0f, 22f),
-        new Vector3(14f, 0.5f, 25f),   // 오르막
-        new Vector3(18f, 1.5f, 24f),   // 막다른 끝은 큰 방보다 3m 높다
-        new Vector3(20f, 1.5f, 23f),
+        new Vector3(9.5f, -1.5f, 22f),  // 입구: 큰 방 바닥과 같은 높이
+        new Vector3(15f, -1.4f, 24.5f),
+        new Vector3(21f, -0.8f, 23f),   // 오르막 시작
+        new Vector3(27f, 0.2f, 26f),
+        new Vector3(32f, 1.2f, 31f),
+        new Vector3(35f, 1.5f, 37f),    // 끝 방 (큰 방보다 3m 높다)
     };
-    private static readonly float[] BranchRadii = { 2.4f, 2.3f, 2.1f, 2.6f, 2.4f };
+    private static readonly float[] BranchRadii = { 2.4f, 2.3f, 2.1f, 2.0f, 2.3f, 2.2f, 3.2f };
+
+    // 곁굴 끝 내용물을 고르는 씨앗 (CaveBranchEnd). 같은 값이면 같은 맵이다.
+    private const int BranchEndSeed = 5;
 
     private const int RingSides = 32;          // 고리 하나의 점 수. 많을수록 매끈하지만 무겁다
     private const float RingSpacing = 0.6f;    // 고리 사이 거리 (미터)
@@ -122,6 +130,7 @@ public static class CaveRegionBuilder
         BuildWayMarkers(root, materials);
         BuildHidingBoulders(root, materials);
         BuildBranchLedge(root, materials);
+        BuildBranchMouthStones(root, materials);
 
         // 4) 놀이 요소
         RegionBuildResult result = new RegionBuildResult
@@ -135,13 +144,18 @@ public static class CaveRegionBuilder
             look = RegionLightingSetup.CreateLook(RegionStyle.Cave, materials),
         };
         result.traps = RegionContentBuilder.BuildSpikeTraps(root, materials,
-            new[] { PointAt(main, 13f, 0.3f), PointAt(main, 29f, -0.6f), PointAt(branch, 13.8f, 0.2f) }, // 곁굴 함정은 막다른 끝 보물(15.5) 바로 앞 (욕심 테스트)
+            new[] { PointAt(main, 13f, 0.3f), PointAt(main, 29f, -0.6f), PointAt(branch, BranchLength() - 6.5f, 0.2f) }, // 곁굴 함정은 끝 방 들머리 (끝이 비어도 놓인다: 아무것도 안 지키는 함정)
             new[] { 10f, 75f, 40f }, true); // 실내: 동굴 바닥 돌 덮개
         // 막다른 곁굴 끝 보물이 가장 비싸다 (우상 조각). 길 위 보물은 싸게.
         // 땅에 놓이는 보물은 여행 중 떨어뜨렸을 법한 것(동전, 주머니, 원석)만 둔다. 우상 조각은 유적 신전에서만 (2026-12-13 테스트 지적).
-        result.treasureKinds = new[] { LootKind.OldCoins, LootKind.RoughGem, LootKind.ExplorerPouch, LootKind.RoughGem };
+        // 곁굴 끝 내용물은 CaveBranchEnd가 고른다. 빈 끝이면 그 보물은 큰 방 서쪽 벽 쪽으로 옮겨 보물 개수는 그대로 둔다 (다른 계산이 4개를 기대한다).
+        CaveBranchEndKind endKind = CaveBranchEnd.Pick(BranchEndSeed, 0);
+        Vector3 endTreasure = endKind == CaveBranchEndKind.Empty ? PointAt(main, 31f, -1.8f) : PointAt(branch, BranchLength() - 3.5f, 0.4f);
+        LootKind endLoot = endKind == CaveBranchEndKind.CoinsRemains ? LootKind.OldCoins
+            : endKind == CaveBranchEndKind.PouchRemains ? LootKind.ExplorerPouch : LootKind.RoughGem;
+        result.treasureKinds = new[] { LootKind.OldCoins, LootKind.RoughGem, LootKind.ExplorerPouch, endLoot };
         result.treasures = RegionContentBuilder.BuildTreasures(root, materials,
-            new[] { PointAt(main, 10f, -1.5f), PointAt(main, 26f, -3.0f), PointAt(main, 37f, 1.6f), PointAt(branch, 15.5f, 0.4f) },
+            new[] { PointAt(main, 10f, -1.5f), PointAt(main, 26f, -3.0f), PointAt(main, 37f, 1.6f), endTreasure },
             result.treasureKinds);
         result.fakeTrapSpots = RegionContentBuilder.CreateSpots(root, "FakeTrapSpot",
             new[] { PointAt(main, 9f, 0.5f), PointAt(main, 18f, -0.8f), PointAt(main, 33f, 0.4f), PointAt(branch, 5f, -0.4f) });
@@ -1028,6 +1042,31 @@ public static class CaveRegionBuilder
         return openings;
     }
 
+    // 곁굴 중심선 전체 길이 (미터)
+    private static float BranchLength()
+    {
+        return branch.distances[branch.distances.Count - 1];
+    }
+
+    // 갈라지는 입구 바닥에 떨어진 작은 돌 몇 개. 바위로 입구 테두리를 두르면 인위적이라는 지적(2026-12-13) 때문에
+    // 벽은 그대로 휘어 이어지게 두고, 돌은 바닥에만 몇 개 흩어 둔다 (무리 짓지 않고 길 한가운데는 비운다).
+    private static void BuildBranchMouthStones(Transform root, TestMapMaterials materials)
+    {
+        Transform group = new GameObject("BranchMouthStones").transform;
+        group.SetParent(root, false);
+        Mesh stone = NatureMeshLibrary.GetLumpySphere("Lumpy_CavePebble", 1, 0.2f, 53);
+        float[] distances = { 3.2f, 4.4f, 5.6f, 6.4f };
+        float[] laterals = { 1.5f, -1.6f, 1.8f, -1.2f };
+        float[] sizes = { 0.22f, 0.3f, 0.16f, 0.26f };
+        for (int k = 0; k < distances.Length; k++)
+        {
+            Vector3 p = RegionMeshKit.SnapToFloor(PointAt(branch, distances[k], laterals[k]));
+            GameObject part = RegionMeshKit.Place("MouthStone", group, stone, materials.boulder, p - Vector3.up * sizes[k] * 0.25f,
+                Quaternion.Euler(k * 70f, k * 113f, k * 31f), RegionMeshKit.ColliderKind.None, false);
+            part.transform.localScale = new Vector3(sizes[k], sizes[k] * 0.6f, sizes[k] * 0.85f); // 무릎 아래 크기라 밟고 지나간다
+        }
+    }
+
     // 곁굴 오르막 중간의 바위 턱: 윗면이 평평한 큰 바위 두 개를 계단처럼 (0.45m, 0.9m). 점프로 오른다 (점프 높이 1.2m 안).
     // 굴 바닥 자체는 비탈이라 걸어서도 오를 수 있지만, 턱이 있으면 "기어오르는" 느낌이 난다.
     // 예전에는 평평한 상자였는데, 비탈 위에서 한쪽 끝이 떠서 "공중에 걸친 판"으로 보였다 (테스트 지적).
@@ -1037,7 +1076,7 @@ public static class CaveRegionBuilder
         Transform group = new GameObject("BranchLedge").transform;
         group.SetParent(root, false);
         Mesh rock = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_Big", 2, 0.18f, 61);
-        float[] distances = { 7.5f, 8.6f };
+        float[] distances = { 21.5f, 22.7f }; // 곁굴이 오르기 시작하는 곳 (입구 쪽은 큰 방과 같은 높이라 턱이 없다)
         float[] heights = { 0.45f, 0.9f };
         for (int k = 0; k < distances.Length; k++)
         {
