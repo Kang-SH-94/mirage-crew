@@ -24,6 +24,7 @@ public static class WideCanyonSceneBuilder
     [MenuItem("Mirage Crew/Region Test Maps/W Wide Canyon 15min (넓은 협곡)", priority = 140)]
     private static void BuildMenu()
     {
+        if (EditorPlayModeGuard.RefuseWhilePlaying()) return; // Play 중이면 만들지 않고 안내만 (NewScene 오류 방지)
         Build(WideCanyonRegionBuilder.DefaultSeed);
     }
 

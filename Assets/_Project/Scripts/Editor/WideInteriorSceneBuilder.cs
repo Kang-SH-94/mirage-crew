@@ -39,6 +39,7 @@ public static class WideInteriorSceneBuilder
     [MenuItem("Mirage Crew/Region Test Maps/Y Wide Dungeon 15min (넓은 던전)", priority = 142)]
     private static void BuildDungeonMenu()
     {
+        if (EditorPlayModeGuard.RefuseWhilePlaying()) return; // Play 중이면 만들지 않고 안내만 (NewScene 오류 방지)
         BuildDungeon(WideDungeonRegionBuilder.DefaultSeed);
     }
 
@@ -65,6 +66,7 @@ public static class WideInteriorSceneBuilder
     [MenuItem("Mirage Crew/Region Test Maps/U Wide Ruins 15min (넓은 유적)", priority = 141)]
     private static void BuildRuinsMenu()
     {
+        if (EditorPlayModeGuard.RefuseWhilePlaying()) return; // Play 중이면 만들지 않고 안내만 (NewScene 오류 방지)
         BuildRuins(WideRuinsRegionBuilder.DefaultSeed);
     }
 
@@ -91,6 +93,7 @@ public static class WideInteriorSceneBuilder
     [MenuItem("Mirage Crew/Region Test Maps/V Wide Cave 15min (넓은 동굴)", priority = 143)]
     private static void BuildCaveMenu()
     {
+        if (EditorPlayModeGuard.RefuseWhilePlaying()) return; // Play 중이면 만들지 않고 안내만 (NewScene 오류 방지)
         BuildCave(WideCaveRegionBuilder.DefaultSeed);
     }
 

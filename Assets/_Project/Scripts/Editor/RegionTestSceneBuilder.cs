@@ -47,22 +47,22 @@ public static class RegionTestSceneBuilder
 
     // 메뉴 이름 앞 글자(A~F)는 지역 이름표와 같다. priority(숫자)는 메뉴 순서.
     [MenuItem("Mirage Crew/Region Test Maps/A Canyon (황혼 협곡)", priority = 100)]
-    private static void BuildCanyon() { BuildRegionScene(RegionStyle.Canyon); }
+    private static void BuildCanyon() { if (EditorPlayModeGuard.RefuseWhilePlaying()) return; BuildRegionScene(RegionStyle.Canyon); }
 
     [MenuItem("Mirage Crew/Region Test Maps/B Highland (안개 고원)", priority = 101)]
-    private static void BuildHighland() { BuildRegionScene(RegionStyle.Highland); }
+    private static void BuildHighland() { if (EditorPlayModeGuard.RefuseWhilePlaying()) return; BuildRegionScene(RegionStyle.Highland); }
 
     [MenuItem("Mirage Crew/Region Test Maps/C Alpine (노을 산악)", priority = 102)]
-    private static void BuildAlpine() { BuildRegionScene(RegionStyle.Alpine); }
+    private static void BuildAlpine() { if (EditorPlayModeGuard.RefuseWhilePlaying()) return; BuildRegionScene(RegionStyle.Alpine); }
 
     [MenuItem("Mirage Crew/Region Test Maps/D Cave (어두운 동굴)", priority = 120)]
-    private static void BuildCave() { BuildRegionScene(RegionStyle.Cave); }
+    private static void BuildCave() { if (EditorPlayModeGuard.RefuseWhilePlaying()) return; BuildRegionScene(RegionStyle.Cave); }
 
     [MenuItem("Mirage Crew/Region Test Maps/E Dungeon (지하 던전)", priority = 121)]
-    private static void BuildDungeon() { BuildRegionScene(RegionStyle.Dungeon); }
+    private static void BuildDungeon() { if (EditorPlayModeGuard.RefuseWhilePlaying()) return; BuildRegionScene(RegionStyle.Dungeon); }
 
     [MenuItem("Mirage Crew/Region Test Maps/F Ruins (숲속 유적)", priority = 122)]
-    private static void BuildRuins() { BuildRegionScene(RegionStyle.Ruins); }
+    private static void BuildRuins() { if (EditorPlayModeGuard.RefuseWhilePlaying()) return; BuildRegionScene(RegionStyle.Ruins); }
 
     /// <summary>지역 하나의 테스트 씬을 새로 만들고 연다.</summary>
     public static void BuildRegionScene(RegionStyle style)

@@ -70,6 +70,7 @@ public static class ExpeditionMapBuilder
     [MenuItem("Mirage Crew/Build Expedition Map (15분 원정 맵)", priority = 2)]
     public static void Build()
     {
+        if (EditorPlayModeGuard.RefuseWhilePlaying()) return; // Play 중이면 만들지 않고 안내만 (NewScene 오류 방지)
         // 길 끝 굴 밑 땅을 판다 (테스트 맵에는 없는 굴이라 원정 맵을 만드는 동안만 켠다)
         TestMapLayout.CarveCanyonExitTunnel = true;
         if (!TestMapBuilder.IsOnlyGeneratedSceneOpen(ScenePath) && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
