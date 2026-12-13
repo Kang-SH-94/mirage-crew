@@ -106,18 +106,33 @@ public static class LookoutTowerBuilder
 
         // 1) 해진 천 차양: 뒤쪽(북) 두 기둥 꼭대기에서 앞으로 비스듬히 처진 천. 가장자리가 해진 느낌으로 두 장을 겹치고 한 장은 짧게
         float topY = DeckHeight + RailHeight - 0.02f;
-        // 판 상자가 아니라 처진 천 한 장(양면, 앞 끝 해짐). 가운데가 12cm 처져도 앞 끝은 발판 위 눈높이(4.9m)보다 높다
-        CampPropBuilder.BuildClothSheet(props, "Awning", new Vector3(0f, topY + 1.1f, 0.55f), Quaternion.Euler(-15f, 0f, 2f),
-            HalfDeck * 2f - 0.1f, 1.5f, 0.12f, m.tentCanvas, 31);
-        // 서쪽 끝에서 바깥으로 늘어진 해진 자락: 차양 서쪽 가장자리에 붙어 아래로 처진다 (깃발 천과 같은 양면 천)
+        // 판 상자가 아니라 처진 천 한 장(양면, 앞 끝 해짐).
+        // 높이는 대원 키(CrewBody)에서 계산한다: 천의 가장 낮은 곳(앞 끝 + 처짐)이 발판 위 CrewBody.MinHeadroom(2.5m)보다 높아야
+        // 머리가 천을 뚫지 않는다. 예전에는 1.1m 위에 숫자로 적어서 앞 끝이 발판 위 약 1.75m라 2.2m 대원의 머리가 천 속에 들어갔다
+        // (테스트 지적: "구조물의 천이 너무 낮아서 캐릭터가 관통해").
+        const float awningDepth = 1.5f;
+        const float awningSag = 0.12f;
+        const float awningTilt = 15f;
+        float frontDrop = Mathf.Sin(awningTilt * Mathf.Deg2Rad) * awningDepth * 0.5f; // 가운데보다 앞 끝이 낮아지는 만큼
+        float awningCenterY = deckTop + CrewBody.MinHeadroom + frontDrop + awningSag + 0.1f;
+        CampPropBuilder.BuildClothSheet(props, "Awning", new Vector3(0f, awningCenterY, 0.55f), Quaternion.Euler(-awningTilt, 0f, 2f),
+            HalfDeck * 2f - 0.1f, awningDepth, awningSag, m.tentCanvas, 31);
+        // 천 바로 밑의 얇은 충돌체: 점프해도 머리가 천을 뚫고 올라가지 않고 천에 부딪힌다 (천 자체는 충돌체가 없다)
+        GameObject awningStop = new GameObject("AwningHeadStop");
+        awningStop.transform.SetParent(props, false);
+        awningStop.transform.localPosition = new Vector3(0f, awningCenterY - awningSag - 0.03f, 0.55f);
+        awningStop.transform.localRotation = Quaternion.Euler(-awningTilt, 0f, 0f);
+        awningStop.AddComponent<BoxCollider>().size = new Vector3(HalfDeck * 2f - 0.1f, 0.04f, awningDepth);
+        // 서쪽 끝에서 바깥으로 늘어진 해진 자락: 차양 서쪽 가장자리에 붙어 아래로 처진다 (깃발 천과 같은 양면 천).
+        // 자락은 난간 바깥(발판 밖)으로 늘어져 머리 높이에 와도 사람이 서는 자리가 아니다
         GameObject tornFlap = CampPropBuilder.BuildBanner(props, "AwningTornFlap",
-            new Vector3(-HalfDeck + 0.04f, topY + 1.0f, -0.05f), 0.5f, 0.8f, m.tentCanvas, 37);
+            new Vector3(-HalfDeck - 0.02f, awningCenterY - 0.1f, -0.05f), 0.5f, 0.8f, m.tentCanvas, 37);
         tornFlap.transform.localRotation = Quaternion.Euler(0f, -90f, 0f); // 천 폭이 북쪽(+Z)으로 뻗게
-        // 차양을 받치는 짧은 막대 두 개 (뒤 기둥에 묶음)
+        // 차양을 받치는 막대 두 개 (뒤 기둥에 묶음). 천 높이를 따라 길어진다
         for (int side = -1; side <= 1; side += 2)
         {
             Beam(props, "AwningStick", new Vector3(side * (HalfDeck - 0.1f), topY - 0.1f, HalfDeck - 0.1f),
-                new Vector3(side * (HalfDeck - 0.1f), topY + 1.35f, HalfDeck - 0.1f), 0.03f, m.bark);
+                new Vector3(side * (HalfDeck - 0.1f), awningCenterY + 0.3f, HalfDeck - 0.1f), 0.035f, m.bark);
             Lash(props, new Vector3(side * (HalfDeck - 0.1f), topY - 0.05f, HalfDeck - 0.1f), m);
         }
 
