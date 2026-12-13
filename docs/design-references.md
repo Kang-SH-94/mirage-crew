@@ -2,6 +2,12 @@
 
 새 화면·시스템을 만들기 전에 다른 게임과 자료를 조사하고 핵심을 남긴다 (CLAUDE.md 3번). 새 항목은 맨 위에 추가한다.
 
+## 가방(인벤토리) 화면 2차: 칸 격자 + 내 대원 모습 — 2026-12-13
+- 출처: 사용자가 보낸 마인크래프트 인벤토리 화면(왼쪽 캐릭터 모습, 조합 칸, 아래 칸 격자), 위 1차 조사의 원칙들. Valheim 화면 자체 자료는 이번에도 검색에서 모드(InventorySlots: 칸 격자 + 툴팁 고정) 소개만 나왔다([Thunderstore InventorySlots](https://thunderstore.io/c/valheim/p/sighsorry/InventorySlots/v/1.4.1/)).
+- 핵심: ① 칸 격자는 "몇 칸 남았나"가 한눈에 보인다 ② 내 캐릭터 모습이 보이면 "내 짐"이라는 느낌이 산다 ③ 설명은 고른 칸 하나만 크게 보여 주면 목록보다 덜 붐빈다(툴팁 고정과 같은 생각) ④ 한 번 누르면 보기, 두 번 누르면 쓰기.
+- 우리가 따른 것: 마인크래프트 배치(왼쪽 모습, 오른쪽 위 칸, 아래 격자)만 빌리고 겉모습은 우리 배낭(가죽 덮개·버클 끈·천·바늘땀, 해 질 녘 톤)으로. 조합 칸 자리는 설명 쪽지. 도구 9칸(개수/한도 + 단축키 딱지), 보물은 한 칸에 하나(자루가 얼마나 찼는지 보이게). 쓸 수 없는 물건은 [사용] 대신 "어디서 쓰는지" 한 줄.
+- 심리전: 내 가방 창은 나만 본다. 소매치기 장갑·진실의 가루 개수가 남에게 드러나지 않는 것은 그대로다.
+
 ## 가방(인벤토리) 화면 — 2026-12-12
 - 출처: [Video Game Inventory UX Design (Acagamic)](https://acagamic.com/newsletter/2023/03/21/how-to-unlock-the-secrets-of-video-game-inventory-ux-design/), [GamesRadar: 인벤토리 화면 개선](https://www.gamesradar.com/this-is-how-to-improve-video-game-inventory-screens-sort-of), [Unity 인벤토리 개발 가이드(DEV)](https://dev.to/raiden_studio/how-to-create-an-inventory-system-in-unity-a-comprehensive-guide-for-game-developers-adn)
 - 핵심: ① 보기 좋음보다 쓰기 편함이 먼저 (자주 쓰는 물건은 바로 닿게) ② 분류 없는 긴 목록은 나쁜 예 — 칸/분류로 나눈다 ③ 모든 물건에 그림 + 이름 + 설명(툴팁) ④ 소모/사용은 한 번에, 개수 한도가 눈에 보이게 ⑤ 쓴 뒤 즉시 피드백.

@@ -27,13 +27,28 @@ public static class HudSprites
     public const string Wood = "hud_wood";
     public const string Gem = "hud_gem";
 
+    // 가방 창(배낭을 연 모습)에 쓰는 그림 (BagWindowBuilder)
+    public const string BagPanel = "bag_panel";       // 크게 둥근 판 (덮개·몸통·쪽지)
+    public const string BagStitch = "bag_stitch";     // 바늘땀 점선 테두리 (Tiled로 늘려도 점선 간격이 그대로)
+    public const string BagSlotShade = "bag_slot_shade"; // 주머니 칸 안쪽 위가 어두운 그늘 (오목해 보이게)
+    public const string BagWeave = "bag_weave";       // 천 올 무늬 (아주 옅게 깔아 천 질감을 낸다)
+    public const string BagBuckle = "bag_buckle";     // 끈 버클
+    public const string BagLantern = "bag_lantern";   // 손 칸의 랜턴 그림
+    public const string BagFootShadow = "bag_foot_shadow"; // 대원 미리보기 발밑 그림자 (땅에 선 느낌)
+
     // 코드로 그리는 결과물이라 git에 올리지 않는 Textures/Generated 아래에 둔다 (.gitignore).
     // 예전 Art/UI/Hud는 .gitignore에 없어 Build 뒤 GitHub Desktop 변경 목록에 그림 파일이 떴다 (2026-12-13 테스트).
     private const string Folder = "Assets/_Project/Art/Textures/Generated/Hud";
     private const int IconSize = 64;
     private const int PanelSize = 32;
     private const int PanelRadius = 11;   // 판 모서리 둥글기 (픽셀)
-    private const int Samples = 3;        // 가장자리 매끄럽게 하려고 한 픽셀을 3x3으로 나눠 본다
+    private const int Samples = 3;
+    private const int BagPanelSize = 64;
+    private const int BagPanelRadius = 24;
+    private const int StitchSize = 48;    // 바늘땀 그림: 모서리 16 + 반복되는 가운데 16 + 모서리 16
+    private const int StitchBorder = 16;
+    private const int StitchRadius = 14;
+    private const int WeaveSize = 16;        // 가장자리 매끄럽게 하려고 한 픽셀을 3x3으로 나눠 본다
 
     // 한 지점이 그림 안쪽인지 알려 주는 함수 (x, y는 0~1, 왼쪽 아래가 0,0)
     private delegate Color ShapeFunction(float x, float y);
@@ -61,6 +76,10 @@ public static class HudSprites
         importer.textureCompression = TextureImporterCompression.Uncompressed;
         importer.filterMode = FilterMode.Bilinear;
         importer.alphaIsTransparency = true;
+        if (name == BagWeave)
+        {
+            importer.wrapMode = TextureWrapMode.Repeat; // 테두리 없이 반복(Tiled)해서 깔기 때문
+        }
         importer.SaveAndReimport();
         return AssetDatabase.LoadAssetAtPath<Sprite>(path);
     }
@@ -95,6 +114,23 @@ public static class HudSprites
                 return Render(IconSize, IconSize, (x, y) => WoodShape(x, y));
             case Gem:
                 return Render(IconSize, IconSize, (x, y) => GemShape(x, y));
+            case BagPanel:
+                border = new Vector4(BagPanelRadius, BagPanelRadius, BagPanelRadius, BagPanelRadius);
+                return Render(BagPanelSize, BagPanelSize, (x, y) => RoundedRect(x, y, BagPanelSize, BagPanelRadius, 0f, Color.white));
+            case BagStitch:
+                border = new Vector4(StitchBorder, StitchBorder, StitchBorder, StitchBorder);
+                return Render(StitchSize, StitchSize, (x, y) => StitchShape(x, y));
+            case BagSlotShade:
+                border = new Vector4(PanelRadius, PanelRadius, PanelRadius, PanelRadius);
+                return Render(PanelSize, PanelSize, (x, y) => SlotShadeShape(x, y));
+            case BagWeave:
+                return Render(WeaveSize, WeaveSize, (x, y) => WeaveShape(x, y));
+            case BagBuckle:
+                return Render(IconSize, IconSize, (x, y) => BuckleShape(x, y));
+            case BagLantern:
+                return Render(IconSize, IconSize, (x, y) => LanternShape(x, y));
+            case BagFootShadow:
+                return Render(IconSize, IconSize / 2, (x, y) => FootShadowShape(x, y));
         }
         throw new ArgumentException("[HudSprites] 알 수 없는 그림 이름: " + name);
     }
@@ -259,5 +295,98 @@ public static class HudSprites
         float v = Mathf.Abs(y - 0.5f) / 0.40f;
         if (u + v > 1f) return Color.clear;
         return y > 0.5f ? GemColor : GemShade;
+    }
+
+    // ------------------------------------------------------------ 가방 창 그림
+
+    private static readonly Color BrassColor = new Color(0.72f, 0.60f, 0.42f);
+    private static readonly Color LanternFrame = new Color(0.42f, 0.32f, 0.25f);
+    private static readonly Color LanternGlass = new Color(0.95f, 0.85f, 0.63f, 0.85f);
+
+    // 바늘땀: 둥근 네모 테두리 선을 점선으로. 4픽셀 그리고 4픽셀 비운다.
+    // 가운데 16픽셀(Tiled로 반복되는 부분) 안에 점선 두 번이 딱 들어가서, 창 크기와 상관없이 땀 간격이 같다.
+    private static Color StitchShape(float x, float y)
+    {
+        Color line = RoundedRect(x, y, StitchSize, StitchRadius, 2.2f, Color.white);
+        if (line.a <= 0f)
+        {
+            return Color.clear;
+        }
+        float px = x * StitchSize;
+        float py = y * StitchSize;
+        bool onHorizontalEdge = px > StitchBorder && px < StitchSize - StitchBorder;
+        bool onVerticalEdge = py > StitchBorder && py < StitchSize - StitchBorder;
+        if (onHorizontalEdge)
+        {
+            return ((int)(px / 4f)) % 2 == 0 ? Color.white : Color.clear;
+        }
+        if (onVerticalEdge)
+        {
+            return ((int)(py / 4f)) % 2 == 0 ? Color.white : Color.clear;
+        }
+        return Color.white; // 모서리 곡선은 이어진 선 (짧아서 점선이 어색하다)
+    }
+
+    // 칸 안쪽 그늘: 위쪽이 진하고 아래로 갈수록 옅어진다 (천 주머니가 오목하게 들어간 느낌)
+    private static Color SlotShadeShape(float x, float y)
+    {
+        Color inside = RoundedRect(x, y, PanelSize, PanelRadius, 0f, Color.black);
+        if (inside.a <= 0f)
+        {
+            return Color.clear;
+        }
+        float shade = Mathf.Clamp01((y - 0.45f) / 0.55f); // y는 아래가 0, 위가 1
+        return new Color(0f, 0f, 0f, shade * 0.55f);
+    }
+
+    // 천 올 무늬: 가로·세로 올이 번갈아 겹치는 평직. 흰색 위에 투명도만 바꿔 두고, 쓸 때 Image.color로 아주 옅게 깐다.
+    private static Color WeaveShape(float x, float y)
+    {
+        int px = (int)(x * WeaveSize);
+        int py = (int)(y * WeaveSize);
+        bool warp = (px % 4) < 2;   // 세로 올
+        bool weft = (py % 4) < 2;   // 가로 올
+        bool over = ((px / 4) + (py / 4)) % 2 == 0;
+        float alpha = (warp && over) || (weft && !over) ? 1f : 0.35f;
+        return new Color(1f, 1f, 1f, alpha);
+    }
+
+    private static Color BuckleShape(float x, float y)
+    {
+        // 둥근 네모 고리 + 가운데 세로 핀
+        Color ring = RoundedRect(x, y, IconSize, 12f, 7f, BrassColor);
+        if (ring.a > 0f) return ring;
+        if (Mathf.Abs(x - 0.5f) < 0.045f && y > 0.12f && y < 0.95f) return BrassColor;
+        return Color.clear;
+    }
+
+    private static Color LanternShape(float x, float y)
+    {
+        // 고리 손잡이 (위쪽 반원 선)
+        float handle = Vector2.Distance(new Vector2(x, y), new Vector2(0.5f, 0.82f));
+        if (y > 0.82f && handle > 0.10f && handle < 0.15f) return LanternFrame;
+        // 뚜껑과 받침
+        if (y > 0.72f && y <= 0.82f && Mathf.Abs(x - 0.5f) < 0.22f) return LanternFrame;
+        if (y > 0.10f && y <= 0.20f && Mathf.Abs(x - 0.5f) < 0.24f) return LanternFrame;
+        // 유리통 + 세로 살 두 개 + 가운데 불꽃
+        if (y > 0.20f && y <= 0.72f && Mathf.Abs(x - 0.5f) < 0.19f)
+        {
+            if (Mathf.Abs(Mathf.Abs(x - 0.5f) - 0.09f) < 0.025f) return LanternFrame;
+            float fu = (x - 0.5f) / 0.06f;
+            float fv = (y - 0.42f) / 0.11f;
+            if (fu * fu + fv * fv < 1f) return FlameColor;
+            return LanternGlass;
+        }
+        return Color.clear;
+    }
+
+    // 발밑 그림자: 가운데가 진하고 가장자리로 갈수록 부드럽게 사라지는 납작한 타원
+    private static Color FootShadowShape(float x, float y)
+    {
+        float u = (x - 0.5f) / 0.5f;
+        float v = (y - 0.5f) / 0.5f;
+        float d = Mathf.Sqrt(u * u + v * v);
+        if (d >= 1f) return Color.clear;
+        return new Color(0f, 0f, 0f, (1f - d * d) * 0.6f);
     }
 }
