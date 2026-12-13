@@ -55,6 +55,8 @@ public static class TrapPlacer
             // 종류별 배치 규칙: 열린 땅이면 바위로 길목·둥지를 만든다 (함정 전시장은 끈다)
             TrapGate.Apply(kind, name, shape.transform.position, yaw, bait, pathDistance, indoor, shape.transform, supports, materials);
         }
+        // 둘레 바위까지 놓은 뒤에, 바위 속으로 들어간 풀줄기 덮개를 정리한다 (바위가 풀을 뚫고 나오지 않게)
+        TrapShapeBuilder.TrimStalksAgainstSolids(shape);
         return trap;
     }
 

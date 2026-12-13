@@ -63,11 +63,6 @@ public static class TrapGallerySceneBuilder
             placed[i] = TrapPlacer.Place(Kinds[i], "Trap_" + (i + 1) + "_" + Kinds[i], traps, supports, materials,
                 new Vector3(StationX[i], 0f, StationZ[i]), 0f, applyPlacementRules: false); // 전시장은 일부러 한가운데 둔다
         }
-        // 함정 아닌 말불버섯 무리 둘: 진짜 포자 버섯과 똑같이 생겼다. 어느 쪽이 터질지 모른다 (외워서 피할 수 없게).
-        Transform decor = new GameObject("Decor").transform;
-        decor.SetParent(world, false);
-        ExtraTrapShapes.BuildDecoyPuffballs(decor, materials, new Vector3(1.2f, 0f, 50.5f), 40f);
-        ExtraTrapShapes.BuildDecoyPuffballs(decor, materials, new Vector3(-1.4f, 0f, 58f), 160f);
         TrapEffectsSetup.Build();
         new GameObject("TrapDebugLabels").AddComponent<TrapDebugLabels>(); // F10: 함정 이름표 (개발용)
 
