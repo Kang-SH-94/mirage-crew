@@ -205,6 +205,9 @@ public static class ExpeditionMapBuilder
 
         // 모든 배치가 끝났으니 단단한 물체끼리 겹친 곳을 찾아 장식(바위·나무·통나무)을 치운다 (OverlapCheck).
         // 보물 자리 검사(PlacementCheck)보다 먼저 해야, 치운 바위 자리를 보물이 다시 쓸 수 있다.
+        // 오크통·나무 상자 같은 소품 묶음을 물리로 한 번 떨어뜨려 바닥·이웃에 기대 멈추게 한 뒤 고정한다 (PropPhysicsSettle).
+        // 겹침 검사보다 먼저 돌아야, 겹쳐 놓인 통이 지워지지 않고 서로 밀려나 자리를 잡는다.
+        PropPhysicsSettle.Run(world, "ExpeditionMapBuilder");
         OverlapCheck.Run(world);
         // 길·지역 입구·사다리·기믹 앞은 보호 구역이다. 그 안의 장식(바위·나무)을 치우고,
         // 시작점부터 다음 지역 굴 안까지 사람 몸이 지나가는지 걸어 보며 검사한다 (ProtectedZoneCheck).

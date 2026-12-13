@@ -200,6 +200,9 @@ public static class WideInteriorSceneBuilder
         HudStyle.ApplyFontToAll(hud);
 
         // 8) 자동 검사 (넓은 협곡과 같은 순서): 겹침 → 보호 구역·길 걷기 → 메시 구멍 → 보물 자리 → 지역 점검
+        // 오크통·나무 상자 같은 소품 묶음을 물리로 한 번 떨어뜨려 바닥·이웃에 기대 멈추게 한 뒤 고정한다 (PropPhysicsSettle).
+        // 겹침 검사보다 먼저 돌아야, 겹쳐 놓인 통이 지워지지 않고 서로 밀려나 자리를 잡는다.
+        PropPhysicsSettle.Run(world, "WideInteriorSceneBuilder");
         OverlapCheck.Run(world);
         ProtectedZoneCheck.Run(world, wide.routes);
         MeshHoleCheck.Run(world);

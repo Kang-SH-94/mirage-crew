@@ -365,6 +365,7 @@ public static class RegionMeshKit
     public static void Barrel(Transform parent, Vector3 floorPoint, float radius, Material wood, Material iron, int pose = 0, float yaw = 0f)
     {
         Vector3 floor = SnapToFloor(floorPoint);
+        Transform group = PropPhysicsSettle.CreateGroup("Barrel", parent, floor, Quaternion.identity);
         Mesh body = PropMeshKit.Barrel(radius);
         Mesh hoops = PropMeshKit.BarrelHoops(radius);
         Vector3 position;
@@ -379,7 +380,7 @@ public static class RegionMeshKit
             Vector3 side = Quaternion.Euler(0f, yaw, 0f) * Vector3.right;
             for (int s = -1; s <= 1; s += 2)
             {
-                GameObject stone = Place("BarrelChock", parent, chock, wood, floor + side * (s * radius * 0.6f) + Vector3.up * 0.03f,
+                GameObject stone = Place("BarrelChock", group, chock, wood, floor + side * (s * radius * 0.6f) + Vector3.up * 0.03f,
                     Quaternion.Euler(0f, yaw + s * 40f, 0f), ColliderKind.None, false);
                 stone.transform.localScale = new Vector3(0.12f, 0.08f, 0.14f);
                 stone.GetComponent<MeshRenderer>().sharedMaterial = ContactGrimeMaterial();
@@ -393,9 +394,11 @@ public static class RegionMeshKit
             float lift = Mathf.Sin(lean * Mathf.Deg2Rad) * radius;
             position = floor - Vector3.up * (0.01f + lift);
         }
-        Place("Barrel", parent, body, wood, position, rotation, ColliderKind.Box);
-        Place("BarrelHoops", parent, hoops, iron, position, rotation, ColliderKind.None, false);
-        ContactGrime(parent, floor, pose == 2 ? radius * 1.5f : radius * 1.25f, yaw);
+        // 통·쇠테·괴임돌·때 자국을 한 묶음에 넣는다: 맵을 다 만든 뒤 물리로 떨어뜨려 바닥·벽·이웃 통에 기대어 멈추게 한다
+        // (PropPhysicsSettle). 손으로 정한 높이가 조금 어긋나도, 이웃 통과 겹쳐 놓여도 내려앉으며 바로잡힌다.
+        Place("Barrel", group, body, wood, position, rotation, ColliderKind.Box);
+        Place("BarrelHoops", group, hoops, iron, position, rotation, ColliderKind.None, false);
+        ContactGrime(group, floor, pose == 2 ? radius * 1.5f : radius * 1.25f, yaw);
     }
 
     /// <summary>
@@ -410,10 +413,12 @@ public static class RegionMeshKit
         {
             floor = top.point;
         }
-        Place("Crate", parent, PropMeshKit.Crate(size), wood, floor - Vector3.up * 0.01f, Quaternion.Euler(0f, yaw, 0f), ColliderKind.Box);
+        // 한 묶음으로 만들어 맵을 다 만든 뒤 물리로 내려앉힌다 (PropPhysicsSettle): 얹은 상자는 아래 상자 위에 실제로 얹힌다
+        Transform group = PropPhysicsSettle.CreateGroup("Crate", parent, floor, Quaternion.identity);
+        Place("Crate", group, PropMeshKit.Crate(size), wood, floor - Vector3.up * 0.01f, Quaternion.Euler(0f, yaw, 0f), ColliderKind.Box);
         if (!stacked)
         {
-            ContactGrime(parent, floor, size * 0.85f, yaw);
+            ContactGrime(group, floor, size * 0.85f, yaw);
         }
     }
 
