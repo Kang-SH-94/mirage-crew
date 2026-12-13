@@ -34,6 +34,11 @@ public static class RuinsRegionBuilder
     private static readonly Vector2[] MainPath = { new Vector2(0f, -14f), new Vector2(0.5f, -6f), new Vector2(0f, 3.5f) };
     private static readonly Vector2[] SidePath = { new Vector2(0.2f, -4f), new Vector2(-7f, 2f), new Vector2(-13f, 9f), new Vector2(-17f, 15.5f) };
 
+    // 확대 유적 단지 뼈대 미리보기 스위치. 메뉴 "F2 Ruins Compound"만 잠시 켠다 (기본은 꺼짐: 다른 맵은 그대로).
+    // 켜면 지역 북쪽 빈 땅(z +50)에 단지 뼈대를 짓고 시작 자리를 그 정문 앞으로 옮긴다. 퍼즐·땅 연결은 다음 단계.
+    internal static bool PreviewCompound;
+    private const float CompoundOffsetZ = 50f;
+
     private static Vector3 origin;
     private static TestMapMaterials m;
 
@@ -61,6 +66,13 @@ public static class RuinsRegionBuilder
         // 퍼즐: 계단 위 발판 돌문(두 사람 또는 미는 돌), 구덩이 사당의 가면 무늬 다이얼 (RuinsPuzzleBuilder.cs)
         RuinsPuzzleBuilder.Build(temple, shrine, materials);
 
+        if (PreviewCompound)
+        {
+            // 단지 전용 평평한 땅 (지역 땅 격자 밖이라 따로 깐다). 윗면 y = 지역 기준 0.
+            RegionMeshKit.Block("CompoundGround", root, W(-60f, -6f, CompoundOffsetZ - 10f), W(60f, 0f, CompoundOffsetZ + 135f), m.grass);
+            RuinsCompoundBuilder.Build(root, W(0f, 0f, CompoundOffsetZ), materials, 20261213);
+        }
+
         Transform nature = new GameObject("Nature").transform;
         nature.SetParent(root, false);
         BuildTrees(nature);
@@ -71,7 +83,7 @@ public static class RuinsRegionBuilder
         {
             style = RegionStyle.Ruins,
             root = root,
-            entrance = Ground(0f, -12f),
+            entrance = PreviewCompound ? W(0f, 0f, CompoundOffsetZ - 2f) : Ground(0f, -12f),
             exit = W(0f, PlatformTop, 30.5f),
             groundHeight = GroundHeight,
             look = RegionLightingSetup.CreateLook(RegionStyle.Ruins, materials),

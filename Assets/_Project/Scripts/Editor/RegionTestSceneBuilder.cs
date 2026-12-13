@@ -64,6 +64,16 @@ public static class RegionTestSceneBuilder
     [MenuItem("Mirage Crew/Region Test Maps/F Ruins (숲속 유적)", priority = 122)]
     private static void BuildRuins() { if (EditorPlayModeGuard.RefuseWhilePlaying()) return; BuildRegionScene(RegionStyle.Ruins); }
 
+    // 확대 유적 단지 뼈대를 걸어 보는 미리보기 (퍼즐·땅 연결은 다음 단계). F 숲속 유적 씬에 뼈대를 더해 만든다.
+    [MenuItem("Mirage Crew/Region Test Maps/F2 Ruins Compound (확대 유적 뼈대)", priority = 123)]
+    private static void BuildRuinsCompound()
+    {
+        if (EditorPlayModeGuard.RefuseWhilePlaying()) return;
+        RuinsRegionBuilder.PreviewCompound = true;
+        try { BuildRegionScene(RegionStyle.Ruins); }
+        finally { RuinsRegionBuilder.PreviewCompound = false; } // 오류가 나도 스위치는 꺼 둔다 (다른 맵에 번지지 않게)
+    }
+
     /// <summary>지역 하나의 테스트 씬을 새로 만들고 연다.</summary>
     public static void BuildRegionScene(RegionStyle style)
     {
