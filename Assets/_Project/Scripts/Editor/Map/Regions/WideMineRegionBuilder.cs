@@ -758,6 +758,31 @@ public static class WideMineRegionBuilder
         BuildOreCart(places, "TippedOreCart", tipped, Mathf.Atan2(along.x, along.y) * Mathf.Rad2Deg + 20f, true, false);
     }
 
+    // 앞(+z)이 열린 빈 상자의 안쪽 면만 (뒷벽, 양옆 벽, 천장, 바닥). 안에서 보이도록 면이 가운데를 본다.
+    // 기준점 = 앞 열린 면의 바닥 가운데, 속은 -z로 depth만큼 들어간다.
+    private static Mesh AditHollowMesh(float halfWidth, float height, float depth)
+    {
+        var vertices = new System.Collections.Generic.List<Vector3>();
+        var uvs = new System.Collections.Generic.List<Vector2>();
+        var triangles = new System.Collections.Generic.List<int>();
+        float w = halfWidth, h = height, d = -depth;
+        Vector3 center = new Vector3(0f, h * 0.5f, d * 0.5f);
+        // 면 다섯 개: 점 네 개와 "가운데를 보는" 방향
+        PassageMouthBuilder.AddQuadFacing(vertices, uvs, triangles, new Vector3(-w, 0f, d), new Vector3(w, 0f, d), new Vector3(w, h, d), new Vector3(-w, h, d), center - new Vector3(0f, h * 0.5f, d)); // 뒷벽
+        PassageMouthBuilder.AddQuadFacing(vertices, uvs, triangles, new Vector3(-w, 0f, 0f), new Vector3(-w, 0f, d), new Vector3(-w, h, d), new Vector3(-w, h, 0f), Vector3.right); // 왼쪽 벽
+        PassageMouthBuilder.AddQuadFacing(vertices, uvs, triangles, new Vector3(w, 0f, 0f), new Vector3(w, 0f, d), new Vector3(w, h, d), new Vector3(w, h, 0f), Vector3.left); // 오른쪽 벽
+        PassageMouthBuilder.AddQuadFacing(vertices, uvs, triangles, new Vector3(-w, h, 0f), new Vector3(w, h, 0f), new Vector3(w, h, d), new Vector3(-w, h, d), Vector3.down); // 천장
+        PassageMouthBuilder.AddQuadFacing(vertices, uvs, triangles, new Vector3(-w, 0f, 0f), new Vector3(w, 0f, 0f), new Vector3(w, 0f, d), new Vector3(-w, 0f, d), Vector3.up); // 바닥
+        Mesh mesh = new Mesh { name = "Mine_AditHollow" };
+        mesh.SetVertices(vertices);
+        mesh.SetUVs(0, uvs);
+        mesh.SetTriangles(triangles, 0);
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        mesh.RecalculateTangents();
+        return EditorAssetUtility.SaveOrLoadMesh(ProceduralMeshLibrary.MeshFolder, mesh);
+    }
+
     // 판자로 막은 옛 갱도 입구: 벽 밑에 선 각재 틀(기둥 둘 + 인방), 안쪽은 어둠, 앞에 판자 다섯 장을 엇갈려 박았다.
     // 발치에 무너진 돌 (막힌 이유가 보이게). 길이 아니라 막다른 길 끝 = 열 방법이 없어도 된다.
     private static void BuildBoardedAdit(Transform places, Vector2 at, float yaw)
@@ -771,9 +796,12 @@ public static class WideMineRegionBuilder
             Beam(adit, "AditPost", new Vector3(side * halfWidth, -0.4f, 0f), new Vector3(side * halfWidth, height, 0f), 0.3f, m.bark);
         }
         Beam(adit, "AditLintel", new Vector3(-halfWidth - 0.35f, height, 0f), new Vector3(halfWidth + 0.35f, height, 0f), 0.34f, m.bark);
-        // 안쪽 어둠: 틀 뒤를 막은 짙은 덩어리 (벽 속으로 1.6m 들어간다 = 어느 각도에서도 뒤가 비어 보이지 않게)
-        Mesh dark = RegionMeshKit.Box(new Vector3(halfWidth * 2f, height, 1.6f));
-        NatureDecorator.CreateMeshObject("AditDark", adit, dark, m.trapHole, new Vector3(0f, height * 0.5f - 0.2f, -0.9f), Quaternion.identity, Vector3.one, local: true);
+        // 갱도 속: 틀 뒤로 2.4m 파고 들어간 빈 굴 (안쪽 벽·천장·바닥만 있는 상자, 앞이 열림). 바위 재질 그대로이고,
+        // 하늘이 안 보이는 속이라 주변광을 조금만 받아 어둡다. 예전에는 틀 뒤를 거의 검은 덩어리로 막았다
+        // (CLAUDE.md 11번: 어둠은 판·칠이 아니라 빛으로).
+        GameObject hollow = NatureDecorator.CreateMeshObject("AditHollow", adit, AditHollowMesh(halfWidth, height, 2.4f), m.boulder,
+            new Vector3(0f, -0.2f, -0.1f), Quaternion.identity, Vector3.one, local: true);
+        hollow.AddComponent<AmbientShade>().SetFraction(0.12f);
         Mesh board = RegionMeshKit.Box(new Vector3(halfWidth * 2f + 0.4f, 0.22f, 0.05f));
         float[] boardHeights = { 0.5f, 1.0f, 1.5f, 2.0f, 2.45f };
         for (int k = 0; k < boardHeights.Length; k++)
