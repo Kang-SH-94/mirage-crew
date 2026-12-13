@@ -226,53 +226,14 @@ public static class WideRuinsRegionBuilder
             for (int cx = 0; cx < chunks; cx++)
             {
                 float startX = -half + cx * size, startZ = -half + cz * size;
-                List<Vector3> vertices = new List<Vector3>();
-                List<Vector3> normals = new List<Vector3>();
-                List<Vector2> uvs = new List<Vector2>();
-                for (int iz = 0; iz <= cells; iz++)
-                {
-                    for (int ix = 0; ix <= cells; ix++)
-                    {
-                        float x = startX + ix * step, z = startZ + iz * step;
-                        vertices.Add(new Vector3(x - startX, WideRuinsLayout.Height(x, z), z - startZ));
-                        normals.Add(NormalAt(x, z));
-                        uvs.Add(new Vector2(x, z) * 0.25f); // 4m에 한 번 (월드 기준이라 신전 구역 땅 무늬와도 이어진다)
-                    }
-                }
-                List<int>[] triangles = { new List<int>(), new List<int>(), new List<int>() };
-                int used = 0;
-                for (int iz = 0; iz < cells; iz++)
-                {
-                    for (int ix = 0; ix < cells; ix++)
-                    {
-                        float x = startX + (ix + 0.5f) * step, z = startZ + (iz + 0.5f) * step;
-                        if (WideRuinsLayout.InsidePrecinct(x, z))
-                        {
-                            continue; // 신전 구역 땅이 덮는 칸
-                        }
-                        int i00 = iz * (cells + 1) + ix, i10 = i00 + 1, i01 = i00 + cells + 1, i11 = i01 + 1;
-                        List<int> target = triangles[SurfaceKind(x, z)];
-                        target.Add(i00); target.Add(i11); target.Add(i10);
-                        target.Add(i00); target.Add(i01); target.Add(i11);
-                        used++;
-                    }
-                }
-                if (used == 0)
+                // 재질 경계는 칸 모양이 아니라 구불구불한 선으로 자른다 (GroundSurfaceClip, 테스트 지적: "너무 직사각형 형태의 마감").
+                // 신전 구역 땅이 덮는 칸은 비운다. UV는 4m에 한 번 (월드 기준이라 신전 구역 땅 무늬와도 이어진다)
+                Mesh mesh = GroundSurfaceClip.BuildChunk("WideRuins_Ground_" + cx + "_" + cz, startX, startZ, cells, step, 3,
+                    WideRuinsLayout.Height, NormalAt, SurfaceLayers, 0.25f, WideRuinsLayout.InsidePrecinct);
+                if (mesh == null)
                 {
                     continue; // 통째로 신전 구역 안인 조각 (지금 배치에서는 없다)
                 }
-                Mesh mesh = new Mesh { name = "WideRuins_Ground_" + cx + "_" + cz };
-                mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-                mesh.SetVertices(vertices);
-                mesh.SetNormals(normals);
-                mesh.SetUVs(0, uvs);
-                mesh.subMeshCount = 3;
-                for (int s = 0; s < 3; s++)
-                {
-                    mesh.SetTriangles(triangles[s], s);
-                }
-                mesh.RecalculateTangents();
-                mesh.RecalculateBounds();
                 mesh = RegionMeshKit.SaveMesh(mesh);
 
                 GameObject chunk = RegionMeshKit.Place("Chunk_" + cx + "_" + cz, ground, mesh, m.grass,
@@ -283,14 +244,23 @@ public static class WideRuinsRegionBuilder
         }
     }
 
-    // 0 = 풀밭, 1 = 흙길, 2 = 가파른 바위 (능선, 가장자리)
-    private static int SurfaceKind(float x, float z)
+    // 0 = 풀밭, 1 = 흙길, 2 = 가파른 바위 (능선, 가장자리). 앞의 층이 먼저 이긴다.
+    // 값이 0보다 크면 그 재질이고, 잡음으로 경계선이 구불거린다 (칸 모양 계단 경계를 없앤다)
+    private static readonly GroundSurfaceClip.Layer[] SurfaceLayers =
     {
-        if (NormalAt(x, z).y < 0.72f) // 약 44도보다 가파르면 바위
-        {
-            return 2;
-        }
-        return WideRuinsLayout.DistanceFromPaths(x, z) < WideRuinsLayout.PathHalfWidth ? 1 : 0;
+        new GroundSurfaceClip.Layer(2, RockField),
+        new GroundSurfaceClip.Layer(1, TrailField),
+    };
+
+    // 약 44도(법선 y 0.72)보다 가파르면 바위
+    private static float RockField(float x, float z)
+    {
+        return (0.72f - NormalAt(x, z).y) * 8f + GroundSurfaceClip.EdgeNoise(x, z, 23.1f) * 0.35f;
+    }
+
+    private static float TrailField(float x, float z)
+    {
+        return WideRuinsLayout.PathHalfWidth - WideRuinsLayout.DistanceFromPaths(x, z) + GroundSurfaceClip.EdgeNoise(x, z, 5.3f) * 0.6f;
     }
 
     private static Vector3 NormalAt(float x, float z)
