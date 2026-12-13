@@ -734,17 +734,22 @@ public static class MonsterShapeBuilder
     {
         if (riverStone == null)
         {
-            riverStone = EditorAssetUtility.CreateOrLoadLitMaterial(MaterialFolder, "ThrowingStone", TestMapMaterials.HexColor("#BDB5A4"), 0.35f, null);
+            riverStone = EditorAssetUtility.CreateOrLoadLitMaterial(MaterialFolder, "ThrowingStone", TestMapMaterials.HexColor("#9A948A"), 0.3f, null);
         }
         return riverStone;
     }
 
     /// <summary>던지는 돌 하나의 모양 (주먹만 한 매끈한 강돌, 지름 약 10cm). 날아가는 돌과 1인칭 손에 쥔 돌이 같이 쓴다.</summary>
+    // 테스트 지적(2026-12-13): 매끈한 타원 돌이 한 무더기로 모이면 "알"처럼 보였다. 각진 면(flatShaded)의 깨진 돌로 만들고
+    // (돌탑과 같은 방식), 모서리를 파내 이 빠지게 한다. 던지는 돌·손에 쥔 돌·돌무더기가 같은 모양 계열을 쓴다.
     private static Mesh ThrowingStoneMesh()
     {
-        MonsterBlobMesh blob = new MonsterBlobMesh(0.006f, 0.01f);
-        blob.Ellipsoid(new Vector3(0f, 0f, 0f), new Vector3(0.05f, 0.04f, 0.046f), new Vector3(0f, 0f, 8f), 0);
-        blob.Ellipsoid(new Vector3(0.012f, 0.006f, 0.008f), new Vector3(0.036f, 0.034f, 0.036f), Vector3.zero, 0); // 한쪽이 살짝 부푼 짝짝이 모양
+        MonsterBlobMesh blob = new MonsterBlobMesh(0.006f, 0.008f);
+        blob.flatShaded = true;
+        blob.Box(Vector3.zero, new Vector3(0.05f, 0.032f, 0.04f), new Vector3(8f, 25f, 6f), 0.01f, 0);
+        blob.Box(new Vector3(0.01f, 0.012f, 0.004f), new Vector3(0.036f, 0.03f, 0.034f), new Vector3(-6f, 70f, -5f), 0.01f, 0);
+        blob.Carve(new Vector3(0.06f, 0.035f, 0.03f), 0.022f);
+        blob.Carve(new Vector3(-0.05f, 0.03f, -0.035f), 0.02f);
         return blob.Build("Blob_ThrowingStone", 1, Vector3.up, 6f);
     }
 
@@ -795,19 +800,33 @@ public static class MonsterShapeBuilder
         GameObject cairnPart = BlobPart("Cairn", root, cairn.Build("Blob_StoneCairn", 1, Vector3.up, 2f), new[] { rock });
         cairnPart.transform.localScale = Vector3.one * CairnScale;
 
-        // 던지는 강돌: 돌탑 앞(+z)에 낮게 모은 더미 + 옆·뒤에 굴러간 몇 개 (어느 쪽에서 봐도 밝은 돌이 보이게).
-        // 크기와 납작함을 조금씩 다르게 (모두 같은 알 모양이면 달걀처럼 보인다). 강돌은 물에 닳아 매끈하므로 부드러운 면.
+        // 던지는 돌: 돌탑 앞(+z)에 낮게 모은 더미 + 옆·뒤에 흩어진 몇 개.
+        // 테스트 지적(2026-12-13): 크기 같은 매끈한 타원이 모이니 "알 둥지"처럼 보였다. 그래서
+        // (1) 각진 깨진 돌(flatShaded Box + 이 빠짐), (2) 크기·납작함·방향을 제각각, (3) 반쯤 땅에 묻어(밑을 0 아래로),
+        // (4) 한 곳에 동그랗게 모으지 않고 돌탑 기슭을 따라 줄지어 흩뿌린다.
+        // 칸: x z 위치, 반쪽 크기(가로 높이 세로), 방향 yaw/기울임
         MonsterBlobMesh stones = new MonsterBlobMesh(0.008f, 0.006f);
-        stones.Ellipsoid(new Vector3(0.05f, 0.035f, 0.34f), new Vector3(0.058f, 0.04f, 0.048f), new Vector3(0f, 20f, 9f), 0);
-        stones.Ellipsoid(new Vector3(-0.08f, 0.03f, 0.31f), new Vector3(0.05f, 0.034f, 0.042f), new Vector3(0f, -30f, -6f), 0);
-        stones.Ellipsoid(new Vector3(0.19f, 0.032f, 0.26f), new Vector3(0.054f, 0.036f, 0.04f), new Vector3(0f, 50f, 4f), 0);
-        stones.Ellipsoid(new Vector3(-0.01f, 0.03f, 0.44f), new Vector3(0.045f, 0.033f, 0.05f), new Vector3(0f, 10f, -3f), 0);
-        stones.Ellipsoid(new Vector3(0.01f, 0.095f, 0.34f), new Vector3(0.05f, 0.036f, 0.043f), new Vector3(10f, 70f, 0f), 0);
-        stones.Ellipsoid(new Vector3(0.15f, 0.028f, 0.42f), new Vector3(0.042f, 0.03f, 0.046f), new Vector3(0f, 35f, -6f), 0);
-        stones.Ellipsoid(new Vector3(-0.43f, 0.028f, -0.02f), new Vector3(0.048f, 0.032f, 0.04f), new Vector3(0f, -60f, 5f), 0);
-        stones.Ellipsoid(new Vector3(-0.37f, 0.026f, 0.14f), new Vector3(0.04f, 0.03f, 0.044f), new Vector3(0f, 15f, -4f), 0);
-        stones.Ellipsoid(new Vector3(0.24f, 0.028f, -0.42f), new Vector3(0.046f, 0.031f, 0.04f), new Vector3(0f, 80f, 6f), 0);
-        stones.Ellipsoid(new Vector3(-0.1f, 0.027f, -0.46f), new Vector3(0.043f, 0.03f, 0.038f), new Vector3(0f, -20f, 3f), 0);
+        stones.flatShaded = true;
+        float[,] pieces =
+        {
+            // x, y, z, hx, hy, hz, yaw, tiltX, tiltZ
+            {  0.06f, 0.006f, 0.30f, 0.070f, 0.030f, 0.045f,  25f,  4f, -5f },
+            { -0.10f, 0.004f, 0.27f, 0.045f, 0.022f, 0.060f, -40f, -6f,  3f },
+            {  0.22f, 0.003f, 0.20f, 0.040f, 0.020f, 0.035f,  70f,  5f,  8f },
+            {  0.00f, 0.030f, 0.31f, 0.042f, 0.024f, 0.038f,  95f, 10f, -9f },
+            { -0.26f, 0.002f, 0.12f, 0.035f, 0.018f, 0.050f,  15f,  0f,  6f },
+            {  0.16f, 0.004f, 0.40f, 0.030f, 0.020f, 0.030f, -20f, -7f,  4f },
+            { -0.45f, 0.003f, -0.05f, 0.055f, 0.026f, 0.038f, -65f,  4f, -7f },
+            {  0.28f, 0.003f, -0.40f, 0.038f, 0.019f, 0.046f,  50f, -5f,  5f },
+            { -0.12f, 0.002f, -0.47f, 0.032f, 0.016f, 0.030f,  10f,  6f, -4f },
+        };
+        for (int i = 0; i < pieces.GetLength(0); i++)
+        {
+            stones.Box(new Vector3(pieces[i, 0], pieces[i, 1], pieces[i, 2]), new Vector3(pieces[i, 3], pieces[i, 4], pieces[i, 5]),
+                new Vector3(pieces[i, 7], pieces[i, 6], pieces[i, 8]), 0.008f, 0);
+            // 돌마다 한 모서리를 파내 이 빠진 깨진 돌로 (위 바깥 모서리)
+            stones.Carve(new Vector3(pieces[i, 0] + pieces[i, 3] * 0.9f, pieces[i, 1] + pieces[i, 4] * 0.9f, pieces[i, 2] + pieces[i, 5] * 0.5f), 0.018f);
+        }
         // 그림자는 켜 둔다: 땅에 닿은 그늘이 있어야 돌이 땅에 놓여 보이고 눈에 띈다 (돌무더기는 맵에 몇 개뿐이라 비용이 작다)
         BlobPart("ThrowingStones", root, stones.Build("Blob_PileStones", 1, Vector3.up, 6f), new[] { river });
     }
