@@ -161,6 +161,18 @@ public class FenceDirector : MonoBehaviour
     // 혼자 하기·방장 PC: 판정
     // =====================================================================================
 
+    /// <summary>여럿이 하는 중인지 (판 진행이 센 인원 2명 이상). 캠프 출구 매듭이 "저절로 풀릴지"를 볼 때 쓴다.</summary>
+    public bool IsCrewPlay => run != null && run.PlayersTotal >= 2;
+
+    /// <summary>
+    /// 판 진행이 출발시켰을 때 캠프 출구 매듭을 연다 (여럿이 모두 출발 준비를 마쳤을 때).
+    /// 방장·혼자 PC에서만 열고 모두에게 알린다. 참가자 PC에서는 아무 일도 안 한다 (방장 알림을 기다린다).
+    /// </summary>
+    public void ServerOpenByRun(int fenceId)
+    {
+        ServerOpen(fenceId, LocalClientId);
+    }
+
     public void ServerOpen(int fenceId, ulong byClient)
     {
         if (IsClientMode || fenceId < 0 || fenceId >= fences.Length || !fences[fenceId].ServerAllowsOpen)

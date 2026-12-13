@@ -1,6 +1,6 @@
 // =============================================================================
 // RunDirector.cs
-// 역할: 한 판(15분 원정)의 진행을 맡는다. 캠프에 모두 모였는지 보고, 초를 센 뒤 다음 지역 길을 열고,
+// 역할: 한 판(15분 원정)의 진행을 맡는다. 캠프에 모두 모였는지(여럿이면 모두 출발 준비했는지) 보고, 다음 지역 길을 열고,
 //       지나간 지역을 끄고, 새 지역의 환각을 다시 정하고, 마지막 탈출구에서 판을 끝낸다.
 // 붙이는 곳: 원정 맵 씬의 RunDirector 오브젝트 (원정 맵 빌더가 만든다). 씬에 하나.
 //
@@ -13,6 +13,11 @@
 //   꺼진 지역은 화면에 그려지지 않고 그 안의 스크립트 Update도 돌지 않는다 (CLAUDE.md 1번 "지나간 지역은 내린다").
 //   씬을 나눠 불러오는(Additive) 방식은 지역이 커질 때로 미뤘다 (LATER.md). 15분 맵은 지역이 작아 메모리 차이가 적고,
 //   멀티에서 씬을 따로 불러오면 맞추기가 어려워 버그가 생기기 쉽기 때문이다.
+//
+// 출발 준비 (2026-12-13 사용자: "출발대기는 10초를 기다리는거보다 상호작용이 좋을거같아"):
+//   여럿이 할 때는 캠프 깃발(DepartReadySpot)에서 각자 E를 눌러 "출발 준비"를 한다. 캠프 안 모두가 준비하면 바로 출발한다.
+//   캠프 밖으로 나가면 내 준비는 풀린다. 혼자 하기는 준비가 필요 없다 (도착하면 바로 출발, 매듭은 직접 푼다).
+//   참가자의 준비는 "참가자 → 방장" 부탁으로만 바뀌고, 방장이 세어서 모두에게 인원(n/m)만 알린다.
 //
 // 비용: 판정은 0.25초마다 한 번, 최대 8명의 거리만 잰다. 새 메모리를 만들지 않는다.
 // =============================================================================
@@ -33,8 +38,9 @@ public class RunDirector : MonoBehaviour
     private int[] regionLookIndices;
 
     [Header("규칙")]
-    [SerializeField, Tooltip("캠프에 모두 모인 뒤 출발까지 세는 초. 짧은 대화나 정리할 시간")]
-    private float gatherSeconds = 10f;
+    // 예전 기본값은 10초였다. 기다리기 대신 "출발 준비" 상호작용으로 바꿔서 0초(모두 준비하면 바로 출발)가 기본이다.
+    [SerializeField, Tooltip("캠프에 모두 모이고(여럿이면 모두 출발 준비하고) 실제로 출발할 때까지 세는 초. 0이면 바로 출발")]
+    private float gatherSeconds = 0f;
 
     [SerializeField, Tooltip("탈출구에 모두 모인 뒤 판이 끝날 때까지 세는 초")]
     private float escapeSeconds = 3f;
@@ -69,6 +75,14 @@ public class RunDirector : MonoBehaviour
     public int TargetWaypoint { get; private set; }
     public int PlayersInside { get; private set; }
     public int PlayersTotal { get; private set; } = 1;
+    /// <summary>지금 목표 캠프 안에서 출발 준비를 한 사람 수 (HUD "출발 준비 2/4").</summary>
+    public int PlayersReady { get; private set; }
+
+    /// <summary>이번 캠프에서 출발 준비가 필요한지. 여럿이 하고, 탈출구가 아닐 때만.</summary>
+    public bool IsReadyNeeded => PlayersTotal > 1 && !IsHeadingToExit;
+
+    /// <summary>이 PC의 내가 지금 목표 캠프에서 출발 준비를 했는지 (깃발 안내 "준비 취소"로 바뀐다).</summary>
+    public bool IsLocalReady => localReadyWaypoint >= 0 && localReadyWaypoint == TargetWaypoint;
     public bool IsClientMode => launcher != null
         && (launcher.State == NetworkSessionLauncher.SessionState.Client
             || launcher.State == NetworkSessionLauncher.SessionState.Connecting);
@@ -104,6 +118,10 @@ public class RunDirector : MonoBehaviour
     private float runStartTime = -1f;
     private float runEndTime = -1f;
     private bool receivedFirstState; // 참가자: 방장 상태를 처음 받았는지 (늦게 들어왔으면 자리를 옮긴다)
+
+    // 이 PC의 내가 출발 준비를 한 모이는 곳 번호. 안 했으면 -1.
+    // bool 대신 번호로 두는 이유: 출발해서 목표가 바뀌면 따로 지우지 않아도 "이번 캠프 준비 안 함"이 된다.
+    private int localReadyWaypoint = -1;
 
     private NetworkSessionLauncher launcher;
 
@@ -202,6 +220,15 @@ public class RunDirector : MonoBehaviour
         TargetWaypoint = 0;
         PlayersInside = 0;
         PlayersTotal = 1;
+        PlayersReady = 0;
+        localReadyWaypoint = -1;
+        for (int i = 0; i < channels.Count; i++)
+        {
+            if (channels[i] != null)
+            {
+                channels[i].ServerReadyWaypoint = -1; // 처음부터 다시 하면 모두의 준비를 지운다
+            }
+        }
         appliedDepartures = 0;
         runStartTime = -1f;
         runEndTime = -1f;
@@ -251,6 +278,11 @@ public class RunDirector : MonoBehaviour
 
     private void Update()
     {
+        // 모든 PC: 내가 준비한 뒤 캠프 밖으로 나가면 준비를 푼다. 준비했을 때만 거리 하나를 잰다 (가볍다).
+        if (localReadyWaypoint >= 0)
+        {
+            ClearLocalReadyIfLeft();
+        }
         if (IsClientMode || WaypointCount < 2 || Phase == RunPhase.Finished)
         {
             return;
@@ -286,7 +318,7 @@ public class RunDirector : MonoBehaviour
         bool voteOpen = exileVote != null && exileVote.IsVoteOpen;
         if (Phase == RunPhase.Exploring && TargetWaypoint + 1 < WaypointCount && !voteOpen)
         {
-            CountPlayers(waypoints[TargetWaypoint + 1], out int aheadInside, out int aheadTotal);
+            CountPlayers(waypoints[TargetWaypoint + 1], out int aheadInside, out int aheadTotal, out _);
             if (aheadTotal > 0 && aheadInside >= aheadTotal && progress.SkipAhead(Time.time))
             {
                 if (runStartTime < 0f)
@@ -300,14 +332,16 @@ public class RunDirector : MonoBehaviour
             }
         }
 
-        CountPlayers(waypoints[TargetWaypoint], out int inside, out int total);
-        bool countsChanged = inside != PlayersInside || total != PlayersTotal;
+        CountPlayers(waypoints[TargetWaypoint], out int inside, out int total, out int ready);
+        bool countsChanged = inside != PlayersInside || total != PlayersTotal || ready != PlayersReady;
         PlayersInside = inside;
         PlayersTotal = total;
+        PlayersReady = ready;
 
         // 추방 투표 중에는 "아직 아무도 안 모였다"로 쳐서 출발 초 세기를 멈춘다 (세던 중이면 취소된다).
         // 투표가 끝나면 다시 모인 인원으로 처음부터 센다. 화면의 인원 숫자는 실제 값 그대로 보여 준다.
-        RunStep step = progress.Tick(Time.time, voteOpen ? 0 : inside, total);
+        // 여럿이면 캠프 안 모두가 깃발에서 출발 준비를 해야 출발한다 (RunProgress가 판정)
+        RunStep step = progress.Tick(Time.time, voteOpen ? 0 : inside, total, ready);
         switch (step)
         {
             case RunStep.CountdownStarted:
@@ -395,21 +429,25 @@ public class RunDirector : MonoBehaviour
 
     // 모이는 곳 안에 몇 명 있는지 센다. 이 PC의 나 + 방 안 다른 사람.
     // 쓰러진 사람(유령)은 세지 않는다: 산 사람만 모이면 출발하고, 유령은 출발할 때 따라온다 (ApplyDepartures).
-    private void CountPlayers(RunWaypoint waypoint, out int inside, out int total)
+    // ready = 모이는 곳 안에 있으면서 이 모이는 곳에서 출발 준비를 한 사람 수 (밖에 있는 사람의 준비는 세지 않는다)
+    private void CountPlayers(RunWaypoint waypoint, out int inside, out int total, out int ready)
     {
-        CountPlayers(waypoint, true, out inside, out total);
+        CountPlayers(waypoint, true, out inside, out total, out ready);
         // 살아 있는 사람이 모두 추방된 대원뿐이면 그 사람들로 센다 (아무도 안 세면 출발을 영영 못 한다)
         if (total == 0)
         {
-            CountPlayers(waypoint, false, out inside, out total);
+            CountPlayers(waypoint, false, out inside, out total, out ready);
         }
     }
 
     // skipExiled: 추방된 대원("길 잃은 자")은 야영지가 기다려 주지 않는다 (모이는 인원에서 뺀다).
-    private void CountPlayers(RunWaypoint waypoint, bool skipExiled, out int inside, out int total)
+    private void CountPlayers(RunWaypoint waypoint, bool skipExiled, out int inside, out int total, out int ready)
     {
         inside = 0;
         total = 0;
+        ready = 0;
+        int waypointIndex = TargetWaypoint; // 준비는 지금 목표 캠프 번호로 맞춰 본다 (앞 캠프를 셀 때는 0명이 된다)
+        bool countReady = waypoints[waypointIndex] == waypoint;
         bool localSkipped = skipExiled && exileVote != null && exileVote.IsLocalExiled;
         if (localPlayer != null && (localHealth == null || !localHealth.IsDead) && !localSkipped)
         {
@@ -417,6 +455,10 @@ public class RunDirector : MonoBehaviour
             if (waypoint.Contains(localPlayer.transform.position))
             {
                 inside++;
+                if (countReady && localReadyWaypoint == waypointIndex)
+                {
+                    ready++;
+                }
             }
         }
         // for문: List를 foreach로 돌면 버전에 따라 메모리를 만들 수 있어 번호로 돈다.
@@ -435,6 +477,10 @@ public class RunDirector : MonoBehaviour
             if (waypoint.Contains(channel.transform.position))
             {
                 inside++;
+                if (countReady && channel.ServerReadyWaypoint == waypointIndex)
+                {
+                    ready++;
+                }
             }
         }
     }
@@ -544,6 +590,96 @@ public class RunDirector : MonoBehaviour
         return false;
     }
 
+    // ---------------------------------------------------------------- 출발 준비 (깃발)
+
+    /// <summary>
+    /// 이 PC의 내가 이 모이는 곳에서 지금 출발 준비를 누를 수 있는지. 깃발(DepartReadySpot)이 안내를 띄울 때 본다.
+    /// 여럿이 할 때, 지금 목표인 캠프 안에 살아 있고, 판이 진행 중일 때만.
+    /// </summary>
+    public bool CanLocalReadyAt(RunWaypoint waypoint)
+    {
+        if (waypoints == null || TargetWaypoint >= waypoints.Length || waypoints[TargetWaypoint] != waypoint)
+        {
+            return false; // 이미 지나온 캠프나 아직 먼 캠프의 깃발
+        }
+        if (!IsReadyNeeded || (Phase != RunPhase.Exploring && Phase != RunPhase.Gathering))
+        {
+            return false;
+        }
+        if (localPlayer == null || (localHealth != null && localHealth.IsDead))
+        {
+            return false; // 유령은 기다려 주는 쪽이라 준비할 일이 없다
+        }
+        if (exileVote != null && exileVote.IsLocalExiled)
+        {
+            return false; // 길 잃은 자는 인원에서 빠진다
+        }
+        return waypoint.Contains(localPlayer.transform.position);
+    }
+
+    /// <summary>깃발에서 E: 출발 준비 ↔ 준비 취소. 판정은 방장(혼자면 이 PC)이 한다.</summary>
+    public void LocalToggleReady(RunWaypoint waypoint)
+    {
+        if (!CanLocalReadyAt(waypoint))
+        {
+            return;
+        }
+        SetLocalReady(!IsLocalReady);
+    }
+
+    private void SetLocalReady(bool ready)
+    {
+        localReadyWaypoint = ready ? TargetWaypoint : -1;
+        if (IsClientMode)
+        {
+            if (localChannel != null)
+            {
+                localChannel.RequestReady(TargetWaypoint, ready);
+            }
+            // 화면 숫자는 방장이 센 값을 받아서 고친다. 내 깃발 안내(준비/취소)만 바로 바꾼다.
+        }
+        else
+        {
+            nextCheckTime = 0f; // 방장·혼자: 다음 프레임에 바로 다시 센다 (마지막 사람이 누르면 곧장 출발)
+        }
+        StateChanged?.Invoke();
+    }
+
+    // 준비한 뒤 캠프 밖으로 나갔거나, 쓰러졌거나, 목표가 바뀌었으면 준비를 푼다.
+    private void ClearLocalReadyIfLeft()
+    {
+        bool stillValid = localReadyWaypoint == TargetWaypoint
+            && TargetWaypoint < WaypointCount
+            && localPlayer != null
+            && (localHealth == null || !localHealth.IsDead)
+            && waypoints[TargetWaypoint].Contains(localPlayer.transform.position);
+        if (stillValid)
+        {
+            return;
+        }
+        if (localReadyWaypoint != TargetWaypoint)
+        {
+            localReadyWaypoint = -1; // 출발해서 목표가 바뀌었다: 방장도 번호가 달라 이미 안 센다. 알릴 필요 없다
+            return;
+        }
+        SetLocalReady(false);
+    }
+
+    /// <summary>방장 PC: 참가자가 출발 준비(또는 취소)를 부탁했다. 지금 목표 캠프 번호가 맞을 때만 받는다.</summary>
+    public void ServerSetReady(RunNetworkChannel channel, int waypoint, bool ready)
+    {
+        if (IsClientMode || channel == null)
+        {
+            return;
+        }
+        if (waypoint != TargetWaypoint)
+        {
+            return; // 출발 직전에 보낸 늦은 부탁: 다음 캠프에 "이미 준비"로 남지 않게 버린다
+        }
+        channel.ServerReadyWaypoint = ready ? waypoint : -1;
+        nextCheckTime = 0f; // 다음 프레임에 바로 센다
+    }
+
     // ---------------------------------------------------------------- 네트워크
 
     /// <summary>대원이 생길 때 그 대원의 통로가 부른다 (모든 PC).</summary>
@@ -576,7 +712,7 @@ public class RunDirector : MonoBehaviour
             return;
         }
         localChannel.BroadcastState(TargetWaypoint, (byte)Phase, GetCountdownRemaining(),
-            (byte)PlayersInside, (byte)PlayersTotal, ElapsedSeconds);
+            (byte)PlayersInside, (byte)PlayersTotal, (byte)PlayersReady, ElapsedSeconds);
     }
 
     /// <summary>방장 PC: 늦게 들어온 참가자가 지금 상태를 달라고 했다. 그 사람에게만 보낸다.</summary>
@@ -587,11 +723,11 @@ public class RunDirector : MonoBehaviour
             return;
         }
         channel.SendStateToOwner(TargetWaypoint, (byte)Phase, GetCountdownRemaining(),
-            (byte)PlayersInside, (byte)PlayersTotal, ElapsedSeconds);
+            (byte)PlayersInside, (byte)PlayersTotal, (byte)PlayersReady, ElapsedSeconds);
     }
 
     /// <summary>참가자 PC: 방장이 보낸 상태를 화면에 맞춘다. 판정은 하지 않는다.</summary>
-    public void ClientApplyState(int target, byte phase, float countdownRemaining, byte inside, byte total, float elapsed)
+    public void ClientApplyState(int target, byte phase, float countdownRemaining, byte inside, byte total, byte ready, float elapsed)
     {
         if (!IsClientMode)
         {
@@ -611,6 +747,7 @@ public class RunDirector : MonoBehaviour
         Phase = (RunPhase)phase;
         PlayersInside = inside;
         PlayersTotal = total;
+        PlayersReady = ready;
         CountdownEndTime = Time.time + countdownRemaining;
         // 걸린 시간은 방장 값을 기준으로 이 PC 시계에 맞춘다
         if (elapsed > 0f)

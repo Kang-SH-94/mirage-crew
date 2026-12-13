@@ -171,8 +171,9 @@ public abstract class FenceGimmick : Interactable
         who.FinishInteraction(this);
     }
 
-    // 누르는 도중 울타리가 사라지면(지역 언로드 등) 시선이 묶인 채 남지 않게 풀어 준다
-    private void OnDestroy()
+    // 누르는 도중 울타리가 사라지면(지역 언로드 등) 시선이 묶인 채 남지 않게 풀어 준다.
+    // protected virtual: 물려받은 울타리(KnotFence)가 자기 정리를 더할 수 있게 (base.OnDestroy()를 꼭 부른다).
+    protected virtual void OnDestroy()
     {
         if (focusedView != null)
         {
