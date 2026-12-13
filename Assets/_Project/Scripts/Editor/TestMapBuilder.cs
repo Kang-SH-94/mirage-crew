@@ -216,6 +216,7 @@ public static class TestMapBuilder
 
         // 7-0-1) 가방 (모든 맵 공통 시스템: 돌·랜턴보다 먼저 있어야 돌이 가방 칸을 쓴다)
         SharedPlayerKitBuilder.EnsureBag(player, hud);
+        SharedPlayerKitBuilder.GiveTestStartOil(player);
 
         // 7-0) 몬스터 다섯 종 + 랜턴·던지는 돌 (보상·환각 시스템과 연결하므로 그 뒤에)
         MonsterSystemBuilder.BuildForTestMap(materials, world, player, hud);
