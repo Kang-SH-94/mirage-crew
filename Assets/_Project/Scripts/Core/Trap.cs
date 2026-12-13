@@ -662,6 +662,29 @@ public class Trap : MonoBehaviour
         return offset.sqrMagnitude < clearRadius * clearRadius;
     }
 
+    /// <summary>
+    /// 판을 처음부터 다시 시작할 때 모든 함정을 숨어 있는 처음 모습으로 되돌린다.
+    /// 다시 장전하지 않는 함정(꺼진 땅, 닫힌 덫, 굴러간 바위, 올가미)도 포함한다: 그런 함정은 한 판 안에서만 "한 번 쓰면 끝"이다.
+    /// 왜 정적 함수인가: 함정이 맵에 수십 개라 RunDirector가 하나씩 찾지 않고 이미 가진 목록(AllTraps)을 한 번 돈다.
+    /// </summary>
+    public static void ResetAllForNewRun()
+    {
+        for (int i = 0; i < AllTraps.Count; i++)
+        {
+            AllTraps[i].ForceRearm();
+        }
+    }
+
+    private void ForceRearm()
+    {
+        twitchEndTime = -1f;
+        if (visualRoot != null)
+        {
+            visualRoot.localPosition = visualRestPosition; // 움찔하던 중이었으면 제자리로
+        }
+        Rearm();
+    }
+
     private void Rearm()
     {
         if (motion != null)
