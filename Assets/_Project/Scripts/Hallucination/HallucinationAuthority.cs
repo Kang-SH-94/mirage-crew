@@ -137,6 +137,9 @@ public class HallucinationAuthority : MonoBehaviour
         // 한 방향 진행(모두 같은 지역)에서는 StartRegion이 모두 같은 값으로 채운다.
         public int regionIndex;
         public int seed;
+        // 이 지역에 들어온 시각과, 그 뒤 이미 적용한 "짙어짐" 단계 (오래 머문 지역 압박을 사람마다 따로 재려고)
+        public float regionEnterTime;
+        public int appliedDeepenLevel;
     }
 
     // 섞어 둔 신기루 정보. kind는 HiddenValueMask로 섞은 값이다.
@@ -265,6 +268,7 @@ public class HallucinationAuthority : MonoBehaviour
         {
             pair.Value.regionIndex = currentRegionIndex;
             pair.Value.seed = seed;
+            MarkRegionEntered(pair.Value);
             PlanAndSend(pair.Key, pair.Value);
         }
         RegionStarted?.Invoke();
@@ -304,7 +308,15 @@ public class HallucinationAuthority : MonoBehaviour
         }
         player.regionIndex = region;
         player.seed = regionSeeds.GetOrCreate(region, fixedSeed != 0 ? fixedSeed : NewRandomSeed());
+        MarkRegionEntered(player);
         PlanAndSend(playerKey, player);
+    }
+
+    // 이 사람이 새 지역에 들어왔다: 오래 머문 지역의 시계를 이 사람 몫만 처음으로
+    private static void MarkRegionEntered(PlayerHallucination player)
+    {
+        player.regionEnterTime = Time.time;
+        player.appliedDeepenLevel = 0;
     }
 
     /// <summary>여러 지역 맵에서 지금 환각을 정한 지역 번호. 한 지역 맵이면 0.</summary>
@@ -332,6 +344,7 @@ public class HallucinationAuthority : MonoBehaviour
             // 새로 들어온 사람은 지금 지역의 씨앗으로 시작한다 (사람마다 따로 넘나드는 원정에서는 시작 지역 0)
             player.regionIndex = currentRegionIndex;
             player.seed = currentSeed;
+            MarkRegionEntered(player);
         }
         PlanAndSend(playerKey, player);
     }
@@ -647,33 +660,60 @@ public class HallucinationAuthority : MonoBehaviour
         // 단계가 바뀔 때 한 번이라 Dictionary를 foreach로 도는 비용은 괜찮다.
         foreach (KeyValuePair<ulong, PlayerHallucination> pair in players)
         {
-            PlayerHallucination player = pair.Value;
-            viewData.Clear();
-            viewData.additive = true;
-            viewData.deepenLevel = (byte)Mathf.Min(level, 255);
-            bool hasPosition = TryGetPlayerPosition(player, out Vector3 position);
-            if (player.hallucinatedThisRegion)
-            {
-                // 홀수 단계 = 보물, 짝수 단계 = 함정. 자리가 없으면 다른 종류로 한 번 더 찾아본다.
-                bool treasureFirst = level % 2 == 1;
-                if (!TryAddFarSighting(player, treasureFirst, hasPosition, position))
-                {
-                    TryAddFarSighting(player, !treasureFirst, hasPosition, position);
-                }
-            }
-            else if (lingerRandom.NextDouble() < deepenMisperceptionChance)
-            {
-                TryAddFarSighting(player, false, hasPosition, position);
-            }
-            SendViewTo(player);
+            DeepenPlayer(pair.Value, level);
         }
+    }
+
+    /// <summary>
+    /// 사람마다 따로 지역을 넘나드는 원정: 사람마다 "자기가 이 지역에 들어온 뒤" 시간으로 짙어짐을 정한다.
+    /// 1초에 한 번쯤 부른다. 사람의 단계가 올라갔을 때만 그 사람 몫을 더한다. 방장·혼자 PC에서만 일한다.
+    /// </summary>
+    public void ServerUpdateDeepeningPerPlayer(float calmSeconds, float stepSeconds, int maxLevel)
+    {
+        if (IsClientOnly)
+        {
+            return;
+        }
+        foreach (KeyValuePair<ulong, PlayerHallucination> pair in players)
+        {
+            PlayerHallucination player = pair.Value;
+            int level = LingerPressureMath.DeepenLevelAt(Time.time - player.regionEnterTime, calmSeconds, stepSeconds, maxLevel);
+            if (level > player.appliedDeepenLevel)
+            {
+                player.appliedDeepenLevel = level;
+                DeepenPlayer(player, level);
+            }
+        }
+    }
+
+    // 한 사람 눈의 신기루를 level 단계로 짙게 한다 (먼 자리에 가짜 하나 더). 이 사람이 있는 지역의 후보 자리를 쓴다.
+    private void DeepenPlayer(PlayerHallucination player, int level)
+    {
+        viewData.Clear();
+        viewData.additive = true;
+        viewData.deepenLevel = (byte)Mathf.Min(level, 255);
+        bool hasPosition = TryGetPlayerPosition(player, out Vector3 position);
+        if (player.hallucinatedThisRegion)
+        {
+            // 홀수 단계 = 보물, 짝수 단계 = 함정. 자리가 없으면 다른 종류로 한 번 더 찾아본다.
+            bool treasureFirst = level % 2 == 1;
+            if (!TryAddFarSighting(player, treasureFirst, hasPosition, position))
+            {
+                TryAddFarSighting(player, !treasureFirst, hasPosition, position);
+            }
+        }
+        else if (lingerRandom.NextDouble() < deepenMisperceptionChance)
+        {
+            TryAddFarSighting(player, false, hasPosition, position);
+        }
+        SendViewTo(player);
     }
 
     /// <summary>
     /// 진짜 보물 하나가 가라앉을 때 같이 부른다: 사람마다 확률로, 그 사람 눈의 가짜 보물(또는 숨은 보물) 하나를
     /// 진짜와 똑같은 모습으로 가라앉힌다. minDistance보다 가까운 것은 건드리지 않는다 (진짜 쪽 규칙과 같게).
     /// </summary>
-    public void ServerFadePhantomTreasures(float minDistance)
+    public void ServerFadePhantomTreasures(float minDistance, int onlyRegion = -1)
     {
         if (IsClientOnly)
         {
@@ -683,6 +723,10 @@ public class HallucinationAuthority : MonoBehaviour
         foreach (KeyValuePair<ulong, PlayerHallucination> pair in players)
         {
             PlayerHallucination player = pair.Value;
+            if (onlyRegion >= 0 && player.regionIndex != onlyRegion)
+            {
+                continue; // 사람마다 따로 가는 원정: 보물이 가라앉은 지역에 있는 사람만
+            }
             if (lingerRandom.NextDouble() >= phantomTreasureFadeChance)
             {
                 continue;
