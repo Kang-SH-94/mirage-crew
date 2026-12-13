@@ -219,6 +219,52 @@ public static class NatureMeshLibrary
         return SaveMesh(name, vertices, normals, triangles);
     }
 
+    /// <summary>
+    /// 풀줄기 덮개에서 isBlocked가 true인 줄기를 뺀 새 메시. 줄기 하나는 꼭짓점 10개(GetLyingStalkPatch의 (Segments+1)*2)로 이어져 있다.
+    /// 왜: 덮개를 만든 뒤에 놓인 바위가 풀줄기를 뚫고 나온다 (테스트 지적: "돌은 관통되면 안돼").
+    ///     바위에 닿는 줄기만 통째로 빼면 바위 둘레에서 풀이 자연스럽게 끊긴다.
+    /// isBlocked는 메시 좌표의 한 점이 바위 속인지 알려 준다. 빠진 줄기가 없으면 null (원래 메시를 그대로 쓴다).
+    /// </summary>
+    public static Mesh TrimStalkPatch(Mesh source, string name, System.Predicate<Vector3> isBlocked)
+    {
+        const int VerticesPerStalk = 10;
+        Vector3[] sourceVertices = source.vertices;
+        Vector3[] sourceNormals = source.normals;
+        int[] sourceTriangles = source.triangles;
+        int stalkCount = sourceVertices.Length / VerticesPerStalk;
+        int trianglesPerStalk = sourceTriangles.Length / Mathf.Max(1, stalkCount);
+
+        List<Vector3> vertices = new List<Vector3>();
+        List<Vector3> normals = new List<Vector3>();
+        List<int> triangles = new List<int>();
+        bool removedAny = false;
+        for (int i = 0; i < stalkCount; i++)
+        {
+            int first = i * VerticesPerStalk;
+            bool blocked = false;
+            for (int k = 0; k < VerticesPerStalk && !blocked; k++)
+            {
+                blocked = isBlocked(sourceVertices[first + k]);
+            }
+            if (blocked)
+            {
+                removedAny = true;
+                continue;
+            }
+            int start = vertices.Count;
+            for (int k = 0; k < VerticesPerStalk; k++)
+            {
+                vertices.Add(sourceVertices[first + k]);
+                normals.Add(sourceNormals[first + k]);
+            }
+            for (int t = 0; t < trianglesPerStalk; t++)
+            {
+                triangles.Add(sourceTriangles[i * trianglesPerStalk + t] - first + start);
+            }
+        }
+        return removedAny ? SaveMesh(name, vertices, normals, triangles) : null;
+    }
+
     // ------------------------------------------------------------------ 도움 함수
 
     // 정이십면체: 점 12개, 면 20개. 모든 점이 반지름 1인 구 위에 있다.

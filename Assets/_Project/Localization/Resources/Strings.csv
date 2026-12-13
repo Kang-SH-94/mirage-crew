@@ -362,6 +362,7 @@ tutorial.relic,"유물은 두 손으로 안고 가요. 맞으면 떨어뜨려요
 tutorial.trap,"함정은 땅과 비슷하게 숨어 있어요. 풀이 드문 곳, 금 간 바닥을 살펴보세요","Traps hide to look like the ground. Watch for thin grass and cracked floors","罠は地面にまぎれています。草がまばらな所、ひびの入った床に注意","陷阱伪装成地面。留意草稀疏的地方和有裂纹的地板"
 tutorial.phantom,"방금 그건 신기루였어요. 다른 대원 눈에는 없었을지도 몰라요","That was a mirage. Your crewmates might never have seen it","今のは蜃気楼でした。仲間の目には見えていなかったかもしれません","刚才那是蜃景。队友可能根本没看见它"
 tutorial.swarm,"빛먹이 무리가 랜턴 불빛을 보고 달려들어요!","A light-eater swarm is rushing at your lantern light!","光食いの群れがランタンの灯りに飛びついてくる！","噬光虫群冲着你的提灯光扑来！"
+tutorial.spore,"포자 구름이 피어올라요. 숨이 막혀 몸이 무거워지고 시야가 가려져요","A spore cloud billows out. It slows you down and blocks the view","胞子の雲が立ちのぼる。体が重くなり、視界もさえぎられる","孢子云升起。它会拖慢你的脚步并遮住视线"
 interact.vote.open,"[길게 {0}] 추방 투표 열기","[Hold {0}] Call an exile vote","[{0}長押し] 追放投票を始める","[长按{0}] 发起放逐投票"
 interact.vote.skip,"[길게 {0}] 건너뛰기에 한 표","[Hold {0}] Vote to skip","[{0}長押し] スキップに一票","[长按{0}] 投票跳过"
 interact.vote.waiting,"표를 냈다. 다른 대원을 기다리는 중","Vote cast. Waiting for the others","投票した。他の隊員を待っている","已投票。等待其他队员"
