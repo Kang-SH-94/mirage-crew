@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: 33b28955e7d5323bcec240b64e22de55
+guid: 6301a5a0f984436abb593d9c48d00ef9
 AudioImporter:
   externalObjects: {}
   serializedVersion: 8
@@ -17,7 +17,7 @@ AudioImporter:
   normalize: 0
   loadInBackground: 0
   ambisonic: 0
-  3D: 1
+  3D: 0
   userData: 
   assetBundleName: 
   assetBundleVariant: 

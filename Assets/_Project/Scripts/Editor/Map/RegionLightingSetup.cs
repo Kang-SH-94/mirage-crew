@@ -180,6 +180,21 @@ public static class RegionLightingSetup
         }
     }
 
+    // 지역 종류 → 배경음악 테마 (Resources/Audio/Music/music_<테마>_N.ogg). 바깥 세 지역은 같은 곡 묶음을 쓴다.
+    private static string MusicThemeOf(RegionStyle region)
+    {
+        switch (region)
+        {
+            case RegionStyle.Cave: return "cave";
+            case RegionStyle.Dungeon: return "dungeon";
+            case RegionStyle.Ruins: return "ruins";
+            case RegionStyle.SaltFlats: return "salt";
+            case RegionStyle.SporeBog: return "bog";
+            case RegionStyle.Mine: return "mine";
+            default: return "canyon";
+        }
+    }
+
     /// <summary>
     /// 지역 하나의 분위기 묶음(하늘·해·주변광·안개·후처리·랜턴)을 만든다. 하늘 머티리얼과 후처리 파일도 이때 만든다.
     /// 다른 만들기 도구(지역 내용 빌더, 15분 탐험 맵)가 지역을 이어 붙일 때도 이 함수로 분위기 값을 얻는다.
@@ -190,6 +205,7 @@ public static class RegionLightingSetup
         return new RegionLookSwitcher.RegionLook
         {
             debugName = v.debugName,
+            musicTheme = MusicThemeOf(region),
             slotMaterials = materials.AllSlots(),
             skybox = CreateOrLoadSky(region, v),
             postProfile = CreateOrLoadPostProfile(region, v),
