@@ -334,6 +334,7 @@ tutorial.ladder,"사다리: W 오르기 · S 내리기 · [{0}] 뛰어내리기"
 tutorial.relic,"유물은 두 손으로 안고 가요. 맞으면 떨어뜨려요. 다음 캠프에 내려놓으면 골드와 공헌","Relics are carried in both arms and dropped when you're hit. Set it down at the next camp for gold and contribution","遺物は両腕で抱えて運ぶ。攻撃されると落とす。次のキャンプに置くとゴールドと貢献","遗物要用双手抱着走，被打中会掉落。放到下一个营地可得金币和贡献"
 tutorial.trap,"함정은 땅과 비슷하게 숨어 있어요. 풀이 드문 곳, 금 간 바닥을 살펴보세요","Traps hide to look like the ground. Watch for thin grass and cracked floors","罠は地面にまぎれています。草がまばらな所、ひびの入った床に注意","陷阱伪装成地面。留意草稀疏的地方和有裂纹的地板"
 tutorial.phantom,"방금 그건 신기루였어요. 다른 대원 눈에는 없었을지도 몰라요","That was a mirage. Your crewmates might never have seen it","今のは蜃気楼でした。仲間の目には見えていなかったかもしれません","刚才那是蜃景。队友可能根本没看见它"
+tutorial.swarm,"빛먹이 떼가 불빛을 노려요! 마우스 오른쪽을 누르고 있으면 랜턴을 들어 쫓아요","A light-eater swarm is after your light! Hold right click to raise your lantern and drive it off","光食いの群れが灯りを狙っている！右クリック長押しでランタンを掲げて追い払おう","噬光虫群盯上了你的灯光！按住鼠标右键举起提灯驱赶")
 interact.vote.open,"[길게 {0}] 추방 투표 열기","[Hold {0}] Call an exile vote","[{0}長押し] 追放投票を始める","[长按{0}] 发起放逐投票"
 interact.vote.skip,"[길게 {0}] 건너뛰기에 한 표","[Hold {0}] Vote to skip","[{0}長押し] スキップに一票","[长按{0}] 投票跳过"
 interact.vote.waiting,"표를 냈다. 다른 대원을 기다리는 중","Vote cast. Waiting for the others","投票した。他の隊員を待っている","已投票。等待其他队员"

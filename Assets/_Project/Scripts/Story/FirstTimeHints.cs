@@ -10,6 +10,9 @@
 //   - 유물: 처음 유물을 안았을 때
 //   - 함정: 처음 함정에 걸렸을 때 (숨은 함정을 알아보는 법)
 //   - 신기루: 처음 신기루(가짜)가 내 손에서 흩어졌을 때 ("다른 사람 눈에는 없었을지도" = 서로 확인하게)
+//   - 빛먹이 떼: 처음 떼가 가까이에서 몰려오기 시작할 때 (오른쪽 클릭으로 랜턴을 들어 쫓는다)
+//     테스트 지적 (2026-12-13): "돌에서 튀어나오는 파리는 대처 방법이 뭐야". 물리고 랜턴이 꺼진 뒤에야 안내가 떠서
+//     (monster.lanternOut) 처음엔 무엇을 해야 할지 몰랐다. 닿기 전에 한 번 알려 준다.
 //   (어두운 곳의 랜턴 안내, 상자·울타리의 E 안내는 이미 그 물체가 띄운다)
 // 붙이는 곳: 플레이어 오브젝트 (이야기 소품 만들기 도구가 붙이고 칸을 채운다).
 //
@@ -38,6 +41,8 @@ public class FirstTimeHints : MonoBehaviour
     private float walkSecondsForSprintHint = 12f;
     [SerializeField, Tooltip("함정이 이 거리(미터) 안에서 터지면 '내가 걸렸다'로 본다")]
     private float trapVictimRadius = 2f;
+    [SerializeField, Tooltip("빛먹이 떼가 이 거리(미터) 안에서 몰려오기 시작하면 랜턴 들기 안내")]
+    private float swarmHintRadius = 18f;
 
     private PlayerMovement movement;
     private PlayerHealth health;
@@ -78,6 +83,7 @@ public class FirstTimeHints : MonoBehaviour
         {
             if (traps[i] != null) traps[i].Triggered += OnTrapTriggered;
         }
+        MonsterView.LocalActStarted += OnMonsterActStarted;
     }
 
     private void OnDestroy()
@@ -88,6 +94,7 @@ public class FirstTimeHints : MonoBehaviour
         {
             if (traps[i] != null) traps[i].Triggered -= OnTrapTriggered;
         }
+        MonsterView.LocalActStarted -= OnMonsterActStarted; // 정적 알림이라 꼭 끊는다 (씬을 다시 열면 죽은 대상을 부른다)
     }
 
     private void Update()
@@ -185,6 +192,18 @@ public class FirstTimeHints : MonoBehaviour
         if ((victimPosition - transform.position).sqrMagnitude < trapVictimRadius * trapVictimRadius)
         {
             Try("trap", "tutorial.trap", null);
+        }
+    }
+
+    private void OnMonsterActStarted(MonsterKind kind, Vector3 position)
+    {
+        if (kind != MonsterKind.LightEaters || (health != null && health.IsDead))
+        {
+            return;
+        }
+        if ((position - transform.position).sqrMagnitude < swarmHintRadius * swarmHintRadius)
+        {
+            Try("swarm", "tutorial.swarm", null);
         }
     }
 
