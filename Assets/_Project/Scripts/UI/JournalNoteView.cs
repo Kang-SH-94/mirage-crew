@@ -113,7 +113,8 @@ public class JournalNoteView : MonoBehaviour
         moved.y = 0f;
         bool walkedAway = moved.sqrMagnitude > closeDistance * closeDistance;
         bool down = readerHealth != null && readerHealth.IsDead;
-        if (pressedAgain || walkedAway || down)
+        // 읽는 중에 추방 투표가 열리면 접는다 (종이가 위쪽 투표 띠를 가리지 않게)
+        if (pressedAgain || walkedAway || down || ExileVoteAuthority.IsAnyVoteOpen)
         {
             Close();
         }

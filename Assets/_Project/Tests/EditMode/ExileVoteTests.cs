@@ -53,8 +53,9 @@ public class ExileVoteTests
     }
 
     [Test]
-    public void SelfVote_SecondVote_AndIneligibleTarget_AreRejected()
+    public void SelfVote_AndIneligibleTarget_AreRejected()
     {
+        // 2026-12-13: 두 번째 표는 "거절"에서 "바꾸기"로 바뀌었다 (사용자 결정) → ChangeVote 테스트로 옮김
         ExileBallot ballot = new ExileBallot(8);
         bool[] eligible = Eligible(4);
         eligible[3] = false; // 쓰러진 사람
@@ -64,9 +65,50 @@ public class ExileVoteTests
         Assert.IsFalse(ballot.Cast(0, 3), "자격 없는 사람");
         Assert.IsFalse(ballot.Cast(3, 0), "쓰러진 사람은 표를 못 낸다");
         Assert.IsTrue(ballot.Cast(0, 1));
-        Assert.IsFalse(ballot.Cast(0, 2), "두 번째 표");
         Assert.AreEqual(1, ballot.CastCount);
         Assert.AreEqual(4, ballot.VoterCount);
+    }
+
+    [Test]
+    public void ChangeVote_MovesTheVote_CountStaysSame()
+    {
+        ExileBallot ballot = new ExileBallot(8);
+        ballot.Open(Eligible(4));
+        Assert.IsTrue(ballot.Cast(0, 1));
+        Assert.IsTrue(ballot.Cast(2, 1));
+        Assert.AreEqual(2, ballot.GetVotesFor(1));
+        Assert.IsTrue(ballot.Cast(0, 2), "다른 사람으로 바꾸기");
+        Assert.AreEqual(1, ballot.GetVotesFor(1));
+        Assert.AreEqual(1, ballot.GetVotesFor(2));
+        Assert.AreEqual(2, ballot.CastCount, "낸 사람 수는 그대로");
+        Assert.IsTrue(ballot.Cast(0, ExileBallot.SkipVote), "건너뛰기로 바꾸기");
+        Assert.AreEqual(0, ballot.GetVotesFor(2));
+        Assert.AreEqual(1, ballot.SkipCount);
+        Assert.IsTrue(ballot.Cast(0, ExileBallot.SkipVote), "같은 곳에 다시 내도 괜찮다");
+        Assert.AreEqual(1, ballot.SkipCount);
+        Assert.IsFalse(ballot.Cast(0, 0), "바꿀 때도 자기 자신은 안 된다");
+        Assert.AreEqual(1, ballot.SkipCount, "거절된 바꾸기는 옛 표를 그대로 둔다");
+    }
+
+    [Test]
+    public void ChangeVote_DecidesResult()
+    {
+        // 처음엔 1번에게 과반(3/4)이었지만, 닫기 전에 한 사람이 옮기면 아무도 쫓겨나지 않는다
+        ExileBallot ballot = new ExileBallot(8);
+        ballot.Open(Eligible(4));
+        ballot.Cast(0, 1);
+        ballot.Cast(2, 1);
+        ballot.Cast(3, 1);
+        ballot.Cast(3, 2);
+        Assert.AreEqual(ExileBallot.NobodyExiled, ballot.Close(out int top));
+        Assert.AreEqual(2, top);
+    }
+
+    [Test]
+    public void AllVoted_LeavesShortFinalChangeTime()
+    {
+        Assert.AreEqual(15f, ExileVoteRules.EndTimeWhenAllVoted(10f, 40f), 0.001f, "남은 30초 → 5초로 줄인다");
+        Assert.AreEqual(12f, ExileVoteRules.EndTimeWhenAllVoted(10f, 12f), 0.001f, "이미 5초보다 짧으면 그대로");
     }
 
     [Test]

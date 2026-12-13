@@ -5,6 +5,7 @@
 //
 // 왜 동료를 직접 가리키나: 대원 번호를 고르는 창은 "대원 3이 누구였지?"를 헷갈리게 한다. 눈앞의 사람을 가리키면 틀릴 일이 없다.
 //   표 자체는 숨겨지지만(방장 PC만 안다), 손을 뻗는 모습은 남의 화면에도 보인다 → "너 아까 누구 가리켰어?" 눈치 싸움.
+// 닫히기 전까지 표를 옮길 수 있다: 이미 다른 사람에게 냈으면 "표를 이 대원으로 옮기기", 이 대원에게 냈으면 안내만 뜬다.
 // 투표 중이 아니면 안내가 뜨지 않는다 (CanInteract = false). 성능: 누르는 동안만 Update가 돈다.
 // =============================================================================
 using UnityEngine;
@@ -50,7 +51,11 @@ public class ExileVoteTarget : Interactable
 
     public override string GetPromptKey(PlayerInteractor who)
     {
-        return "interact.vote.cast";
+        if (authority != null && channel != null && authority.IsLocalVoteOn(channel.OwnerId))
+        {
+            return "interact.vote.current"; // 이미 이 대원에게 냈다 (안내만)
+        }
+        return authority != null && authority.LocalHasVoted ? "interact.vote.move" : "interact.vote.cast";
     }
 
     public override bool CanInteract(PlayerInteractor who)
@@ -61,6 +66,11 @@ public class ExileVoteTarget : Interactable
 
     public override void BeginInteraction(PlayerInteractor who)
     {
+        if (authority.IsLocalVoteOn(channel.OwnerId))
+        {
+            who.FinishInteraction(this); // 같은 사람에게 다시 낼 필요가 없다
+            return;
+        }
         user = who;
         holdTime = 0f;
         Transform target = pointAt != null ? pointAt : transform;

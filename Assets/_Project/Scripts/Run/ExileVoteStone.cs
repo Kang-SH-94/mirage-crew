@@ -56,7 +56,12 @@ public class ExileVoteStone : Interactable
         }
         if (authority.IsVoteOpen)
         {
-            return authority.LocalHasVoted ? "interact.vote.waiting" : "interact.vote.skip";
+            if (!authority.LocalHasVoted)
+            {
+                return "interact.vote.skip";
+            }
+            // 냈어도 닫히기 전까지 바꿀 수 있다: 건너뛰기에 냈으면 안내만, 누군가에게 냈으면 건너뛰기로 옮기기
+            return authority.LocalVotedSkip ? "interact.vote.skipped" : "interact.vote.toSkip";
         }
         return authority.UsedAtWaypoint == director.TargetWaypoint ? "interact.vote.used" : "interact.vote.open";
     }
@@ -70,7 +75,7 @@ public class ExileVoteStone : Interactable
     {
         // 안내만 하는 상태(추방됨, 이미 함, 이미 냄)는 손을 대지 않고 끝낸다
         bool canOpen = !authority.IsVoteOpen && !authority.IsLocalExiled && authority.UsedAtWaypoint != director.TargetWaypoint;
-        bool canSkip = authority.CanLocalVote;
+        bool canSkip = authority.CanLocalVote && !(authority.LocalHasVoted && authority.LocalVotedSkip);
         if (!canOpen && !canSkip)
         {
             who.FinishInteraction(this);

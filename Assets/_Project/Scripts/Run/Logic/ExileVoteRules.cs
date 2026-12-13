@@ -26,6 +26,19 @@ public static class ExileVoteRules
     public const int MinVoters = 3;
 
     /// <summary>
+    /// 모두 표를 냈을 때 남기는 마지막 바꿀 시간 (초). 표를 바꿀 수 있으니 모두 냈다고 바로 닫지 않고,
+    /// 받은 표 수를 보고 마지막으로 마음을 바꿀 짧은 틈을 준다 (2026-12-13 사용자: 확정 전 바꾸기).
+    /// </summary>
+    public const float FinalChangeSeconds = 5f;
+
+    /// <summary>모두 냈을 때 새 마감 시각: 남은 시간이 FinalChangeSeconds보다 길면 그만큼으로 줄인다 (늘리지는 않는다).</summary>
+    public static float EndTimeWhenAllVoted(float now, float currentEndTime)
+    {
+        float shortened = now + FinalChangeSeconds;
+        return shortened < currentEndTime ? shortened : currentEndTime;
+    }
+
+    /// <summary>
     /// 지금 목표인 모이는 곳이 투표하는 야영지인지. 0 = 시작 캠프, 마지막 = 탈출구라서 그 사이만.
     /// </summary>
     public static bool IsVoteCamp(int targetWaypoint, int waypointCount)

@@ -25,7 +25,7 @@ public static class ExileVoteBuilder
             return authority;
         }
 
-        // 투표 띠: 화면 가운데 기준 위 390px (위에서 100~200px), 560 x 100. 자리 이유는 ExileVoteView 머리말.
+        // 투표 띠: 화면 가운데 기준 위 390px (위에서 86~214px), 560 x 128, 세 줄. 자리 이유는 ExileVoteView 머리말.
         // 폭 560: HUD는 높이 기준이라 16:10 화면은 가로가 1728로 줄어 오른쪽 위 의뢰·신기루 칸(폭 520)이 x 1178까지 온다.
         // 띠가 그보다 넓으면 겹친다. 설명 줄은 두 줄까지 쓰게 높이를 52로 둔다.
         RectTransform panel = HudStyle.MakePanel("ExileVoteBanner", hud);
@@ -33,9 +33,10 @@ public static class ExileVoteBuilder
         panel.anchorMax = new Vector2(0.5f, 0.5f);
         panel.pivot = new Vector2(0.5f, 0.5f);
         panel.anchoredPosition = new Vector2(0f, 390f);
-        panel.sizeDelta = new Vector2(560f, 100f);
+        panel.sizeDelta = new Vector2(560f, 128f);
         Text title = MakeText("Title", panel, new Vector2(0f, -6f), new Vector2(520f, 36f), 28, TestMapMaterials.HexColor("#F1DDC2"));
         Text detail = MakeText("Detail", panel, new Vector2(0f, -42f), new Vector2(520f, 52f), 20, TestMapMaterials.HexColor("#D8C3A5"));
+        Text counts = MakeText("Counts", panel, new Vector2(0f, -96f), new Vector2(520f, 26f), 20, TestMapMaterials.HexColor("#E8C9A0"));
 
         // 길 잃은 자 한 줄: 오른쪽 위, 신기루 두 줄(위에서 128~192px) 바로 아래 196~228px
         GameObject lostObject = new GameObject("ExileLostStatus", typeof(RectTransform));
@@ -55,6 +56,7 @@ public static class ExileVoteBuilder
         EditorAssetUtility.SetReference(view, "banner", panel.gameObject);
         EditorAssetUtility.SetReference(view, "titleText", title);
         EditorAssetUtility.SetReference(view, "detailText", detail);
+        EditorAssetUtility.SetReference(view, "countsText", counts);
         EditorAssetUtility.SetReference(view, "lostStatusText", lost);
         EditorAssetUtility.SetReference(authority, "view", view);
         panel.gameObject.SetActive(false);
@@ -144,6 +146,8 @@ public static class ExileVoteBuilder
         so.FindProperty("interactRange").floatValue = 2.6f; // 모닥불 둘레에 둘러선 동료를 가리킬 수 있는 거리
         so.ApplyModifiedPropertiesWithoutUndo();
 
+        BuildCountTag(root.transform);
+
         Transform head = visual.Find("UpperBody/Head");
         if (head == null)
         {
@@ -156,6 +160,43 @@ public static class ExileVoteBuilder
         GameObject shroud = BuildShroud(markRoot.transform);
         EditorAssetUtility.SetReference(mark, "shroud", shroud);
         shroud.SetActive(false);
+    }
+
+    // 머리 위 받은 표 수: 후드 꼭대기(기준점 +1.1m) 위 0.45m에 뜨는 작은 월드 캔버스.
+    // 머리(Head) 아래가 아니라 대원 뿌리에 붙인다: 걸음마다 흔들리는 머리를 따라가면 숫자가 출렁여 읽기 어렵다.
+    // 글자는 게임 글꼴(Jua), 판은 어두운 반투명 (밤에도 읽히고 번쩍이지 않게).
+    private static void BuildCountTag(Transform root)
+    {
+        GameObject tagHolder = new GameObject("VoteCountTag");
+        tagHolder.transform.SetParent(root, false);
+        ExileVoteCountTag tag = tagHolder.AddComponent<ExileVoteCountTag>();
+
+        GameObject canvasObject = new GameObject("TagCanvas", typeof(RectTransform), typeof(Canvas));
+        canvasObject.transform.SetParent(tagHolder.transform, false);
+        canvasObject.transform.localPosition = new Vector3(0f, 1.55f, 0f);
+        canvasObject.transform.localScale = Vector3.one * 0.01f; // 캔버스 1칸 = 1cm
+        canvasObject.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
+        RectTransform canvasRect = canvasObject.GetComponent<RectTransform>();
+        canvasRect.sizeDelta = new Vector2(110f, 52f);
+        Image back = canvasObject.AddComponent<Image>();
+        back.color = new Color(0.10f, 0.08f, 0.08f, 0.62f);
+        back.raycastTarget = false;
+
+        GameObject textObject = new GameObject("Count", typeof(RectTransform));
+        textObject.transform.SetParent(canvasObject.transform, false);
+        RectTransform textRect = textObject.GetComponent<RectTransform>();
+        textRect.anchorMin = Vector2.zero;
+        textRect.anchorMax = Vector2.one;
+        textRect.offsetMin = new Vector2(6f, 2f);
+        textRect.offsetMax = new Vector2(-6f, -2f);
+        Text text = textObject.AddComponent<Text>();
+        StyleText(text, 36, TextAnchor.MiddleCenter, TestMapMaterials.HexColor("#F1DDC2"));
+        text.font = HudStyle.LoadFont();
+        text.raycastTarget = false;
+
+        EditorAssetUtility.SetReference(tag, "tagRoot", canvasObject);
+        EditorAssetUtility.SetReference(tag, "countText", text);
+        canvasObject.SetActive(false);
     }
 
     // 해진 검은 천: 두건 뒤쪽 절반을 덮고 양옆으로 찢어진 자락이 늘어진다.
