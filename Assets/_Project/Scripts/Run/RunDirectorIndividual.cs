@@ -14,8 +14,8 @@
 // 누가 아는가: 대원마다 어느 지역에 들어갔는지는 방장(혼자 하기 포함) PC만 모은다 (RunNetworkChannel.ServerRegionProgress).
 //   참가자 PC는 방장이 보낸 "열린 문 개수"와 자기 진행만 안다. 숨은 정보는 없다.
 //
-// 이번 단계에서 아직 안 한 것 (LATER.md): 환각·유물 배달·추방 투표·오래 머문 지역 압박은 아직 "한 지역을 모두가 같이" 가정한다.
-//   환각은 가장 앞선 지역을 따라간다. 추방 투표는 개인 이동 원정에서 꺼 둔다.
+// 이번 단계에서 아직 안 한 것 (LATER.md): 유물 배달·추방 투표·오래 머문 지역 압박은 아직 "한 지역을 모두가 같이" 가정한다.
+//   추방 투표는 개인 이동 원정에서 꺼 둔다. (환각은 사람마다 자기 지역 기준으로 정한다.)
 // =============================================================================
 using UnityEngine;
 
@@ -276,10 +276,24 @@ public partial class RunDirector
         return false;
     }
 
-    // 가장 앞선 대원이 처음 들어간 지역마다 환각을 한 번 새로 정한다 (같은 지역을 두 번 정하지 않는다).
-    // 아직 한계: 환각 서버 역할은 "한 지역"만 따라간다. 뒤처진 대원의 지역 몫은 다음 단계 PR에서 사람마다 따로 정한다.
+    // 환각은 사람마다 "자기가 있는 지역" 기준으로 정한다 (HallucinationAuthority.SetPlayerRegion).
+    // 같은 지역의 씨앗은 처음 들어간 사람이 정하고 나머지도 같이 쓴다. 지역을 바꾼 사람의 몫만 다시 정하고 남의 몫은 그대로다.
+    // 유물 길잡이(보상)만 전체가 하나라서 가장 앞선 지역이 바뀔 때 한 번 새로 시작한다.
     private void RollHallucinationForNewRegions()
     {
+        if (hallucination != null)
+        {
+            hallucination.SetPlayerRegion(HallucinationAuthority.LocalPlayerKey, localRegionProgress);
+            for (int i = 0; i < channels.Count; i++)
+            {
+                RunNetworkChannel channel = channels[i];
+                if (channel != null && !channel.IsLocalOwner)
+                {
+                    hallucination.SetPlayerRegion(channel.OwnerClientId, channel.ServerRegionProgress);
+                }
+            }
+        }
+
         int furthest = 0;
         for (int i = 0; i < snapCount; i++)
         {
@@ -291,10 +305,6 @@ public partial class RunDirector
         while (highestRegionRolled < furthest)
         {
             highestRegionRolled++;
-            if (hallucination != null)
-            {
-                hallucination.BeginRegion(highestRegionRolled, HallucinationAuthority.NewRandomSeed());
-            }
             if (rewards != null)
             {
                 rewards.ServerBeginRegion(); // 지난 야영지에서 바친 유물이 이 지역의 길잡이를 밝힌다
