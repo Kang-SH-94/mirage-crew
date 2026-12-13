@@ -1372,6 +1372,26 @@ public class RewardAuthority : MonoBehaviour
         return slot == RewardPlayerSlots.NoSlot ? 0 : ledger.GetPocket(slot);
     }
 
+    /// <summary>이 사람이 들고 있는 보물 가운데 한 종류의 개수 (시체 뒤지기 창이 보여 줄 값). 보물 종류가 아니면 0.</summary>
+    public int ServerGetLootHeld(int slot, ItemKind kind)
+    {
+        if (clientMode || ledger == null || !LootKindInfo.TryFromItemKind(kind, out LootKind lootKind))
+        {
+            return 0;
+        }
+        return ledger.GetLootHeld(slot, lootKind);
+    }
+
+    /// <summary>쓰러진 대원(fromSlot)의 보물 하나를 가져가는 사람(toSlot)의 보물 가방으로 옮긴다. 옮겼으면 true (시체 뒤지기).</summary>
+    public bool ServerMoveLoot(int fromSlot, int toSlot, ItemKind kind)
+    {
+        if (clientMode || ledger == null || !LootKindInfo.TryFromItemKind(kind, out LootKind lootKind))
+        {
+            return false;
+        }
+        return ledger.TryMoveLoot(fromSlot, toSlot, lootKind);
+    }
+
     /// <summary>여우가 주머니를 털었다: 최대 amount만큼 꺼내고 실제로 꺼낸 금액을 돌려준다.</summary>
     public int ServerTakeFromPocket(ulong clientId, int amount)
     {
