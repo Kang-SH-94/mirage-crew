@@ -35,6 +35,8 @@ public class FoxRules
     public float sneakSpeed = 3.4f;
     [Tooltip("이 거리까지 붙으면 주머니를 턴다")]
     public float stealReach = 1.1f;
+    [Tooltip("맨손으로 쫓기: 살금살금 다가오거나 덮칠 준비를 하는 여우에게 이 거리 안으로 뛰어들면(빠르게 움직이면) 놀라서 달아난다")]
+    public float shooRadius = 2.4f;
     [Tooltip("이 거리까지 다가오면 멈춰서 덮칠 준비를 한다 (예고 동작)")]
     public float pounceRadius = 2.6f;
     [Tooltip("덮치기 전 몸을 낮추고 꼬리를 흔드는 시간 (초). 이때 달아나면 피할 수 있다")]
