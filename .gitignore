@@ -205,3 +205,6 @@ crashlytics-build.properties
 /Tools/LogicTests/bin/
 /Tools/LogicTests/obj/
 /Tools/LogicTests/unity-dll/
+
+# 파이썬이 스스로 만드는 캐시 (PC마다 달라진다)
+__pycache__/

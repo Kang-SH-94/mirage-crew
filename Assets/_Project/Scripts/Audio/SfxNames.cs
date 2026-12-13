@@ -76,4 +76,6 @@ public static class SfxNames
     public const string MimicChomp = "monster_mimic_chomp";
     public const string StoneThrow = "stone_throw";
     public const string StoneHit = "stone_hit";
+    public const string StoneTapHollow = "stone_tap_hollow";    // 돌이 덮개 위에 떨어졌을 때 속이 빈 듯한 텅 (함정 찾기 단서)
+    public const string StepHollow = "step_hollow";             // 덮개 둘레 발소리에 아주 작게 겹치는 빈 소리 (함정 찾기 단서)
 }

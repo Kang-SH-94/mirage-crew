@@ -441,7 +441,7 @@ public static class TestMapBuilder
                 TrapShapeBuilder.FitToGround(trap.transform);
             }
             Transform support = TrapShapeBuilder.CreateSupport(placement.kind, trap, supports, materials);
-            traps[i] = TrapShapeBuilder.AddRealTrap(trap, placement.kind);
+            traps[i] = TrapShapeBuilder.AddRealTrap(trap, placement.kind, materials);
             TrapShapeBuilder.LinkSupport(traps[i], support);
             if (placement.kind == TrapKind.Pitfall)
             {
