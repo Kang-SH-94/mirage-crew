@@ -42,6 +42,10 @@ public class PlayerInventory : MonoBehaviour
     [SerializeField, Min(0), Tooltip("소매치기 장갑을 한 번에 들 수 있는 개수 (방장 규칙 PickpocketRules의 최대와 같게 둔다)")]
     private int maxGloves = 2;
 
+    [Header("시작 아이템 (테스트 맵용)")]
+    [SerializeField, Min(0), Tooltip("판을 시작할 때 들고 있는 랜턴 기름 개수. 테스트 맵에서만 올린다 (실제 원정은 0: 보급 상자에서 사야 한다). 한도(maxLanternOil)를 넘지 않는다")]
+    private int startLanternOil;
+
     [Header("연결 (야영지 활동 만들기 도구가 채움)")]
     [SerializeField, Tooltip("보급 상자 구매 결과를 받는 보상 서버 역할")]
     private RewardAuthority rewards;
@@ -71,6 +75,12 @@ public class PlayerInventory : MonoBehaviour
         // 보물 가방 칸 수는 서버 규칙(RewardRules)이 정한다. 여기서 따로 정하면 서버와 어긋날 수 있어서 그대로 가져온다.
         int lootCapacity = rewards != null ? rewards.LootBagCapacity : 6;
         Data = new InventoryData(new ItemRules(maxLanternOil, maxStones, maxWoodPieces, lootCapacity, maxBandages, maxOilCans, maxFlares, maxMarkers, maxPowders, maxGloves));
+    }
+
+    private void Start()
+    {
+        // Awake가 아니라 Start에서 준다: 가방 데이터는 Awake에서 만들어지고, 알림 구독(HUD 요약)은 켜질 때 끝나 있어야 숫자가 화면에 뜬다
+        GrantStartingItems();
     }
 
     private void OnEnable()
@@ -114,6 +124,16 @@ public class PlayerInventory : MonoBehaviour
     public void ResetForNewRun()
     {
         Data.Clear();
+        // 테스트 맵은 다시 시작해도 기름을 들고 시작한다
+        GrantStartingItems();
+    }
+
+    private void GrantStartingItems()
+    {
+        if (startLanternOil > 0 && Data != null)
+        {
+            Data.TryAdd(ItemKind.LanternOil, startLanternOil, out _);
+        }
     }
 
     /// <summary>번역표 키로 안내를 띄운다. 키의 글자에 {0}, {1}이 있으면 인자로 채운다.</summary>
