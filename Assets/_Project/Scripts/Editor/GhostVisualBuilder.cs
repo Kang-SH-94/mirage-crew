@@ -54,14 +54,9 @@ public static class GhostVisualBuilder
 
         // 움직임·쓰러짐 스크립트와 충돌은 뺀다. 유령은 서 있는 자세로 둥실거리기만 한다 (CrewGhostForm).
         // 가면 고르기(CrewAppearance)만 남긴다: 그 사람과 같은 가면 모양을 켜야 해서다.
-        MonoBehaviour[] scripts = ghost.GetComponentsInChildren<MonoBehaviour>(true);
-        for (int i = 0; i < scripts.Length; i++)
-        {
-            if (!(scripts[i] is CrewAppearance))
-            {
-                Object.DestroyImmediate(scripts[i]);
-            }
-        }
+        // 기대는 순서([RequireComponent])를 지켜 뺀다. 순서대로 지우면 CharacterLimbAnimator가
+        // CharacterHitReaction·CharacterDeathMotion 때문에 안 지워지고 Console 오류가 났다 (2026-12-13 테스트).
+        ComponentRemoval.RemoveScriptsExcept(ghost, script => script is CrewAppearance);
         Collider[] colliders = ghost.GetComponentsInChildren<Collider>(true);
         for (int i = 0; i < colliders.Length; i++)
         {
