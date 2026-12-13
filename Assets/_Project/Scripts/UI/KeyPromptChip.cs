@@ -28,6 +28,9 @@ public class KeyPromptChip : MonoBehaviour
     [SerializeField, Tooltip("동작 글 (예: 줍기)")]
     private Text verbText;
 
+    /// <summary>길게 누르기 고리가 보이는지 (진행을 고리로 보여 줄 수 있는지).</summary>
+    public bool ShowsHoldRing => gameObject.activeSelf && holdRing.gameObject.activeSelf;
+
     /// <summary>키 칸을 보인다. mouse가 true면 키 이름 대신 마우스 그림.</summary>
     public void Show(string keyName, bool mouse, bool hold, string verb)
     {

@@ -164,7 +164,8 @@ public class InteractionPromptView : MonoBehaviour
         {
             chips[0].SetHoldProgress(progress);
         }
-        bool showBar = progress >= 0f && !UsesChips; // 키 그림 칸을 쓰면 고리가 진행을 보여 준다
+        // 고리가 진행을 보여 주면 막대는 숨긴다. 고리가 없는 행동(대괄호에 "길게"가 없는데 진행이 있는 것)은 막대로
+        bool showBar = progress >= 0f && !(UsesChips && chips[0].ShowsHoldRing);
         if (progressRoot.activeSelf != showBar)
         {
             progressRoot.SetActive(showBar);
