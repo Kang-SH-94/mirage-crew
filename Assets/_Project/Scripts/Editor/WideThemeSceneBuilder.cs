@@ -103,6 +103,7 @@ public static class WideThemeSceneBuilder
         NetworkSetupBuilder.Build(hud);
         OptionsMenuBuilder.Build(hud);
         MirageHeatBuilder.Build(wide.mainPath, player, hud, null);
+        WideSceneSetup.AddMainMenuGate(); // 맵을 직접 열어 Play해도 메인화면부터 시작
         WideSceneSetup.AddSoloRestart(player); // 혼자 하기에서 유령이 되면 처음부터 다시 시작
         HudStyle.ApplyFontToAll(hud);
 
