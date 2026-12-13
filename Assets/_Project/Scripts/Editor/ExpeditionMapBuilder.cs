@@ -329,11 +329,13 @@ public static class ExpeditionMapBuilder
         // ------------------------------------------------ 11) 멀티플레이 틀, Esc 옵션 메뉴, 글꼴
         NetworkSetupBuilder.Build(hud);
         OptionsMenuBuilder.Build(hud);
+        WideSceneSetup.AddMainMenuGate(); // 맵을 직접 열어 Play해도 메인화면부터 시작
         HudStyle.ApplyFontToAll(hud);
 
         AssetDatabase.SaveAssets();
         TestMapBuilder.EnsureSceneMetaWithFixedGuid(ScenePath, SceneGuid);
         EditorSceneManager.SaveScene(scene, ScenePath);
+        WideSceneSetup.RegisterInBuildSettings(ScenePath); // 메인화면에서 불러오려면 빌드 설정에 있어야 한다
         TestMapBuilder.AppendSceneToBuildSettings(ScenePath);
         Debug.Log("[ExpeditionMapBuilder] 15분 원정 맵을 만들었습니다: " + ScenePath + "  Play 버튼을 눌러 보세요.");
     }
