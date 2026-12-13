@@ -421,7 +421,7 @@ public static class TrapShapeBuilder
             }
             case TrapTellStyle.Cave:
             {
-                // 작은 물방울: 늪 거품(사용자가 "괜찮다"고 한 정도)과 비슷하게 보이도록 2cm, 젖은 돌보다 살짝 밝은 먼지색
+                // 작은 물방울: 폐광 못 머리(기준)만큼 보이도록 2cm, 젖은 돌보다 살짝 밝은 먼지색
                 // (사용자 2026-12-13: 너무 어둡게 하니 안 보인다. 빛나는 밝은 색은 아니다)
                 Mesh drop = NatureMeshLibrary.GetLumpySphere("Lumpy_TellDrop", 1, 0.1f, 884);
                 return CreatePart("TellDrop", group, drop, materials.path, local, spin, new Vector3(0.022f, 0.008f, 0.019f));
@@ -434,19 +434,21 @@ public static class TrapShapeBuilder
             }
             case TrapTellStyle.Bog:
             {
-                // 작은 거품: 이끼색 얇은 고리 (지름 3cm). 밝은 색이 아니라 이끼 재질이라 어둠 속에서 번쩍이지 않는다
-                Mesh ring = ProceduralMeshLibrary.GetTorus("Trap_TellBubble", 0.016f, 0.003f, 10, 4);
-                return CreatePart("TellBubble", group, ring, materials.boulderMoss, local, Quaternion.identity, Vector3.one);
+                // 작은 거품: 얇은 고리 (지름 4cm). 폐광 못 머리(기준)만큼 보이도록 먼지색 재질 (번쩍이는 밝은 색은 아니다).
+                // 이끼 재질로 하면 이끼 바닥에 묻혀 너무 안 보였다 (사용자 2026-12-13)
+                Mesh ring = ProceduralMeshLibrary.GetTorus("Trap_TellBubble", 0.02f, 0.0035f, 10, 4);
+                return CreatePart("TellBubble", group, ring, materials.path, local, Quaternion.identity, Vector3.one);
             }
             case TrapTellStyle.Mine:
             {
-                // 못 머리: 두 개만 (홀수 번째는 건너뜀). 늪 거품과 비슷하게 보이도록 지름 1.4cm, 밝은 회색 돌 재질 (번쩍이지는 않게)
+                // 못 머리: 두 개만 (홀수 번째는 건너뜀). 어두운 쇠 재질이라 옅게만 비친다 (지름 1.1cm).
+                // 사용자 2026-12-13: 이 정도가 알맞다고 했다. 동굴·늪 단서는 이 보임 정도에 맞춘다 (기준 = 폐광 못 머리)
                 if (index % 2 == 1)
                 {
                     return null;
                 }
                 Mesh head = NatureMeshLibrary.GetLumpySphere("Lumpy_TellNail", 0, 0.05f, 886);
-                return CreatePart("TellNail", group, head, materials.boulder, local, spin, new Vector3(0.015f, 0.006f, 0.015f));
+                return CreatePart("TellNail", group, head, materials.trapDart, local, spin, new Vector3(0.011f, 0.005f, 0.011f));
             }
             default:
                 return null; // Stone은 위에서 줄 토막으로 따로 만든다
