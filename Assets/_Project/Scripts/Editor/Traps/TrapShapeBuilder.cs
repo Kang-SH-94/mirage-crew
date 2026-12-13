@@ -98,7 +98,8 @@ public static class TrapShapeBuilder
     /// </summary>
     private static void AddLanternTell(GameObject trapShape, TrapKind kind, TestMapMaterials materials)
     {
-        bool hasCover = kind == TrapKind.SpikePlate || kind == TrapKind.Pitfall || kind == TrapKind.JawTrap || kind == TrapKind.SpearWall;
+        bool hasCover = kind == TrapKind.SpikePlate || kind == TrapKind.Pitfall || kind == TrapKind.JawTrap
+                        || kind == TrapKind.SpearWall || kind == TrapKind.SporePuff;
         Transform visual = trapShape.transform.Find("Visual");
         Collider area = trapShape.GetComponent<Collider>();
         if (!hasCover || visual == null || area == null || materials == null || materials.boulder == null)
@@ -130,27 +131,34 @@ public static class TrapShapeBuilder
         centerLocal.y = 0f;
 
         Transform group = CreateGroup("LanternTell", visual, Vector3.zero);
-        Mesh chip = NatureMeshLibrary.GetLumpySphere("Lumpy_TellChip", 1, 0.18f, 881);
-        Material stone = materials.boulder; // 주변 바위와 같은 재질: 자세히 볼 때만 "자갈이 몰려 있네" 정도
-        System.Random random = new System.Random(kind.GetHashCode() + 883);
-        // 타원 둘레 길이로 개수를 정한다: 약 0.28m마다 하나, 그중 3할은 비운다
-        float perimeter = Mathf.PI * (3f * (radiusX + radiusZ) - Mathf.Sqrt((3f * radiusX + radiusZ) * (radiusX + 3f * radiusZ)));
-        int slots = Mathf.Clamp(Mathf.RoundToInt(perimeter / 0.28f), 6, 24);
-        for (int i = 0; i < slots; i++)
+        TrapTellStyle style = TrapTellStyleRules.FromRegionName(FindRegionName(trapShape.transform), false); // 지역 이름을 모르면 야외 (모든 지역 빌더는 Region_ 이름을 쓴다)
+        // 위치에서 뽑은 난수: 같은 맵을 다시 만들어도 같은 모양, 함정마다는 서로 다른 자리
+        System.Random random = new System.Random(Mathf.RoundToInt(trapShape.transform.position.x * 10f) * 31
+                                                 + Mathf.RoundToInt(trapShape.transform.position.z * 10f) + (int)kind * 977);
+        // 단서는 둘레 전체가 아니라 한쪽 호(약 1.5라디안)에만 듬성듬성 놓는다. 선·윤곽은 만들지 않는다
+        // (사용자 2026-12-13: 선이 보이면 밤이 낮보다 쉬워진다). 개수는 종류별로 적게.
+        int count = kind == TrapKind.JawTrap ? 3 : (kind == TrapKind.SporePuff ? 6 : 5);
+        float arcStart = (float)random.NextDouble() * Mathf.PI * 2f;
+        const float ArcSpan = 1.5f;
+        for (int i = 0; i < count; i++)
         {
-            if (random.NextDouble() < 0.3)
+            float angle = arcStart + ArcSpan * (i + (float)random.NextDouble() * 0.8f) / count;
+            Vector3 local = centerLocal + new Vector3(Mathf.Cos(angle) * radiusX * 1.04f, 0f, Mathf.Sin(angle) * radiusZ * 1.04f);
+            GameObject piece = CreateTellPiece(style, group, materials, local, angle, i, random);
+            if (piece == null)
             {
                 continue;
             }
-            float angle = (i + (float)random.NextDouble() * 0.6f) / slots * Mathf.PI * 2f;
-            float push = 1.03f + (float)random.NextDouble() * 0.12f; // 가장자리 살짝 바깥
-            Vector3 local = centerLocal + new Vector3(Mathf.Cos(angle) * radiusX * push, 0f, Mathf.Sin(angle) * radiusZ * push);
-            float size = 0.05f + (float)random.NextDouble() * 0.04f; // 사용자 요청: 랜턴을 쓰면 연료가 닳으니 단서를 조금 더 크게
-            GameObject pebble = CreatePart("TellChip", group, chip, stone, local,
-                Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f), new Vector3(size * 1.4f, size * 0.7f, size * 1.1f));
-            // 비탈이어도 땅에 붙게 그 자리 땅 높이에 맞춘다 (아래 약 3분의 1은 땅속)
-            Vector3 world = pebble.transform.position;
-            pebble.transform.position = new Vector3(world.x, TrapGround.HeightAt(world.x, world.z) + size * 0.2f, world.z);
+            // 비탈이어도 땅에 붙게 그 자리 땅 높이에 맞춘다
+            Vector3 world = piece.transform.position;
+            piece.transform.position = new Vector3(world.x, TrapGround.HeightAt(world.x, world.z) + 0.004f, world.z);
+        }
+        // 던전·유적의 단서는 "줄눈이 한 곳만 어긋남"이라 조각 대신 짧은 줄 두 토막을 어긋나게 놓는다 (위 조각은 건너뜀)
+        if (style == TrapTellStyle.Stone)
+        {
+            Vector3 corner = centerLocal + new Vector3(-radiusX * 0.95f, 0.004f, -radiusZ * 0.2f);
+            CreateStick("TellSeamA", group, materials.trapHole, corner, corner + new Vector3(0f, 0f, 0.22f), 0.012f, false);
+            CreateStick("TellSeamB", group, materials.trapHole, corner + new Vector3(-0.045f, 0f, 0.22f), corner + new Vector3(-0.045f, 0f, 0.38f), 0.012f, false);
         }
 
         TrapLanternTell tell = trapShape.AddComponent<TrapLanternTell>();
@@ -381,6 +389,66 @@ public static class TrapShapeBuilder
             {
                 filters[f].sharedMesh = trimmed;
             }
+        }
+    }
+
+    // 함정이 속한 지역 이름: 위로 올라가며 "Region_"으로 시작하는 오브젝트를 찾는다 (맵 만들 때 한 번)
+    private static string FindRegionName(Transform start)
+    {
+        for (Transform t = start; t != null; t = t.parent)
+        {
+            if (t.name.StartsWith("Region_"))
+            {
+                return t.name;
+            }
+        }
+        return null;
+    }
+
+    // 테마별 단서 조각 하나. 모두 아주 작고, 주변 재질과 비슷하거나 더 어둡다 (번쩍이게 밝은 색은 쓰지 않는다).
+    private static GameObject CreateTellPiece(TrapTellStyle style, Transform group, TestMapMaterials materials, Vector3 local,
+        float angle, int index, System.Random random)
+    {
+        Quaternion spin = Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f);
+        switch (style)
+        {
+            case TrapTellStyle.Grass:
+            {
+                // 풀 결이 눌린 짧은 자국: 둘레 방향으로 누운 가는 마른 줄기 조각 (9cm)
+                Vector3 along = new Vector3(-Mathf.Sin(angle), 0f, Mathf.Cos(angle)) * 0.045f;
+                Transform stick = CreateStick("TellGrass", group, materials.trapStick, local - along, local + along, 0.008f, false);
+                return stick.gameObject;
+            }
+            case TrapTellStyle.Cave:
+            {
+                // 작은 물방울: 젖은 바닥 돌보다 살짝 밝을 뿐인 납작한 알갱이 (1.5cm, 빛나지 않는 바위 재질)
+                Mesh drop = NatureMeshLibrary.GetLumpySphere("Lumpy_TellDrop", 1, 0.1f, 884);
+                return CreatePart("TellDrop", group, drop, materials.cliffRock, local, spin, new Vector3(0.016f, 0.006f, 0.014f));
+            }
+            case TrapTellStyle.Salt:
+            {
+                // 소금 결정 몇 알: 먼지색의 아주 작은 알갱이 (1.5cm)
+                Mesh grain = NatureMeshLibrary.GetLumpySphere("Lumpy_TellGrain", 1, 0.2f, 885);
+                return CreatePart("TellGrain", group, grain, materials.path, local, spin, new Vector3(0.016f, 0.012f, 0.016f));
+            }
+            case TrapTellStyle.Bog:
+            {
+                // 작은 거품: 이끼색 얇은 고리 (지름 3cm). 밝은 색이 아니라 이끼 재질이라 어둠 속에서 번쩍이지 않는다
+                Mesh ring = ProceduralMeshLibrary.GetTorus("Trap_TellBubble", 0.016f, 0.003f, 10, 4);
+                return CreatePart("TellBubble", group, ring, materials.boulderMoss, local, Quaternion.identity, Vector3.one);
+            }
+            case TrapTellStyle.Mine:
+            {
+                // 못 머리: 두 개만 (홀수 번째는 건너뜀). 어두운 쇠 재질이라 옅게만 비친다 (지름 1cm)
+                if (index % 2 == 1)
+                {
+                    return null;
+                }
+                Mesh head = NatureMeshLibrary.GetLumpySphere("Lumpy_TellNail", 0, 0.05f, 886);
+                return CreatePart("TellNail", group, head, materials.trapDart, local, spin, new Vector3(0.011f, 0.005f, 0.011f));
+            }
+            default:
+                return null; // Stone은 위에서 줄 토막으로 따로 만든다
         }
     }
 
