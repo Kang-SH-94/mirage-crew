@@ -1,7 +1,9 @@
 // =============================================================================
 // HeldLoot.cs
-// 역할: 주운 보물(원석, 우상 조각)을 "손에 들고" 천천히 돌려 보게 한다. 들고 있는 동안:
-//         - 보물이 화면 앞에서 천천히 돈다 (땅에 세로로 서 있기만 해서 뭔지 알아보기 힘들다는 테스트 지적)
+// 역할: 주운 보물(원석, 우상 조각)을 두 손으로 "손에 든다". 들고 있는 동안:
+//         - 보물은 두 손바닥 사이에 가만히 잡혀 있다 (1인칭 손 FirstPersonHands + 몸 동작 CharacterActionPose)
+//           테스트 지적 (2026-12-13): "손에 쥐고 있는 아이템이 계속 돌고 있어 이상해". 예전에는 손 없이 허공에서 빙글빙글 돌았다.
+//           그래서 돌리기를 없애고, 얼굴이 보이는 각도로 고정한 채 두 손으로 양옆을 쥔다 (유물 안기와 같은 방식).
 //         - 무거운 것(우상)은 걸음이 느려진다 (LootHoldInfo 표)
 //         - 마우스 왼쪽 클릭: 던진다 (ThrownLoot가 되어 날아가 땅에 눕는다. 다시 E로 주울 수 있다)
 //         - Q: 발 앞에 살며시 내려놓는다
@@ -23,8 +25,8 @@ public class HeldLoot : MonoBehaviour
     [SerializeField, Tooltip("보물 밑바닥이 오는 자리. 화면 아래 가운데쯤에 떠서 보이고, 위쪽은 시야를 너무 가리지 않게")]
     private Vector3 holdPosition = new Vector3(0.12f, -0.36f, 0.62f);
 
-    [SerializeField, Tooltip("들고 있는 보물이 도는 빠르기 (초당 도). 0이면 돌지 않는다. 천천히 돌려서 앞뒤 모양을 보여 준다")]
-    private float spinDegreesPerSecond = 40f;
+    [SerializeField, Tooltip("들고 있는 보물의 기울기 (도). 얼굴(앞면)이 나를 향하고 살짝 기울여 모양이 잘 보이게 한다. 들고 있는 동안 돌지 않는다")]
+    private Vector3 holdEuler = new Vector3(-12f, 200f, 0f);
 
     [Header("던지기")]
     [SerializeField, Tooltip("던지는 기본 속도 (초당 미터). 보물 무게에 따라 줄어든다")]
@@ -50,7 +52,8 @@ public class HeldLoot : MonoBehaviour
     private Transform heldVisual;       // 손에 든 모양 (카메라의 자식)
     private Quaternion heldBaseRotation;
     private Vector3 heldBaseScale;
-    private float spinAngle;
+    private Transform heldGrip;         // 두 손이 잡는 가운데 점 (보물 모양의 자식)
+    private float heldGripHalfWidth;    // 두 손바닥 사이 절반 거리 = 보물 폭의 절반
     private float holdStartTime;
     private bool subscribed;
 
@@ -139,9 +142,10 @@ public class HeldLoot : MonoBehaviour
         heldBaseScale = heldVisual.localScale * LootHoldInfo.GetHeldScale(kind);
         heldVisual.localScale = heldBaseScale;
         heldVisual.localPosition = holdPosition;
-        heldBaseRotation = Quaternion.Euler(0f, 200f, 0f); // 얼굴이 보는 사람 쪽을 향하게 시작
+        heldBaseRotation = Quaternion.Euler(holdEuler); // 얼굴이 보는 사람 쪽을 향하게 고정
         heldVisual.localRotation = heldBaseRotation;
-        spinAngle = 0f;
+        CreateGrip();
+        ApplyHoldPose();
         holdStartTime = Time.time;
 
         if (movement != null)
@@ -175,9 +179,6 @@ public class HeldLoot : MonoBehaviour
             return; // 손이 비었으면 할 일 없음 (null 확인 한 번뿐이라 가볍다)
         }
 
-        spinAngle += spinDegreesPerSecond * Time.deltaTime;
-        heldVisual.localRotation = heldBaseRotation * Quaternion.Euler(0f, spinAngle, 0f);
-
         if (health != null && health.IsDead)
         {
             return;
@@ -186,6 +187,12 @@ public class HeldLoot : MonoBehaviour
         if (interactor != null && interactor.Active != null)
         {
             return;
+        }
+        // 다른 동작(줍기 마무리, 투표 손짓 등)이 손 자세를 지우거나 바꿨으면 다시 보물을 쥔다. 비교 몇 번이라 가볍다.
+        if (interactor != null && interactor.Pose != null
+            && (!interactor.Pose.IsActive || interactor.Pose.CurrentKind != ActionPoseKind.TwoHandCarry))
+        {
+            ApplyHoldPose();
         }
 
         if (interactor != null && interactor.WasInteractPressedThisFrame)
@@ -325,10 +332,53 @@ public class HeldLoot : MonoBehaviour
         ClearHeldState();
     }
 
+    // 두 손이 잡을 점을 보물 가운데에 만들고, 손 사이 거리를 보물 폭으로 정한다.
+    // 줍는 순간 한 번만 돈다 (렌더러 배열 할당은 이때 한 번뿐).
+    private void CreateGrip()
+    {
+        Renderer[] renderers = heldVisual.GetComponentsInChildren<Renderer>(true);
+        Bounds bounds = new Bounds(heldVisual.position, Vector3.zero);
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            if (i == 0)
+            {
+                bounds = renderers[i].bounds;
+            }
+            else
+            {
+                bounds.Encapsulate(renderers[i].bounds);
+            }
+        }
+        GameObject grip = new GameObject("HoldGrip");
+        heldGrip = grip.transform;
+        heldGrip.SetParent(heldVisual, false);
+        heldGrip.position = bounds.center;
+        heldGrip.rotation = GetCamera().rotation; // 손의 좌우가 화면 좌우와 같게
+        // 카메라 오른쪽 방향으로 잰 폭의 절반. 너무 작거나 크면 팔이 꼬이거나 벌어지므로 범위를 묶는다.
+        Vector3 right = GetCamera().right;
+        float halfWidth = Mathf.Abs(right.x) * bounds.extents.x + Mathf.Abs(right.y) * bounds.extents.y + Mathf.Abs(right.z) * bounds.extents.z;
+        heldGripHalfWidth = Mathf.Clamp(halfWidth, 0.1f, 0.35f);
+    }
+
+    // 몸과 1인칭 손이 보물 양옆을 손바닥으로 쥐게 한다 (HeavyRelic이 유물을 안을 때와 같은 자세).
+    private void ApplyHoldPose()
+    {
+        if (interactor != null && interactor.Pose != null && heldGrip != null)
+        {
+            interactor.Pose.SetPose(ActionPoseKind.TwoHandCarry, heldGrip, heldGripHalfWidth, true);
+        }
+    }
+
     // 손 상태를 비우고 걸음 속도를 되돌린다
     private void ClearHeldState()
     {
         heldVisual = null;
+        heldGrip = null; // 보물 모양의 자식이라 모양과 같이 없어지거나 던져진다
+        if (interactor != null && interactor.Pose != null && interactor.Pose.CurrentKind == ActionPoseKind.TwoHandCarry
+            && interactor.CarriedRelic == null)
+        {
+            interactor.Pose.ClearPose();
+        }
         UnsubscribeInventory();
         if (movement != null)
         {

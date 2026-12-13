@@ -160,6 +160,7 @@ PR을 올리거나 합치기 전에 확인한다.
 - 1인칭으로 끝까지 내려다봐도 화면 가운데 시선이 내 배(몸통 앞면)를 넘어 발밑 땅에 닿아야 한다. 사람처럼 내려다볼수록 눈을 앞으로 내민다(`FirstPersonLookMath`, `PlayerCameraController.lookDownLean`). 몸통 두께·눈 높이를 바꾸면 `FirstPersonLookMathTests`의 치수도 같이 바꾼다.
 - 내 몸이 뒤집히거나 기울면(올가미에 거꾸로 매달림 등) 1인칭 화면도 같이 천천히 기운다(`PlayerCameraController`). 몸 자세와 화면 방향이 따로 놀면 안 된다.
 - 손에 드는 도구(랜턴 등)는 한 가지 모양으로 한 손에만 든다. 지역·상황에 따라 다른 모양이나 다른 손으로 바꿔 보이지 않는다. 매달린 물건은 화면을 따라 기울지 않고 늘 땅 쪽으로 늘어진다. 손이 다른 일을 하면 도구는 화면 아래로 내린다(손이 둘로 보이지 않게).
+- 손에 든 보물·물건은 저절로 돌거나 흔들리며 떠 있지 않는다. 얼굴이 보이는 각도로 고정하고, 두 손(`FirstPersonHands`)이 실제로 쥔다 (`HeldLoot` → `CharacterActionPose.SetPose(TwoHandCarry, ..., sideGrip: true)`). 테스트 지적: "손에 쥐고 있는 아이템이 계속 돌고 있어".
 - 쓰러진 사람(유령)은 짐(배낭, 랜턴)을 몸과 함께 땅에 두고 떠난다. 유령의 화면·모습에 살아 있을 때의 도구가 남지 않게 한다.
 - 모든 상호작용은 그 일에 맞는 손·몸 동작을 갖는다. 손만 앞으로 뻗고 있으면 안 된다. 새 상호작용을 만들면 `ActionPoseKind`에 동작을 정하고, 3인칭 몸(`CharacterActionPose`)과 1인칭 손(`FirstPersonHands`)이 같은 동작을 보여 주는지 확인한다. 지금 표:
   - 보물 줍기(`TreasurePickup`): `OneHandReach` 몸을 숙여 한 손으로 집고, 주운 뒤 손을 등 뒤 배낭으로 가져간다
