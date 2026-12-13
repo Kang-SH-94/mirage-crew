@@ -156,6 +156,7 @@ public static class TestMapBuilder
     [MenuItem("Mirage Crew/Build Test Map")]
     public static void Build()
     {
+        if (EditorPlayModeGuard.RefuseWhilePlaying()) return; // Play 중이면 만들지 않고 안내만 (NewScene 오류 방지)
         // 기본 테스트 맵: C 노을 산악으로 시작하고 F6으로 세 바깥 지역을 돌려 본다. 게임 시작 씬(빌드 설정 맨 앞).
         Build(RegionLightingSetup.StartRegion, ScenePath, SceneGuid, true);
     }

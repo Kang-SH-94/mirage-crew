@@ -27,6 +27,7 @@ public static class WideThemeSceneBuilder
     [MenuItem("Mirage Crew/Region Test Maps/Q Salt Flats 15min (소금 사막·신기루 호수)", priority = 150)]
     private static void BuildSaltFlatsMenu()
     {
+        if (EditorPlayModeGuard.RefuseWhilePlaying()) return; // Play 중이면 만들지 않고 안내만 (NewScene 오류 방지)
         Build(RegionStyle.SaltFlats, "Assets/_Project/Scenes/Regions/Region_SaltFlats.unity", "29bf6864d5d1439ab679e37f813a5e62",
             WideSaltFlatsRegionBuilder.Build, WideSaltFlatsRegionBuilder.DefaultSeed);
     }
@@ -34,6 +35,7 @@ public static class WideThemeSceneBuilder
     [MenuItem("Mirage Crew/Region Test Maps/R Spore Bog 15min (포자 버섯 늪)", priority = 151)]
     private static void BuildSporeBogMenu()
     {
+        if (EditorPlayModeGuard.RefuseWhilePlaying()) return; // Play 중이면 만들지 않고 안내만 (NewScene 오류 방지)
         Build(RegionStyle.SporeBog, "Assets/_Project/Scenes/Regions/Region_SporeBog.unity", "f524054668564f829bd70b37c253470b",
             WideSporeBogRegionBuilder.Build, WideSporeBogRegionBuilder.DefaultSeed);
     }
@@ -41,6 +43,7 @@ public static class WideThemeSceneBuilder
     [MenuItem("Mirage Crew/Region Test Maps/S Open-pit Mine 15min (버려진 노천 광산)", priority = 152)]
     private static void BuildMineMenu()
     {
+        if (EditorPlayModeGuard.RefuseWhilePlaying()) return; // Play 중이면 만들지 않고 안내만 (NewScene 오류 방지)
         Build(RegionStyle.Mine, "Assets/_Project/Scenes/Regions/Region_Mine.unity", "487aaca6bb224ff69df43d51e4160457",
             WideMineRegionBuilder.Build, WideMineRegionBuilder.DefaultSeed);
     }

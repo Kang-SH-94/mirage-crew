@@ -34,6 +34,7 @@ public static class TrapGallerySceneBuilder
     [MenuItem("Mirage Crew/Region Test Maps/T Trap Gallery (함정 전시장)", priority = 160)]
     private static void BuildMenu()
     {
+        if (EditorPlayModeGuard.RefuseWhilePlaying()) return; // Play 중이면 만들지 않고 안내만 (NewScene 오류 방지)
         Build();
     }
 
