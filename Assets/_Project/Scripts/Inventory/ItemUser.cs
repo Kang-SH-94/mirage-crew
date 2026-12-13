@@ -15,8 +15,8 @@
 //   진실의 가루(V): 지금 내가 환각 중인지 서버에 묻는다. 답은 나에게만 온다.
 //   (게임의 본질인 속이기·확인을 위한 도구다. 거리·쿨다운은 서버가 판정한다 — RewardAuthority 참고.)
 //
-// 랜턴 장비: L 키(또는 가방 창 버튼)로 손에 들고 배낭에 넣는다. 기본은 맨손이다 (2026-12-12 사용자 결정).
-//   넣어 두면 어두운 지역에서도 불빛이 없는 대신 연료가 줄지 않는다. 맨손으로 어두운 지역에 들어가면 L 키 안내를 띄운다.
+// 랜턴 장비: 랜턴 키(기본 R, 또는 가방 창 버튼)로 손에 들고 배낭에 넣는다. 기본은 맨손이다 (2026-12-12 사용자 결정).
+//   넣어 두면 어두운 지역에서도 불빛이 없는 대신 연료가 줄지 않는다. 맨손으로 어두운 지역에 들어가면 랜턴 키 안내를 띄운다.
 //
 // 단축키 F는 입력 설정 파일이 아니라 코드에 적었다 (옵션의 키 바꾸기에는 아직 없음: LATER.md에 적어 둠).
 // =============================================================================
@@ -63,7 +63,9 @@ public class ItemUser : MonoBehaviour
     // 다음에 심리전 도구를 쓸 수 있는 시각 (화면 쪽 대기)
     private float nextSignalTime;
 
-    // 어두운 지역에 들어왔는데 맨손이면 "L 키로 랜턴을 드세요"를 알린다.
+    private InputAction lanternAction; // 랜턴 키 (Update에서 처음 한 번 찾는다)
+
+    // 어두운 지역에 들어왔는데 맨손이면 "랜턴 키로 랜턴을 드세요"를 알린다.
     // Awake/OnDestroy에서 등록·해제한다 (지역 분위기가 바뀔 때만 불리므로 매 프레임 비용이 없다).
     private void Awake()
     {
@@ -96,7 +98,7 @@ public class ItemUser : MonoBehaviour
     {
         if (needed && !IsLanternOn() && (health == null || !health.IsDead) && inventory != null)
         {
-            inventory.ShowNotice("lantern.darkHint");
+            inventory.ShowNotice("lantern.darkHint", LanternKey.DisplayName());
         }
     }
 
@@ -112,7 +114,13 @@ public class ItemUser : MonoBehaviour
         {
             TryUse(ItemKind.LanternOil);
         }
-        if (keyboard != null && keyboard.lKey.wasPressedThisFrame)
+        // 랜턴 꺼내기·넣기는 자주 쓰여서 입력 설정의 "Player/Lantern"(기본 R, 옵션에서 바꿀 수 있음)으로 읽는다.
+        // 테스트 지적 (2026-12-13): "랜턴 키가 너무 멀어 자주 쓸 거 같은데" (예전 L은 WASD에서 손이 안 닿았다)
+        if (lanternAction == null)
+        {
+            lanternAction = LanternKey.FindAction(); // 한 번만 찾는다
+        }
+        if (lanternAction != null && lanternAction.WasPressedThisFrame())
         {
             ToggleLantern();
         }
@@ -151,7 +159,7 @@ public class ItemUser : MonoBehaviour
         CrewLantern lantern = lanternFuel.Lantern;
         if (lantern == null || !lantern.IsPlayerOn || lantern.IsSnuffed)
         {
-            inventory.ShowNotice("lantern.inspectNeedLight");
+            inventory.ShowNotice("lantern.inspectNeedLight", LanternKey.DisplayName());
             return;
         }
         if (!lanternFuel.TrySpend(inspectFuelSeconds))

@@ -1,6 +1,8 @@
 // =============================================================================
 // StoneThrower.cs
-// 역할: 던지는 돌. 왼쪽 클릭(입력 설정의 Attack)으로 보는 쪽으로 돌을 던진다. 돌은 최대 3개까지 든다.
+// 역할: 던지는 돌. 왼쪽 클릭(입력 설정의 Attack)을 누르고 있으면 팔을 뒤로 당기며 힘을 모으고, 떼면 보는 쪽으로 던진다.
+//       오래 누를수록 멀리 날아간다 (짧게 누르면 가까이, 0.9초면 끝까지). 돌은 최대 3개까지 든다.
+//       던진 돌은 깨지지 않았으면 떨어진 자리에서 다시 주울 수 있다 (ThrownStonePickup).
 //       돌로 할 수 있는 일: 여우 맞히기(돈 되찾기), 산양 유인(떨어진 소리 쪽으로 돌진), 흉내 상자 확인(움찔),
 //       그리고 가짜 확인: 신기루 몬스터는 돌이 그냥 통과한다.
 // 붙이는 곳: 플레이어 오브젝트 (몬스터 시스템 만들기 도구가 붙인다).
@@ -37,7 +39,16 @@ public class StoneThrower : MonoBehaviour
     [SerializeField, Tooltip("가방 (있으면 돌 개수를 가방의 돌 칸으로 센다. 없으면 이 스크립트가 직접 센다)")]
     private PlayerInventory inventory;
 
+    [SerializeField, Tooltip("던지는 몸 자세 (Visual의 CharacterActionPose). 비워 두면 시작할 때 자식에서 찾는다. 남에게도 이 자세가 보인다")]
+    private CharacterActionPose actionPose;
+
     [Header("던지기")]
+    [SerializeField, Tooltip("손을 놓은 뒤 팔을 앞으로 뻗은 채 있는 시간 (초). 던지는 동작이 보이게")]
+    private float followThroughSeconds = 0.25f;
+
+    [SerializeField, Tooltip("몸 자세가 겨누는 점: 눈에서 앞으로 몇 m (왼팔이 이쪽을 가리킨다)")]
+    private float aimPointDistance = 6f;
+
     [SerializeField, Tooltip("한 번 던진 뒤 다음 돌까지 기다리는 시간 (초)")]
     private float throwCooldown = 0.45f;
 
@@ -59,6 +70,23 @@ public class StoneThrower : MonoBehaviour
     private InputAction throwAction;
     private float nextThrowTime;
 
+    // 힘 모으기 상태. FirstPersonHands가 읽어서 손을 뒤로 당기고, 놓은 뒤 앞으로 뻗는다.
+    private bool charging;
+    private float chargeStartTime;
+    private float releaseTime = -10f;
+    private Transform aimPoint;   // 몸 자세가 겨누는 보이지 않는 점 (시작할 때 한 번 만든다)
+
+    /// <summary>지금 힘을 모으는 중인지 (왼쪽 클릭을 누르고 있다).</summary>
+    public bool IsCharging => charging;
+
+    /// <summary>모은 힘 0~1 (누르고 있지 않으면 0).</summary>
+    public float Charge01 => charging && director != null
+        ? MonsterRuleMath.ThrowCharge(Time.time - chargeStartTime, director.Rules.stone.chargeSeconds)
+        : 0f;
+
+    /// <summary>방금 던졌는지 (팔을 앞으로 뻗는 동안 true).</summary>
+    public bool IsFollowingThrough => Time.time - releaseTime < followThroughSeconds;
+
     private void Awake()
     {
         InputActionAsset actions = InputSystem.actions;
@@ -76,6 +104,12 @@ public class StoneThrower : MonoBehaviour
             inventory.Data.Changed += OnInventoryChanged;
         }
         StonesChanged?.Invoke(StoneCount, MaxStones); // HUD 처음 값
+        if (actionPose == null)
+        {
+            actionPose = GetComponentInChildren<CharacterActionPose>(); // 시작할 때 한 번만
+        }
+        aimPoint = new GameObject("ThrowAimPoint").transform; // 시작할 때 한 번만 만든다 (매 프레임 만들지 않음)
+        aimPoint.SetParent(transform, false);
     }
 
     private void OnDestroy()
@@ -93,17 +127,73 @@ public class StoneThrower : MonoBehaviour
 
     private void Update()
     {
-        if (throwAction == null || !throwAction.WasPressedThisFrame() || !CanThrow())
+        if (throwAction == null)
         {
             return;
         }
-        Throw();
+        if (!charging)
+        {
+            if (throwAction.WasPressedThisFrame() && CanThrow())
+            {
+                StartCharging();
+            }
+            else if (releaseTime > 0f && !IsFollowingThrough)
+            {
+                releaseTime = -10f;
+                ClearMyPose(); // 앞으로 뻗은 팔을 거둔다
+            }
+            return;
+        }
+        // 모으는 중에 상자를 열거나 맞아 쓰러지는 등 던질 수 없게 되면 던지지 않고 그만둔다
+        if (!CanThrow())
+        {
+            charging = false;
+            ClearMyPose();
+            return;
+        }
+        UpdateAimPoint();
+        if (throwAction.WasReleasedThisFrame() || !throwAction.IsPressed())
+        {
+            float charge = Charge01;
+            charging = false;
+            releaseTime = Time.time;
+            Throw(charge);
+        }
+    }
+
+    private void StartCharging()
+    {
+        charging = true;
+        chargeStartTime = Time.time;
+        UpdateAimPoint();
+        // 몸 자세: 팔을 뒤로 젖혀 던질 준비 (1인칭에서는 FirstPersonHands가 손으로, 남에게는 몸으로 보인다)
+        if (actionPose != null && !actionPose.IsActive)
+        {
+            actionPose.SetPose(ActionPoseKind.ThrowStone, aimPoint);
+        }
+    }
+
+    private void UpdateAimPoint()
+    {
+        if (aimPoint != null && aimCamera != null)
+        {
+            aimPoint.position = aimCamera.position + aimCamera.forward * aimPointDistance;
+        }
+    }
+
+    // 내가 건 던지기 자세만 끈다 (그사이 상자 열기 같은 다른 자세가 걸렸으면 건드리지 않는다)
+    private void ClearMyPose()
+    {
+        if (actionPose != null && actionPose.IsActive && actionPose.CurrentKind == ActionPoseKind.ThrowStone)
+        {
+            actionPose.ClearPose();
+        }
     }
 
     private bool CanThrow()
     {
         return StoneCount > 0
-               && Time.time >= nextThrowTime
+               && (charging || Time.time >= nextThrowTime)
                && Cursor.lockState == CursorLockMode.Locked   // 첫 클릭(마우스 잠그기)으로 던지지 않게
                && (health == null || !health.IsDead)
                && (interactor == null || interactor.Active == null)
@@ -114,13 +204,14 @@ public class StoneThrower : MonoBehaviour
                && aimCamera != null && director != null;
     }
 
-    private void Throw()
+    private void Throw(float charge01)
     {
         StoneRules rules = director.Rules.stone;
         // 눈앞 조금 아래·오른쪽(던지는 손)에서 출발한다.
         Vector3 origin = aimCamera.position + aimCamera.forward * 0.5f + aimCamera.right * 0.2f - aimCamera.up * 0.15f;
         Vector3 direction = (aimCamera.forward + Vector3.up * upwardAim).normalized;
-        Vector3 velocity = direction * rules.throwSpeed;
+        // 오래 누를수록 빠르게 = 멀리 (MonsterRuleMath.ThrowSpeed, 자동 테스트 있음)
+        Vector3 velocity = direction * MonsterRuleMath.ThrowSpeed(charge01, rules.minThrowSpeed, rules.maxThrowSpeed);
 
         nextThrowTime = Time.time + throwCooldown;
         if (inventory != null && inventory.Data != null)
@@ -135,9 +226,25 @@ public class StoneThrower : MonoBehaviour
 
         if (projectiles != null)
         {
-            projectiles.Launch(origin, velocity, rules.gravity, rules.maxFlightSeconds);
+            projectiles.Launch(origin, velocity, rules.gravity, rules.maxFlightSeconds, rules.breakImpactSpeed);
         }
         director.ThrowStone(origin, velocity);
+    }
+
+    /// <summary>떨어진 돌을 count개 주웠다 (ThrownStonePickup). 가득이면 false.</summary>
+    public bool AddStones(int count)
+    {
+        if (IsFull || count <= 0)
+        {
+            return false;
+        }
+        if (inventory != null && inventory.Data != null)
+        {
+            return inventory.Data.TryAdd(ItemKind.Stone, Mathf.Min(count, inventory.Data.GetFreeSpace(ItemKind.Stone)), out _);
+        }
+        ownStoneCount = Mathf.Min(MaxStones, ownStoneCount + count);
+        StonesChanged?.Invoke(StoneCount, MaxStones);
+        return true;
     }
 
     /// <summary>돌무더기에서 돌을 주웠다: 최대 개수까지 채운다. 이미 가득이면 false.</summary>

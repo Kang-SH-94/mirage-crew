@@ -634,6 +634,7 @@ public static class MonsterShapeBuilder
         root.transform.SetPositionAndRotation(groundPosition, Quaternion.Euler(0f, yaw, 0f));
         root.transform.localScale = Vector3.one * size;
         BlobPart("Mound", root.transform, mound, new[] { materials.path });
+        root.AddComponent<FoxDen>(); // 여우가 숨었다 다시 나올 수 있는 굴로 표시 (MonsterDirector가 모은다)
         // 굴 속 어둠: 파낸 굴 맨 안쪽에 깊은 그늘 (안을 들여다보면 맨흙 대신 어두운 굴이 보인다)
         Part("BurrowDark", root.transform, lump, materials.trapHole, new Vector3(0f, -0.1f, 0.05f), Vector3.zero, new Vector3(0.14f, 0.13f, 0.1f));
     }
@@ -650,35 +651,105 @@ public static class MonsterShapeBuilder
 
     // ---------------------------------------------------------------- 돌, 돈 주머니
 
-    /// <summary>날아가는 돌 하나 (주먹만 한 돌, 지름 약 10cm). 그림자는 끈다 (작고 빠르다).</summary>
+    // 던지는 돌 색: 지역 바위(붉은 사암, 이끼 바위, 젖은 동굴 바위)보다 밝은 바랜 회백색 강돌.
+    // 테스트 지적: 돌무더기가 바위 질감·크기 그대로라 땅에 묻혀 "어디 있는지 안 보였다". 밝기 차이로 눈에 띄게 하되
+    // 빛나거나 채도가 높지 않게 둔다 (눈 피로 규칙). 같은 색을 날아가는 돌·손에 쥔 돌에도 써서 "이 돌 = 던지는 돌"로 외워지게.
+    private static Material riverStone;
+
+    private static Material RiverStone()
+    {
+        if (riverStone == null)
+        {
+            riverStone = EditorAssetUtility.CreateOrLoadLitMaterial(MaterialFolder, "ThrowingStone", TestMapMaterials.HexColor("#BDB5A4"), 0.35f, null);
+        }
+        return riverStone;
+    }
+
+    /// <summary>던지는 돌 하나의 모양 (주먹만 한 매끈한 강돌, 지름 약 10cm). 날아가는 돌과 1인칭 손에 쥔 돌이 같이 쓴다.</summary>
+    private static Mesh ThrowingStoneMesh()
+    {
+        MonsterBlobMesh blob = new MonsterBlobMesh(0.006f, 0.01f);
+        blob.Ellipsoid(new Vector3(0f, 0f, 0f), new Vector3(0.05f, 0.04f, 0.046f), new Vector3(0f, 0f, 8f), 0);
+        blob.Ellipsoid(new Vector3(0.012f, 0.006f, 0.008f), new Vector3(0.036f, 0.034f, 0.036f), Vector3.zero, 0); // 한쪽이 살짝 부푼 짝짝이 모양
+        return blob.Build("Blob_ThrowingStone", 1, Vector3.up, 6f);
+    }
+
+    /// <summary>날아가는 돌 하나. 땅에 떨어진 뒤 깨지지 않았으면 E로 다시 줍는다 (ThrownStonePickup은 만들기 도구가 붙인다). 그림자는 끈다 (작고 빠르다).</summary>
     public static Transform CreateThrownStone(Transform parent, TestMapMaterials materials, int index)
     {
-        Mesh stone = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);
-        GameObject go = NatureDecorator.CreateMeshObject("Stone_" + (index + 1), parent, stone, materials.boulder,
-            Vector3.zero, Quaternion.identity, Vector3.one * 0.05f, local: true);
+        GameObject go = NatureDecorator.CreateMeshObject("Stone_" + (index + 1), parent, ThrowingStoneMesh(), RiverStone(),
+            Vector3.zero, Quaternion.identity, Vector3.one, local: true);
         go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         go.layer = IgnoreRaycastLayer;
         return go.transform;
     }
 
-    /// <summary>땅에 놓인 돌무더기 (주먹만 한 돌 대여섯 개가 모여 있다). 루트 = 땅 위 점.</summary>
+    /// <summary>1인칭 오른손에 쥔 돌 (힘을 모으는 동안만 보인다). 손바닥 앞에 손가락이 감싸는 자리.</summary>
+    public static GameObject CreateHeldStone(Transform rightHand)
+    {
+        GameObject go = NatureDecorator.CreateMeshObject("HeldStone", rightHand, ThrowingStoneMesh(), RiverStone(),
+            new Vector3(0f, 0.035f, 0.045f), Quaternion.Euler(10f, 20f, 0f), Vector3.one * 0.85f, local: true);
+        go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        return go;
+    }
+
+    /// <summary>
+    /// 돌무더기 모양: 깨진 납작돌 넷을 엇갈려 쌓은 작은 길표 돌탑(약 0.5m) + 그 앞과 옆에 모아 둔 밝은 강돌 아홉 개.
+    /// 돌탑은 "누가 돌을 모아 둔 곳"이라는 사람의 표시라 멀리서도 보이고(CLAUDE.md 11번: 확실한 안내), 강돌은 밝은 색으로 바위와 구분된다.
+    /// 한 메시(칸 0 = 지역 바위 = 돌탑, 칸 1 = 강돌)로 만들어 돌끼리 맞닿은 자리에 틈이나 뜬 곳이 없다. 모든 돌무더기가 같은 메시를 함께 쓴다.
+    /// </summary>
+    private const float CairnScale = 1.25f;
+
+    public static void BuildStonePileShape(Transform root, Material rock, Material river)
+    {
+        // 돌탑: 쪼개진 납작돌 넷을 엇갈려 쌓은 길표 돌탑. 판마다 각도가 다른 상자 둘을 겹쳐 모서리가 여럿인 깨진 돌판 윤곽을 만들고,
+        // 위 모서리를 파내(Carve) 이 빠지게 한다. 각진 면(flatShaded)으로 그려 매끈한 조약돌·찰흙처럼 보이지 않게 한다 (석상과 같은 방식).
+        MonsterBlobMesh cairn = new MonsterBlobMesh(0.014f, 0.01f);
+        cairn.flatShaded = true;
+        cairn.Box(new Vector3(0f, 0.06f, -0.08f), new Vector3(0.28f, 0.07f, 0.2f), new Vector3(3f, 14f, 4f), 0.015f, 0);
+        cairn.Box(new Vector3(-0.05f, 0.055f, -0.04f), new Vector3(0.22f, 0.065f, 0.22f), new Vector3(-2f, 52f, 2f), 0.015f, 0);
+        cairn.Box(new Vector3(0.04f, 0.195f, -0.1f), new Vector3(0.2f, 0.055f, 0.14f), new Vector3(-6f, -24f, -5f), 0.012f, 0);
+        cairn.Box(new Vector3(0.0f, 0.19f, -0.07f), new Vector3(0.15f, 0.05f, 0.16f), new Vector3(-4f, 20f, -3f), 0.012f, 0);
+        cairn.Box(new Vector3(-0.02f, 0.315f, -0.06f), new Vector3(0.14f, 0.05f, 0.1f), new Vector3(7f, 38f, 6f), 0.01f, 0);
+        cairn.Box(new Vector3(0.0f, 0.31f, -0.08f), new Vector3(0.1f, 0.045f, 0.12f), new Vector3(5f, 80f, 4f), 0.01f, 0);
+        cairn.Box(new Vector3(0.015f, 0.42f, -0.085f), new Vector3(0.08f, 0.045f, 0.065f), new Vector3(-9f, 8f, -10f), 0.01f, 0);
+        cairn.Box(new Vector3(0.0f, 0.425f, -0.08f), new Vector3(0.06f, 0.04f, 0.08f), new Vector3(-6f, 60f, -6f), 0.01f, 0);
+        cairn.Carve(new Vector3(0.27f, 0.14f, 0.02f), 0.06f);   // 맨 아래 판 앞 위 모서리 이 빠짐
+        cairn.Carve(new Vector3(-0.21f, 0.25f, -0.2f), 0.05f);  // 둘째 판 뒤 모서리
+        cairn.Carve(new Vector3(0.12f, 0.36f, 0.02f), 0.035f);  // 셋째 판 앞 모서리
+        // 1.25배: 0.5m는 8m 밖에서 작아 보였다 (시안 확인). 약 0.6m면 길가에서 눈에 들어오고 무릎 높이 바위보다 확실히 크다.
+        GameObject cairnPart = BlobPart("Cairn", root, cairn.Build("Blob_StoneCairn", 1, Vector3.up, 2f), new[] { rock });
+        cairnPart.transform.localScale = Vector3.one * CairnScale;
+
+        // 던지는 강돌: 돌탑 앞(+z)에 낮게 모은 더미 + 옆·뒤에 굴러간 몇 개 (어느 쪽에서 봐도 밝은 돌이 보이게).
+        // 크기와 납작함을 조금씩 다르게 (모두 같은 알 모양이면 달걀처럼 보인다). 강돌은 물에 닳아 매끈하므로 부드러운 면.
+        MonsterBlobMesh stones = new MonsterBlobMesh(0.008f, 0.006f);
+        stones.Ellipsoid(new Vector3(0.05f, 0.035f, 0.34f), new Vector3(0.058f, 0.04f, 0.048f), new Vector3(0f, 20f, 9f), 0);
+        stones.Ellipsoid(new Vector3(-0.08f, 0.03f, 0.31f), new Vector3(0.05f, 0.034f, 0.042f), new Vector3(0f, -30f, -6f), 0);
+        stones.Ellipsoid(new Vector3(0.19f, 0.032f, 0.26f), new Vector3(0.054f, 0.036f, 0.04f), new Vector3(0f, 50f, 4f), 0);
+        stones.Ellipsoid(new Vector3(-0.01f, 0.03f, 0.44f), new Vector3(0.045f, 0.033f, 0.05f), new Vector3(0f, 10f, -3f), 0);
+        stones.Ellipsoid(new Vector3(0.01f, 0.095f, 0.34f), new Vector3(0.05f, 0.036f, 0.043f), new Vector3(10f, 70f, 0f), 0);
+        stones.Ellipsoid(new Vector3(0.15f, 0.028f, 0.42f), new Vector3(0.042f, 0.03f, 0.046f), new Vector3(0f, 35f, -6f), 0);
+        stones.Ellipsoid(new Vector3(-0.43f, 0.028f, -0.02f), new Vector3(0.048f, 0.032f, 0.04f), new Vector3(0f, -60f, 5f), 0);
+        stones.Ellipsoid(new Vector3(-0.37f, 0.026f, 0.14f), new Vector3(0.04f, 0.03f, 0.044f), new Vector3(0f, 15f, -4f), 0);
+        stones.Ellipsoid(new Vector3(0.24f, 0.028f, -0.42f), new Vector3(0.046f, 0.031f, 0.04f), new Vector3(0f, 80f, 6f), 0);
+        stones.Ellipsoid(new Vector3(-0.1f, 0.027f, -0.46f), new Vector3(0.043f, 0.03f, 0.038f), new Vector3(0f, -20f, 3f), 0);
+        // 그림자는 켜 둔다: 땅에 닿은 그늘이 있어야 돌이 땅에 놓여 보이고 눈에 띈다 (돌무더기는 맵에 몇 개뿐이라 비용이 작다)
+        BlobPart("ThrowingStones", root, stones.Build("Blob_PileStones", 1, Vector3.up, 6f), new[] { river });
+    }
+
+    /// <summary>땅에 놓인 돌무더기 (돌탑 + 던지는 강돌). 루트 = 땅 위 점. seed로 방향만 바꾼다 (모양은 모두 같은 메시).</summary>
     public static GameObject CreateStonePile(string name, Transform parent, Vector3 groundPosition, TestMapMaterials materials, int seed)
     {
-        Mesh stone = NatureMeshLibrary.GetLumpySphere("Lumpy_Rock_B", 1, 0.16f, 22);
         GameObject root = new GameObject(name);
         root.transform.SetParent(parent, false);
-        root.transform.position = groundPosition;
-        System.Random random = new System.Random(seed);
-        for (int i = 0; i < 6; i++)
-        {
-            float angle = i * 60f + (float)random.NextDouble() * 30f;
-            float radius = i == 0 ? 0f : 0.12f + (float)random.NextDouble() * 0.08f;
-            float size = 0.05f + (float)random.NextDouble() * 0.025f;
-            Vector3 offset = Quaternion.Euler(0f, angle, 0f) * Vector3.forward * radius;
-            offset.y = size * 0.45f + (i == 0 ? 0.05f : 0f); // 반쯤 묻히고, 가운데 돌은 위에 얹힌다
-            NatureDecorator.CreateMeshObject("Stone", root.transform, stone, materials.boulder,
-                offset, Quaternion.Euler(0f, angle * 2f, 0f), Vector3.one * size, local: true);
-        }
+        root.transform.SetPositionAndRotation(groundPosition, Quaternion.Euler(0f, (seed * 137) % 360, 0f));
+        BuildStonePileShape(root.transform, materials.boulder, RiverStone());
+        // 돌탑은 무릎(0.25m)보다 높아 막는 물체다 (CLAUDE.md 11번). 강돌 무리는 낮아서 지나갈 수 있다.
+        CapsuleCollider solid = root.AddComponent<CapsuleCollider>();
+        solid.center = new Vector3(0f, 0.3f * CairnScale, -0.08f * CairnScale);
+        solid.height = 0.56f * CairnScale;
+        solid.radius = 0.28f * CairnScale;
         return root;
     }
 

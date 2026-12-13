@@ -50,6 +50,12 @@ public abstract class FenceGimmick : Interactable
     /// </summary>
     protected virtual ActionPoseKind HoldPose => ActionPoseKind.TwoHandGrip;
 
+    // 누르는 동안 1인칭 시선을 손잡이(grip) 쪽으로 모을지. 손 자세가 "그곳을 보고 있다"고 가정하는 행동만 켠다 (매듭 풀기).
+    protected virtual bool FocusViewWhileHolding => false;
+
+    // 시선을 모아 준 카메라 (내 화면 카메라). 처음 쓸 때 한 번 찾는다.
+    private PlayerCameraController focusedView;
+
     /// <summary>방 인원이 바뀔 때 FenceDirector가 부른다. 협동 울타리는 혼자일 때 생기지 않는다.</summary>
     public virtual void RefreshCoopAvailability(bool coopActive)
     {
@@ -122,6 +128,11 @@ public abstract class FenceGimmick : Interactable
         {
             who.Pose.SetPose(HoldPose, grip, 0.25f);
         }
+        // PlayerInteractor는 내 대원에만 있으므로 화면 카메라 = 이 사람의 눈이다
+        if (FocusViewWhileHolding && Camera.main != null && Camera.main.TryGetComponent(out focusedView))
+        {
+            focusedView.BeginActionFocus(target);
+        }
     }
 
     /// <summary>
@@ -141,6 +152,11 @@ public abstract class FenceGimmick : Interactable
     protected void EndHold()
     {
         enabled = false;
+        if (focusedView != null)
+        {
+            focusedView.EndActionFocus(); // 끝·손 뗌·맞음(Interrupt) 모두 여기를 지나므로 시선이 묶인 채 남지 않는다
+            focusedView = null;
+        }
         if (Actor == null)
         {
             return;
@@ -153,6 +169,15 @@ public abstract class FenceGimmick : Interactable
         Actor = null;
         HoldTime = 0f;
         who.FinishInteraction(this);
+    }
+
+    // 누르는 도중 울타리가 사라지면(지역 언로드 등) 시선이 묶인 채 남지 않게 풀어 준다
+    private void OnDestroy()
+    {
+        if (focusedView != null)
+        {
+            focusedView.EndActionFocus();
+        }
     }
 
     /// <summary>맞거나 쓰러지면 하던 일을 멈춘다.</summary>

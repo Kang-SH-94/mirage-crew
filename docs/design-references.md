@@ -60,3 +60,10 @@
 - 핵심: ① 노천 광산은 계단(벤치) 높이 5~15m, 아래 계단은 무너진 돌을 받는 받침 턱이다 ② 운반로는 벽을 따라 나선형으로 돌고 기울기 6~12%로 거의 일정하다 ③ 나무 권양탑은 A자 다리 + 꼭대기 바퀴(시브) + 떨어진 곳의 권양기로 줄을 끈다.
 - 우리가 따른 것: 계단 높이 7m(사람 키 3배, 뛰어내릴 수 없는 높이)로 네 층, 운반로는 나선으로 내려가 바닥까지 기울기 0.14 안팎(모서리 한 곳 0.32). 지름길은 계단 벽의 기댄 사다리 하나뿐이라 "누가 먼저 내려가 기다리나"가 생긴다. 권양탑은 다리·가새·뒤 버팀대와 탑 밖 권양기 북으로 줄이 이어지게 했다. 굴러오는 바위·창 벽 함정이 밟은 사람보다 앞쪽을 쳐서 "누가 밟았나" 의심이 남는다.
 - 상호작용 고르기 (2026-12-13): 1인칭 게임들은 가까운 후보를 먼저 거르고 화면 가운데 시선(조준점)으로 하나를 고르는 혼합 방식을 쓴다 (근접만 쓰면 고르기를 조절할 수 없고, 광선만 매 프레임 쏘면 비싸다). 우리는 근접 목록 + 시선과 "조준 기둥" 선분 거리 계산(물리 광선 없음)으로 따랐다. 참고: https://devforum.roblox.com/t/proximityprompts-vs-custom-interaction-mechanic/2400536 , https://forums.unrealengine.com/t/crosshair-change-when-hovering-interactive-objects-a-different-approach-from-even-tick/1750589
+
+## 돌 던지기 (길게 눌러 멀리, 던진 돌 다시 줍기, 돌무더기 모양) — 2026-12-13
+- 출처: [Horizon Forbidden West 돌 던지기](https://www.gamepressure.com/horizon-forbidden-west/rocks-how-to-throw/z0f6ac), [Atomic Heart 물건 던지기](https://gamepressure.com/misbits/how-to-throw-objects/z9d0d1), [Zombie Throw (누르는 시간 = 힘)](https://tmgb.itch.io/zombie-war), [Dying Light: The Beast 던진 무기 회수](https://allthings.how/dying-light-the-beast-how-to-throw-weapons-on-pc-and-controller)
+- 핵심: ① 누르고 있는 시간만큼 힘이 차고 떼면 던진다 (오래 = 멀리) ② 던진 돌·무기는 땅에서 다시 주워 쓴다 ③ 힘이 차는 것을 화면에 보여 준다 (MisBits는 흰 원, 우리는 손을 뒤로 당기는 정도로).
+- 우리가 따른 것: 0.9초 동안 힘이 차고(처음 빠르게), 빠르기 11→22m/s. 손이 화면 오른쪽 위로 당겨지는 만큼이 힘 표시라 HUD 글자를 늘리지 않았다. 깨지지 않은 돌은 E로 다시 줍고, 아주 세게 벽에 맞으면 깨진다. 돌무더기는 길표 돌탑(사람이 쌓은 표시) + 밝은 강돌로 바위와 구분했다.
+
+- 조작 안내 (2026-12-13): 버튼 그림을 상호작용할 물체 가까이에서 그 순간에만 보여 주는 방식이 널리 쓰이고 사람들이 익숙하다. 글 안내는 막혔을 때 읽지 않고 넘기기 쉬워서 눈을 끄는 움직임(채워지는 고리 등)이 낫다. PEAK는 조작을 거의 글로 가르치지 않고 해 보며 배우게 하고, 연습 공간·주운 안내서로 보탠다. 우리는 "[키 그림] 짧은 동작" 칸으로 바꾸고, 길게 누르기는 키 둘레 고리가 차게, 돌은 처음 주울 때만 마우스 그림 칸으로 알렸다. 참고: https://medium.com/the-acagamic-tip-tuesday/the-acagamic-tip-tuesday-17-contextual-prompts-9d9fe0d13b13 , https://gamedev.net/tutorials/game-design/ux-for-games/7-ux-lessons-from-the-trenches-r4969 , https://peak.wiki.gg/wiki/How_to_play

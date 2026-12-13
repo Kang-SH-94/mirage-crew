@@ -40,13 +40,16 @@ public class CrewLantern : MonoBehaviour
     // 연료 배율 (0~1). 연료가 있으면 1. LanternFuel이 SetFuelFactor로 바꾼다.
     private float fuelFactor = 1f;
 
-    // 랜턴을 손에 들었는지 (장비). 기본은 맨손(false)이다: 아이템 창이 생겨서 랜턴도 L 키·가방 창으로 꺼내 드는 장비가 됐다.
+    // 랜턴을 손에 들었는지 (장비). 기본은 맨손(false)이다: 아이템 창이 생겨서 랜턴도 랜턴 키(기본 R)·가방 창으로 꺼내 드는 장비가 됐다.
     // 넣어 두면 어두운 지역에서도 불빛이 없고, 연료도 줄지 않는다 (기름을 아끼는 선택). 들면 켜진다.
     // (사용자 결정 2026-12-12: "기본은 맨손, 랜턴은 장비하는 식으로")
     private bool isPlayerOn = false;
 
     /// <summary>랜턴을 손에 들었는지(장비 = 켜짐). 연료는 든 동안에만 준다 (LanternFuel이 읽는다).</summary>
     public bool IsPlayerOn => isPlayerOn;
+
+    /// <summary>연료에 따른 밝기 배율 (0~1). 손에 든 랜턴 모양(LanternRaise)도 같은 배율로 어두워진다.</summary>
+    public float FuelFactor => fuelFactor;
 
     /// <summary>빛먹이 떼가 불을 꺼뜨린 상태인지 (꺼진 동안은 연료도 줄지 않는다).</summary>
     public bool IsSnuffed => isSnuffed;
@@ -102,7 +105,7 @@ public class CrewLantern : MonoBehaviour
         }
     }
 
-    /// <summary>랜턴 스위치를 켜거나 끈다 (ItemUser의 L 키). 바뀌는 동안만 Update가 돈다.</summary>
+    /// <summary>랜턴 스위치를 켜거나 끈다 (ItemUser의 랜턴 키). 바뀌는 동안만 Update가 돈다.</summary>
     public void SetPlayerOn(bool on)
     {
         if (isPlayerOn == on)

@@ -26,6 +26,10 @@ public class KnotFence : FenceGimmick
     [SerializeField, Tooltip("푸는 동안 매듭이 좌우로 비틀리는 각도 (도). 두 손으로 번갈아 당기는 느낌")]
     private float twistDegrees = 10f;
 
+    // 테스트 지적 (2026-12-13): "매듭 풀기 동작은 괜찮은데 시점에 따라서 팔 위치가 이상해지니까 강제 시선 고정도 괜찮은 거 같아"
+    [SerializeField, Tooltip("푸는 동안 1인칭 시선을 매듭 쪽으로 모은다 (마우스로 딴 곳을 보면 손이 허공을 비틀어 보였다)")]
+    private bool focusViewWhileUntying = true;
+
     private Vector3 knotBaseScale;
     private Quaternion knotBaseRotation;
     private Vector3 knotBasePosition;
@@ -37,6 +41,8 @@ public class KnotFence : FenceGimmick
 
     // 누르는 동안: 두 손으로 매듭을 잡고 번갈아 비틀며 당긴다
     protected override ActionPoseKind HoldPose => ActionPoseKind.UntieKnot;
+
+    protected override bool FocusViewWhileHolding => focusViewWhileUntying;
 
     public override string GetPromptKey(PlayerInteractor who)
     {

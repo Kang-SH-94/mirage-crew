@@ -123,6 +123,17 @@ public class MonsterNetworkChannel : NetworkBehaviour
         }
     }
 
+    public void RequestPickThrownStone(Vector3 position) => PickThrownStoneRpc(position);
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void PickThrownStoneRpc(Vector3 position)
+    {
+        if (director != null && !IsSenderDowned)
+        {
+            director.ServerHandleStonePicked(position);
+        }
+    }
+
     public void RequestOpenMimic(int monsterId) => OpenMimicRpc(monsterId);
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
@@ -296,6 +307,17 @@ public class MonsterNetworkChannel : NetworkBehaviour
         if (director != null)
         {
             director.ClientStoneThrown(origin, velocity, throwerId);
+        }
+    }
+
+    public void BroadcastStonePicked(Vector3 position) => StonePickedRpc(position);
+
+    [Rpc(SendTo.NotServer)]
+    private void StonePickedRpc(Vector3 position)
+    {
+        if (director != null)
+        {
+            director.ClientStonePicked(position);
         }
     }
 

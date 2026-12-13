@@ -26,6 +26,8 @@ public static class HudSprites
     public const string Stone = "hud_stone";
     public const string Wood = "hud_wood";
     public const string Gem = "hud_gem";
+    public const string MouseLeft = "hud_mouse_left"; // 마우스 (왼쪽 버튼이 밝다) = "클릭"
+    public const string Ring = "hud_ring";            // 길게 누르기 고리 (Image Filled 원형으로 채운다)
 
     // 코드로 그리는 결과물이라 git에 올리지 않는 Textures/Generated 아래에 둔다 (.gitignore).
     // 예전 Art/UI/Hud는 .gitignore에 없어 Build 뒤 GitHub Desktop 변경 목록에 그림 파일이 떴다 (2026-12-13 테스트).
@@ -41,6 +43,12 @@ public static class HudSprites
     /// <summary>그림을 불러온다. 파일이 없으면 만든다.</summary>
     public static Sprite Get(string name)
     {
+        Vector4 border = BorderOf(name);
+        if (border != Vector4.zero)
+        {
+            return GetSliced(name, border);
+        }
+
         string path = Folder + "/" + name + ".png";
         Sprite sprite = AssetDatabase.LoadAssetAtPath<Sprite>(path);
         if (sprite != null)
@@ -48,15 +56,10 @@ public static class HudSprites
             return sprite;
         }
 
-        EditorAssetUtility.EnsureFolder(Folder);
-        Texture2D texture = Draw(name, out Vector4 border);
-        File.WriteAllBytes(path, texture.EncodeToPNG());
-        UnityEngine.Object.DestroyImmediate(texture);
-        AssetDatabase.ImportAsset(path);
-
+        WriteTexture(name, path);
         TextureImporter importer = (TextureImporter)AssetImporter.GetAtPath(path);
         importer.textureType = TextureImporterType.Sprite;
-        importer.spriteBorder = border;             // 늘려도 모서리가 안 찌그러지는 9칸 나누기 (판과 막대만)
+        importer.spriteImportMode = SpriteImportMode.Single;
         importer.mipmapEnabled = false;
         importer.textureCompression = TextureImporterCompression.Uncompressed;
         importer.filterMode = FilterMode.Bilinear;
@@ -65,19 +68,98 @@ public static class HudSprites
         return AssetDatabase.LoadAssetAtPath<Sprite>(path);
     }
 
-    private static Texture2D Draw(string name, out Vector4 border)
+    // 9칸 나누기(Sliced) 그림: 판·테두리·막대.
+    // 테스트 지적 (2026-12-13): "왼쪽 아래 정보창의 틀이랑 내용이 겹쳐져 있어", "체력과 골드도 똑같아".
+    //   원인: 그림 가져오기 설정(TextureImporter.spriteBorder)으로 넣은 9칸 경계가 Unity 6.7에서 적용되지 않아
+    //   (경계 0) 32px 둥근 테두리 그림이 판 크기만큼 통째로 늘어났다. 1.6px 선이 20px 넘는 흐린 띠가 되고,
+    //   모서리 둥글기도 100px 넘게 커져 판 안쪽의 글자·아이콘·연료 막대를 덮었다. 막대도 양 끝이 뾰족한 렌즈 모양이 됐다.
+    //   해결: 가져오기 설정에 기대지 않고 Sprite.Create에 경계를 직접 넣어 만든 스프라이트를 .asset으로 저장한다.
+    //   경계가 스프라이트 자체에 들어 있으므로 가져오기 방식이 바뀌어도 깨지지 않는다. 불러올 때마다 경계를 확인하고,
+    //   틀리면(예전에 만든 파일) 새로 만든다.
+    private static Sprite GetSliced(string name, Vector4 border)
+    {
+        string texturePath = Folder + "/" + name + ".png";
+        string spritePath = Folder + "/" + name + "_sliced.asset";
+        Sprite existing = AssetDatabase.LoadAssetAtPath<Sprite>(spritePath);
+        if (existing != null && existing.border == border && existing.texture != null)
+        {
+            return existing;
+        }
+
+        Texture2D texture = AssetDatabase.LoadAssetAtPath<Texture2D>(texturePath);
+        if (texture == null)
+        {
+            WriteTexture(name, texturePath);
+            TextureImporter importer = (TextureImporter)AssetImporter.GetAtPath(texturePath);
+            importer.textureType = TextureImporterType.Default;
+            importer.mipmapEnabled = false;
+            importer.textureCompression = TextureImporterCompression.Uncompressed;
+            importer.filterMode = FilterMode.Bilinear;
+            importer.wrapMode = TextureWrapMode.Clamp; // 반복(Repeat)이면 가장자리에 반대쪽 픽셀이 번져 얇은 선이 생긴다
+            importer.npotScale = TextureImporterNPOTScale.None;
+            importer.alphaIsTransparency = true;
+            importer.SaveAndReimport();
+            texture = AssetDatabase.LoadAssetAtPath<Texture2D>(texturePath);
+        }
+
+        // FullRect: 9칸 나누기는 네모 메시가 있어야 한다 (Tight 메시는 경계를 무시한다).
+        Sprite sprite = Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height), new Vector2(0.5f, 0.5f),
+            100f, 0, SpriteMeshType.FullRect, border);
+        sprite.name = name;
+        if (existing != null)
+        {
+            AssetDatabase.DeleteAsset(spritePath);
+        }
+        AssetDatabase.CreateAsset(sprite, spritePath);
+        Sprite saved = AssetDatabase.LoadAssetAtPath<Sprite>(spritePath);
+        if (saved == null || saved.border != border)
+        {
+            Debug.LogError("[HudSprites] 9칸 나누기 경계가 들어가지 않았습니다: " + name + " (틀이 늘어나 내용과 겹칩니다)");
+        }
+        return saved;
+    }
+
+    // 그림을 그려 PNG로 저장하고 가져온다.
+    private static void WriteTexture(string name, string path)
+    {
+        EditorAssetUtility.EnsureFolder(Folder);
+        Texture2D texture = Draw(name, out _);
+        File.WriteAllBytes(path, texture.EncodeToPNG());
+        UnityEngine.Object.DestroyImmediate(texture);
+        AssetDatabase.ImportAsset(path);
+    }
+
+    /// <summary>9칸 나누기 경계 (왼쪽, 아래, 오른쪽, 위, 픽셀). 늘려 쓰지 않는 아이콘은 0.</summary>
+    public static Vector4 BorderOf(string name)
+    {
+        Draw(name, out Vector4 border, measureOnly: true);
+        return border;
+    }
+
+    private static Texture2D Draw(string name, out Vector4 border, bool measureOnly = false)
     {
         border = Vector4.zero;
         switch (name)
         {
             case Panel:
-                border = new Vector4(PanelRadius, PanelRadius, PanelRadius, PanelRadius);
-                return Render(PanelSize, PanelSize, (x, y) => RoundedRect(x, y, PanelSize, PanelRadius, 0f, Color.white));
             case PanelFrame:
                 border = new Vector4(PanelRadius, PanelRadius, PanelRadius, PanelRadius);
-                return Render(PanelSize, PanelSize, (x, y) => RoundedRect(x, y, PanelSize, PanelRadius, 1.6f, Color.white));
+                break;
             case Bar:
                 border = new Vector4(8, 8, 8, 8);
+                break;
+        }
+        if (measureOnly)
+        {
+            return null; // 경계만 알고 싶을 때는 그리지 않는다 (불러올 때마다 부르므로 가볍게)
+        }
+        switch (name)
+        {
+            case Panel:
+                return Render(PanelSize, PanelSize, (x, y) => RoundedRect(x, y, PanelSize, PanelRadius, 0f, Color.white));
+            case PanelFrame:
+                return Render(PanelSize, PanelSize, (x, y) => RoundedRect(x, y, PanelSize, PanelRadius, 1.6f, Color.white));
+            case Bar:
                 return Render(16, 16, (x, y) => RoundedRect(x, y, 16, 8, 0f, Color.white));
             case Heart:
                 return Render(IconSize, IconSize, (x, y) => HeartShape(x, y));
@@ -95,6 +177,10 @@ public static class HudSprites
                 return Render(IconSize, IconSize, (x, y) => WoodShape(x, y));
             case Gem:
                 return Render(IconSize, IconSize, (x, y) => GemShape(x, y));
+            case MouseLeft:
+                return Render(IconSize, IconSize, (x, y) => MouseShape(x, y));
+            case Ring:
+                return Render(IconSize, IconSize, (x, y) => RingShape(x, y));
         }
         throw new ArgumentException("[HudSprites] 알 수 없는 그림 이름: " + name);
     }
@@ -159,6 +245,32 @@ public static class HudSprites
     private static readonly Color GemShade = new Color(0.40f, 0.58f, 0.62f);
     private static readonly Color FlagColor = new Color(0.86f, 0.58f, 0.44f);
     private static readonly Color PoleColor = new Color(0.82f, 0.76f, 0.66f);
+
+    private static readonly Color MouseBody = new Color(0.30f, 0.25f, 0.21f);
+    private static readonly Color MouseLine = new Color(0.93f, 0.88f, 0.78f);
+    private static readonly Color MouseButton = new Color(0.95f, 0.82f, 0.50f);
+
+    // 마우스: 세로로 긴 둥근 몸 + 위쪽 가운데 가르는 선 + 왼쪽 버튼만 밝은 색 ("왼쪽을 누른다")
+    private static Color MouseShape(float x, float y)
+    {
+        float u = (x - 0.5f) / 0.30f;
+        float v = (y - 0.48f) / 0.42f;
+        float d = u * u + v * v;
+        if (d > 1f) return Color.clear;
+        if (d > 0.78f) return MouseLine;                               // 테두리
+        bool upper = y > 0.55f;
+        if (upper && Mathf.Abs(x - 0.5f) < 0.025f) return MouseLine;     // 버튼 가르는 선
+        if (upper && y < 0.57f) return MouseLine;                       // 버튼 아래 가로선
+        if (upper && x < 0.5f) return MouseButton;                      // 왼쪽 버튼
+        return MouseBody;
+    }
+
+    // 고리: 가운데가 빈 원. Image Filled(원형)로 진행만큼만 보이게 한다
+    private static Color RingShape(float x, float y)
+    {
+        float d = Vector2.Distance(new Vector2(x, y), new Vector2(0.5f, 0.5f));
+        return d < 0.48f && d > 0.40f ? Color.white : Color.clear;
+    }
 
     private static Color HeartShape(float x, float y)
     {

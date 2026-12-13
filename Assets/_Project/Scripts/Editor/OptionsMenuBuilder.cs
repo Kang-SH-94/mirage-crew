@@ -27,7 +27,7 @@ public static class OptionsMenuBuilder
 {
     // ---------------------------------------------------------------- 크기와 색
 
-    private static readonly Vector2 WindowSize = new Vector2(1120f, 900f);
+    private static readonly Vector2 WindowSize = new Vector2(1120f, 940f); // 키 줄 11개 + 감도·반전 = 648px가 들어가게 (900이면 618px라 넘친다)
     private const int MenuSortingOrder = 100; // HUD(0)보다 위
 
     private const float RowHeight = 56f;
@@ -203,6 +203,7 @@ public static class OptionsMenuBuilder
             CreateKeyRow(page, "options.key.jump", "Player/Jump", ""),
             CreateKeyRow(page, "options.key.sprint", "Player/Sprint", ""),
             CreateKeyRow(page, "options.key.interact", "Player/Interact", ""),
+            CreateKeyRow(page, "options.key.lantern", LanternKey.ActionPath, ""),
             CreateKeyRow(page, "options.key.pushToTalk", "Voice/PushToTalk", ""),
             CreateKeyRow(page, "options.key.micDown", "Voice/MicVolumeDown", ""),
             CreateKeyRow(page, "options.key.micUp", "Voice/MicVolumeUp", ""),

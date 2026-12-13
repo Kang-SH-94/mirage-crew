@@ -5,7 +5,7 @@
 //
 // 열려 있는 동안은 캐릭터가 움직이지 않고 마우스 커서가 풀린다 (옵션 메뉴와 같은 방식, 게임 시간은 멈추지 않는다).
 // [사용]은 랜턴 기름·큰 기름통·붕대·심리전 도구(신호탄·위조 표식·진실의 가루)에 있다. 돌은 던지는 도구, 나무 조각은 모닥불에서 쓰는 것이라 줄에 설명만 있다.
-// 줄마다 코드로 그린 아이템 그림이 왼쪽에 있고, 아래쪽에 랜턴 켜기·끄기 버튼이 있다 (L 키).
+// 줄마다 코드로 그린 아이템 그림이 왼쪽에 있고, 아래쪽에 랜턴 켜기·끄기 버튼이 있다 (랜턴 키, 기본 R).
 //
 // 성능: 가방 개수나 언어가 바뀔 때, 또 창을 열 때만 글자를 고친다.
 // =============================================================================
@@ -46,7 +46,7 @@ public class InventoryWindow : GameplayPanel
     [SerializeField, Tooltip("붕대를 쓸 수 있는지(체력이 가득이 아닌지) 보려고 읽는 체력")]
     private PlayerHealth health;
 
-    [SerializeField, Tooltip("랜턴 켜기·끄기 버튼 (L 키와 같다)")]
+    [SerializeField, Tooltip("랜턴 켜기·끄기 버튼 (랜턴 키와 같다)")]
     private Button lanternToggleButton;
 
     [SerializeField, Tooltip("랜턴 켜기·끄기 버튼 글자")]
@@ -234,7 +234,7 @@ public class InventoryWindow : GameplayPanel
         }
         if (lanternToggleText != null && itemUser != null)
         {
-            lanternToggleText.text = Localization.Get(itemUser.IsLanternOn() ? "lantern.toggle.turnOff" : "lantern.toggle.turnOn");
+            lanternToggleText.text = string.Format(Localization.Get(itemUser.IsLanternOn() ? "lantern.toggle.turnOff" : "lantern.toggle.turnOn"), LanternKey.DisplayName());
         }
         if (fuelText != null && lanternFuel != null)
         {
