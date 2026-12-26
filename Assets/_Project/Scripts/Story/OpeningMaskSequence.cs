@@ -65,7 +65,7 @@ public class OpeningMaskSequence : MonoBehaviour
     private void Start()
     {
         bool seen = ExpeditionProgressStore.Current.openingSeen;
-        if (seen && !alwaysPlay)
+        if (seen && !(alwaysPlay && DevTools.Enabled))
         {
             HideAll();
             enabled = false;

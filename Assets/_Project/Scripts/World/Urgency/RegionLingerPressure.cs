@@ -76,6 +76,12 @@ public class RegionLingerPressure : MonoBehaviour
     private float nextCheckTime;
     private float nextFadeTryTime;
 
+    // 사람마다 따로 지역을 넘나드는 원정: 지역마다 "처음 누군가 들어온 시각"과 가라앉은 개수를 따로 센다.
+    private const int MaxTrackedRegions = 8;
+    private readonly float[] regionFirstEntryTime = new float[MaxTrackedRegions];
+    private readonly int[] fadedByRegion = new int[MaxTrackedRegions];
+    private readonly float[] nextFadeTryByRegion = new float[MaxTrackedRegions];
+
     private void Awake()
     {
         // 씬에서 한 번만 찾는다. 없는 씬도 있다 (환각 없는 시험 맵 등).
@@ -137,6 +143,12 @@ public class RegionLingerPressure : MonoBehaviour
         appliedDeepenLevel = 0;
         fadedThisRegion = 0;
         nextFadeTryTime = 0f;
+        for (int i = 0; i < MaxTrackedRegions; i++)
+        {
+            regionFirstEntryTime[i] = -1f;
+            fadedByRegion[i] = 0;
+            nextFadeTryByRegion[i] = 0f;
+        }
     }
 
     private void Update()
@@ -149,6 +161,12 @@ public class RegionLingerPressure : MonoBehaviour
         // 참가자 PC는 정하지 않는다 (방장이 정해서 보낸다). 판이 끝났거나 실패 화면이면 멈춘다.
         if (rewards == null || rewards.IsClientMode || IsRunPaused())
         {
+            return;
+        }
+        // 사람마다 따로 지역을 넘나드는 원정: 시계가 사람마다(짙어짐), 지역마다(가라앉음) 따로 돈다
+        if (director != null && director.IsIndividualMovement)
+        {
+            UpdateIndividual();
             return;
         }
         float seconds = Time.time - regionStartTime;
@@ -184,6 +202,50 @@ public class RegionLingerPressure : MonoBehaviour
         else
         {
             nextFadeTryTime = Time.time + FadeRetrySeconds; // 고를 보물이 없다 (다 주웠거나 모두 가까이 있음)
+        }
+    }
+
+    // 짙어지는 신기루는 사람마다 "내가 이 지역에 들어온 뒤" 시간으로 (환각 서버 역할이 사람마다 잰다).
+    // 가라앉는 보물은 지역마다 "처음 누군가 들어온 뒤" 시간으로 잰다: 누가 먼저 들어와 오래 머문 지역의 보물만 가라앉는다.
+    private void UpdateIndividual()
+    {
+        if (deepeningEnabled && hallucination != null)
+        {
+            hallucination.ServerUpdateDeepeningPerPlayer(deepenCalmSeconds, deepenStepSeconds, deepenMaxLevel);
+        }
+        if (!fadingEnabled)
+        {
+            return;
+        }
+        int regions = Mathf.Min(director.IndividualRegionCount, MaxTrackedRegions);
+        for (int region = 0; region < regions; region++)
+        {
+            int count = director.ServerFillPositionsInRegion(region, playerPositions);
+            if (count == 0)
+            {
+                continue; // 아무도 없는 지역은 시계가 멈춘다 (아직 안 들어갔거나 모두 떠났다)
+            }
+            if (regionFirstEntryTime[region] < 0f)
+            {
+                regionFirstEntryTime[region] = Time.time;
+            }
+            float seconds = Time.time - regionFirstEntryTime[region];
+            if (Time.time >= nextFadeTryByRegion[region]
+                && fadedByRegion[region] < LingerPressureMath.FadeCountAt(seconds, fadeStartSeconds, fadeIntervalSeconds, maxFadesPerRegion))
+            {
+                if (rewards.ServerTryFadeOnePickup(playerPositions, count, fadeNearRadius, fadeMinDistance, fadeMaxHeightDifference))
+                {
+                    fadedByRegion[region]++;
+                    if (hallucination != null)
+                    {
+                        hallucination.ServerFadePhantomTreasures(fadeMinDistance, region);
+                    }
+                }
+                else
+                {
+                    nextFadeTryByRegion[region] = Time.time + FadeRetrySeconds;
+                }
+            }
         }
     }
 

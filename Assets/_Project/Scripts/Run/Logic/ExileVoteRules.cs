@@ -18,6 +18,7 @@ public enum ExileOpenResult : byte
     AlreadyOpen = 4,     // 투표 중이다
     CannotVote = 5,      // 연 사람이 쓰러졌거나 추방됐다
     TooFewVoters = 6,    // 표를 낼 사람이 3명이 안 된다
+    NotEnoughHere = 7,   // 사람마다 따로 가는 원정: 이 캠프에 산 대원의 과반이 모여 있지 않다
 }
 
 public static class ExileVoteRules
@@ -44,6 +45,35 @@ public static class ExileVoteRules
     public static bool IsVoteCamp(int targetWaypoint, int waypointCount)
     {
         return targetWaypoint >= 1 && targetWaypoint <= waypointCount - 2;
+    }
+
+    /// <summary>
+    /// 사람마다 따로 지역을 넘나드는 원정: 이 캠프에 산 대원의 과반이 모여 있는지.
+    /// 과반은 산 대원 전체 기준이다 (혼자 일찍 도착한 사람이 투표를 열어 뒤처진 사람을 쫓아낼 수 없게).
+    /// 쓰러지거나 추방된 대원은 산 대원에 넣지 않는다.
+    /// </summary>
+    public static bool HasCampMajority(int livingAtCamp, int livingTotal)
+    {
+        return livingTotal > 0 && livingAtCamp * 2 > livingTotal;
+    }
+
+    /// <summary>
+    /// 사람마다 따로 가는 원정에서 투표를 열 수 있는지. 캠프 번호(campIndex)는 연 사람이 서 있는 캠프이고,
+    /// 캠프 밖이면 -1이다. 기존 규칙(CanOpen)을 그대로 쓰고, 마지막에 "이 캠프에 과반이 있는가"만 더 본다.
+    /// </summary>
+    /// <param name="usedHere">이 캠프에서 이미 투표를 했는지</param>
+    /// <param name="votersAtCamp">이 캠프에 있는 표를 낼 수 있는 대원 수</param>
+    /// <param name="livingTotal">방 전체의 산(쓰러지지도 추방되지도 않은) 대원 수</param>
+    public static ExileOpenResult CanOpenAtCamp(int playerCount, int campIndex, int waypointCount, bool usedHere,
+        bool isOpen, bool openerCanVote, int votersAtCamp, int livingTotal)
+    {
+        ExileOpenResult basic = CanOpen(playerCount, campIndex, waypointCount, campIndex >= 0,
+            usedHere ? campIndex : -1, isOpen, openerCanVote, votersAtCamp);
+        if (basic != ExileOpenResult.Opened)
+        {
+            return basic;
+        }
+        return HasCampMajority(votersAtCamp, livingTotal) ? ExileOpenResult.Opened : ExileOpenResult.NotEnoughHere;
     }
 
     /// <summary>

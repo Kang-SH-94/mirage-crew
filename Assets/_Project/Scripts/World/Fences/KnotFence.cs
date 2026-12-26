@@ -56,6 +56,11 @@ public class KnotFence : FenceGimmick
         {
             return "interact.untie";
         }
+        // 사람마다 따로 넘나드는 원정: 느린 대원이 따라오면 풀린다 (깃발 준비는 없다)
+        if (lockedByWaypoint.UsesIndividualGate)
+        {
+            return "interact.fenceLockedGate";
+        }
         // 여럿이면 "모두 깃발에서 출발 준비하면 풀려요", 혼자면 예전 안내
         return Director != null && Director.IsCrewPlay ? "interact.fenceLockedCrew" : "interact.fenceLocked";
     }

@@ -116,9 +116,10 @@ public class ContractAuthority : MonoBehaviour
 
     // 시작 캠프에서 사람이 들고 날 때마다 모두의 목표를 지금 인원에 다시 맞춘다.
     // 출발한 뒤에는 그대로 둔다: 하던 의뢰의 목표가 도중에 바뀌면 억울하고, 바뀐 까닭도 알 수 없다.
+    // 목표 캠프 번호로 판단하지 않는다: 사람마다 따로 가는 원정은 출발 전에도 그 번호가 1이다.
     private void RefitTargetsBeforeDeparture()
     {
-        if (IsClientMode || rewards == null || (director != null && director.TargetWaypoint > 0))
+        if (IsClientMode || rewards == null || (director != null && !director.IsRunAtStart))
         {
             return;
         }

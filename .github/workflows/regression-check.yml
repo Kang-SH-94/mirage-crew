@@ -58,3 +58,5 @@ jobs:
         run: python3 Tools/check_generated_ignored.py
       - name: Check Awake does not disable scripts that need Start
         run: python3 Tools/check_awake_disable.py
+      - name: Check dev keys are locked in release builds
+        run: python3 Tools/check_dev_keys.py

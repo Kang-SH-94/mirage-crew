@@ -190,7 +190,7 @@ public class PlayerCameraController : MonoBehaviour
 
         // 개발용 3인칭 보기 켜고 끄기. 출시 빌드(개발 빌드가 아닌 것)에서는 동작하지 않는다.
         Keyboard keyboard = Keyboard.current;
-        if (Debug.isDebugBuild && wantCursorLocked && keyboard != null && keyboard.f1Key.wasPressedThisFrame)
+        if (DevTools.Enabled && wantCursorLocked && keyboard != null && keyboard.f1Key.wasPressedThisFrame)
         {
             SetDebugThirdPerson(!isDebugThirdPerson);
         }
