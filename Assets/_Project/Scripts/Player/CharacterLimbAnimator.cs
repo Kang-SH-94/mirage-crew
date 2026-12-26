@@ -4,6 +4,7 @@
 //       디테일: 걸음마다 무게 이동(몸 좌우 기울기·허리 비틀기), 머리는 흔들림을 덜 받게 반대로 잡기,
 //       출발·멈춤 때 앞뒤로 쏠림, 돌 때 안쪽으로 기울기, 높이 떨어질수록 깊게 주저앉는 착지,
 //       오래 달린 뒤 멈추면 숨을 몰아쉬며 고개를 숙이는 "숨 고르기".
+//       다리는 CrewLegGait이 맡는다 (땅에 닿은 발이 제자리를 지키고 비탈에 맞춘다).
 //       배낭·랜턴·목도리처럼 따라 흔들리는 부품은 CharacterSecondaryMotion이 맡는다.
 // 붙이는 곳: 플레이어 아래의 "Visual" 오브젝트 (발바닥이 기준점인 캐릭터 모양 묶음).
 //            부모 쪽에 속도를 알려 주는 스크립트(ICrewMotionSource: 내 캐릭터는 PlayerMovement,
@@ -33,18 +34,8 @@ public class CharacterLimbAnimator : MonoBehaviour
     [SerializeField] private Transform rightLeg;
 
     [Header("걷기·달리기")]
-    // 팔다리 흔드는 빠르기 = 이동 속도 ÷ 보폭. 보폭이 짧으면 같은 속도에서 팔다리를 더 빨리 흔든다.
-    // 걷기 4m/s ÷ 2.4m ≒ 초당 1.7번, 달리기 7m/s ÷ 3.8m ≒ 초당 1.8번 (사람이 보기에 자연스러운 빠르기)
-    [SerializeField, Tooltip("걸을 때 발걸음 한 쌍(왼발+오른발)에 나아가는 거리 (미터). 클수록 팔다리를 천천히 흔든다")]
-    private float walkStrideLength = 2.4f;
-    [SerializeField, Tooltip("달릴 때 발걸음 한 쌍에 나아가는 거리 (미터). 클수록 팔다리를 천천히 흔든다")]
-    private float runStrideLength = 3.8f;
-    [SerializeField, Tooltip("팔다리를 흔드는 최대 빠르기 (초당 한 쌍). 아무리 빨라도 이보다 빨리 흔들지 않는다")]
-    private float maxStepsPerSecond = 2.2f;
-    [SerializeField, Tooltip("걸을 때 다리를 앞뒤로 흔드는 최대 각도 (도)")]
-    private float walkLegAngle = 32f;
-    [SerializeField, Tooltip("달릴 때 다리를 앞뒤로 흔드는 최대 각도 (도)")]
-    private float runLegAngle = 42f;
+    [SerializeField, Tooltip("다리 걸음. 발이 땅에서 미끄러지지 않게 보폭과 박자를 정하고 비탈에 발을 맞춘다")]
+    private CrewLegGait legGait = new CrewLegGait();
     [SerializeField, Tooltip("걸을 때 팔을 흔드는 최대 각도 (도)")]
     private float walkArmAngle = 28f;
     [SerializeField, Tooltip("달릴 때 팔을 흔드는 최대 각도 (도)")]
@@ -160,6 +151,8 @@ public class CharacterLimbAnimator : MonoBehaviour
     private float lastSpeed;
     private float verticalSpeed;     // 위(+)/아래(-) 속도 (m/s)
     private float yawRate;           // 도는 빠르기 (초당 도). + = 오른쪽으로 돈다
+    private Vector3 rootVelocity;    // 실제로 움직인 바닥 방향 속도 (m/s, 월드 기준)
+    private Vector3 moveDirection = Vector3.forward; // 캐릭터 기준 움직이는 방향 (뒤로 걸으면 z가 음수)
     private float forwardAcceleration; // 빨라지는(+)/느려지는(-) 정도 (m/s²)
     private bool hasRootSample;
 
@@ -176,12 +169,19 @@ public class CharacterLimbAnimator : MonoBehaviour
         }
         upperBodyBasePosition = upperBody.localPosition;
         baseScale = transform.localScale;
+        legGait.Setup(transform, leftLeg, rightLeg);
     }
 
     private void OnEnable()
     {
         // 쓰러졌다가 다시 켜질 때 예전 위치로 속도를 계산해 튀지 않게 한다
         hasRootSample = false;
+    }
+
+    private void OnDisable()
+    {
+        // 쓰러짐 동작이 다리를 넘겨받는다. 비탈에 맞춰 옮겨 둔 다리와 장화를 처음 자리로 돌려놓는다.
+        legGait.ResetPose();
     }
 
     // 발소리·점프·맞는 소리를 내는 CrewAudio를 대원 몸(속도를 알려 주는 오브젝트)에 붙인다.
@@ -206,13 +206,12 @@ public class CharacterLimbAnimator : MonoBehaviour
         UpdateWeights(deltaTime);
         UpdateFatigue(deltaTime);
 
-        // 걸음 주기는 "실제로 움직인 거리"만큼 나아간다. 그래야 발이 땅에서 미끄러져 보이지 않는다.
-        if (movement.IsGrounded)
+        // 걸음 박자. 발이 미끄러지지 않게 하는 보폭 계산은 CrewLegGait이 이 박자에 맞춰 한다.
+        float groundSpeed = GroundSpeed();
+        float cadence = legGait.GetCadence(groundSpeed, movement.WalkSpeed, movement.SprintSpeed);
+        if (movement.IsGrounded && groundSpeed > 0.05f)
         {
-            // 걷기와 달리기 사이에서는 보폭도 섞는다 (갑자기 빨라지지 않게)
-            float stride = Mathf.Lerp(walkStrideLength, runStrideLength, runWeight);
-            float stepsPerSecond = Mathf.Min(movement.HorizontalSpeed / stride, maxStepsPerSecond);
-            gaitPhase += stepsPerSecond * deltaTime * Mathf.PI * 2f;
+            gaitPhase += cadence * deltaTime * Mathf.PI * 2f;
             if (gaitPhase > Mathf.PI * 2f)
             {
                 gaitPhase -= Mathf.PI * 2f;
@@ -226,7 +225,7 @@ public class CharacterLimbAnimator : MonoBehaviour
         }
         landImpact = Mathf.MoveTowards(landImpact, 0f, deltaTime / Mathf.Max(0.05f, landRecoverTime));
 
-        ApplyLegs();
+        ApplyLegs(groundSpeed, cadence, deltaTime);
         ApplyArms();
         ApplyBodyAndHead();
         ApplySquash(deltaTime);
@@ -235,7 +234,7 @@ public class CharacterLimbAnimator : MonoBehaviour
     // 지금 얼마나 걷는지/뛰는지/떠 있는지를 0~1 값으로 부드럽게 따라가게 한다.
     private void UpdateWeights(float deltaTime)
     {
-        float speed = movement.HorizontalSpeed;
+        float speed = GroundSpeed();
         float walkSpeed = Mathf.Max(0.01f, movement.WalkSpeed);
         float targetMove = Mathf.Clamp01(speed / walkSpeed);
         float targetRun = movement.SprintSpeed > walkSpeed
@@ -284,6 +283,7 @@ public class CharacterLimbAnimator : MonoBehaviour
             lastYaw = yaw;
             lastSpeed = speed;
             verticalSpeed = 0f;
+            rootVelocity = Vector3.zero;
             yawRate = 0f;
             forwardAcceleration = 0f;
             return;
@@ -292,12 +292,29 @@ public class CharacterLimbAnimator : MonoBehaviour
         float fast = 1f - Mathf.Exp(-12f * deltaTime);
         float slow = 1f - Mathf.Exp(-6f * deltaTime);
         verticalSpeed = Mathf.Lerp(verticalSpeed, (position.y - lastRootPosition.y) / deltaTime, fast);
+        Vector3 moved = position - lastRootPosition;
+        moved.y = 0f;
+        rootVelocity = Vector3.Lerp(rootVelocity, moved / deltaTime, fast);
+        // 어느 쪽으로 걷는지. 거의 멈췄을 때는 방향이 의미 없으니 마지막 방향을 그대로 둔다.
+        if (rootVelocity.sqrMagnitude > 0.04f)
+        {
+            Vector3 local = transform.InverseTransformDirection(rootVelocity);
+            local.y = 0f;
+            // 앞에서 뒤로 바뀔 때 방향 길이가 줄었다 늘면서 보폭도 자연스럽게 줄었다 는다
+            moveDirection = Vector3.Lerp(moveDirection, local.normalized, fast);
+        }
         // DeltaAngle: 359도 → 1도를 "2도 돌았다"로 계산해 준다 (358도로 착각하지 않게)
         yawRate = Mathf.Lerp(yawRate, Mathf.DeltaAngle(lastYaw, yaw) / deltaTime, slow);
         forwardAcceleration = Mathf.Lerp(forwardAcceleration, Mathf.Clamp((speed - lastSpeed) / deltaTime, -30f, 30f), slow);
         lastRootPosition = position;
         lastYaw = yaw;
         lastSpeed = speed;
+    }
+
+    // 걸음에 쓰는 속도. 벽에 막혀 못 나아가면 이동 스크립트의 속도는 그대로여도 발은 멈춰야 한다.
+    private float GroundSpeed()
+    {
+        return Mathf.Min(movement.HorizontalSpeed, rootVelocity.magnitude);
     }
 
     // 달리면 숨이 차오르고, 달리지 않으면 천천히 돌아온다.
@@ -315,22 +332,15 @@ public class CharacterLimbAnimator : MonoBehaviour
         fatigue = Mathf.Clamp01(fatigue);
     }
 
-    private void ApplyLegs()
+    private void ApplyLegs(float groundSpeed, float cadence, float deltaTime)
     {
-        float swing = Mathf.Sin(gaitPhase) * Mathf.Lerp(walkLegAngle, runLegAngle, runWeight) * moveWeight;
-
         // 떨어지는 중에는 다리를 아래로 뻗어 착지를 준비한다 (올라갈 때는 앞다리를 든다)
         float falling = FallingWeight();
         float airLeft = Mathf.Lerp(-airLegLift, -airLegLift * 0.35f, falling);
         float airRight = Mathf.Lerp(airLegLift * 0.4f, airLegLift * 0.15f, falling);
-
-        // 땅: 왼발 앞(-)이면 오른발 뒤(+). 공중: 위의 자세.
-        float leftX = Mathf.Lerp(-swing, airLeft, airWeight);
-        float rightX = Mathf.Lerp(swing, airRight, airWeight);
         // 착지 직후에는 두 발을 조금 벌려 버틴다
         float brace = 5f * landImpact;
-        leftLeg.localRotation = Quaternion.Euler(leftX, 0f, -brace);
-        rightLeg.localRotation = Quaternion.Euler(rightX, 0f, brace);
+        legGait.Apply(groundSpeed, cadence, runWeight, moveDirection, gaitPhase, airWeight, airLeft, airRight, brace, deltaTime);
     }
 
     private void ApplyArms()
@@ -367,7 +377,7 @@ public class CharacterLimbAnimator : MonoBehaviour
         // 착지: 무릎을 굽혀 허리가 내려간다. 사인 곡선으로 부드럽게 내려갔다 올라온다
         float dip = landDipHeight * Mathf.Sin(landImpact * Mathf.PI * 0.5f);
         Vector3 position = upperBodyBasePosition;
-        position.y += bounce + breath - dip;
+        position.y += bounce + breath - dip - legGait.BodyDrop;
         upperBody.localPosition = position;
 
         // 앞뒤(X축, + = 앞으로 숙이기): 달리기 + 출발·멈춤 쏠림 + 착지 + 지쳐서 숙이기
