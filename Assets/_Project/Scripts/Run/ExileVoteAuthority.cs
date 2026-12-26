@@ -260,10 +260,24 @@ public class ExileVoteAuthority : MonoBehaviour
             return;
         }
         ExileOpenResult result;
-        if (director == null || director.Phase == RunPhase.Finished || director.Phase == RunPhase.Failed
-            || director.IsIndividualMovement) // 개인 이동 원정은 캠프 투표를 아직 쓰지 않는다 (다음 PR)
+        int voteCamp = director != null ? director.TargetWaypoint : 0; // 투표하는 캠프 번호
+        if (director == null || director.Phase == RunPhase.Finished || director.Phase == RunPhase.Failed)
         {
             result = ExileOpenResult.NotVoteCamp;
+        }
+        else if (director.IsIndividualMovement)
+        {
+            // 사람마다 따로 가는 원정: 연 사람이 서 있는 캠프에서, 그 캠프에 산 대원의 과반이 있을 때만 연다.
+            voteCamp = director.CampIndexAt(openerPosition);
+            int votersAtCamp = FillEligibleAtCamp(voteCamp, out int livingTotal);
+            int playerCount = CountActiveSlots();
+            if (debugAllowSmallRoom && playerCount >= 2)
+            {
+                playerCount = CrewModeRules.MirageMinPlayers; // 개발용: 작은 방도 신기루 모드로 친다
+            }
+            bool usedHere = voteCamp >= 0 && (usedCampsMask & (1 << voteCamp)) != 0;
+            result = ExileVoteRules.CanOpenAtCamp(playerCount, voteCamp, director.WaypointCount, usedHere,
+                ballot.IsOpen, eligible[openerSlot], votersAtCamp, livingTotal);
         }
         else
         {
@@ -292,11 +306,51 @@ public class ExileVoteAuthority : MonoBehaviour
         }
 
         ballot.Open(eligible);
-        UsedAtWaypoint = director.TargetWaypoint;
+        UsedAtWaypoint = voteCamp;
+        if (voteCamp >= 0 && voteCamp < 31)
+        {
+            usedCampsMask |= 1 << voteCamp; // 사람마다 따로 가는 원정은 캠프마다 한 번씩 (마지막 하나만 기억하면 모자란다)
+        }
         serverEndTime = Time.time + voteSeconds;
         nextCheckTime = 0f;
         ApplyState(true, voteSeconds, 0, ballot.VoterCount, UsedAtWaypoint, true);
         BroadcastState();
+    }
+
+    // 사람마다 따로 가는 원정에서 투표를 이미 연 캠프들 (비트 하나 = 캠프 번호 하나). 방장·혼자 PC만 쓴다.
+    private int usedCampsMask;
+
+    // 사람마다 따로 가는 원정: 표를 낼 수 있는 사람 = 살아 있고 추방되지 않았고 "그 캠프 안에 있는" 대원.
+    // livingTotal에는 방 전체의 산 대원 수를 돌려준다 (과반 계산용). 돌려주는 값은 캠프 안 투표자 수.
+    private int FillEligibleAtCamp(int campIndex, out int livingTotal)
+    {
+        bool[] active = rewards.ServerActiveSlots;
+        int atCamp = 0;
+        livingTotal = 0;
+        for (int slot = 0; slot < eligible.Length; slot++)
+        {
+            bool living = slot < active.Length && active[slot] && !exiledBySlot[slot] && IsSlotAlive(slot);
+            if (living)
+            {
+                livingTotal++;
+            }
+            eligible[slot] = living && campIndex >= 0 && IsSlotInsideCamp(slot, campIndex);
+            if (eligible[slot])
+            {
+                atCamp++;
+            }
+        }
+        return atCamp;
+    }
+
+    private bool IsSlotInsideCamp(int slot, int campIndex)
+    {
+        if (slot == RewardPlayerSlots.LocalSlot)
+        {
+            return director.CampIndexAt(director.LocalPlayerPosition) == campIndex;
+        }
+        return channels.TryGetValue(rewards.ServerClientIdOfSlot(slot), out ExileVoteNetworkChannel channel) && channel != null
+            && director.CampIndexAt(channel.transform.position) == campIndex;
     }
 
     // 표를 낼 수 있는 사람: 방에 있고, 살아 있고, 추방되지 않은 대원
@@ -482,7 +536,7 @@ public class ExileVoteAuthority : MonoBehaviour
             ApplyState(false, 0f, 0, 0, UsedAtWaypoint, false);
             BroadcastState();
         }
-        if (director.TargetWaypoint == 0 && director.Phase == RunPhase.Exploring && (UsedAtWaypoint >= 0 || AnyExiled()))
+        if (director.IsRunAtStart && director.Phase == RunPhase.Exploring && (UsedAtWaypoint >= 0 || usedCampsMask != 0 || AnyExiled()))
         {
             ServerResetAll();
         }
@@ -519,6 +573,7 @@ public class ExileVoteAuthority : MonoBehaviour
             lostEscapedBySlot[slot] = false;
         }
         SetLocalExiled(false);
+        usedCampsMask = 0;
         ApplyState(false, 0f, 0, 0, -1, false);
         BroadcastState();
         ClearResults();
@@ -561,10 +616,10 @@ public class ExileVoteAuthority : MonoBehaviour
         }
         if (slot == RewardPlayerSlots.LocalSlot)
         {
-            return director.IsInsideTargetWaypoint(director.LocalPlayerPosition);
+            return director.IsInsideExitZone(director.LocalPlayerPosition);
         }
         return channels.TryGetValue(rewards.ServerClientIdOfSlot(slot), out ExileVoteNetworkChannel channel) && channel != null
-            && director.IsInsideTargetWaypoint(channel.transform.position);
+            && director.IsInsideExitZone(channel.transform.position);
     }
 
     // ---------------------------------------------------------------- 상태 보내기·받기

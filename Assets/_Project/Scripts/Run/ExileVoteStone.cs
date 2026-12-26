@@ -42,11 +42,24 @@ public class ExileVoteStone : Interactable
     // 지금 이 돌판이 "목표 야영지"의 돌판이고, 투표가 있는 판인지
     private bool IsActiveHere()
     {
-        // 개인 이동 원정은 캠프 투표를 아직 쓰지 않는다 (다음 PR: 캠프에 산 사람 과반이 있을 때 연다)
-        return authority != null && director != null && authority.IsVoteModeNow && !director.IsIndividualMovement
-            && director.Phase != RunPhase.Finished && director.Phase != RunPhase.Failed
-            && ExileVoteRules.IsVoteCamp(director.TargetWaypoint, director.WaypointCount)
+        if (authority == null || director == null || !authority.IsVoteModeNow
+            || director.Phase == RunPhase.Finished || director.Phase == RunPhase.Failed)
+        {
+            return false;
+        }
+        // 사람마다 따로 가는 원정: 돌판이 서 있는 캠프가 투표 캠프다 (목표 캠프는 사람마다 다르다)
+        if (director.IsIndividualMovement)
+        {
+            return ExileVoteRules.IsVoteCamp(director.CampIndexAt(transform.position), director.WaypointCount);
+        }
+        return ExileVoteRules.IsVoteCamp(director.TargetWaypoint, director.WaypointCount)
             && director.IsInsideTargetWaypoint(transform.position);
+    }
+
+    // 이 돌판의 야영지 번호 (한 방향 진행에서는 지금 목표 캠프)
+    private int VoteCampHere()
+    {
+        return director.IsIndividualMovement ? director.CampIndexAt(transform.position) : director.TargetWaypoint;
     }
 
     public override string GetPromptKey(PlayerInteractor who)
@@ -64,7 +77,7 @@ public class ExileVoteStone : Interactable
             // 냈어도 닫히기 전까지 바꿀 수 있다: 건너뛰기에 냈으면 안내만, 누군가에게 냈으면 건너뛰기로 옮기기
             return authority.LocalVotedSkip ? "interact.vote.skipped" : "interact.vote.toSkip";
         }
-        return authority.UsedAtWaypoint == director.TargetWaypoint ? "interact.vote.used" : "interact.vote.open";
+        return authority.UsedAtWaypoint == VoteCampHere() ? "interact.vote.used" : "interact.vote.open";
     }
 
     public override bool CanInteract(PlayerInteractor who)
@@ -75,7 +88,7 @@ public class ExileVoteStone : Interactable
     public override void BeginInteraction(PlayerInteractor who)
     {
         // 안내만 하는 상태(추방됨, 이미 함, 이미 냄)는 손을 대지 않고 끝낸다
-        bool canOpen = !authority.IsVoteOpen && !authority.IsLocalExiled && authority.UsedAtWaypoint != director.TargetWaypoint;
+        bool canOpen = !authority.IsVoteOpen && !authority.IsLocalExiled && authority.UsedAtWaypoint != VoteCampHere();
         bool canSkip = authority.CanLocalVote && !(authority.LocalHasVoted && authority.LocalVotedSkip);
         if (!canOpen && !canSkip)
         {
