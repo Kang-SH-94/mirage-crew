@@ -407,6 +407,14 @@ public class RunDirector : MonoBehaviour
     // 참가자 PC는 방장이 보낸 "실패 → 탐험" 상태를 받을 때 같은 일을 한다 (ClientApplyState).
     private void RestartAfterFailure()
     {
+        // 혼자 하기: 씬을 통째로 다시 불러와 몬스터·화로·돌·조각까지 모두 완전 처음 상태로 (RunRestartRules 머리말 참고).
+        bool inRoom = launcher != null && launcher.State != NetworkSessionLauncher.SessionState.Offline;
+        if (RunRestartRules.ReloadSceneOnFailure(inRoom))
+        {
+            Time.timeScale = 1f;
+            UnityEngine.SceneManagement.SceneManager.LoadScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex);
+            return;
+        }
         ResetToStart(true);
         ResetWorldForRestart();
         BroadcastState();
