@@ -45,6 +45,8 @@ public static class RuinsCompoundBuilder
         BuildLibrary();
         BuildGrandStairAndPlatform();
         BuildSanctum();
+        BuildSideCells();
+        BuildWear();
         return root;
     }
 
@@ -147,7 +149,7 @@ public static class RuinsCompoundBuilder
         float step = (crypt.z1 - crypt.z0) / count;
         for (int i = 0; i < count; i++)
         {
-            if (i == count / 2) { continue; } // 빛 구멍
+            if (i == 1) { continue; } // 빛 구멍: 다이얼 서는 자리(z 51) 위
             float zc = crypt.z0 + step * (i + 0.5f);
             Slab("CryptCeiling" + i, (crypt.x0 + crypt.x1) * 0.5f, zc, width + 0.6f, step - RoofSlitWidth, -RoofSlabThickness);
         }
@@ -227,6 +229,59 @@ public static class RuinsCompoundBuilder
     private static List<float[]> GapsForExit()
     {
         return new List<float[]> { new[] { 0f, 5f } }; // 출구 문 폭 5m
+    }
+
+
+    // ---------------------------------------------------------------- 옆방 둘 (서쪽 회랑 북쪽 끝, 지하 계단 양옆)
+
+    private static void BuildSideCells()
+    {
+        RuinsCompoundLayout.Room a = RuinsCompoundLayout.FindRoom("SideCellA");
+        RuinsCompoundLayout.Room b = RuinsCompoundLayout.FindRoom("SideCellB");
+        float h = RuinsCompoundLayout.WallHeight;
+        // 각 옆방은 계단 쪽(안쪽) 담에 문 하나, 남쪽 담은 막힘. 북쪽·바깥쪽은 회랑의 담이 이미 있다.
+        WallLine("SideCellA_East", a.x1, a.z0, a.x1, a.z1, h, 0f, GapsFor("SideCellADoor"), 0f);
+        WallLine("SideCellA_South", a.x0, a.z0, a.x1, a.z0, h, 0f, null, 0f);
+        WallLine("SideCellB_West", b.x0, b.z0, b.x0, b.z1, h, 0f, GapsFor("SideCellBDoor"), 0f);
+        WallLine("SideCellB_South", b.x0, b.z0, b.x1, b.z0, h, 0f, null, 0f);
+        DoorFrame(DoorByName("SideCellADoor"), 0f);
+        DoorFrame(DoorByName("SideCellBDoor"), 0f);
+    }
+
+    // ---------------------------------------------------------------- 낡은 흔적: 모래 쌓임, 무너져 떨어진 돌
+
+    // 이 시안(1차)의 낡은 흔적은 모양으로 만든다: 모래 더미(닫힌 낮은 원뿔대)와 떨어진 큰 돌.
+    // 이끼·덩굴·금 간 자국은 재질 작업이라 따로 한다 (한 PR에 변경 하나).
+    private static void BuildWear()
+    {
+        Material sand = EditorAssetUtility.CreateOrLoadPhotoMaterial("Assets/_Project/Art/Materials/Map/Ruins", "M_Ruins_Trail",
+            "gravel-path", TestMapMaterials.HexColor("#D8CCBA"), 0.08f, 1.4f, 1f);
+        // (x, z, 바닥 높이, 반지름): 방 모퉁이와 문 안쪽에 바람이 모은 모래
+        float[][] drifts =
+        {
+            new[] { -12f, 20f, 0f, 1.8f }, new[] { 12.5f, 38f, 0f, 1.5f }, new[] { -22f, 42f, 0f, 2.4f }, new[] { 21f, 72f, 0f, 2.2f },
+            new[] { -9f, 58f, 0f, 1.9f }, new[] { 16f, 47f, 0f, 1.6f }, new[] { -44f, 41f, 0f, 1.8f }, new[] { -25f, 73f, 0f, 1.7f },
+            new[] { 44f, 63f, 4.5f, 1.6f }, new[] { -22f, 84f, 4.5f, 2.0f }, new[] { 21f, 100f, 4.5f, 2.3f }, new[] { 8f, 116f, 4.5f, 1.8f },
+        };
+        for (int i = 0; i < drifts.Length; i++)
+        {
+            float r = drifts[i][3];
+            Mesh mound = RegionMeshKit.Cylinder(r, r * 0.25f, r * 0.28f, 18); // 낮고 둥근 더미 (밑면·윗면 닫힘)
+            Vector3 pos = W(drifts[i][0], drifts[i][2] - 0.02f, drifts[i][1]);
+            RegionMeshKit.Place("SandDrift" + i, root, mound, sand, pos, Quaternion.Euler(0f, i * 37f, 0f), RegionMeshKit.ColliderKind.None, false);
+        }
+        // 무너져 떨어진 큰 돌 (벽 곁 바닥에 누워 있다). 길을 막지 않게 벽 밑 한쪽에만.
+        float[][] fallen =
+        {
+            new[] { -13.2f, 28f, 0f, 20f }, new[] { 22.8f, 60f, 0f, 70f }, new[] { -23f, 66f, 0f, 110f },
+            new[] { 18f, 106f, 4.5f, 35f }, new[] { -20f, 103f, 4.5f, 80f },
+        };
+        for (int i = 0; i < fallen.Length; i++)
+        {
+            Mesh chunk = RuinPillarMeshes.ChippedBlock("RC_Fallen_" + i, new Vector3(1.7f, 0.9f, 1.1f), 0.05f, 0.5f, 0.25f, rng.Next());
+            RegionMeshKit.Place("FallenChunk" + i, root, chunk, m.boulder, W(fallen[i][0], fallen[i][2] + 0.45f, fallen[i][1]),
+                Quaternion.Euler(0f, fallen[i][3], 0f), RegionMeshKit.ColliderKind.Box);
+        }
     }
 
     // ================================================================ 부품 도우미
@@ -332,9 +387,9 @@ public static class RuinsCompoundBuilder
     }
 
     // 기둥: 세로 홈 기둥 + 둥근 방석 + 네모 판 (높이 > 6이면 머리 장식까지, 아니면 부러진 윗면)
-    private static void Column(string name, float x, float z, float baseY, float height, float bottomRadius, float topRadius)
+    private static void Column(string name, float x, float z, float baseY, float height, float bottomRadius, float topRadius, bool forceIntact = false)
     {
-        bool intact = height > 4.5f;
+        bool intact = forceIntact || height > 4.5f; // 낮아도 들보를 받치는 문틀 기둥은 머리 장식까지 온전하다
         float capHeight = intact ? 0.9f : 0f;
         float shaft = height - capHeight + 0.3f; // 0.3m 땅에 박은 만큼 더 길게: 꼭대기가 baseY + height가 된다
         int seed = rng.Next();
@@ -413,8 +468,8 @@ public static class RuinsCompoundBuilder
     {
         float half = d.width * 0.5f + 0.5f;
         float ax = d.alongX ? 1f : 0f, az = d.alongX ? 0f : 1f;
-        Column("Frame_" + d.name + "_A", d.x - ax * half, d.z - az * half, baseY, d.height, 0.5f, 0.45f);
-        Column("Frame_" + d.name + "_B", d.x + ax * half, d.z + az * half, baseY, d.height, 0.5f, 0.45f);
+        Column("Frame_" + d.name + "_A", d.x - ax * half, d.z - az * half, baseY, d.height, 0.5f, 0.45f, true);
+        Column("Frame_" + d.name + "_B", d.x + ax * half, d.z + az * half, baseY, d.height, 0.5f, 0.45f, true);
         Mesh lintel = RuinPillarMeshes.ChippedBlock("RC_DoorLintel_" + d.name, new Vector3(d.alongX ? d.width + 2.2f : 1.6f, 0.8f, d.alongX ? 1.6f : d.width + 2.2f), 0.03f, 0.6f, 0.2f, rng.Next());
         RegionMeshKit.Place("Lintel_" + d.name, root, lintel, m.boulder, W(d.x, baseY + d.height + 0.4f, d.z), Quaternion.identity, RegionMeshKit.ColliderKind.Box);
     }

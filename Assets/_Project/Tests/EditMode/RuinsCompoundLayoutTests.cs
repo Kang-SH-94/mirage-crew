@@ -80,4 +80,26 @@ public class RuinsCompoundLayoutTests
         // 힌트 비석은 계단 꼭대기보다 북쪽 (계단 구멍 위에 서지 않는다)
         Assert.Greater(RuinsCompoundLayout.HintTablet[1], RuinsCompoundLayout.LibraryStairZ1);
     }
+
+    [Test]
+    public void TreasureAndFakeSpots_AreInsideRoomsAndApart()
+    {
+        Assert.IsTrue(RuinsCompoundLayout.IsInRoom("SideCellA", RuinsCompoundLayout.SideCellAItem));
+        Assert.IsTrue(RuinsCompoundLayout.IsInRoom("SideCellB", RuinsCompoundLayout.SideCellBItem));
+        Assert.IsTrue(RuinsCompoundLayout.IsInRoom("Library", RuinsCompoundLayout.LibraryTreasure));
+        Assert.IsTrue(RuinsCompoundLayout.IsInRoom("Hall", RuinsCompoundLayout.HallFakeSpot));
+        Assert.IsTrue(RuinsCompoundLayout.IsInRoom("Platform", RuinsCompoundLayout.PlatformFakeSpot));
+        // 사당 작은 방(폭 3.2m)이 지하 사당 안에 들어간다
+        Assert.IsTrue(RuinsCompoundLayout.FindRoom("Crypt").Contains(RuinsCompoundLayout.CryptShrine[0] - 1.6f, RuinsCompoundLayout.CryptShrine[1] - 1.6f));
+        Assert.IsTrue(RuinsCompoundLayout.FindRoom("Crypt").Contains(RuinsCompoundLayout.CryptShrine[0] + 1.6f, RuinsCompoundLayout.CryptShrine[1] + 3.6f));
+    }
+
+    [Test]
+    public void SideCells_DoNotTouchTheCryptStair()
+    {
+        // 지하 사당 계단은 옆방 둘 사이로 올라온다 (옆방 문 폭 3m 앞을 막지 않게 계단 끝이 옆방 남쪽 담보다 남쪽)
+        Assert.LessOrEqual(RuinsCompoundLayout.CryptStairZ1, RuinsCompoundLayout.FindRoom("SideCellA").z0);
+        Assert.Greater(RuinsCompoundLayout.CryptStairX0, RuinsCompoundLayout.FindRoom("SideCellA").x1);
+        Assert.Less(RuinsCompoundLayout.CryptStairX1, RuinsCompoundLayout.FindRoom("SideCellB").x0);
+    }
 }
