@@ -42,6 +42,7 @@ public class ContractAuthority : MonoBehaviour
     private ContractBook book;
     private int runSeed;
     private NetworkSessionLauncher launcher;
+    private RunDirector director; // 출발했는지 본다. 시험 맵처럼 없으면 null (그때는 늘 출발 전으로 친다)
     private readonly Dictionary<ulong, ContractNetworkChannel> channels = new Dictionary<ulong, ContractNetworkChannel>(RewardAuthority.MaxPlayers);
     private ContractNetworkChannel localChannel;
     // 판 끝에 한 번 쓰는 배열. 미리 만들어 재사용한다.
@@ -56,6 +57,7 @@ public class ContractAuthority : MonoBehaviour
         outcomes = new byte[RewardAuthority.MaxPlayers];
         suffixes = new string[RewardAuthority.MaxPlayers];
         launcher = FindAnyObjectByType<NetworkSessionLauncher>();
+        director = FindAnyObjectByType<RunDirector>();
         NewRunSeed();
     }
 
@@ -103,11 +105,31 @@ public class ContractAuthority : MonoBehaviour
     private void HandleSlotJoined(int slot)
     {
         AssignMissingContracts();
+        RefitTargetsBeforeDeparture();
     }
 
     private void HandleSlotLeft(int slot)
     {
         book.Clear(slot);
+        RefitTargetsBeforeDeparture();
+    }
+
+    // 시작 캠프에서 사람이 들고 날 때마다 모두의 목표를 지금 인원에 다시 맞춘다.
+    // 출발한 뒤에는 그대로 둔다: 하던 의뢰의 목표가 도중에 바뀌면 억울하고, 바뀐 까닭도 알 수 없다.
+    private void RefitTargetsBeforeDeparture()
+    {
+        if (IsClientMode || rewards == null || (director != null && director.TargetWaypoint > 0))
+        {
+            return;
+        }
+        ContractSupply supply = rewards.ServerCountRemaining();
+        for (int slot = 0; slot < book.SlotCount; slot++)
+        {
+            if (book.RefitTarget(slot, rewards.ServerActiveSlots, supply))
+            {
+                SendContract(slot);
+            }
+        }
     }
 
     private void HandleLedgerReset()

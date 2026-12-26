@@ -58,7 +58,9 @@ public class EconomySimulationTests
     }
 
     [TestCase(2)]
+    [TestCase(3)]
     [TestCase(4)]
+    [TestCase(6)]
     [TestCase(8)]
     public void ManyRuns_NoHopelessContract_AndMoneyStaysUseful(int players)
     {
@@ -86,15 +88,9 @@ public class EconomySimulationTests
 
         for (int kind = 1; kind < totals.given.Length; kind++)
         {
-            // 8명의 골드 지키기(150)는 지금 약 3%만 이룬다: 보물은 그대로인데 나눌 사람만 늘기 때문이다.
-            // 인원별 목표를 어떻게 할지 정하기 전까지 표로만 보여 주고 막지는 않는다 (LATER.md). 정하면 이 예외를 지운다.
-            if (players == 8 && kind == (int)ContractKind.KeepGold)
-            {
-                continue;
-            }
             if (totals.given[kind] >= 50) // 몇 번 안 나온 의뢰는 비율이 들쭉날쭉해서 보지 않는다
             {
-                Assert.Greater((double)totals.done[kind] / totals.given[kind], 0.05, $"{(ContractKind)kind}: 거의 아무도 못 이룬다");
+                Assert.Greater((double)totals.done[kind] / totals.given[kind], 0.15, $"{(ContractKind)kind}: 거의 아무도 못 이룬다");
             }
         }
         Assert.Greater(boughtEach, 0.3, "야영지에서 살 돈이 거의 없다");
