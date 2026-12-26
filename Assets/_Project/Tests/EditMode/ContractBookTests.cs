@@ -12,6 +12,9 @@ public class ContractBookTests
 
     private static readonly bool[] FourActive = { true, true, true, true, false, false, false, false };
 
+    // 무엇이든 넉넉한 맵 (의뢰 종류를 거르지 않는 옛 테스트용)
+    private static readonly ContractSupply Plenty = new ContractSupply(20, 20, 20, 20);
+
     [Test]
     public void Mode_ByPlayerCount()
     {
@@ -31,9 +34,9 @@ public class ContractBookTests
     {
         ContractBook a = new ContractBook(8, Rules(0.25f));
         ContractBook b = new ContractBook(8, Rules(0.25f));
-        Assert.AreEqual(a.Assign(1, 1234, FourActive), b.Assign(1, 1234, FourActive));
+        Assert.AreEqual(a.Assign(1, 1234, FourActive, Plenty), b.Assign(1, 1234, FourActive, Plenty));
         ContractKind first = a.GetKind(1);
-        Assert.AreEqual(first, a.Assign(1, 999, FourActive), "이미 받은 의뢰는 바뀌지 않는다");
+        Assert.AreEqual(first, a.Assign(1, 999, FourActive, Plenty), "이미 받은 의뢰는 바뀌지 않는다");
     }
 
     [Test]
@@ -42,7 +45,7 @@ public class ContractBookTests
         ContractBook book = new ContractBook(8, Rules(0f)); // 해가 없는 의뢰 5종에서만
         for (int slot = 0; slot < 4; slot++)
         {
-            book.Assign(slot, 42, FourActive); // 같은 씨앗이어도 남이 가진 종류는 피한다
+            book.Assign(slot, 42, FourActive, Plenty); // 같은 씨앗이어도 남이 가진 종류는 피한다
         }
         for (int i = 0; i < 4; i++)
         {
@@ -57,7 +60,7 @@ public class ContractBookTests
     public void Assign_ConflictChanceOne_GivesConflictKind()
     {
         ContractBook book = new ContractBook(8, Rules(1f));
-        ContractKind kind = book.Assign(0, 7, FourActive);
+        ContractKind kind = book.Assign(0, 7, FourActive, Plenty);
         Assert.IsTrue(ContractKindInfo.ConflictsWithTeam(kind));
     }
 
@@ -70,7 +73,7 @@ public class ContractBookTests
         for (int seed = 0; book.GetKind(slot) != ContractKind.OpenChests && seed < 200; seed++)
         {
             book.Clear(slot);
-            book.Assign(slot, seed, FourActive);
+            book.Assign(slot, seed, FourActive, Plenty);
         }
         Assert.AreEqual(ContractKind.OpenChests, book.GetKind(slot));
         Assert.IsFalse(book.Record(slot, ContractEvent.GemPicked, 1));
@@ -89,7 +92,7 @@ public class ContractBookTests
         for (int seed = 0; book.GetKind(slot) != ContractKind.EndRichest && seed < 200; seed++)
         {
             book.Clear(slot);
-            book.Assign(slot, seed, FourActive);
+            book.Assign(slot, seed, FourActive, Plenty);
         }
         Assert.AreEqual(ContractKind.EndRichest, book.GetKind(slot));
         int[] pockets = { 50, 80, 100, 99, 500, 0, 0, 0 }; // 4번은 방에 없으니 세지 않는다
@@ -106,7 +109,7 @@ public class ContractBookTests
         for (int seed = 0; book.GetKind(slot) != ContractKind.KeepGold && seed < 200; seed++)
         {
             book.Clear(slot);
-            book.Assign(slot, seed, FourActive);
+            book.Assign(slot, seed, FourActive, Plenty);
         }
         Assert.AreEqual(150, book.GetTarget(slot));
         int[] pockets = new int[8];
@@ -120,9 +123,54 @@ public class ContractBookTests
     public void Clear_RemovesContract()
     {
         ContractBook book = new ContractBook(8, Rules(0f));
-        book.Assign(3, 1, FourActive);
+        book.Assign(3, 1, FourActive, Plenty);
         book.Clear(3);
         Assert.IsFalse(book.HasContract(3));
         Assert.IsFalse(book.IsComplete(3, new int[8], FourActive));
+    }
+
+    // 버그: 우상 조각이 모자란 넓은 맵에서도 "우상 조각 2개 줍기"가 나와 반드시 실패했다.
+    [Test]
+    public void Assign_NeverGivesContractTheMapCannotSatisfy()
+    {
+        ContractSupply noIdols = new ContractSupply(3, 2, 8, 0);
+        ContractBook book = new ContractBook(8, Rules(0f));
+        for (int seed = 0; seed < 500; seed++)
+        {
+            book.Clear(0);
+            Assert.AreNotEqual(ContractKind.CollectIdolFragments, book.Assign(0, seed, FourActive, noIdols));
+        }
+    }
+
+    [Test]
+    public void Assign_LowersTargetSoOneCanBeLostToOthers()
+    {
+        ContractSupply twoIdols = new ContractSupply(3, 2, 8, 2);
+        Assert.AreEqual(1, twoIdols.FitTarget(ContractKind.CollectIdolFragments, 2));
+        Assert.AreEqual(2, twoIdols.FitTarget(ContractKind.OpenChests, 2));
+        Assert.AreEqual(150, twoIdols.FitTarget(ContractKind.KeepGold, 150), "잔액 의뢰는 맵과 상관없다");
+    }
+
+    [Test]
+    public void Assign_EmptyMap_FallsBackToGoldContract()
+    {
+        ContractBook book = new ContractBook(8, Rules(0f));
+        ContractKind kind = book.Assign(0, 3, FourActive, new ContractSupply(0, 0, 0, 0));
+        Assert.IsTrue(ContractKindInfo.IsJudgedAtEnd(kind));
+    }
+
+    [Test]
+    public void CountRemaining_SkipsTakenThings()
+    {
+        LootKind[] kinds = { LootKind.RoughGem, LootKind.RoughGem, LootKind.IdolFragment, LootKind.OldCoins };
+        RewardLedger ledger = new RewardLedger(new RewardRules(), 8, kinds, 2, 1, 5);
+        ledger.TryClaimPickup(0, 0, out _);
+        ledger.TryBeginChestOpen(0, 0, 0f);
+        ledger.TryFinishChestOpen(0, 0, 10f, out _);
+        ContractSupply left = ledger.CountRemaining();
+        Assert.AreEqual(1, left.Gems);
+        Assert.AreEqual(1, left.IdolFragments);
+        Assert.AreEqual(1, left.Chests);
+        Assert.AreEqual(1, left.Relics);
     }
 }
