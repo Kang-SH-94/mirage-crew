@@ -14,7 +14,7 @@
 // 누가 아는가: 대원마다 어느 지역에 들어갔는지는 방장(혼자 하기 포함) PC만 모은다 (RunNetworkChannel.ServerRegionProgress).
 //   참가자 PC는 방장이 보낸 "열린 문 개수"와 자기 진행만 안다. 숨은 정보는 없다.
 //
-// 이번 단계에서 아직 안 한 것 (LATER.md): 유물 배달·추방 투표·오래 머문 지역 압박은 아직 "한 지역을 모두가 같이" 가정한다.
+// 이번 단계에서 아직 안 한 것 (LATER.md): 추방 투표·오래 머문 지역 압박은 아직 "한 지역을 모두가 같이" 가정한다.
 //   추방 투표는 개인 이동 원정에서 꺼 둔다. (환각은 사람마다 자기 지역 기준으로 정한다.)
 // =============================================================================
 using UnityEngine;
@@ -88,6 +88,26 @@ public partial class RunDirector
             }
         }
         TargetWaypoint = Mathf.Min(1, Mathf.Max(0, WaypointCount - 1));
+        RegisterAllDeliveryCamps();
+    }
+
+    // 유물 배달·물건 팔기는 시작 캠프를 뺀 모든 캠프와 탈출구에서 받는다 (사람마다 있는 지역이 달라서).
+    // 판을 다시 시작할 때만 불려서 배열을 새로 만들어도 괜찮다.
+    private void RegisterAllDeliveryCamps()
+    {
+        if (rewards == null || WaypointCount < 2)
+        {
+            return;
+        }
+        int count = WaypointCount - 1;
+        Transform[] centers = new Transform[count];
+        float[] radii = new float[count];
+        for (int i = 0; i < count; i++)
+        {
+            centers[i] = waypoints[i + 1].transform;
+            radii[i] = waypoints[i + 1].GatherRadius;
+        }
+        rewards.SetAllCamps(centers, radii);
     }
 
     // 지금 분위기로 맞출 지역 번호 (유령이 다시 살아날 때)
