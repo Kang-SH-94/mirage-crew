@@ -1,6 +1,6 @@
 // =============================================================================
 // PlayerHud.cs
-// 역할: 화면 왼쪽 위에 체력과 돈을 글자로 보여 준다.
+// 역할: 화면 오른쪽 위에 내 돈(골드)을 글자로 보여 준다. (체력 글자 칸도 남아 있지만, 지금 맵은 체력을 숫자 달린 체력 막대 HealthBarView로 보여 주므로 비워 둔다)
 // 붙이는 곳: Canvas 안의 HUD 오브젝트. 플레이어와 글자(Text) 두 개를 연결한다.
 //
 // 값이 "바뀔 때만" 글자를 고친다 (이벤트 구독).
@@ -54,6 +54,14 @@ public class PlayerHud : MonoBehaviour
             playerWallet.MoneyChanged += ShowMoney;
             ShowMoney(playerWallet.Money);
         }
+    }
+
+    // Start: 씬의 모든 Awake가 끝난 뒤에 불린다.
+    // OnEnable은 플레이어의 Awake(체력을 최대치로 채우는 곳)보다 먼저 불릴 수 있어서,
+    // 그때 읽으면 체력이 0으로 보인다. 그래서 시작할 때 한 번 더 지금 값으로 그린다.
+    private void Start()
+    {
+        RefreshAll();
     }
 
     private void OnDisable()

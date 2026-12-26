@@ -55,6 +55,62 @@ public static class EditorAssetUtility
         return material;
     }
 
+    // 사진 질감(CC0)이 들어 있는 폴더. 질감 하나 = 폴더 하나 (albedo.jpg, normal.jpg, ao.jpg)
+    public const string PhotoTextureFolder = "Assets/_Project/Art/Textures/Regions";
+
+    /// <summary>
+    /// 사진 질감을 입힌 URP Lit 머티리얼. 같은 이름이 이미 있으면 그대로 돌려준다.
+    /// textureSet: Art/Textures/Regions 아래 폴더 이름 (예: "granite").
+    /// tint: 사진 색 위에 곱해지는 색. 흰색이면 사진 색 그대로, 회색이면 어둡게, 푸른 회색이면 차갑게.
+    /// tiling: 텍스처 반복 횟수. 땅은 UV가 4m에 1이라 1이면 4m마다 한 번 반복된다.
+    /// normalStrength: 울퉁불퉁함의 세기 (1 = 사진 그대로).
+    /// </summary>
+    public static Material CreateOrLoadPhotoMaterial(string folder, string name, string textureSet, Color tint,
+        float smoothness, float tiling, float normalStrength)
+    {
+        EnsureFolder(folder);
+        string path = folder + "/" + name + ".mat";
+        Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (material != null)
+        {
+            return material;
+        }
+
+        string setFolder = PhotoTextureFolder + "/" + textureSet + "/";
+        Texture2D albedo = AssetDatabase.LoadAssetAtPath<Texture2D>(setFolder + "albedo.jpg");
+        Texture2D normal = AssetDatabase.LoadAssetAtPath<Texture2D>(setFolder + "normal.jpg");
+        Texture2D occlusion = AssetDatabase.LoadAssetAtPath<Texture2D>(setFolder + "ao.jpg");
+        if (albedo == null)
+        {
+            Debug.LogWarning("[EditorAssetUtility] 사진 질감을 찾지 못했습니다: " + setFolder + "albedo.jpg  (색만 칠합니다)");
+        }
+
+        material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+        material.SetColor("_BaseColor", tint);
+        material.SetFloat("_Smoothness", smoothness);
+        if (albedo != null)
+        {
+            material.SetTexture("_BaseMap", albedo);
+        }
+        if (normal != null)
+        {
+            material.SetTexture("_BumpMap", normal);
+            material.SetFloat("_BumpScale", normalStrength);
+            material.EnableKeyword("_NORMALMAP"); // 노멀맵을 쓰겠다고 셰이더에 알려야 실제로 반영된다
+        }
+        if (occlusion != null)
+        {
+            material.SetTexture("_OcclusionMap", occlusion);
+            material.SetFloat("_OcclusionStrength", 0.8f);
+            material.EnableKeyword("_OCCLUSIONMAP");
+        }
+        // URP Lit은 색·노멀·그늘 텍스처가 반복 횟수(_BaseMap의 Tiling)를 같이 쓴다.
+        material.SetTextureScale("_BaseMap", new Vector2(tiling, tiling));
+        material.enableInstancing = true;
+        AssetDatabase.CreateAsset(material, path);
+        return material;
+    }
+
     /// <summary>
     /// 글자·문장(紋章)처럼 투명한 부분이 있는 텍스처용 머티리얼. 알파 잘라내기(Alpha Clip)를 쓴다.
     /// 반투명(Transparent)보다 알파 잘라내기가 훨씬 싸고, 그림자도 모양대로 생긴다.
@@ -115,6 +171,26 @@ public static class EditorAssetUtility
             return;
         }
         property.objectReferenceValue = value;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    /// <summary>
+    /// private [SerializeField] 배열 칸에 여러 개의 연결을 넣는다. (SetReference의 배열판)
+    /// </summary>
+    public static void SetReferenceArray<T>(Object component, string fieldName, T[] values) where T : Object
+    {
+        SerializedObject serialized = new SerializedObject(component);
+        SerializedProperty property = serialized.FindProperty(fieldName);
+        if (property == null || !property.isArray)
+        {
+            Debug.LogError("[EditorAssetUtility] " + component.GetType().Name + "에 " + fieldName + " 배열 칸이 없습니다. 변수 이름이 바뀌었는지 확인하세요.");
+            return;
+        }
+        property.arraySize = values.Length;
+        for (int i = 0; i < values.Length; i++)
+        {
+            property.GetArrayElementAtIndex(i).objectReferenceValue = values[i];
+        }
         serialized.ApplyModifiedPropertiesWithoutUndo();
     }
 }

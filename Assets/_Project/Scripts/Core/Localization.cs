@@ -139,7 +139,8 @@ public static partial class Localization
             for (int language = 0; language < LanguageCount; language++)
             {
                 int column = language + 1;
-                texts[language] = column < cells.Count ? cells[column] : string.Empty;
+                // 칸 안의 \n(역슬래시 + n 두 글자)은 줄바꿈으로 바꾼다. CSV 한 줄 = 한 키라서 실제 줄바꿈은 못 넣기 때문이다.
+                texts[language] = column < cells.Count ? cells[column].Replace("\\n", "\n") : string.Empty;
             }
 
             if (table.ContainsKey(key))
