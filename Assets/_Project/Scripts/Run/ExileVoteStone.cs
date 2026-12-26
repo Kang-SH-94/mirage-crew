@@ -42,7 +42,8 @@ public class ExileVoteStone : Interactable
     // 지금 이 돌판이 "목표 야영지"의 돌판이고, 투표가 있는 판인지
     private bool IsActiveHere()
     {
-        return authority != null && director != null && authority.IsVoteModeNow
+        // 개인 이동 원정은 캠프 투표를 아직 쓰지 않는다 (다음 PR: 캠프에 산 사람 과반이 있을 때 연다)
+        return authority != null && director != null && authority.IsVoteModeNow && !director.IsIndividualMovement
             && director.Phase != RunPhase.Finished && director.Phase != RunPhase.Failed
             && ExileVoteRules.IsVoteCamp(director.TargetWaypoint, director.WaypointCount)
             && director.IsInsideTargetWaypoint(transform.position);
