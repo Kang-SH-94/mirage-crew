@@ -17,6 +17,12 @@ public abstract class MonsterPose : MonoBehaviour
     /// </summary>
     public abstract void Animate(MonsterState state, float stateTime, float moveSpeed, float time);
 
+    /// <summary>
+    /// 네 발 몬스터의 몸 길이 절반(m). 0보다 크면 MonsterView가 앞발·뒷발 땅 높이를 재서 몸을 비탈에 눕힌다.
+    /// 날벌레·석상·상자는 0 그대로 둔다 (눕히지 않는다).
+    /// </summary>
+    public virtual float HalfBodyLength => 0f;
+
     /// <summary>조각의 처음 각도를 기억해 둔다 (자세는 처음 각도에 더해서 만든다).</summary>
     protected static Quaternion Rest(Transform part)
     {
