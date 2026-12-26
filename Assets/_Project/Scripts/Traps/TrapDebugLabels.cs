@@ -68,6 +68,10 @@ public class TrapDebugLabels : MonoBehaviour
 
     private void Update()
     {
+        if (!DevTools.Enabled)
+        {
+            return;
+        }
         Keyboard keyboard = Keyboard.current;
         if (keyboard != null && keyboard.f10Key.wasPressedThisFrame)
         {

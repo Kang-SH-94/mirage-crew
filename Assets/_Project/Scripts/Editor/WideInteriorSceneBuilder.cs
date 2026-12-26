@@ -216,6 +216,7 @@ public static class WideInteriorSceneBuilder
         MeshHoleCheck.Run(world);
         FaceDirectionCheck.Run(world); // 앞면이 안쪽을 보는(투명해 보이는) 메시 찾기 (CLAUDE.md 11번)
         FloatingObjectCheck.Run(world); // 공중에 뜬 물체 0곳 확인 + 떠 있는 소품 내려 앉히기 (CLAUDE.md 11번)
+        FakeDarknessCheck.Run(world); // 어둠을 검은 판·칠로 흉내 낸 곳 0곳 확인 (CLAUDE.md 11번: 어둠은 빛으로)
         HeadroomCheck.Run(world); // 걷는 바닥 위 덮개(천·지붕)가 대원 키(CrewBody)보다 낮은 곳 0곳 확인
         List<Transform> lootSpots = new List<Transform>();
         foreach (TreasurePickup treasure in region.treasures)
@@ -260,10 +261,11 @@ public static class WideInteriorSceneBuilder
     ///    옵션의 "보는 거리"는 GraphicsSettingsApplier가 이 값에 배율을 곱해 그대로 쓴다.
     /// 2) 장식 묶음을 정적 배칭으로 표시: 같은 재질의 작은 돌·종유석·버섯을 묶어 한 번에 그린다 (드로우콜 감소).
     /// </summary>
-    private static void ApplyIndoorPerformance(RegionBuildResult region)
+    internal static void ApplyIndoorPerformance(RegionBuildResult region, bool setCameraFarClip = true)
     {
+        // setCameraFarClip = false: 여러 지역을 한 씬에 잇는 넓은 원정 맵은 카메라가 하나라 지역마다 따로 줄일 수 없다 (LATER.md)
         Camera camera = Camera.main;
-        if (camera != null && region.look != null)
+        if (setCameraFarClip && camera != null && region.look != null)
         {
             camera.farClipPlane = region.style == RegionStyle.Cave ? 120f : region.look.fogEnd + 40f;
         }

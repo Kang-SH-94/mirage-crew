@@ -165,6 +165,10 @@ public class RegionLookSwitcher : MonoBehaviour
 
     private void Update()
     {
+        if (!DevTools.Enabled)
+        {
+            return; // 정식 빌드에서 누르면 지역 분위기만 바뀌어 어두운 지역이 밝아진다
+        }
         Keyboard keyboard = Keyboard.current;
         if (keyboard != null && keyboard.f6Key.wasPressedThisFrame && regions.Length > 0)
         {
@@ -264,7 +268,7 @@ public class RegionLookSwitcher : MonoBehaviour
         {
             return;
         }
-        if (!showDebugLabel || string.IsNullOrEmpty(debugLabel))
+        if (!DevTools.Enabled || !showDebugLabel || string.IsNullOrEmpty(debugLabel))
         {
             return;
         }

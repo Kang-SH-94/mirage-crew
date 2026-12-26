@@ -73,9 +73,25 @@ public class CampBuilder
 
     // ---------------------------------------------------------------- 천막
 
+    // 천막 천이 받는 주변광 비율: 바깥 면 1, 안쪽 면 0.35
+    private static readonly float[] TentAmbientFractions = { 1f, 0.35f };
+    // 천막 속 바닥이 받는 주변광 비율 (깔개, 침낭, 배낭): 천이 하늘을 가려 바닥은 더 어둡다
+    private const float TentFloorAmbient = 0.3f;
+
     private void BuildTent(Transform parent, Vector2 position, float yaw)
     {
+        // 천막 바닥 높이 = 바닥 네 귀퉁이와 가운데 중 가장 낮은 땅. 가운데 높이로 두면 비탈 아래쪽 천 자락이 떠서
+        // 밑으로 빈틈이 보였다. 높은 쪽 땅은 천 자락 밑에 묻히고, 속 깔개는 땅 모양을 따라 휜다 (BuildGroundSheetMesh).
+        Quaternion turn = Quaternion.Euler(0f, yaw, 0f);
         float ground = heightAt(position.x, position.y);
+        for (int sx = -1; sx <= 1; sx += 2)
+        {
+            for (int sz = -1; sz <= 1; sz += 2)
+            {
+                Vector3 corner = turn * new Vector3(sx * TentMeshLibrary.HalfWidth, 0f, sz * TentMeshLibrary.HalfLength);
+                ground = Mathf.Min(ground, heightAt(position.x + corner.x, position.y + corner.z));
+            }
+        }
         GameObject tent = new GameObject("Tent");
         tent.transform.SetParent(parent, false);
         tent.transform.position = new Vector3(position.x, ground, position.y);
@@ -86,12 +102,13 @@ public class CampBuilder
         float halfLength = TentMeshLibrary.HalfLength;
 
         // 천: 처진 지붕 두 장 + 뒷벽 + 젖혀 묶은 문 자락 (TentMeshLibrary 참고)
-        // 재질 두 개: 0번 = 바깥 천, 1번 = 안쪽 그늘. 열린 문 안이 어둡게 보인다.
+        // 칸 두 개: 0번 = 바깥 면, 1번 = 안쪽 면. 둘 다 같은 천 재질이다. 안쪽 면은 하늘을 거의 못 봐서 주변광을 35%만 받아
+        // 열린 문 안이 어둡게 보인다 (AmbientShade). 예전에는 안쪽 면을 거의 검은 재질로 칠했다
+        // (2026-12-13 사용자 규칙: 어둠은 판·칠이 아니라 빛으로).
         GameObject canvas = new GameObject("Canvas");
         canvas.transform.SetParent(tent.transform, false);
         Mesh canvasMesh = TentMeshLibrary.GetTentCanvas();
-        canvas.AddComponent<MeshFilter>().sharedMesh = canvasMesh;
-        canvas.AddComponent<MeshRenderer>().sharedMaterials = new Material[] { materials.tentCanvas, materials.tentShadow };
+        AmbientShadeParts.Build(canvas.transform, canvasMesh, materials.tentCanvas, TentAmbientFractions);
         // 충돌체는 볼록(Convex) 메시 하나. 문 안으로는 못 들어가지만, 계산이 가장 싸다.
         MeshCollider canvasCollider = canvas.AddComponent<MeshCollider>();
         canvasCollider.sharedMesh = canvasMesh;
@@ -167,34 +184,117 @@ public class CampBuilder
     {
         float innerHalfWidth = halfWidth - 0.15f;
         float innerHalfLength = halfLength - 0.12f;
-        // 바닥 천: 얇은 판(5mm)을 땅에 붙여 깐다. 가장자리가 둥근 판이라 단순 네모로 보이지 않는다
-        Mesh sheet = ProceduralMeshLibrary.GetRoundedBox("RBox_TentGroundSheet", new Vector3(innerHalfWidth * 2f, 0.012f, innerHalfLength * 2f), 0.006f, 1);
-        NatureDecorator.CreateMeshObject("GroundSheet", tent, sheet, materials.tentShadow, new Vector3(0f, 0.004f, 0f),
-            Quaternion.identity, Vector3.one, local: true);
+        // 바닥 천: 땅 모양을 따라 휜 얇은 깔개. 예전에는 평평한 판이라 비탈에서 땅이 깔개를 뚫고 올라와 보였다
+        // (2026-12-13 테스트: "텐트 안쪽을 봤을 때 땅과 텐트가 겹치는 부분이 있었어").
+        GameObject sheetObject = NatureDecorator.CreateMeshObject("GroundSheet", tent,
+            BuildGroundSheetMesh(tent, innerHalfWidth, innerHalfLength), materials.tentCanvas, Vector3.zero, Quaternion.identity, Vector3.one, local: true);
+        sheetObject.AddComponent<AmbientShade>().SetFraction(TentFloorAmbient);
 
-        // 펼친 침낭: 천막 한쪽에 길게. 납작한 둥근 판 + 머리 쪽 베개(눌린 공)
+        // 펼친 침낭: 천막 한쪽에 길게. 납작한 둥근 판 + 머리 쪽 베개(눌린 공). 높이는 그 자리 땅에 맞춘다
         Mesh bag = ProceduralMeshLibrary.GetRoundedBox("RBox_SleepingBag", new Vector3(0.6f, 0.1f, 1.7f), 0.045f, 2);
         float bagX = -innerHalfWidth * 0.45f;
         float bagLength = Mathf.Min(1.7f, innerHalfLength * 2f - 0.1f);
-        NatureDecorator.CreateMeshObject("SleepingBag", tent, bag, materials.flagCloth, new Vector3(bagX, 0.055f, 0f),
-            Quaternion.Euler(0f, 3f, 0f), new Vector3(1f, 1f, bagLength / 1.7f), local: true);
+        float bagGround = HighestLocalGround(tent, bagX, -bagLength * 0.5f, bagX, bagLength * 0.5f, 0.3f);
+        Shaded(NatureDecorator.CreateMeshObject("SleepingBag", tent, bag, materials.flagCloth, new Vector3(bagX, bagGround + 0.055f, 0f),
+            Quaternion.Euler(0f, 3f, 0f), new Vector3(1f, 1f, bagLength / 1.7f), local: true));
         Mesh pillow = NatureMeshLibrary.GetLumpySphere("Lumpy_Pouch", 1, 0.05f, 9);
-        NatureDecorator.CreateMeshObject("Pillow", tent, pillow, materials.tentCanvas, new Vector3(bagX, 0.1f, -bagLength * 0.5f + 0.2f),
-            Quaternion.identity, new Vector3(0.24f, 0.07f, 0.14f), local: true);
+        Shaded(NatureDecorator.CreateMeshObject("Pillow", tent, pillow, materials.tentCanvas, new Vector3(bagX, bagGround + 0.1f, -bagLength * 0.5f + 0.2f),
+            Quaternion.identity, new Vector3(0.24f, 0.07f, 0.14f), local: true));
 
         // 짐 배낭: 반대쪽 구석에 기대 세운 가방 (몸통 + 덮개 + 말아 묶은 담요)
         float packX = innerHalfWidth * 0.36f; // 지붕이 낮은 가장자리에 너무 붙이면 천을 뚫는다
         float packZ = -innerHalfLength + 0.35f;
+        float packGround = HighestLocalGround(tent, packX - 0.2f, packZ - 0.12f, packX + 0.2f, packZ + 0.12f, 0.2f);
         Mesh packBody = ProceduralMeshLibrary.GetRoundedBox("RBox_TentPackBody", new Vector3(0.38f, 0.5f, 0.24f), 0.06f, 2);
         Mesh packFlap = ProceduralMeshLibrary.GetRoundedBox("RBox_TentPackFlap", new Vector3(0.39f, 0.05f, 0.26f), 0.02f, 1);
-        NatureDecorator.CreateMeshObject("Pack", tent, packBody, materials.plankDark, new Vector3(packX, 0.25f, packZ),
-            Quaternion.Euler(-8f, 20f, 0f), Vector3.one, local: true);
-        NatureDecorator.CreateMeshObject("PackFlap", tent, packFlap, materials.tentShadow, new Vector3(packX, 0.5f, packZ + 0.02f),
-            Quaternion.Euler(-8f, 20f, 0f), Vector3.one, local: true);
-        CreateLocalLog(tent, new Vector3(packX - 0.2f, 0.58f, packZ), new Vector3(packX + 0.2f, 0.58f, packZ + 0.1f), 0.06f).name = "PackBlanket";
+        Shaded(NatureDecorator.CreateMeshObject("Pack", tent, packBody, materials.plankDark, new Vector3(packX, packGround + 0.25f, packZ),
+            Quaternion.Euler(-8f, 20f, 0f), Vector3.one, local: true));
+        // 덮개는 몸통보다 조금 진한 가죽색(나무 껍질 재질). 예전 거의 검은 재질은 어둠 칠과 같은 색이라 바꿨다
+        Shaded(NatureDecorator.CreateMeshObject("PackFlap", tent, packFlap, materials.bark, new Vector3(packX, packGround + 0.5f, packZ + 0.02f),
+            Quaternion.Euler(-8f, 20f, 0f), Vector3.one, local: true));
+        Shaded(CreateLocalLog(tent, new Vector3(packX - 0.2f, packGround + 0.58f, packZ), new Vector3(packX + 0.2f, packGround + 0.58f, packZ + 0.1f), 0.06f)).name = "PackBlanket";
 
         // 용마루 막대에 사슬로 매단 작은 랜턴. 머리에 닿지 않게 천막 뒤쪽(-Z) 높이 1.3m 위. 천막 속만 은은하게 밝힌다.
         LanternBuilder.BuildLanternAt(tent, materials, new Vector3(0f, height - 0.02f, -innerHalfLength * 0.55f), 0.25f, 0.6f, 2.5f);
+    }
+
+    // 천막 속 물건은 천이 하늘을 가려 주변광을 덜 받는다 (어둠은 빛으로)
+    private static GameObject Shaded(GameObject go)
+    {
+        go.AddComponent<AmbientShade>().SetFraction(TentFloorAmbient);
+        return go;
+    }
+
+    // 천막 기준(local) 자리 (x, z)의 땅 높이를 천막 바닥 기준으로 (천막 바닥보다 높으면 +)
+    private float LocalGround(Transform tent, float localX, float localZ)
+    {
+        Vector3 world = tent.TransformPoint(new Vector3(localX, 0f, localZ));
+        return heightAt(world.x, world.z) - tent.position.y;
+    }
+
+    // 사각형 안 몇 점 중 가장 높은 땅 (물건 밑이 땅에 묻히지 않게)
+    private float HighestLocalGround(Transform tent, float x0, float z0, float x1, float z1, float step)
+    {
+        float highest = float.MinValue;
+        for (float x = x0; x <= x1 + 0.001f; x += Mathf.Max(step, 0.05f))
+        {
+            for (float z = z0; z <= z1 + 0.001f; z += Mathf.Max(step, 0.05f))
+            {
+                highest = Mathf.Max(highest, LocalGround(tent, x, z));
+            }
+        }
+        return highest;
+    }
+
+    // 천막 바닥 깔개: 땅 모양을 따라 휘는 격자(20cm 칸) + 가장자리 두께. 땅보다 1.5cm 위에 뜬다.
+    // 윗면만 있으면 비스듬히 볼 때 가장자리가 종이처럼 보여서, 둘레에 1cm 옆면을 두르고 땅 속까지 내린다.
+    private Mesh BuildGroundSheetMesh(Transform tent, float halfWidth, float halfLength)
+    {
+        const float cell = 0.2f;
+        const float lift = 0.015f;
+        int nx = Mathf.Max(2, Mathf.CeilToInt(halfWidth * 2f / cell));
+        int nz = Mathf.Max(2, Mathf.CeilToInt(halfLength * 2f / cell));
+        var vertices = new System.Collections.Generic.List<Vector3>();
+        var uvs = new System.Collections.Generic.List<Vector2>();
+        var triangles = new System.Collections.Generic.List<int>();
+        Vector3[,] top = new Vector3[nx + 1, nz + 1];
+        for (int i = 0; i <= nx; i++)
+        {
+            for (int k = 0; k <= nz; k++)
+            {
+                float x = Mathf.Lerp(-halfWidth, halfWidth, (float)i / nx);
+                float z = Mathf.Lerp(-halfLength, halfLength, (float)k / nz);
+                top[i, k] = new Vector3(x, LocalGround(tent, x, z) + lift, z);
+            }
+        }
+        for (int i = 0; i < nx; i++)
+        {
+            for (int k = 0; k < nz; k++)
+            {
+                PassageMouthBuilder.AddQuadFacing(vertices, uvs, triangles, top[i, k], top[i + 1, k], top[i + 1, k + 1], top[i, k + 1], Vector3.up);
+            }
+        }
+        // 둘레 옆면: 윗면 가장자리에서 땅 속 3cm까지
+        Vector3 down = Vector3.down * (lift + 0.03f);
+        for (int i = 0; i < nx; i++)
+        {
+            PassageMouthBuilder.AddQuadFacing(vertices, uvs, triangles, top[i, 0], top[i + 1, 0], top[i + 1, 0] + down, top[i, 0] + down, Vector3.back);
+            PassageMouthBuilder.AddQuadFacing(vertices, uvs, triangles, top[i, nz], top[i + 1, nz], top[i + 1, nz] + down, top[i, nz] + down, Vector3.forward);
+        }
+        for (int k = 0; k < nz; k++)
+        {
+            PassageMouthBuilder.AddQuadFacing(vertices, uvs, triangles, top[0, k], top[0, k + 1], top[0, k + 1] + down, top[0, k] + down, Vector3.left);
+            PassageMouthBuilder.AddQuadFacing(vertices, uvs, triangles, top[nx, k], top[nx, k + 1], top[nx, k + 1] + down, top[nx, k] + down, Vector3.right);
+        }
+        Vector3 worldPos = tent.position;
+        Mesh mesh = new Mesh { name = "TentGroundSheet_" + Mathf.RoundToInt(worldPos.x) + "_" + Mathf.RoundToInt(worldPos.z) };
+        mesh.SetVertices(vertices);
+        mesh.SetUVs(0, uvs);
+        mesh.SetTriangles(triangles, 0);
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        mesh.RecalculateTangents();
+        return EditorAssetUtility.SaveOrLoadMesh(ProceduralMeshLibrary.MeshFolder, mesh);
     }
 
     // 말뚝: 줄이 당기는 반대쪽(바깥)으로 20도쯤 기울여 박는다. 실제로 그렇게 박아야 빠지지 않는다.

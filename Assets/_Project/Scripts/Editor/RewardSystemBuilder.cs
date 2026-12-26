@@ -307,15 +307,15 @@ public static class RewardSystemBuilder
         Mesh baseBlock = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestBase", new Vector3(0.78f, 0.25f, 0.48f), 0.01f, 1);
         Mesh frontBack = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestWallLong", new Vector3(0.8f, 0.4f, wall), 0.012f, 2);
         Mesh side = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestWallShort", new Vector3(wall, 0.4f, 0.5f - wall * 2f), 0.012f, 2);
-        Mesh innerShade = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestInside", new Vector3(0.8f - wall * 2.2f, 0.02f, 0.5f - wall * 2.2f), 0.005f, 1);
         AddPart("Floor", body, floor, materials.crateWood, new Vector3(0f, 0.025f, 0f));
         AddPart("Base", body, baseBlock, materials.plankDark, new Vector3(0f, -0.125f, 0f));
         AddPart("WallFront", body, frontBack, materials.crateWood, new Vector3(0f, 0.21f, 0.25f - wall * 0.5f));
         AddPart("WallBack", body, frontBack, materials.crateWood, new Vector3(0f, 0.21f, -0.25f + wall * 0.5f));
         AddPart("WallLeft", body, side, materials.crateWood, new Vector3(-0.4f + wall * 0.5f, 0.21f, 0f));
         AddPart("WallRight", body, side, materials.crateWood, new Vector3(0.4f - wall * 0.5f, 0.21f, 0f));
-        // 바닥 안쪽 어둠 (그림자 지는 속)
-        AddPart("InsideShade", body, innerShade, materials.trapHole, new Vector3(0f, 0.06f, 0f));
+        // 상자 속이 어두운 것은 빛으로: 바닥 판이 주변광을 35%만 받는다 (네 벽이 하늘을 가리므로).
+        // 예전에는 바닥 위에 거의 검은 판(InsideShade)을 깔았다 (CLAUDE.md 11번: 어둠을 판으로 흉내 내지 않는다).
+        body.Find("Floor").gameObject.AddComponent<AmbientShade>().SetFraction(0.35f);
         // 철띠: 양옆에 세로로 두른 띠 (앞·뒤·아래 세 조각)
         Mesh bandCore = ProceduralMeshLibrary.GetRoundedBox("RBox_ChestBandRim", new Vector3(0.05f, 0.03f, 0.52f), 0.008f, 1);
         // 띠는 벽 바깥에만 붙는 얇은 판 두 장(앞·뒤)과 아래 한 장으로 만든다 → 속을 가리지 않는다

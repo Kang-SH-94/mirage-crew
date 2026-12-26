@@ -13,15 +13,24 @@
 using UnityEditor;
 using UnityEngine;
 
-public static class RuinsPuzzleBuilder
+public static partial class RuinsPuzzleBuilder
 {
     // 다이얼 3개의 사당 기준 x 위치. 보는 사람(사당을 마주 봄 = 사당의 -z 방향)의 왼쪽이 사당의 +x라서 0번이 +x다.
     private static readonly float[] DialLocalX = { 0.9f, 0f, -0.9f };
+
+    // 단지 지하 사당용 치수 (끝 값이 없으면 옛 구덩이 사당 값). 단지 지하는 천장이 낮아 벽을 2.5m로 한다.
+    private static float? shrineFloorOverride;
+    private static float shrineWallHeightOverride, shrineDoorHeightOverride;
 
     private const float SymbolDepth = 0.025f; // 새긴 무늬가 돌 면에서 튀어나온 두께
 
     private static TestMapMaterials m;
     private static Material paint;
+
+    // 땅 높이를 재는 함수. 기본은 지역 땅 공식, 확대 유적 단지 안에서는 방 바닥(평평한 돌판) 높이로 바꾼다
+    // (단지 방 바닥은 지역 땅 공식과 상관없이 평평해서, 공식을 쓰면 판이 엉뚱하게 기운다). RuinsPuzzleBuilder.Compound.cs가 바꾼다.
+    private static System.Func<float, float, float> groundHeightFunction = RuinsRegionBuilder.GroundHeight;
+    private static float GroundAt(float x, float z) { return groundHeightFunction(x, z); }
 
     // 만드는 동안 모아 두었다가 마지막에 RuinsPuzzleSync(여럿이 할 때 맞추기)에 연결한다
     private static SlidingStoneDoor gateDoor;
@@ -96,7 +105,7 @@ public static class RuinsPuzzleBuilder
         PressurePlate right = CreatePlate(puzzles, "PressurePlate_Right", RuinsRegionBuilder.Ground(5.6f, 1.2f));
 
         // 혼자 할 때 쓰는 미는 돌: 왼쪽 발판에서 2.5m. 네모나고 가면 문양이 있어서 "쓰는 물건"으로 보인다.
-        pushStone = CreatePushStone(puzzles, RuinsRegionBuilder.Ground(-7.8f, -0.4f));
+        pushStone = CreatePushStone(puzzles, RuinsRegionBuilder.Ground(-7.8f, -0.4f), RuinsRegionBuilder.Ground(-5.6f, 1.2f));
 
         GameObject lockObject = new GameObject("EntranceLock");
         lockObject.transform.SetParent(puzzles, false);
@@ -197,7 +206,7 @@ public static class RuinsPuzzleBuilder
         return pressurePlate;
     }
 
-    private static PuzzleWeight CreatePushStone(Transform parent, Vector3 groundPoint)
+    private static PuzzleWeight CreatePushStone(Transform parent, Vector3 groundPoint, Vector3 scrapeTarget)
     {
         const float size = 0.9f;
         // 비탈(약 11도)에 맞춰 눕혀 놓는다. 똑바로 세워 두면 아래쪽 모서리가 18cm 떠 보였다.
@@ -229,7 +238,7 @@ public static class RuinsPuzzleBuilder
             }
         }
         // 땅에 끌린 자국: 돌 밑에서 왼쪽 발판 쪽으로 두 줄 긁힌 홈 (예전에 누군가 이 돌을 발판까지 밀었다)
-        AddDragScrapes(parent, groundPoint, RuinsRegionBuilder.Ground(-5.6f, 1.2f));
+        AddDragScrapes(parent, groundPoint, scrapeTarget);
 
         Rigidbody body = stone.AddComponent<Rigidbody>();
         body.mass = 150f;
@@ -245,10 +254,10 @@ public static class RuinsPuzzleBuilder
     // 물리 광선 대신 공식을 쓴다: 근처 계단·바위에 광선이 걸려 엉뚱하게 기우는 일이 없다 (땅 메시는 같은 공식의 1m 격자).
     private static Quaternion SlopeRotation(Vector3 center, float yaw, float radius)
     {
-        float east = RuinsRegionBuilder.GroundHeight(center.x + radius, center.z);
-        float west = RuinsRegionBuilder.GroundHeight(center.x - radius, center.z);
-        float north = RuinsRegionBuilder.GroundHeight(center.x, center.z + radius);
-        float south = RuinsRegionBuilder.GroundHeight(center.x, center.z - radius);
+        float east = GroundAt(center.x + radius, center.z);
+        float west = GroundAt(center.x - radius, center.z);
+        float north = GroundAt(center.x, center.z + radius);
+        float south = GroundAt(center.x, center.z - radius);
         Vector3 normal = Vector3.Cross(new Vector3(0f, north - south, 2f * radius), new Vector3(2f * radius, east - west, 0f)).normalized;
         return Quaternion.FromToRotation(Vector3.up, normal) * Quaternion.Euler(0f, yaw, 0f);
     }
@@ -257,9 +266,9 @@ public static class RuinsPuzzleBuilder
     // 오목한 땅에서는 평균이 낮아 판이 뜨지 않고, 볼록한 땅에서는 중심에 맞춘다.
     private static float SlopeGround(Vector3 center, float radius)
     {
-        float middle = RuinsRegionBuilder.GroundHeight(center.x, center.z);
-        float average = (RuinsRegionBuilder.GroundHeight(center.x + radius, center.z) + RuinsRegionBuilder.GroundHeight(center.x - radius, center.z)
-            + RuinsRegionBuilder.GroundHeight(center.x, center.z + radius) + RuinsRegionBuilder.GroundHeight(center.x, center.z - radius)) * 0.25f;
+        float middle = GroundAt(center.x, center.z);
+        float average = (GroundAt(center.x + radius, center.z) + GroundAt(center.x - radius, center.z)
+            + GroundAt(center.x, center.z + radius) + GroundAt(center.x, center.z - radius)) * 0.25f;
         return Mathf.Min(middle, average);
     }
 
@@ -269,10 +278,10 @@ public static class RuinsPuzzleBuilder
     {
         // 사당 앞벽 (문 자리를 남기고) + 오른쪽 벽 끝을 막는 조각. 사당 기준 좌표, 앞이 +z.
         // 높이는 사당 바닥(RuinsRegionBuilder.ShrineFloorTop)에 맞춘다: 문 2.5m (2.2m 대원이 지나간다), 벽은 지붕 밑까지.
-        float floor = RuinsRegionBuilder.ShrineFloorTop;
-        float wallTop = floor + RuinsRegionBuilder.ShrineWallTop;
-        float doorTop = floor + 2.5f;
-        const float bottom = -0.45f;
+        float floor = shrineFloorOverride.HasValue ? shrineFloorOverride.Value : RuinsRegionBuilder.ShrineFloorTop;
+        float wallTop = floor + (shrineWallHeightOverride > 0f ? shrineWallHeightOverride : RuinsRegionBuilder.ShrineWallTop);
+        float doorTop = floor + (shrineDoorHeightOverride > 0f ? shrineDoorHeightOverride : 2.5f);
+        float bottom = shrineFloorOverride.HasValue ? floor - 0.45f : -0.45f; // 단지에서는 바닥 0.45m 아래부터 벽을 박는다
         PlaceLocal(shrine, "ShrineFrontLeft", new Vector3(-1.15f, (bottom + wallTop) * 0.5f, 1.45f), new Vector3(0.9f, wallTop - bottom, 0.4f), m.cliffRock);
         PlaceLocal(shrine, "ShrineFrontRight", new Vector3(1.15f, (bottom + wallTop) * 0.5f, 1.45f), new Vector3(0.9f, wallTop - bottom, 0.4f), m.cliffRock);
         PlaceLocal(shrine, "ShrineRightEnd", new Vector3(1.45f, (bottom + wallTop) * 0.5f, 1.05f), new Vector3(0.4f, wallTop - bottom, 0.6f), m.cliffRock);
@@ -298,7 +307,7 @@ public static class RuinsPuzzleBuilder
         const float standOut = 0.85f;                          // 다이얼 앞 서는 자리 거리
         const float dialAboveStand = 1.15f;
         Vector3 standWorld = shrine.TransformPoint(new Vector3(0f, 0f, mountZ + standOut));
-        float standGroundY = RuinsRegionBuilder.GroundHeight(standWorld.x, standWorld.z) - shrine.position.y;
+        float standGroundY = GroundAt(standWorld.x, standWorld.z) - shrine.position.y;
         float dialY = standGroundY + dialAboveStand;
         float panelBottom = float.MaxValue;
         for (int sx = -1; sx <= 1; sx++)
@@ -306,7 +315,7 @@ public static class RuinsPuzzleBuilder
             for (int sz = -1; sz <= 1; sz += 2)
             {
                 Vector3 corner = shrine.TransformPoint(new Vector3(sx * 1.35f, 0f, panelZ + sz * panelHalfDepth));
-                panelBottom = Mathf.Min(panelBottom, RuinsRegionBuilder.GroundHeight(corner.x, corner.z) - shrine.position.y);
+                panelBottom = Mathf.Min(panelBottom, GroundAt(corner.x, corner.z) - shrine.position.y);
             }
         }
         panelBottom -= 0.35f;
@@ -376,7 +385,7 @@ public static class RuinsPuzzleBuilder
             // 비탈이 옆으로도 조금 기울어 다이얼마다 따로 잰다.
             standPoint.localPosition = new Vector3(0f, 0f, standOut);
             Vector3 standHere = standPoint.position;
-            standPoint.position = new Vector3(standHere.x, RuinsRegionBuilder.GroundHeight(standHere.x, standHere.z), standHere.z);
+            standPoint.position = new Vector3(standHere.x, GroundAt(standHere.x, standHere.z), standHere.z);
 
             MaskDial dial = dialObject.AddComponent<MaskDial>();
             SetInt(dial, "slotIndex", i);
@@ -396,14 +405,16 @@ public static class RuinsPuzzleBuilder
     }
 
     // 힌트 석판: 신전 단 위, 뒷벽 왼쪽 앞. 계단을 올라온 사람 쪽(-z)을 본다.
+    // tabletBase: 석판 밑 가운데 (월드). 기본(옛 신전 단) = 신전 단 위 뒷벽 왼쪽 앞.
+    private static Vector3? tabletBaseOverride;
     private static PuzzleHintTablet BuildHintTablet(Transform puzzles)
     {
-        float top = RuinsRegionBuilder.PlatformTop;
-        GameObject stela = RegionMeshKit.Block("HintTablet", puzzles, RuinsRegionBuilder.W(-4.0f, top - 0.2f, 25.4f), RuinsRegionBuilder.W(-2.4f, top + 2.1f, 25.8f), m.cliffRock);
-        RegionMeshKit.Block("HintTabletFoot", puzzles, RuinsRegionBuilder.W(-4.3f, top - 0.05f, 25.2f), RuinsRegionBuilder.W(-2.1f, top + 0.25f, 26.0f), m.boulder);
+        Vector3 baseCenter = tabletBaseOverride.HasValue ? tabletBaseOverride.Value : RuinsRegionBuilder.W(-3.2f, RuinsRegionBuilder.PlatformTop, 25.6f);
+        GameObject stela = RegionMeshKit.Block("HintTablet", puzzles, baseCenter + new Vector3(-0.8f, -0.2f, -0.2f), baseCenter + new Vector3(0.8f, 2.1f, 0.2f), m.cliffRock);
+        RegionMeshKit.Block("HintTabletFoot", puzzles, baseCenter + new Vector3(-1.1f, -0.05f, -0.4f), baseCenter + new Vector3(1.1f, 0.25f, 0.4f), m.boulder);
 
         // 앞면(-z)에 세 칸. 보는 사람 왼쪽(-x)이 0번 칸.
-        Transform face = CreateFace("Face", stela.transform, RuinsRegionBuilder.W(-3.2f, top + 1.35f, 25.399f), 180f);
+        Transform face = CreateFace("Face", stela.transform, baseCenter + new Vector3(0f, 1.35f, -0.201f), 180f);
         GameObject[] symbols = new GameObject[MaskDialRules.SlotCount * MaskDialRules.SymbolCount];
         for (int slot = 0; slot < MaskDialRules.SlotCount; slot++)
         {
