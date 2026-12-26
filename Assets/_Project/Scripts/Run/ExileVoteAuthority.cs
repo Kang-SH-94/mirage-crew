@@ -171,7 +171,7 @@ public class ExileVoteAuthority : MonoBehaviour
         get
         {
             int count = PlayerCount;
-            return CrewModeRules.HasExileVote(CrewModeRules.ForPlayerCount(count)) || (debugAllowSmallRoom && count >= 2);
+            return CrewModeRules.HasExileVote(CrewModeRules.ForPlayerCount(count)) || (DevTools.Enabled && debugAllowSmallRoom && count >= 2);
         }
     }
 
@@ -268,7 +268,7 @@ public class ExileVoteAuthority : MonoBehaviour
         {
             int eligibleCount = FillEligible();
             int playerCount = CountActiveSlots();
-            if (debugAllowSmallRoom && playerCount >= 2)
+            if (DevTools.Enabled && debugAllowSmallRoom && playerCount >= 2)
             {
                 playerCount = CrewModeRules.MirageMinPlayers; // 개발용: 작은 방도 신기루 모드로 친다
             }

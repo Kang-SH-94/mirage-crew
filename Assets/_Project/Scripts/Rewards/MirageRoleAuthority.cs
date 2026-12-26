@@ -172,7 +172,7 @@ public class MirageRoleAuthority : MonoBehaviour
     private bool IsMirageModeNow()
     {
         int count = CountActive();
-        return CrewModeRules.HasMirageRole(CrewModeRules.ForPlayerCount(count)) || (debugAllowSmallRoom && count >= 2);
+        return CrewModeRules.HasMirageRole(CrewModeRules.ForPlayerCount(count)) || (DevTools.Enabled && debugAllowSmallRoom && count >= 2);
     }
 
     private int CountActive()

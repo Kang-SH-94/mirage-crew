@@ -105,7 +105,7 @@ public class NetworkSessionLauncher : MonoBehaviour
 
     private void Update()
     {
-        if (!enableDevKeys)
+        if (!enableDevKeys || !DevTools.Enabled)
         {
             return;
         }

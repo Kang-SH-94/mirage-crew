@@ -112,6 +112,6 @@ public class NetworkStatusView : MonoBehaviour
         {
             return Localization.Get(DisconnectedKey);
         }
-        return showDevHintWhenOffline ? Localization.Get(OfflineHintKey) : string.Empty;
+        return showDevHintWhenOffline && DevTools.Enabled ? Localization.Get(OfflineHintKey) : string.Empty;
     }
 }
