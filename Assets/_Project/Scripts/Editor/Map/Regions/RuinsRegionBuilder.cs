@@ -34,6 +34,11 @@ public static class RuinsRegionBuilder
     private static readonly Vector2[] MainPath = { new Vector2(0f, -14f), new Vector2(0.5f, -6f), new Vector2(0f, 3.5f) };
     private static readonly Vector2[] SidePath = { new Vector2(0.2f, -4f), new Vector2(-7f, 2f), new Vector2(-13f, 9f), new Vector2(-17f, 15.5f) };
 
+    // 확대 유적 단지 뼈대 미리보기 스위치. 메뉴 "F2 Ruins Compound"만 잠시 켠다 (기본은 꺼짐: 다른 맵은 그대로).
+    // 켜면 지역 북쪽 빈 땅(z +50)에 단지 뼈대를 짓고 시작 자리를 그 정문 앞으로 옮긴다. 퍼즐·땅 연결은 다음 단계.
+    internal static bool PreviewCompound;
+    private static float CompoundOffsetZ = 50f; // 미리보기는 50, 넓은 맵에 넣을 때는 0 (BuildCompoundPrecinct)
+
     private static Vector3 origin;
     private static TestMapMaterials m;
 
@@ -46,6 +51,7 @@ public static class RuinsRegionBuilder
         RegionMeshKit.ResetCache();
         origin = regionOrigin;
         m = materials;
+        CompoundOffsetZ = 50f;
         Transform root = new GameObject("Region_Ruins").transform;
         root.SetParent(parent, false);
         root.position = origin;
@@ -59,7 +65,16 @@ public static class RuinsRegionBuilder
         BuildBackWall(temple);
         Transform shrine = BuildPitShrine(temple);
         // 퍼즐: 계단 위 발판 돌문(두 사람 또는 미는 돌), 구덩이 사당의 가면 무늬 다이얼 (RuinsPuzzleBuilder.cs)
-        RuinsPuzzleBuilder.Build(temple, shrine, materials);
+        if (!PreviewCompound) { RuinsPuzzleBuilder.Build(temple, shrine, materials); } // 단지 미리보기에서는 단지 안 퍼즐만 쓴다 (옛 퍼즐 동기화와 겹치지 않게)
+
+        if (PreviewCompound)
+        {
+            // 단지 전용 평평한 땅 (지역 땅 격자 밖이라 따로 깐다). 윗면 y = 지역 기준 0.
+            BuildCompoundGround(root);
+            Transform compound = RuinsCompoundBuilder.Build(root, W(0f, 0f, CompoundOffsetZ), materials, 20261213);
+            RuinsPuzzleBuilder.BuildInCompound(root, W(0f, 0f, CompoundOffsetZ), materials); // 압력판 문, 지하 다이얼, 서고 힌트 비석
+            RuinsCompoundAging.Build(compound, W(0f, 0f, CompoundOffsetZ), materials, 20261214); // 금, 이끼, 덩굴 (뼈대에 광선으로 붙인다)
+        }
 
         Transform nature = new GameObject("Nature").transform;
         nature.SetParent(root, false);
@@ -71,7 +86,7 @@ public static class RuinsRegionBuilder
         {
             style = RegionStyle.Ruins,
             root = root,
-            entrance = Ground(0f, -12f),
+            entrance = PreviewCompound ? W(0f, 0f, CompoundOffsetZ - 2f) : Ground(0f, -12f),
             exit = W(0f, PlatformTop, 30.5f),
             groundHeight = GroundHeight,
             look = RegionLightingSetup.CreateLook(RegionStyle.Ruins, materials),
@@ -81,6 +96,29 @@ public static class RuinsRegionBuilder
             new[] { Ground(0.7f, -2f), Ground(-10.5f, 6.2f) },
             new[] { 5f, -40f });
         result.treasureKinds = new[] { LootKind.OldCoins, LootKind.RoughGem, LootKind.ExplorerPouch, LootKind.IdolFragment };
+        if (PreviewCompound)
+        {
+            // 단지 안: 지하 사당 작은 방(다이얼), 옆방 B, 위층 서고, 성소 (큰 보물). 가짜 보물은 옆방 A, 홀, 신전 단.
+            result.exit = CompoundPoint(0f, RuinsCompoundLayout.PlatformFloorY, 117f);
+            result.treasures = RegionContentBuilder.BuildTreasures(root, materials,
+                new[]
+                {
+                    CompoundPoint(RuinsCompoundLayout.CryptTreasure[0], RuinsCompoundLayout.CryptFloorY, RuinsCompoundLayout.CryptTreasure[1]),
+                    CompoundPoint(RuinsCompoundLayout.SideCellBItem[0], 0f, RuinsCompoundLayout.SideCellBItem[1]),
+                    CompoundPoint(RuinsCompoundLayout.LibraryTreasure[0], RuinsCompoundLayout.PlatformFloorY, RuinsCompoundLayout.LibraryTreasure[1]),
+                    CompoundPoint(RuinsCompoundLayout.BigTreasure[0], RuinsCompoundLayout.PlatformFloorY, RuinsCompoundLayout.BigTreasure[1]),
+                },
+                result.treasureKinds);
+            result.fakeTrapSpots = RegionContentBuilder.CreateSpots(root, "FakeTrapSpot", new Vector3[0]);
+            result.fakeTreasureSpots = RegionContentBuilder.CreateSpots(root, "FakeTreasureSpot",
+                new[]
+                {
+                    CompoundPoint(RuinsCompoundLayout.SideCellAItem[0], 0f, RuinsCompoundLayout.SideCellAItem[1]),
+                    CompoundPoint(RuinsCompoundLayout.HallFakeSpot[0], 0f, RuinsCompoundLayout.HallFakeSpot[1]),
+                    CompoundPoint(RuinsCompoundLayout.PlatformFakeSpot[0], RuinsCompoundLayout.PlatformFloorY, RuinsCompoundLayout.PlatformFakeSpot[1]),
+                });
+            return result;
+        }
         result.treasures = RegionContentBuilder.BuildTreasures(root, materials,
             new[] { Ground(-2.6f, -7f), W(5.6f, PlatformTop, 21.8f), Ground(-12.5f, 13.5f), ShrineTreasurePoint() },
             result.treasureKinds);
@@ -89,6 +127,91 @@ public static class RuinsRegionBuilder
         result.fakeTreasureSpots = RegionContentBuilder.CreateSpots(root, "FakeTreasureSpot",
             new[] { W(-5.6f, PlatformTop, 9.2f), Ground(4.2f, -3.5f), Ground(-21f, 23.5f) });
         return result;
+    }
+
+    /// <summary>
+    /// 넓은 유적 맵의 "신전 구역" 자리에 확대 유적 단지만 짓는다 (옛 신전·옛 땅·옛 퍼즐은 만들지 않는다).
+    /// regionOrigin = 단지 좌표 (0, 0, 0)이 놓일 월드 위치. 단지 좌표 z 6~108이 그대로 이 원점 기준 z 6~108이 된다.
+    /// 왜 따로: Build()는 옛 신전과 옛 땅까지 같이 지어서 넓은 맵의 땅·길과 겹친다.
+    /// </summary>
+    public static RegionBuildResult BuildCompoundPrecinct(Transform parent, Vector3 regionOrigin, TestMapMaterials materials)
+    {
+        RegionMeshKit.ResetCache();
+        origin = regionOrigin;
+        m = materials;
+        CompoundOffsetZ = 0f;
+        Transform root = new GameObject("Region_RuinsCompound").transform;
+        root.SetParent(parent, false);
+        root.position = origin;
+
+        BuildCompoundGround(root);
+        Transform compound = RuinsCompoundBuilder.Build(root, W(0f, 0f, 0f), materials, 20261213);
+        RuinsPuzzleBuilder.BuildInCompound(root, W(0f, 0f, 0f), materials);
+        RuinsCompoundAging.Build(compound, W(0f, 0f, 0f), materials, 20261214);
+
+        RegionBuildResult result = new RegionBuildResult
+        {
+            style = RegionStyle.Ruins,
+            root = root,
+            entrance = W(0f, 0f, 4f),
+            exit = CompoundPoint(0f, RuinsCompoundLayout.PlatformFloorY, 117f),
+            groundHeight = (x, z) => origin.y,
+            look = RegionLightingSetup.CreateLook(RegionStyle.Ruins, materials),
+            traps = new Trap[0],
+        };
+        result.treasureKinds = new[] { LootKind.OldCoins, LootKind.RoughGem, LootKind.ExplorerPouch, LootKind.IdolFragment };
+        result.treasures = RegionContentBuilder.BuildTreasures(root, materials,
+            new[]
+            {
+                CompoundPoint(RuinsCompoundLayout.CryptTreasure[0], RuinsCompoundLayout.CryptFloorY, RuinsCompoundLayout.CryptTreasure[1]),
+                CompoundPoint(RuinsCompoundLayout.SideCellBItem[0], 0f, RuinsCompoundLayout.SideCellBItem[1]),
+                CompoundPoint(RuinsCompoundLayout.LibraryTreasure[0], RuinsCompoundLayout.PlatformFloorY, RuinsCompoundLayout.LibraryTreasure[1]),
+                CompoundPoint(RuinsCompoundLayout.BigTreasure[0], RuinsCompoundLayout.PlatformFloorY, RuinsCompoundLayout.BigTreasure[1]),
+            },
+            result.treasureKinds);
+        result.fakeTrapSpots = RegionContentBuilder.CreateSpots(root, "FakeTrapSpot", new Vector3[0]);
+        result.fakeTreasureSpots = RegionContentBuilder.CreateSpots(root, "FakeTreasureSpot",
+            new[]
+            {
+                CompoundPoint(RuinsCompoundLayout.SideCellAItem[0], 0f, RuinsCompoundLayout.SideCellAItem[1]),
+                CompoundPoint(RuinsCompoundLayout.HallFakeSpot[0], 0f, RuinsCompoundLayout.HallFakeSpot[1]),
+                CompoundPoint(RuinsCompoundLayout.PlatformFakeSpot[0], RuinsCompoundLayout.PlatformFloorY, RuinsCompoundLayout.PlatformFakeSpot[1]),
+            });
+        return result;
+    }
+
+    // 단지 전용 땅. 통짜 상자로 깔면 지하 사당(바닥 -3.5m)과 내려가는 계단이 땅 속에 묻혀 들어갈 수 없다.
+    // 그래서 지하 사당과 계단 자리를 비운 조각들로 깔고, 그 구멍 밑에만 얇은 바닥 상자를 둔다.
+    private static void BuildCompoundGround(Transform root)
+    {
+        RuinsCompoundLayout.Room crypt = RuinsCompoundLayout.FindRoom("Crypt");
+        float sx0 = RuinsCompoundLayout.CryptStairX0, sx1 = RuinsCompoundLayout.CryptStairX1;
+        float sz0 = RuinsCompoundLayout.CryptStairZ0, sz1 = RuinsCompoundLayout.CryptStairZ1;
+        const float west = -60f, east = 60f, south = -10f, north = 135f, bottom = -6f;
+        // 구멍 둘레 조각 (x0, z0, x1, z1)
+        float[][] pieces =
+        {
+            new[] { west, south, east, crypt.z0 },        // 사당 남쪽 전부
+            new[] { west, crypt.z0, crypt.x0, sz0 },      // 사당 서쪽
+            new[] { crypt.x1, crypt.z0, east, sz0 },      // 사당 동쪽
+            new[] { west, sz0, sx0, sz1 },                // 계단 서쪽
+            new[] { sx1, sz0, east, sz1 },                // 계단 동쪽
+            new[] { west, sz1, east, north },             // 계단 북쪽 전부
+        };
+        for (int i = 0; i < pieces.Length; i++)
+        {
+            float[] q = pieces[i];
+            RegionMeshKit.Block("CompoundGround" + i, root, W(q[0], bottom, q[1] + CompoundOffsetZ), W(q[2], 0f, q[3] + CompoundOffsetZ), m.grass);
+        }
+        // 구멍 밑: 지하 사당 바닥 밑과 계단 밑을 막는다 (아래에서 봐도 뚫리지 않게)
+        RegionMeshKit.Block("CompoundCryptUnder", root, W(crypt.x0, bottom, crypt.z0 + CompoundOffsetZ), W(crypt.x1, crypt.floorY - 0.05f, crypt.z1 + CompoundOffsetZ), m.grass);
+        RegionMeshKit.Block("CompoundStairUnder", root, W(sx0, bottom, sz0 + CompoundOffsetZ), W(sx1, crypt.floorY - 0.05f, sz1 + CompoundOffsetZ), m.grass);
+    }
+
+    // 단지 좌표(x, 바닥 높이, z)를 월드 위치로 (단지는 지역 북쪽 z +CompoundOffsetZ에 있다)
+    private static Vector3 CompoundPoint(float x, float floorY, float z)
+    {
+        return W(x, floorY, z + CompoundOffsetZ);
     }
 
     // ------------------------------------------------------------------ 땅

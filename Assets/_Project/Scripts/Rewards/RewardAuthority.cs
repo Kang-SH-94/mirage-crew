@@ -63,6 +63,9 @@ public class RewardAuthority : MonoBehaviour
 
     [SerializeField, Tooltip("유물을 내려놓으면 돈과 기여도가 되는 캠프의 가운데")]
     private Transform campCenter;
+    // 개인 이동 원정에서 등록하는 모든 캠프 (SetAllCamps). 한 방향 진행에서는 비어 있다.
+    private Transform[] allCampCenters = new Transform[0];
+    private float[] allCampRadii = new float[0];
 
     [SerializeField, Tooltip("캠프 반지름 (미터). 이 안에 유물을 내려놓아야 한다")]
     private float campRadius = 6f;
@@ -514,16 +517,33 @@ public class RewardAuthority : MonoBehaviour
     }
 
     // 캠프 가운데에서 (반지름 + 여유) 안인지. 높이는 보지 않는다.
+    // 사람마다 따로 지역을 넘나드는 원정에서는 등록된 모든 캠프(SetAllCamps)도 같이 본다.
     private bool IsNearCamp(Vector3 position, float extra)
     {
-        if (campCenter == null)
+        if (IsInsideZone(campCenter, campRadius + extra, position))
+        {
+            return true;
+        }
+        for (int i = 0; i < allCampCenters.Length; i++)
+        {
+            if (IsInsideZone(allCampCenters[i], allCampRadii[i] + extra, position))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // 높이는 빼고 바닥 거리만 잰다. 제곱끼리 비교하면 제곱근 계산(느림)을 안 해도 된다.
+    private static bool IsInsideZone(Transform center, float radius, Vector3 position)
+    {
+        if (center == null)
         {
             return false;
         }
-        float dx = position.x - campCenter.position.x;
-        float dz = position.z - campCenter.position.z;
-        float limit = campRadius + extra;
-        return dx * dx + dz * dz <= limit * limit;
+        float dx = position.x - center.position.x;
+        float dz = position.z - center.position.z;
+        return dx * dx + dz * dz <= radius * radius;
     }
 
     // ---------------------------------------------------------------- 물체 등록
@@ -690,17 +710,21 @@ public class RewardAuthority : MonoBehaviour
         campRadius = radius;
     }
 
+    /// <summary>
+    /// 사람마다 따로 지역을 넘나드는 원정: 유물 배달과 물건 팔기를 받는 캠프를 모두 등록한다.
+    /// 사람마다 있는 지역이 달라서 "지금 다음 캠프" 하나로는 서로 다른 지역의 사람을 모두 받을 수 없다.
+    /// 캠프 위치는 모두가 아는 정보라 방장·참가자 PC가 똑같이 등록한다. 배열은 등록할 때 한 번만 만든다.
+    /// </summary>
+    public void SetAllCamps(Transform[] centers, float[] radii)
+    {
+        allCampCenters = centers ?? new Transform[0];
+        allCampRadii = radii ?? new float[0];
+    }
+
     /// <summary>이 위치가 캠프 안인지. 캠프 위치는 모두가 아는 정보라 화면 안내에도 쓴다.</summary>
     public bool IsInsideCamp(Vector3 position)
     {
-        if (campCenter == null)
-        {
-            return false;
-        }
-        // 높이는 빼고 바닥 거리만 잰다. 제곱끼리 비교하면 제곱근 계산(느림)을 안 해도 된다.
-        float dx = position.x - campCenter.position.x;
-        float dz = position.z - campCenter.position.z;
-        return dx * dx + dz * dz <= campRadius * campRadius;
+        return IsNearCamp(position, 0f);
     }
 
     // =====================================================================================

@@ -178,4 +178,35 @@ public class ExileVoteTests
         Assert.AreEqual(ExileOpenResult.TooFewVoters, ExileVoteRules.CanOpen(4, 2, 4, true, 1, false, true, 2));
         Assert.AreEqual(ExileOpenResult.Opened, ExileVoteRules.CanOpen(5, 2, 4, true, 1, false, true, 4));
     }
+
+    // ---- 사람마다 따로 지역을 넘나드는 원정: 캠프에 산 대원의 과반이 있어야 연다 ----
+
+    [Test]
+    public void HasCampMajority_NeedsMoreThanHalfOfLiving()
+    {
+        Assert.IsTrue(ExileVoteRules.HasCampMajority(3, 5));
+        Assert.IsFalse(ExileVoteRules.HasCampMajority(2, 4), "딱 절반은 과반이 아니다");
+        Assert.IsFalse(ExileVoteRules.HasCampMajority(0, 0));
+        Assert.IsTrue(ExileVoteRules.HasCampMajority(1, 1));
+    }
+
+    [Test]
+    public void CanOpenAtCamp_RefusesWhenMajorityIsElsewhere()
+    {
+        // 6명 중 3명만 이 캠프에 있다: 앞서온 3명이 뒤처진 3명을 쫓아낼 수 없다
+        Assert.AreEqual(ExileOpenResult.NotEnoughHere,
+            ExileVoteRules.CanOpenAtCamp(6, 1, 4, false, false, true, 3, 6));
+        Assert.AreEqual(ExileOpenResult.Opened,
+            ExileVoteRules.CanOpenAtCamp(6, 1, 4, false, false, true, 4, 6));
+    }
+
+    [Test]
+    public void CanOpenAtCamp_KeepsBasicRules()
+    {
+        Assert.AreEqual(ExileOpenResult.NotVoteCamp, ExileVoteRules.CanOpenAtCamp(6, -1, 4, false, false, true, 5, 6), "캠프 밖");
+        Assert.AreEqual(ExileOpenResult.NotVoteCamp, ExileVoteRules.CanOpenAtCamp(6, 3, 4, false, false, true, 5, 6), "탈출구");
+        Assert.AreEqual(ExileOpenResult.AlreadyUsedHere, ExileVoteRules.CanOpenAtCamp(6, 2, 4, true, false, true, 5, 6));
+        Assert.AreEqual(ExileOpenResult.NotMirageMode, ExileVoteRules.CanOpenAtCamp(3, 1, 4, false, false, true, 3, 3));
+        Assert.AreEqual(ExileOpenResult.TooFewVoters, ExileVoteRules.CanOpenAtCamp(4, 1, 4, false, false, true, 2, 3));
+    }
 }

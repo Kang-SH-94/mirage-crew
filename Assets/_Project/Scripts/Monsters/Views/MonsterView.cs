@@ -44,6 +44,16 @@ public class MonsterView : MonoBehaviour
     [SerializeField, Tooltip("자세 계산에 쓰는 빠르기 상한 (m/s). 순간이동한 프레임에 다리가 미친 듯이 도는 것을 막는다")]
     private float maxAnimatedSpeed = 14f;
 
+    [Header("비탈에 맞추기 (여우·산양)")]
+    [SerializeField, Tooltip("비탈에서 몸을 눕히는 최대 각도 (도)")]
+    private float maxGroundTilt = 40f;
+
+    [SerializeField, Tooltip("카메라에서 이보다 멀면 땅을 재지 않는다 (미터)")]
+    private float groundTiltDistance = 30f;
+
+    private float groundPitch;   // 지금 몸을 앞뒤로 눕힌 각도 (도, +면 머리가 아래)
+    private float groundHeight;  // 앞뒤 땅 높이 평균에 맞춰 몸을 옮긴 높이 (m)
+
     private Vector3 targetPosition;
     private float targetYaw;
     private MonsterState state = MonsterState.Idle;
@@ -263,6 +273,42 @@ public class MonsterView : MonoBehaviour
         {
             return;
         }
+        FollowGroundSlope(position, blend);
         pose.Animate(state, Time.time - stateStartTime, speed, Time.time);
+    }
+
+    // 비탈에 선 네 발 몬스터의 몸을 땅에 맞춰 눕힌다. 몸이 늘 수평이면 비탈에서 앞발은 묻히고 뒷발은 뜬다.
+    // Raycast 2번이라 가까운 몬스터만 한다. 몸(visual)만 돌리므로 위치·방향 판정에는 영향이 없다.
+    private void FollowGroundSlope(Vector3 position, float blend)
+    {
+        float half = pose.HalfBodyLength;
+        if (half <= 0f || visual == null)
+        {
+            return;
+        }
+        float targetPitch = 0f;
+        float targetHeight = 0f;
+        bool isNear = cameraTransform != null
+            && (cameraTransform.position - position).sqrMagnitude < groundTiltDistance * groundTiltDistance;
+        Vector3 forward = transform.forward * half;
+        if (isNear && TryGetGroundHeight(position + forward, out float front) && TryGetGroundHeight(position - forward, out float back))
+        {
+            targetPitch = Mathf.Clamp(Mathf.Atan2(back - front, half * 2f) * Mathf.Rad2Deg, -maxGroundTilt, maxGroundTilt);
+            targetHeight = Mathf.Clamp((front + back) * 0.5f - position.y, -GroundProbeReach, GroundProbeReach);
+        }
+        groundPitch = Mathf.Lerp(groundPitch, targetPitch, blend);
+        groundHeight = Mathf.Lerp(groundHeight, targetHeight, blend);
+        visual.localRotation = Quaternion.Euler(groundPitch, 0f, 0f);
+        visual.localPosition = Vector3.up * groundHeight;
+    }
+
+    private const float GroundProbeReach = 0.5f; // 발밑 위아래로 땅을 찾는 거리 (m). 넘는 턱(0.5m)과 같다
+
+    private static bool TryGetGroundHeight(Vector3 point, out float height)
+    {
+        bool found = Physics.Raycast(point + Vector3.up * GroundProbeReach, Vector3.down, out RaycastHit hit, GroundProbeReach * 2f,
+            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        height = found ? hit.point.y : 0f;
+        return found;
     }
 }

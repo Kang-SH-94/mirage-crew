@@ -42,7 +42,10 @@ public static class WideRuinsRegionBuilder
         root.SetParent(parent, false);
 
         // 1) 신전 구역 (지금 유적 F 그대로). 안에서 메시 기억을 비우므로 가장 먼저 만든다.
-        RegionBuildResult precinct = RuinsRegionBuilder.Build(root, WideRuinsLayout.PrecinctOrigin, materials);
+        // 단지 모드(기본)면 확대 유적 단지만 짓는다. 끄면 예전 작은 신전 구역 (WideRuinsLayout.UseCompound)
+        RegionBuildResult precinct = WideRuinsLayout.UseCompound
+            ? RuinsRegionBuilder.BuildCompoundPrecinct(root, WideRuinsLayout.PrecinctOrigin, materials)
+            : RuinsRegionBuilder.Build(root, WideRuinsLayout.PrecinctOrigin, materials);
         // 흙길 재질은 신전 구역 흙길과 같은 것을 쓴다 (같은 이름이면 이미 만든 머티리얼을 불러온다)
         trailMaterial = EditorAssetUtility.CreateOrLoadPhotoMaterial("Assets/_Project/Art/Materials/Map/Ruins", "M_Ruins_Trail",
             "gravel-path", TestMapMaterials.HexColor("#D8CCBA"), 0.08f, 1.4f, 1f);
@@ -101,8 +104,11 @@ public static class WideRuinsRegionBuilder
         BuildHillShrine(places);
         BuildObelisk(places);
         BuildHiddenNook(places);
-        BuildPrecinctGate(places);
-        BuildPrecinctBoundaryWall(places);
+        if (!WideRuinsLayout.UseCompound) // 단지는 자기 정문과 둘레 담이 있다
+        {
+            BuildPrecinctGate(places);
+            BuildPrecinctBoundaryWall(places);
+        }
         BuildSignposts(places);
 
         // 4) 자연물 (나무·바위·통나무·풀)
@@ -298,7 +304,8 @@ public static class WideRuinsRegionBuilder
             WideRuinsLayout.ArchCenter + new Vector2(5.5f, -3f),                          // 아치 문 기둥 그늘
             WideRuinsLayout.BesidePath(WideRuinsLayout.MainPath, 7, 0.75f, 6.5f),          // 기둥 길 바깥 줄 뒤
             WideRuinsLayout.BesidePath(WideRuinsLayout.MainPath, 9, 0.5f, -7f),
-            WideRuinsLayout.BesidePath(WideRuinsLayout.MainPath, 12, 0.5f, 7f),
+            // 단지 모드: 본길 끝이 단지 정문 앞(z 42)이라 길 북쪽 7m는 단지 안이 된다. 남쪽(길 바깥)으로 둔다.
+            WideRuinsLayout.UseCompound ? new Vector2(24f, 30f) : WideRuinsLayout.BesidePath(WideRuinsLayout.MainPath, 12, 0.5f, 7f),
             circle + new Vector2(-1.5f, 4.2f),                                             // 돌 고리 안
             circle + new Vector2(4.5f, -3.5f),
             WideRuinsLayout.BesidePath(WideRuinsLayout.StoneCircleBranch, 1, 0.5f, 5f),
@@ -407,6 +414,10 @@ public static class WideRuinsRegionBuilder
     {
         Vector3 o = WideRuinsLayout.PrecinctOrigin;
         List<Vector2> main = new List<Vector2>(WideRuinsLayout.MainPath);
+        if (WideRuinsLayout.UseCompound)
+        {
+            return CompoundRoutes(main);
+        }
         main.Add(new Vector2(o.x + 0.5f, o.z - 6f));
         main.Add(new Vector2(o.x, o.z + 3.2f)); // 계단 바로 앞
         Vector2[] shrinePath =
@@ -419,6 +430,25 @@ public static class WideRuinsRegionBuilder
         {
             new ProtectedZoneCheck.Route { name = "넓은 유적 본길", points = main.ToArray(), halfWidth = width },
             new ProtectedZoneCheck.Route { name = "신전 구역 사당 오솔길", points = shrinePath, halfWidth = width },
+            new ProtectedZoneCheck.Route { name = "돌 고리 갈림길", points = WideRuinsLayout.StoneCircleBranch, halfWidth = width },
+            new ProtectedZoneCheck.Route { name = "수로 망루 돌아오는 길", points = WideRuinsLayout.AqueductLoopBranch, halfWidth = width },
+            new ProtectedZoneCheck.Route { name = "언덕 사당 갈림길", points = WideRuinsLayout.HillShrineBranch, halfWidth = width },
+            new ProtectedZoneCheck.Route { name = "숨은 공터 갈림길", points = WideRuinsLayout.HiddenNookBranch, halfWidth = width },
+        };
+    }
+
+    // 단지 모드의 보호 구역 길: 본길(정문 앞까지)에 이어 정문 → 앞마당 → 전실 → 돌판 문 앞까지.
+    // 돌판 문 너머는 퍼즐이라 걷지 않는다. 지하 사당·서고는 퍼즐을 풀어야 가는 곳이라 넣지 않는다.
+    private static List<ProtectedZoneCheck.Route> CompoundRoutes(List<Vector2> main)
+    {
+        Vector3 o = WideRuinsLayout.PrecinctOrigin;
+        main.Add(new Vector2(o.x, o.z + 8f));   // 정문 안 앞마당
+        main.Add(new Vector2(o.x, o.z + 17f));  // 전실 문 앞
+        main.Add(new Vector2(o.x, o.z + 30f));  // 전실 안, 돌판 문(z 40) 앞
+        float width = WideRuinsLayout.PathHalfWidth + 0.2f;
+        return new List<ProtectedZoneCheck.Route>
+        {
+            new ProtectedZoneCheck.Route { name = "넓은 유적 본길", points = main.ToArray(), halfWidth = width },
             new ProtectedZoneCheck.Route { name = "돌 고리 갈림길", points = WideRuinsLayout.StoneCircleBranch, halfWidth = width },
             new ProtectedZoneCheck.Route { name = "수로 망루 돌아오는 길", points = WideRuinsLayout.AqueductLoopBranch, halfWidth = width },
             new ProtectedZoneCheck.Route { name = "언덕 사당 갈림길", points = WideRuinsLayout.HillShrineBranch, halfWidth = width },
@@ -458,9 +488,12 @@ public static class WideRuinsRegionBuilder
                 groves.Add(new Vector2(hill.x + Mathf.Cos(angle) * distance, hill.y + Mathf.Sin(angle) * distance));
             }
         }
-        for (int i = 0; i < 44; i++)
+        // 맵이 넓어진 만큼(단지 모드 360m) 숲 덩어리도 더 뿌린다. 단지 터는 blocked가 막아 준다.
+        float groveRange = WideRuinsLayout.BorderStart - 6f;
+        int groveCount = WideRuinsLayout.UseCompound ? 70 : 44;
+        for (int i = 0; i < groveCount; i++)
         {
-            groves.Add(new Vector2(Range(random, -116f, 116f), Range(random, -116f, 116f)));
+            groves.Add(new Vector2(Range(random, -groveRange, groveRange), Range(random, -groveRange, groveRange)));
         }
 
         // 바위 무더기: 신전 구역 능선 발치(무너져 내린 바위)와 흩어서

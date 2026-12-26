@@ -753,8 +753,10 @@ public static class MonsterShapeBuilder
         root.transform.localScale = Vector3.one * size;
         BlobPart("Mound", root.transform, mound, new[] { materials.path });
         root.AddComponent<FoxDen>(); // 여우가 숨었다 다시 나올 수 있는 굴로 표시 (MonsterDirector가 모은다)
-        // 굴 속 어둠: 파낸 굴 맨 안쪽에 깊은 그늘 (안을 들여다보면 맨흙 대신 어두운 굴이 보인다)
-        Part("BurrowDark", root.transform, lump, materials.trapHole, new Vector3(0f, -0.1f, 0.05f), Vector3.zero, new Vector3(0.14f, 0.13f, 0.1f));
+        // 굴 맨 안쪽 흙: 둔덕과 같은 흙인데 주변광을 거의 받지 않아 어둡다 (하늘이 안 보이는 굴 속).
+        // 예전에는 거의 검은 재질 덩어리였다 (CLAUDE.md 11번: 어둠은 칠이 아니라 빛으로).
+        GameObject burrowBack = Part("BurrowBack", root.transform, lump, materials.path, new Vector3(0f, -0.1f, 0.05f), Vector3.zero, new Vector3(0.14f, 0.13f, 0.1f));
+        burrowBack.AddComponent<AmbientShade>().SetFraction(0.08f);
     }
 
     /// <summary>흉내 상자 옆 땅의 작은 돌 (진짜 상자와 같은 모양). 몬스터 밖 땅 장식이라 움직여도 따라가지 않는다.</summary>

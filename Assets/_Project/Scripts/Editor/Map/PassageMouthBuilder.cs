@@ -9,9 +9,9 @@
 //   - 안쪽 단면: 세로 벽 + 둥근 천장 (폭 3.4m, 높이 약 3.1m). 캐릭터(1.85m) 둘이 나란히 걸어도 된다.
 //   - 바깥 단면: 안쪽 단면을 크게 키우고 점마다 조금씩 울퉁불퉁하게 흔든 모양. 뒤로 갈수록 조금 좁아진다.
 //   - 앞면: 안쪽과 바깥 단면 사이를 채운 바위 면 (아치 모양 구멍이 뚫린 판).
-//   - 뒷면: 바깥은 바위로 막고, 굴 안쪽 끝은 어둠 판으로 막는다 (뒤가 보이지 않게).
+//   - 뒷면: 바깥은 바위로 막고, 굴 안쪽 끝도 바위로 막는다. 끝은 주변광이 거의 안 들어 어둡다 (판이 아니라 빛으로).
 //   하나의 닫힌 메시라서 바위끼리 서로 뚫고 들어간 자국이 생기지 않는다.
-//   - 떠나는 굴: 안쪽 절반부터 바닥·천장이 함께 내려간다 (최대 1.4m, FloorDrop). 안쪽은 빛을 받지 않는 검은 어둠이라
+//   - 떠나는 굴: 안쪽 절반부터 바닥·천장이 함께 내려간다 (최대 1.4m, FloorDrop). 안쪽은 주변광이 거의 안 들어
 //     "땅속으로 내려가는 깊은 굴"로 보인다. 그 아래 땅은 지형 쪽에서 같이 파 준다 (TestMapLayout, ExpeditionCampSiteBuilder).
 //   - 양옆과 뒤에 큰 바위 어깨(Shoulder)를 반쯤 묻어, 굴 언덕이 따로 선 상자가 아니라 주변 비탈·절벽에서 솟은 바위로 보이게 한다.
 //   - 도착 굴: 넘어오고 잠시 뒤 굴 천장이 무너져 돌이 쏟아진다 (TunnelCollapseEvent: 흙먼지·소리·화면 흔들림).
@@ -20,7 +20,7 @@
 //   - 굴 바위 몸통은 지형 산 속에 묻는다: 지형 쪽이 HillAroundMouth로 입구 바로 뒤에서 가파르게 솟는 산을 만들고,
 //     굴 바위 위에서는 바위 꼭대기보다 낮게 깎는다. 그래서 앞면만 절벽에 뚫린 구멍처럼 보이고 옆·뒤가 상자처럼 튀어나오지 않는다.
 //     (2026-12-13 테스트 지적 "동굴 전체가 튀어나와 있다"가 두 번 나왔다: 완만한 언덕을 뒤에 붙이는 것으로는 부족했다)
-//   - 굴 안은 입구에서 안쪽으로 점점 어두워진다 (밝은 벽 → 어두운 벽 → 검은 어둠). 한 번에 검은 판으로 바뀌면 "검은 판"으로 보인다.
+//   - 굴 안은 입구에서 안쪽으로 점점 어두워진다. 재질은 모두 같은 바위이고, 깊이별 조각마다 받는 주변광을 줄인다 (AmbientShade).
 //
 // 성능: 점 수백 개짜리 메시 하나 + 충돌체 하나. 한 지역에 한두 개뿐이다. 정적(static) 물체로 표시한다.
 // =============================================================================
@@ -44,11 +44,12 @@ public static class PassageMouthBuilder
     private const int DepthSlices = 6;           // 굴 길이 방향 조각 수
     // 굴 안 어둠 단계: 굴 길이 비율이 이 값보다 작으면 그 단계 재질 (0 = 바위, 1 = 어두운 바위, 2 = 더 어두운 바위, 3 = 검은 어둠)
     private static readonly float[] ShadeSteps = { 0.3f, 0.45f, 0.62f };
-    internal static readonly float[] ShadeBrightness = { 0.5f, 0.24f }; // 1·2단계 바위 밝기 (바위 색에 곱한다)
+    // 칸마다 받는 주변광 비율 (0 바위 ~ 3 굴 끝). 하늘이 보이는 입구는 1, 깊은 끝은 거의 0.
+    // 한 번에 확 어두워지면 경계가 "판"처럼 보이므로 단계를 나눈다. 해 그림자와 안개가 그 위에 더해진다.
+    internal static readonly float[] AmbientFractions = { 1f, 0.45f, 0.2f, 0.05f };
     private const float DescentStart = 0.4f;     // 떠나는 굴: 굴 길이의 이 비율부터 바닥이 내려간다
     public const float DescentDepth = 1.4f;      // 떠나는 굴: 굴 끝에서 바닥이 내려간 깊이 (미터). 경사 약 20도라 걸어서 내려간다
     public const float CutHalfWidth = 2.1f;      // 지형이 굴 바닥 아래로 파여야 하는 폭의 절반 (안쪽 폭 1.7 + 여유)
-    private const string DarkMaterialFolder = "Assets/_Project/Art/Materials/Map/Props";
 
     /// <summary>
     /// 떠나는 굴 바닥이 입구 높이에서 얼마나 내려갔는지 (미터, 0 이상). alongRatio = 굴 안으로 들어간 거리 / 굴 길이.
@@ -137,8 +138,6 @@ public static class PassageMouthBuilder
     public static Result Build(Transform parent, string name, MouthRole role, Vector3 floorPosition, float yawDegrees,
         TestMapMaterials materials, Material rock, float outerHalfWidth, float outerHeight, float depth, int seed, float bendTurn = -1f)
     {
-        // 굴 속 어둠: 빛을 받지 않는(Unlit) 거의 검은색. 빛을 받는 재질은 주변광 때문에 벽처럼 보여서 "막힌 굴"로 읽혔다 (테스트 지적)
-        Material darkness = GetTunnelDarkMaterial();
         bool descend = role == MouthRole.Departure;
         GameObject root = new GameObject(name);
         root.transform.SetParent(parent, false);
@@ -149,12 +148,10 @@ public static class PassageMouthBuilder
         Mesh mesh = BuildMesh(name, outerHalfWidth, outerHeight, depth, seed, descend, openBack: descend);
         GameObject body = new GameObject("RockBody");
         body.transform.SetParent(root.transform, false);
-        body.AddComponent<MeshFilter>().sharedMesh = mesh;
-        // 칸 0 = 바위, 1·2 = 점점 어두운 바위, 3 = 굴 안쪽 어둠
-        body.AddComponent<MeshRenderer>().sharedMaterials = new[]
-        {
-            rock, GetShadedRock(rock, ShadeBrightness[0]), GetShadedRock(rock, ShadeBrightness[1]), darkness,
-        };
+        // 칸 0 = 바깥·입구 바위, 1·2 = 굴 안쪽으로 갈수록 주변광이 덜 드는 바위, 3 = 굴 끝 (주변광이 거의 안 듦).
+        // 모든 칸이 같은 바위 재질이다. 어둠은 빛으로 만든다 (AmbientShade: 주변광 가림 + 바위 그림자).
+        // 예전에는 Unlit 검은 판과 색을 어둡게 칠한 재질이었다 (2026-12-13 사용자 규칙: "판을 세우지 말고 빛으로").
+        AmbientShadeParts.Build(body.transform, mesh, rock, AmbientFractions);
         body.AddComponent<MeshCollider>().sharedMesh = mesh;
 
         Result result = new Result { root = root.transform };
@@ -168,7 +165,7 @@ public static class PassageMouthBuilder
             box.isTrigger = true;
             box.size = new Vector3(InnerHalfWidth * 2f, 2.4f, 1.2f);
             result.passageTrigger = trigger.transform;
-            PassageMouthDeepBend.Build(root.transform, name, materials, rock, darkness, depth, seed, bendTurn);
+            PassageMouthDeepBend.Build(root.transform, name, materials, rock, depth, seed, bendTurn);
             // 되돌아온 사람은 통로 상자(안쪽 0.6 지점, 폭 1.2m)보다 입구 쪽에 서서 바깥을 본다.
             // 상자 앞끝과 몸(반지름 0.5) 사이를 띄워 도착하자마자 다시 넘어가지 않게 한다.
             Transform back = new GameObject("ReturnPoint").transform;
@@ -336,45 +333,6 @@ public static class PassageMouthBuilder
                 Quaternion.Euler(0f, i * 80f + seed, 0f), new Vector3(size * 1.1f, size * 0.6f, size * 0.9f), local: true);
             NatureDecorator.AddSolidCollider(back);
         }
-    }
-
-    // 굴 속 어둠 재질: 빛을 받지 않는 거의 검은색 (URP Unlit). 한 번 만들고 다시 쓴다.
-    internal static Material GetTunnelDarkMaterial()
-    {
-        string path = DarkMaterialFolder + "/M_Map_TunnelDark.mat";
-        Material material = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>(path);
-        if (material != null)
-        {
-            return material;
-        }
-        EditorAssetUtility.EnsureFolder(DarkMaterialFolder);
-        material = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
-        material.SetColor("_BaseColor", new Color(0.035f, 0.028f, 0.024f, 1f));
-        material.enableInstancing = true;
-        UnityEditor.AssetDatabase.CreateAsset(material, path);
-        return material;
-    }
-
-    // 굴 입구 쪽 바위 재질을 어둡게 한 것 (빛을 받는 재질이라 해가 비치면 조금 보이고, 안쪽으로 갈수록 어두워진다).
-    // 바위 재질마다(지역마다) 따로 만든다. 결과물 폴더라 git에 올라가지 않는다.
-    internal static Material GetShadedRock(Material rock, float brightness)
-    {
-        string path = DarkMaterialFolder + "/" + rock.name + "_Tunnel" + Mathf.RoundToInt(brightness * 100f) + ".mat";
-        Material material = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>(path);
-        if (material == null)
-        {
-            EditorAssetUtility.EnsureFolder(DarkMaterialFolder);
-            material = new Material(rock);
-            UnityEditor.AssetDatabase.CreateAsset(material, path);
-        }
-        else
-        {
-            material.CopyPropertiesFromMaterial(rock); // 바위 재질이 바뀌었으면 따라간다
-        }
-        Color baseColor = rock.HasProperty("_BaseColor") ? rock.GetColor("_BaseColor") : Color.white;
-        material.SetColor("_BaseColor", new Color(baseColor.r * brightness, baseColor.g * brightness, baseColor.b * brightness, baseColor.a));
-        UnityEditor.EditorUtility.SetDirty(material);
-        return material;
     }
 
     // 굴 길이 비율 → 재질 칸 (0 바위 ~ 3 어둠)

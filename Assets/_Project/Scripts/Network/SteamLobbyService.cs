@@ -73,7 +73,7 @@ public class SteamLobbyService : MonoBehaviour
 
     private void Update()
     {
-        if (!enableDevKey)
+        if (!enableDevKey || !DevTools.Enabled)
         {
             return;
         }
