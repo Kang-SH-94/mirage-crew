@@ -1435,6 +1435,9 @@ public class RewardAuthority : MonoBehaviour
     /// <summary>지금 방에 있는 장부 칸 표시 (true = 사람 있음). 읽기만 한다.</summary>
     public bool[] ServerActiveSlots => slots.ActiveFlags;
 
+    /// <summary>지금 맵에 남은 것의 개수 (이룰 수 있는 의뢰만 나눠 주려고). 서버만 쓴다.</summary>
+    public ContractSupply ServerCountRemaining() => ledger.CountRemaining();
+
     /// <summary>장부 칸의 잔액 (판 끝 의뢰 판정용)</summary>
     public int ServerGetPocketOfSlot(int slot) => clientMode ? 0 : ledger.GetPocket(slot);
 

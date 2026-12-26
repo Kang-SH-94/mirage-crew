@@ -43,8 +43,9 @@ public class ContractBook
     /// <summary>
     /// 이 칸에 새 의뢰를 준다. 이미 있으면 그대로 둔다 (방장이 방을 만든 뒤 사람이 늘어도 의뢰가 바뀌지 않게).
     /// activeSlots: 지금 방에 있는 칸. 남이 이미 받은 종류는 되도록 피해서 서로 겹치지 않게 한다.
+    /// supply: 지금 맵에 남은 것. 이 맵에서 이룰 수 없는 종류는 고르지 않고, 빠듯하면 목표를 줄인다.
     /// </summary>
-    public ContractKind Assign(int slot, int seed, bool[] activeSlots)
+    public ContractKind Assign(int slot, int seed, bool[] activeSlots, ContractSupply supply)
     {
         if (!IsValid(slot))
         {
@@ -57,22 +58,42 @@ public class ContractBook
         Random random = new Random(seed);
         ContractKind[] pool = random.NextDouble() < rules.ConflictChance ? ConflictKinds : HarmlessKinds;
 
-        // 시작 자리를 무작위로 잡고 차례로 보면서, 아무도 안 받은 첫 종류를 고른다. 다 겹치면 시작 자리 것을 쓴다.
+        // 시작 자리를 무작위로 잡고 차례로 본다 (PickFrom).
         int start = random.Next(0, pool.Length);
-        ContractKind picked = pool[start];
+        ContractKind picked = PickFrom(pool, start, slot, activeSlots, supply);
+        if (picked == ContractKind.None)
+        {
+            // 해가 없는 의뢰를 하나도 줄 수 없는 맵(또는 거의 다 털린 뒤 들어온 사람): 맵과 상관없는 골드 의뢰를 준다
+            picked = PickFrom(ConflictKinds, start % ConflictKinds.Length, slot, activeSlots, supply);
+        }
+        kindBySlot[slot] = picked;
+        targetBySlot[slot] = supply.FitTarget(picked, rules.TargetFor(picked));
+        progressBySlot[slot] = 0;
+        return picked;
+    }
+
+    // pool에서 start 자리부터 차례로 보며, 이 맵에서 이룰 수 있고 아무도 안 받은 첫 종류를 고른다.
+    // 다 겹치면 이룰 수 있는 첫 종류, 이룰 수 있는 것이 없으면 None.
+    private ContractKind PickFrom(ContractKind[] pool, int start, int slot, bool[] activeSlots, ContractSupply supply)
+    {
+        ContractKind firstPossible = ContractKind.None;
         for (int i = 0; i < pool.Length; i++)
         {
             ContractKind candidate = pool[(start + i) % pool.Length];
+            if (!supply.CanOffer(candidate, rules.TargetFor(candidate)))
+            {
+                continue;
+            }
             if (!IsTakenByOther(slot, candidate, activeSlots))
             {
-                picked = candidate;
-                break;
+                return candidate;
+            }
+            if (firstPossible == ContractKind.None)
+            {
+                firstPossible = candidate;
             }
         }
-        kindBySlot[slot] = picked;
-        targetBySlot[slot] = rules.TargetFor(picked);
-        progressBySlot[slot] = 0;
-        return picked;
+        return firstPossible;
     }
 
     /// <summary>이 칸의 의뢰를 지운다 (사람이 나갔거나 판을 처음부터 다시 할 때).</summary>

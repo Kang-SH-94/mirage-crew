@@ -147,12 +147,13 @@ public class ContractAuthority : MonoBehaviour
         {
             return;
         }
+        ContractSupply supply = rewards.ServerCountRemaining(); // 이 맵에서 이룰 수 있는 의뢰만 주려고
         for (int slot = 0; slot < active.Length; slot++)
         {
             if (active[slot] && !book.HasContract(slot))
             {
                 // 칸마다 씨앗을 다르게 (같은 판 안에서 같은 칸이면 같은 결과: 버그 재현용)
-                book.Assign(slot, unchecked(runSeed + slot * 7919), active);
+                book.Assign(slot, unchecked(runSeed + slot * 7919), active, supply);
                 SendContract(slot);
             }
         }

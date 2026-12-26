@@ -132,6 +132,36 @@ public class RewardLedger
         return IsValid(relicId, relicCarrier.Length) ? relicCarrier[relicId] : NoPlayer;
     }
 
+    /// <summary>
+    /// 지금 맵에 남은 상자·유물·원석·우상 조각 개수. 비밀 의뢰를 나눠 줄 때만 부른다 (판에 몇 번 없는 일이라 세어도 된다).
+    /// 이미 누가 가져간 것은 빼고 세므로, 늦게 들어온 사람도 이룰 수 있는 의뢰만 받는다.
+    /// </summary>
+    public ContractSupply CountRemaining()
+    {
+        int chests = 0;
+        for (int i = 0; i < chestStates.Length; i++)
+        {
+            chests += chestStates[i] == ChestState.Closed ? 1 : 0;
+        }
+        int relics = 0;
+        for (int i = 0; i < relicDelivered.Length; i++)
+        {
+            relics += relicDelivered[i] ? 0 : 1;
+        }
+        int gems = 0;
+        int idolFragments = 0;
+        for (int i = 0; i < pickupKinds.Length; i++)
+        {
+            if (pickupTaken[i])
+            {
+                continue;
+            }
+            gems += pickupKinds[i] == LootKind.RoughGem ? 1 : 0;
+            idolFragments += pickupKinds[i] == LootKind.IdolFragment ? 1 : 0;
+        }
+        return new ContractSupply(chests, relics, gems, idolFragments);
+    }
+
     // ---------------------------------------------------------------- 보물 줍기
 
     /// <summary>
