@@ -12,6 +12,9 @@ public class ContractBookTests
 
     private static readonly bool[] FourActive = { true, true, true, true, false, false, false, false };
 
+    // 목표가 줄지 않는 인원 (원래 목표 숫자를 보는 테스트용)
+    private static readonly bool[] TwoActive = { true, true, false, false, false, false, false, false };
+
     // 무엇이든 넉넉한 맵 (의뢰 종류를 거르지 않는 옛 테스트용)
     private static readonly ContractSupply Plenty = new ContractSupply(20, 20, 20, 20);
 
@@ -73,15 +76,15 @@ public class ContractBookTests
         for (int seed = 0; book.GetKind(slot) != ContractKind.OpenChests && seed < 200; seed++)
         {
             book.Clear(slot);
-            book.Assign(slot, seed, FourActive, Plenty);
+            book.Assign(slot, seed, TwoActive, Plenty);
         }
         Assert.AreEqual(ContractKind.OpenChests, book.GetKind(slot));
         Assert.IsFalse(book.Record(slot, ContractEvent.GemPicked, 1));
         Assert.IsTrue(book.Record(slot, ContractEvent.ChestOpened, 1));
         int[] pockets = new int[8];
-        Assert.IsFalse(book.IsComplete(slot, pockets, FourActive));
+        Assert.IsFalse(book.IsComplete(slot, pockets, TwoActive));
         book.Record(slot, ContractEvent.ChestOpened, 1);
-        Assert.IsTrue(book.IsComplete(slot, pockets, FourActive));
+        Assert.IsTrue(book.IsComplete(slot, pockets, TwoActive));
     }
 
     [Test]
@@ -109,14 +112,14 @@ public class ContractBookTests
         for (int seed = 0; book.GetKind(slot) != ContractKind.KeepGold && seed < 200; seed++)
         {
             book.Clear(slot);
-            book.Assign(slot, seed, FourActive, Plenty);
+            book.Assign(slot, seed, TwoActive, Plenty);
         }
         Assert.AreEqual(150, book.GetTarget(slot));
         int[] pockets = new int[8];
         pockets[0] = 149;
-        Assert.IsFalse(book.IsComplete(slot, pockets, FourActive));
+        Assert.IsFalse(book.IsComplete(slot, pockets, TwoActive));
         pockets[0] = 150;
-        Assert.IsTrue(book.IsComplete(slot, pockets, FourActive));
+        Assert.IsTrue(book.IsComplete(slot, pockets, TwoActive));
     }
 
     [Test]
@@ -172,5 +175,42 @@ public class ContractBookTests
         Assert.AreEqual(1, left.IdolFragments);
         Assert.AreEqual(1, left.Chests);
         Assert.AreEqual(1, left.Relics);
+    }
+
+    // 버그: 8명이어도 목표가 2명일 때와 같아, 골드 150 지키기를 100명 중 3명만 이뤘다.
+    [TestCase(2, 150, 4, 2)]
+    [TestCase(3, 150, 4, 2)]
+    [TestCase(4, 110, 3, 1)]
+    [TestCase(8, 50, 1, 1)]
+    public void Target_FollowsCrewSize(int crew, int gold, int sell, int chests)
+    {
+        ContractRules rules = Rules(0f);
+        Assert.AreEqual(gold, rules.TargetFor(ContractKind.KeepGold, crew));
+        Assert.AreEqual(sell, rules.TargetFor(ContractKind.SellLoot, crew));
+        Assert.AreEqual(chests, rules.TargetFor(ContractKind.OpenChests, crew));
+        Assert.AreEqual(1, rules.TargetFor(ContractKind.DeliverRelics, crew), "0이 되지 않는다");
+        Assert.AreEqual(0, rules.TargetFor(ContractKind.EndRichest, crew), "목표 숫자가 없는 의뢰");
+    }
+
+    // 방장이 둘일 때 받은 의뢰도, 여덟이 모이면 그 인원에 맞는 목표로 바뀐다. 종류와 진행은 그대로다.
+    [Test]
+    public void RefitTarget_ChangesOnlyTheTarget()
+    {
+        bool[] two = { true, true, false, false, false, false, false, false };
+        bool[] eight = { true, true, true, true, true, true, true, true };
+        ContractBook book = new ContractBook(8, Rules(1f));
+        for (int seed = 0; book.GetKind(0) != ContractKind.KeepGold && seed < 200; seed++)
+        {
+            book.Clear(0);
+            book.Assign(0, seed, two, Plenty);
+        }
+        Assert.AreEqual(150, book.GetTarget(0));
+        Assert.IsTrue(book.RefitTarget(0, eight, Plenty));
+        Assert.AreEqual(50, book.GetTarget(0));
+        Assert.AreEqual(ContractKind.KeepGold, book.GetKind(0));
+        Assert.IsFalse(book.RefitTarget(0, eight, Plenty), "바뀐 것이 없으면 알리지 않는다");
+        Assert.IsTrue(book.RefitTarget(0, two, Plenty), "사람이 나가면 다시 오른다");
+        Assert.AreEqual(150, book.GetTarget(0));
+        Assert.IsFalse(book.RefitTarget(5, eight, Plenty), "의뢰가 없는 칸");
     }
 }

@@ -44,6 +44,7 @@ public class ContractBook
     /// 이 칸에 새 의뢰를 준다. 이미 있으면 그대로 둔다 (방장이 방을 만든 뒤 사람이 늘어도 의뢰가 바뀌지 않게).
     /// activeSlots: 지금 방에 있는 칸. 남이 이미 받은 종류는 되도록 피해서 서로 겹치지 않게 한다.
     /// supply: 지금 맵에 남은 것. 이 맵에서 이룰 수 없는 종류는 고르지 않고, 빠듯하면 목표를 줄인다.
+    /// 목표는 지금 방 인원에 맞춘다.
     /// </summary>
     public ContractKind Assign(int slot, int seed, bool[] activeSlots, ContractSupply supply)
     {
@@ -67,9 +68,41 @@ public class ContractBook
             picked = PickFrom(ConflictKinds, start % ConflictKinds.Length, slot, activeSlots, supply);
         }
         kindBySlot[slot] = picked;
-        targetBySlot[slot] = supply.FitTarget(picked, rules.TargetFor(picked));
+        targetBySlot[slot] = supply.FitTarget(picked, rules.TargetFor(picked, CountActive(activeSlots)));
         progressBySlot[slot] = 0;
         return picked;
+    }
+
+    /// <summary>
+    /// 이미 준 의뢰의 목표를 지금 인원에 다시 맞춘다. 종류는 바꾸지 않는다. 목표가 바뀌었으면 true (그 사람에게 알릴 때).
+    /// 출발 전에만 부른다: 사람이 한 명씩 들어와서, 먼저 온 사람의 목표는 적은 인원에 맞춰져 있다.
+    /// 원정 중에 부르면 하던 의뢰의 목표가 갑자기 바뀐다.
+    /// </summary>
+    public bool RefitTarget(int slot, bool[] activeSlots, ContractSupply supply)
+    {
+        if (!HasContract(slot))
+        {
+            return false;
+        }
+        int wanted = rules.TargetFor(kindBySlot[slot], CountActive(activeSlots));
+        // 출발 전에 남은 것이 빠듯해졌더라도 이미 받은 의뢰의 목표가 0(공짜 성공)이 되지는 않게 한다
+        int target = ContractKindInfo.IsJudgedAtEnd(kindBySlot[slot]) ? wanted : Math.Max(1, supply.FitTarget(kindBySlot[slot], wanted));
+        if (target == targetBySlot[slot])
+        {
+            return false;
+        }
+        targetBySlot[slot] = target;
+        return true;
+    }
+
+    private static int CountActive(bool[] activeSlots)
+    {
+        int count = 0;
+        for (int i = 0; activeSlots != null && i < activeSlots.Length; i++)
+        {
+            count += activeSlots[i] ? 1 : 0;
+        }
+        return count;
     }
 
     // pool에서 start 자리부터 차례로 보며, 이 맵에서 이룰 수 있고 아무도 안 받은 첫 종류를 고른다.
