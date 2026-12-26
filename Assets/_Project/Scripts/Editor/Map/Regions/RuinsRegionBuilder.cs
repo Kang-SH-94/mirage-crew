@@ -69,7 +69,7 @@ public static class RuinsRegionBuilder
         if (PreviewCompound)
         {
             // 단지 전용 평평한 땅 (지역 땅 격자 밖이라 따로 깐다). 윗면 y = 지역 기준 0.
-            RegionMeshKit.Block("CompoundGround", root, W(-60f, -6f, CompoundOffsetZ - 10f), W(60f, 0f, CompoundOffsetZ + 135f), m.grass);
+            BuildCompoundGround(root);
             Transform compound = RuinsCompoundBuilder.Build(root, W(0f, 0f, CompoundOffsetZ), materials, 20261213);
             RuinsPuzzleBuilder.BuildInCompound(root, W(0f, 0f, CompoundOffsetZ), materials); // 압력판 문, 지하 다이얼, 서고 힌트 비석
             RuinsCompoundAging.Build(compound, W(0f, 0f, CompoundOffsetZ), materials, 20261214); // 금, 이끼, 덩굴 (뼈대에 광선으로 붙인다)
@@ -126,6 +126,34 @@ public static class RuinsRegionBuilder
         result.fakeTreasureSpots = RegionContentBuilder.CreateSpots(root, "FakeTreasureSpot",
             new[] { W(-5.6f, PlatformTop, 9.2f), Ground(4.2f, -3.5f), Ground(-21f, 23.5f) });
         return result;
+    }
+
+    // 단지 전용 땅. 통짜 상자로 깔면 지하 사당(바닥 -3.5m)과 내려가는 계단이 땅 속에 묻혀 들어갈 수 없다.
+    // 그래서 지하 사당과 계단 자리를 비운 조각들로 깔고, 그 구멍 밑에만 얇은 바닥 상자를 둔다.
+    private static void BuildCompoundGround(Transform root)
+    {
+        RuinsCompoundLayout.Room crypt = RuinsCompoundLayout.FindRoom("Crypt");
+        float sx0 = RuinsCompoundLayout.CryptStairX0, sx1 = RuinsCompoundLayout.CryptStairX1;
+        float sz0 = RuinsCompoundLayout.CryptStairZ0, sz1 = RuinsCompoundLayout.CryptStairZ1;
+        const float west = -60f, east = 60f, south = -10f, north = 135f, bottom = -6f;
+        // 구멍 둘레 조각 (x0, z0, x1, z1)
+        float[][] pieces =
+        {
+            new[] { west, south, east, crypt.z0 },        // 사당 남쪽 전부
+            new[] { west, crypt.z0, crypt.x0, sz0 },      // 사당 서쪽
+            new[] { crypt.x1, crypt.z0, east, sz0 },      // 사당 동쪽
+            new[] { west, sz0, sx0, sz1 },                // 계단 서쪽
+            new[] { sx1, sz0, east, sz1 },                // 계단 동쪽
+            new[] { west, sz1, east, north },             // 계단 북쪽 전부
+        };
+        for (int i = 0; i < pieces.Length; i++)
+        {
+            float[] q = pieces[i];
+            RegionMeshKit.Block("CompoundGround" + i, root, W(q[0], bottom, q[1] + CompoundOffsetZ), W(q[2], 0f, q[3] + CompoundOffsetZ), m.grass);
+        }
+        // 구멍 밑: 지하 사당 바닥 밑과 계단 밑을 막는다 (아래에서 봐도 뚫리지 않게)
+        RegionMeshKit.Block("CompoundCryptUnder", root, W(crypt.x0, bottom, crypt.z0 + CompoundOffsetZ), W(crypt.x1, crypt.floorY - 0.05f, crypt.z1 + CompoundOffsetZ), m.grass);
+        RegionMeshKit.Block("CompoundStairUnder", root, W(sx0, bottom, sz0 + CompoundOffsetZ), W(sx1, crypt.floorY - 0.05f, sz1 + CompoundOffsetZ), m.grass);
     }
 
     // 단지 좌표(x, 바닥 높이, z)를 월드 위치로 (단지는 지역 북쪽 z +CompoundOffsetZ에 있다)
