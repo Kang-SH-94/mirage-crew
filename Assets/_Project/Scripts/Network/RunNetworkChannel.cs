@@ -109,6 +109,21 @@ public class RunNetworkChannel : NetworkBehaviour
         }
     }
 
+    /// <summary>방장 PC: 다시 들어온 이 통로 주인에게 "마지막으로 들어간 지역"을 알려 그 지역 입구로 보낸다.</summary>
+    public void RestoreRegionToOwner(int region)
+    {
+        RestoreRegionRpc(region);
+    }
+
+    [Rpc(SendTo.Owner)]
+    private void RestoreRegionRpc(int region)
+    {
+        if (director != null)
+        {
+            director.ClientRestoreRegion(region);
+        }
+    }
+
     /// <summary>방장 PC: 이 통로 주인(늦게 들어온 사람)에게만 지금 상태를 보낸다.</summary>
     public void SendStateToOwner(int target, byte phase, float countdownRemaining, byte inside, byte total, byte ready, float elapsed)
     {

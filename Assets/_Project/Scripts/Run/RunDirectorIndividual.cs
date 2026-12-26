@@ -38,6 +38,9 @@ public partial class RunDirector
     private readonly Vector3[] snapPosition = new Vector3[MaxTrackedPlayers];
     private int snapCount;
 
+    // 방장 PC: 나갔다 다시 들어온 대원이 마지막 지역을 되찾도록 기억해 두는 표 (고유 열쇠 → 지역)
+    private readonly ReconnectProgressBook reconnectBook = new ReconnectProgressBook();
+
     private int localRegionProgress; // 이 PC의 내가 들어간 가장 큰 지역 번호 (처음엔 0 = 시작 캠프가 있는 첫 지역)
     private int highestRegionRolled; // 환각을 이미 정해 둔 가장 앞 지역 (같은 지역은 한 번만 정한다)
 
@@ -111,6 +114,7 @@ public partial class RunDirector
         localRegionProgress = 0;
         highestRegionRolled = 0;
         snapCount = 0;
+        reconnectBook.Clear(); // 새 판: 지난 판의 진행으로 새 판 지역에 서면 안 된다
         if (!individualRegionMovement)
         {
             return;
@@ -211,6 +215,76 @@ public partial class RunDirector
         }
         channel.ServerRegionProgress = region;
         nextCheckTime = 0f;
+        RememberProgress(channel, region);
+    }
+
+    // ---------------------------------------------------------------- 다시 들어온 대원 (방장 PC)
+
+    private void RememberProgress(RunNetworkChannel channel, int region)
+    {
+        if (launcher != null && launcher.TryGetPlayerKey(channel.OwnerClientId, out string key))
+        {
+            reconnectBook.Remember(key, region);
+        }
+    }
+
+    // 대원이 나갈 때: 마지막 진행을 적어 둔다 (다시 들어오면 되찾는다)
+    private void IndividualRememberOnLeave(RunNetworkChannel channel)
+    {
+        if (individualRegionMovement && !IsClientMode && channel != null && !channel.IsLocalOwner)
+        {
+            RememberProgress(channel, channel.ServerRegionProgress);
+        }
+    }
+
+    // 대원이 들어와 지금 상태를 달라고 할 때: 전에 있던 사람이면 마지막 지역을 되찾아 주고 그 입구로 보낸다.
+    // 같은 열쇠가 이미 접속 중이면(같은 PC 창 여러 개 시험) 되찾지 않는다: 다른 사람의 진행을 가로채면 안 된다.
+    private void IndividualRestoreOnJoin(RunNetworkChannel channel)
+    {
+        if (!individualRegionMovement || IsClientMode || launcher == null || channel.IsLocalOwner
+            || !launcher.TryGetPlayerKey(channel.OwnerClientId, out string key))
+        {
+            return;
+        }
+        for (int i = 0; i < channels.Count; i++)
+        {
+            RunNetworkChannel other = channels[i];
+            if (other != null && other != channel && launcher.TryGetPlayerKey(other.OwnerClientId, out string otherKey) && otherKey == key)
+            {
+                return; // 같은 열쇠의 다른 대원이 접속 중이다
+            }
+        }
+        if (reconnectBook.TryRecall(key, out int region) && region > 0 && region < RegionCount)
+        {
+            channel.ServerRegionProgress = region;
+            channel.RestoreRegionToOwner(region);
+            nextCheckTime = 0f;
+        }
+    }
+
+    /// <summary>참가자 PC: 방장이 "넌 전에 지역 N까지 갔다"고 알렸다. 그 지역 입구로 옮겨 진행을 되찾는다.</summary>
+    public void ClientRestoreRegion(int region)
+    {
+        if (!individualRegionMovement || region <= localRegionProgress || region >= RegionCount)
+        {
+            return;
+        }
+        // 문이 열린 상태는 방장이 먼저 보낸 상태로 이미 맞춰졌다 (열린 문 개수 >= 지역 번호)
+        ApplyGateOpenings(region);
+        localRegionProgress = region;
+        TargetWaypoint = Mathf.Min(localRegionProgress + 1, WaypointCount - 1);
+        if (localHealth != null)
+        {
+            localHealth.SetRespawnPoint(waypoints[localRegionProgress].RespawnPoint);
+        }
+        SetRewardCamp(TargetWaypoint);
+        RefreshRegionActivation(); // 옮기기 전에 그 지역을 켠다
+        if (localPlayer != null)
+        {
+            localPlayer.TeleportTo(waypoints[localRegionProgress].RespawnPoint.position);
+        }
+        ApplyRegionLook(localRegionProgress);
+        StateChanged?.Invoke();
     }
 
     // ---------------------------------------------------------------- 판정 (혼자 하기·방장)
